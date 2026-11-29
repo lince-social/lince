@@ -59,27 +59,31 @@ impl Castle {
         accepted
     }
     pub(super) fn field(&self,w:&mut World,parent:NodeIdx,name:&str,initial:&str,max:usize)->NodeIdx {
-        look::label(w,parent,look::SMALL,look::MUTED,name);
-        look::input(w,parent,LayoutStyle::default().w(Sizing::Fill(1.)),name,initial,max)
+        crate::parts::field(w,parent,name,initial,max)
     }
     pub(super) fn multiline(w:&mut World,parent:NodeIdx,name:&str,text:&str,height:f32,max:usize)->NodeIdx {
-        let e=w.field(parent,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(height)),look::field_visual(),
+        let e=w.field(parent,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(height)).pad(6.),Self::editor_visual(),
             look::text(look::BODY,look::INK),FieldBinding::Local,true);
         w.semantics(e,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
         if let Some(field)=w.fields.get_mut(&e){field.field.max_chars=max;}
         w.set_field_text(e,text);
         e
     }
+    /// The Castle as it was: its title, the presets, the setup's fields and actions, the
+    /// scenario, its checks, Record changes and limits, the run's controls, the transfer
+    /// assumptions, the status, the evidence and what can be shared, one scrolling page.
     pub fn builder(self:&Rc<Self>)->Builder {
         let castle=self.clone();
         Rc::new(move |w,_,root| {
             let p=&castle;
-            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().gap(5.).pad(8.),Visual::NONE);
-            let row=look::row(w,body,4.);
+            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().gap(8.).pad(12.),
+                Visual{fill:look::PANEL,..Visual::NONE});
+            look::label(w,body,22.,look::INK,"Simulation");
+            let row=Self::row(w,body);
             let form=w.signal(0u64);
             for (i,label) in ["Daily Karma","Four Organs","Two Organs","Transfer","Current database"].iter().enumerate() {
                 let p=p.clone();
-                look::button(w,row,label,move|w| {
+                Self::button(w,row,label,move|w| {
                     if w.peek(p.job).flatten().is_some(){w.set(p.note,"Stop the current run before replacing its setup".into());return}
                     let mut draft=(p.types.preset)(i);
                     draft.output=p.draft.borrow().output.clone();
@@ -88,16 +92,27 @@ impl Castle {
                     w.set(p.note,"Scenario prepared".into());
                 });
             }
-            let c=p.clone();
-            w.effect(move|w|{w.get(form);w.untrack(|w|c.inputs(w,body));});
-            let row=look::row(w,body,4.);
-            for (pick,label) in [(Pick::Source,"Seed and case folder"),(Pick::Output,"Save runs in…"),(Pick::Run,"Choose saved run")] {
+            for (pick,label) in [(Pick::Source,"Seed and case folder"),(Pick::Output,"Save runs in"),(Pick::Run,"Saved run")] {
+                let line=Self::row(w,body);
+                look::label(w,line,crate::parts::CAPTION,look::INK,label);
                 let p=p.clone();
-                look::button(w,row,label,move|w| {
+                let c=p.clone();
+                let b=w.node(line,NodeKind::Box,LayoutStyle::row().w(Sizing::Fixed(420.)).pad(6.),Self::editor_visual());
+                w.bound_label(b,LayoutStyle::default(),look::text(look::BODY,look::INK),move|w|{
+                    w.get(c.version);
+                    let d=c.draft.borrow();
+                    let folder=match pick{Pick::Source=>Some(&d.source),Pick::Output=>Some(&d.output),Pick::Run=>d.run.as_ref()};
+                    match folder{None=>"None chosen".into(),Some(Folder::Private)=>"Private (this Cell)".into(),
+                        Some(Folder::Grant(g))=>g.rsplit('/').next().unwrap_or(g).to_owned().into(),Some(Folder::WithinOutput(f))=>f.as_str().into()}
+                });
+                look::make_button(w,b,Some(label.into()),move|w| {
                     p.pick.set(Some(pick));let mode=if matches!(pick,Pick::Run){FileMode::Read}else{FileMode::ReadWrite};
                     w.pick_file(p.item,mode,FileScope::Folder,false);
                 });
             }
+            let fields=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),Visual::NONE);
+            let c=p.clone();
+            w.effect(move|w|{w.get(form);w.untrack(|w|c.inputs(w,fields));});
             let c=p.clone();
             w.on_shell(Rc::new(move|w,event|match event{
                 ShellEvent::FileGranted{item,grants} if *item==c.item => {
@@ -117,11 +132,19 @@ impl Castle {
             }));
             p.buttons(w,body,&[("Use Lingua seed",Op::Lingua),("Check setup",Op::Validate),("Save case",Op::SaveCase),
                 ("Run case folder",Op::Cases),("Resume search",Op::Search),("Compare with baseline",Op::Compare)]);
+            look::label(w,body,14.,look::INK,"Cells, seeds, events, checks and limits");
+            let scenario=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)),Visual::NONE);
+            let c=p.clone();
+            w.effect(move|w|{w.get(form);w.untrack(|w|c.scenario(w,scenario));});
+            p.section(w,body,1);p.section(w,body,2);p.section(w,body,3);
             p.buttons(w,body,&[("Run / Resume",Op::Run),("Pause",Op::Pause),("Next event",Op::Step),("Run through",Op::Through),
                 ("Stop",Op::Stop),("Replay",Op::Replay),("Inspect",Op::Inspect),("Inspect other comparison run",Op::InspectOther),("Reduce failure",Op::Reduce)]);
-            let c=p.clone();look::status(w,body,"Simulation",move|w| w.get(c.job).and_then(|id|w.run_state(id))
+            p.section(w,body,4);
+            let c=p.clone();
+            let status=w.bound_label(body,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(crate::parts::CAPTION,look::INK),move|w| w.get(c.job).and_then(|id|w.run_state(id))
                 .and_then(|s|s.progress().and_then(|p|p.note.clone())).unwrap_or_else(||w.get(c.note)));
-            p.evidence(w,body);p.sections(w,body);
+            w.semantics(status,Semantics{role:Role::Label,name:Some("Simulation".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
+            p.evidence(w,body);p.section(w,body,5);
             let c=p.clone();
             w.on_cleanup(move |w|{
                 c.editor.set(None);c.pick.take();
@@ -129,26 +152,50 @@ impl Castle {
             });
         })
     }
-    fn inputs(self:&Rc<Self>,w:&mut World,parent:NodeIdx) {
-        let d=self.draft.borrow().clone();
-        let scenario=Self::multiline(w,parent,"Cells, seeds, events, checks and limits",&d.scenario,220.,1024*1024);
+    /// An editor's look: the accent border, no fill, square.
+    fn editor_visual()->Visual{Visual{fill:0,border:look::EDGE,border_colour:look::ACCENT,radius:0.,shadow:None}}
+    /// A wrapping row of the Castle: 6 between its buttons and its lines.
+    pub(super) fn row(w:&mut World,parent:NodeIdx)->NodeIdx{
+        w.node(parent,NodeKind::Box,LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6.,6.).align(lince_content::style::Align::Start,lince_content::style::Align::Centre),Visual::NONE)
+    }
+    /// A Castle button: the panels' button, 4 high padding.
+    pub(super) fn button(w:&mut World,parent:NodeIdx,label:&str,f:impl Fn(&mut World)+'static)->NodeIdx{
+        crate::parts::castle_button(w,parent,label,f)
+    }
+    /// The scenario's editor: 280 high.
+    fn scenario(self:&Rc<Self>,w:&mut World,parent:NodeIdx) {
+        let text=self.draft.borrow().scenario.clone();
+        let scenario=Self::multiline(w,parent,"Cells, seeds, events, checks and limits",&text,280.,1024*1024);
         self.editor.set(Some(scenario));
-        let fields=[("Seed Cell",&d.selected_cell),("Search cases",&d.count),("Run through (UTC date or milliseconds)",&d.through),
-            ("Record UID or slug",&d.record),("Saved check set",&d.set_name)].map(|(name,value)|self.field(w,parent,name,value,4096));
         let c=self.clone();w.effect(move|w|{
             if let Some((text,_))=w.field_value(scenario){
                 let mut d=c.draft.borrow_mut();
                 if d.scenario!=&*text{d.scenario=text.to_string();drop(d);c.changed(w);}
             }
         });
+    }
+    /// The setup's own fields, each a caption beside a 420 wide input.
+    fn inputs(self:&Rc<Self>,w:&mut World,parent:NodeIdx) {
+        let d=self.draft.borrow().clone();
+        let fields=[("Seed Cell",&d.selected_cell),("Search cases",&d.count),("Run through (UTC date, timestamp or milliseconds)",&d.through),
+            ("Record UID or slug",&d.record),("Saved check set",&d.set_name)].map(|(name,value)|{
+                let line=Self::row(w,parent);
+                look::label(w,line,crate::parts::CAPTION,look::INK,name);
+                let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(420.)).pad(6.),Self::editor_visual(),
+                    look::text(look::BODY,look::INK),FieldBinding::Local,false);
+                w.semantics(f,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
+                if let Some(field)=w.fields.get_mut(&f){field.field.max_chars=4096;}
+                if !value.is_empty(){w.set_field_text(f,value);}
+                f
+            });
         let c=self.clone();w.effect(move|w|{
             let [cell,count,through,record,set]=fields.map(|f|w.field_value(f).map(|(v,_)|v.to_string()).unwrap_or_default());
             let mut d=c.draft.borrow_mut();d.selected_cell=cell;d.count=count;d.through=through;d.record=record;d.set_name=set;
         });
     }
     pub(super) fn buttons(self:&Rc<Self>,w:&mut World,parent:NodeIdx,ops:&[(&str,Op)]) {
-        let row=look::row(w,parent,4.);
-        for &(label,op) in ops {let c=self.clone();look::button(w,row,label,move|w|c.issue(w,op));}
+        let row=Self::row(w,parent);
+        for &(label,op) in ops {let c=self.clone();Self::button(w,row,label,move|w|c.issue(w,op));}
     }
     fn acknowledge_step(&self,w:&mut World,id:MutationId,steps:u64) {
         if steps>0 && self.reported.get()!=Some((id,steps)) {
@@ -196,32 +243,37 @@ impl Castle {
             w.forget_run(id);
         });
     }
+    /// The evidence's pages (with the page buttons in the same row) and the page shown.
     fn evidence(self:&Rc<Self>,w:&mut World,parent:NodeIdx) {
-        let section=w.signal(Evidence::Result);let offset=w.signal(0usize);
-        let row=look::row(w,parent,4.);
+        let section=w.signal(Evidence::Result);let offset=w.signal(0usize);let total=w.signal(1usize);
+        let row=Self::row(w,parent);
         for (label,kind) in [("Result",Evidence::Result),("Rule cycles",Evidence::Cycles),("Changes",Evidence::Events),
             ("Quantity timeline",Evidence::Timeline),("Failures",Evidence::Findings),("Captured Records",Evidence::Records),("Saved scenario",Evidence::Scenario)]{
-            look::button(w,row,label,move|w|{w.set(section,kind);w.set(offset,0);});
+            Self::button(w,row,label,move|w|{w.set(section,kind);w.set(offset,0);});
         }
+        Self::button(w,row,"Previous page",move|w|{let o=w.get(offset);w.set(offset,o.saturating_sub(1));});
+        Self::button(w,row,"Next page",move|w|{let o=w.get(offset);if o+1<w.get(total){w.set(offset,o+1);}});
+        let place=w.node(parent,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),Visual::NONE);
+        let text=move|w:&mut World,s:&str|{look::paragraph(w,place,crate::parts::CAPTION,look::INK,s);};
         let c=self.clone();
         w.effect(move|w|{
             w.get(c.version);let section=w.get(section);let index=w.get(offset);
             let active=w.get(c.job);
             let live=active.and_then(|id| w.run_state(id)).and_then(|s|s.progress()?.partial.as_ref()?.get::<Arc<Answer>>().cloned());
-            if let Some(a)=live {
-                if let Some(id)=active {c.acknowledge_step(w,id,a.single_steps);}
-                look::paragraph(w,parent,look::SMALL,look::INK,&a.evidence);return;
-            }
-            let answer=c.answer.borrow();let Some(pages)=&answer.pages else{
-                if !answer.evidence.is_empty(){look::paragraph(w,parent,look::SMALL,look::INK,&answer.evidence);}
-                return;
-            };
-            let (total,content)=pages.page(section,index);let shown=index.min(total.saturating_sub(1));
-            let row=look::row(w,parent,4.);
-            if shown>0{look::button(w,row,"Previous page",move|w|w.set(offset,shown-1));}
-            if shown+1<total{look::button(w,row,"Next page",move|w|w.set(offset,shown+1));}
-            look::label(w,row,look::SMALL,look::MUTED,&format!("Page {} of {total}",shown+1));
-            look::paragraph(w,parent,look::SMALL,look::INK,&content);
+            w.untrack(|w|{
+                if let Some(a)=live {
+                    if let Some(id)=active {c.acknowledge_step(w,id,a.single_steps);}
+                    text(w,&a.evidence);return;
+                }
+                let answer=c.answer.borrow();let Some(pages)=&answer.pages else{
+                    text(w,if answer.evidence.is_empty(){"Run evidence will appear here."}else{&answer.evidence});
+                    return;
+                };
+                let (count,content)=pages.page(section,index);let shown=index.min(count.saturating_sub(1));
+                w.set(total,count.max(1));
+                text(w,&format!("Page {} of {count}",shown+1));
+                text(w,&content);
+            });
         });
     }
     pub fn limits(&self,token:u64)->Arc<str> {

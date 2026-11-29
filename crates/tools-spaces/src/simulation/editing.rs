@@ -13,7 +13,7 @@ pub(super) fn replace(s:&mut Value,list:&str,from:&Value,revised:Value)->Result<
 }
 pub(super) fn disclosure(w:&mut World,root:NodeIdx,name:&str,build:impl Fn(&mut World,NodeIdx)+'static) {
     let active=w.signal(false);
-    look::button(w,root,name,move |w| {let open=w.get(active);w.set(active,!open);});
+    Castle::button(w,root,name,move |w| {let open=w.get(active);w.set(active,!open);});
     let host=look::column(w,root,3.);
     look::keyed(w,host,move|w|w.get(active).then_some(()).into_iter().collect(),move|w,parent,_|{
         let col=look::column(w,parent,3.); build(w,col);col
@@ -37,7 +37,7 @@ impl Castle {
             });
             let advanced=quantity.is_none().then(||Self::multiline(w,parent,"Predicate",&serde_json::to_string_pretty(pred).unwrap_or_default(),96.,65536));
             let original=check.clone();let c=c.clone();
-            look::button(w,parent,"Apply check changes",move|w|{
+            Castle::button(w,parent,"Apply check changes",move|w|{
                 let field=|i:usize|look::field_text(w,fields[i]); let (name,when,interval,from,until,basis)=(field(0),field(1),field(2),field(3),field(4),field(5));
                 let advanced=advanced.map(|node|look::field_text(w,node));
                 let fields=quantity.as_ref().map(|inputs|inputs.iter().map(|&n|look::field_text(w,n)).collect::<Vec<_>>());
@@ -70,7 +70,7 @@ impl Castle {
                 ("Unit",text(&a["unit"])),("Direction (incoming or outgoing)",text(&a["direction"]))]}
                 .into_iter().map(|(name,v)|c.field(w,parent,name,&v,4096)).collect();
             let original=original.clone();let c=c.clone();
-            look::button(w,parent,"Apply assumption changes",move|w|{
+            Castle::button(w,parent,"Apply assumption changes",move|w|{
                 let (owner,cell,hours)=(look::field_text(w,person),look::field_text(w,cell),look::field_text(w,time));
                 let values=inputs.iter().map(|&i|look::field_text(w,i)).collect::<Vec<_>>();
                 c.edit(w,|s|{

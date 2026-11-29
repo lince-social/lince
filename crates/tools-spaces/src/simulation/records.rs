@@ -19,13 +19,13 @@ impl Castle {
             w.on_cleanup(move|w|w.forget_run(id));
         }
         let horizon=self.field(w,parent,"End of simulation (UTC timestamp or milliseconds)",&text(&scenario["end_ms"]),64);
-        let c=self.clone();look::button(w,parent,"Set horizon",move|w|{let time=look::field_text(w,horizon);c.edit(w,|s|{s["end_ms"]=json!((c.types.instant)(&time)?);Ok(())});});
+        let c=self.clone();Castle::button(w,parent,"Set horizon",move|w|{let time=look::field_text(w,horizon);c.edit(w,|s|{s["end_ms"]=json!((c.types.instant)(&time)?);Ok(())});});
         for rec in records {
             let record=rec.clone();let c=self.clone();let label=format!("Propose changes to {} · {}",text(&record["head"]),text(&record["uid"]));
             disclosure(w,parent,&label,move|w,col| {
                 let value=record.clone();
                 disclosure(w,col,"Captured original values",move|w,p|{
-                    look::paragraph(w,p,look::SMALL,look::INK,&serde_json::to_string_pretty(&value).unwrap_or_default());
+                    look::paragraph(w,p,crate::parts::CAPTION,look::INK,&serde_json::to_string_pretty(&value).unwrap_or_default());
                 });
                 for (label,field) in [("Title","head"),("Description","body"),("Quantity","quantity"),("Slug","slug"),("Schedule","work"),("Add relation","assertion")] {
                     let record=record.clone();let c=c.clone();
@@ -41,7 +41,7 @@ impl Castle {
                         let additional=if field=="assertion"{Some(["Object (optional)","Relation quantity (optional)","Unit (optional)"].map(|name|c.field(w,p,name,"",4096)))}else{None};
                         let after=c.field(w,p,"Apply after milliseconds","0",24);
                         let record=record["uid"].clone();let c=c.clone();
-                        look::button(w,p,"Add proposed change",move|w|{
+                        Castle::button(w,p,"Add proposed change",move|w|{
                             let time=look::field_text(w,after);let value=value.map(|n|look::field_text(w,n)).unwrap_or_default();
                             let times=schedule.map(|f|f.map(|n|look::field_text(w,n)));
                             let extras=additional.map(|f|f.map(|n|look::field_text(w,n)));
@@ -82,14 +82,14 @@ impl Castle {
             disclosure(w,parent,&label,move|w,p|{
                 let after=c.field(w,p,"Apply after milliseconds",&text(&change["after_ms"]),24);
                 let edit=Self::multiline(w,p,"Proposed edit",&serde_json::to_string_pretty(&change["edit"]).unwrap_or_default(),92.,65536);
-                let orig=change.clone();let c=c.clone();look::button(w,p,"Save proposed change",move|w|{
+                let orig=change.clone();let c=c.clone();Castle::button(w,p,"Save proposed change",move|w|{
                     let time=look::field_text(w,after);let edit=look::field_text(w,edit);
                     c.edit(w,|s|{let mut updated=orig.clone();updated["after_ms"]=json!(number(&time)?);updated["edit"]=serde_json::from_str(&edit).map_err(|e|e.to_string())?;replace(&mut s["proposal"],"changes",&orig,updated)});
                 });
             });
             for (action,dir) in [("Earlier",-1isize),("Later",1),("Remove change",0)] {
                 let orig=original.clone();let c=self.clone();
-                look::button(w,parent,action,move|w|c.edit(w,|s|{
+                Castle::button(w,parent,action,move|w|c.edit(w,|s|{
                     let changes=entry(&mut s["proposal"],"changes")?;
                     let i=changes.iter().position(|v|*v==orig).ok_or("The proposal changed")?;
                     if dir==0 {changes.remove(i);}else if let Some(j)=i.checked_add_signed(dir).filter(|&j|j<changes.len()) {

@@ -354,6 +354,16 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
             w.set_edit_mode(true);
         });
     });
+    // C73: the calendar's "×" asks the deletion confirmation for its item, as for any canvas item.
+    let close = w.rt.event_name(lince_tools_boards::calendar::CLOSE_ITEM);
+    w.within(root, |w| {
+        w.listen(close, |w, m| {
+            let Some(&item) = m.payload.downcast_ref::<ItemId>() else { return };
+            if let Some(p) = w.ext::<crate::store::Placing>() {
+                p.workspace.ask_delete(w, vec![item]);
+            }
+        });
+    });
     installed
 }
 

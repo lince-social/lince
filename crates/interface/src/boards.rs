@@ -461,7 +461,15 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             );
             Kind::AssertionView(def)
         }
-        ONTOLOGY => Kind::Ontology(OntologyDef { sub: w.own_sub() }),
+        ONTOLOGY => {
+            // Its eight consecutive subscriptions (`OntologyDef`): one id would let the next
+            // item's subscriptions take over its catalogs, which then never arrive.
+            let sub = w.own_sub();
+            for _ in 1..8 {
+                w.own_sub();
+            }
+            Kind::Ontology(OntologyDef { sub })
+        }
         _ => return false,
     };
     w.add_item(item, title, b.boards.builder(kind));

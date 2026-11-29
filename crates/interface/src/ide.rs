@@ -47,6 +47,8 @@ pub mod key {
     pub const AUTOSAVE: &str = "ide.autosave";
     /// Each language's commands, as JSON (`{"rust":{"server":[..],"formatter":[..],"linter":[..]}}`).
     pub const TOOLS: &str = "ide.tools";
+    /// The embedded Explorer's width in px (its divider dragged; 180 to 600).
+    pub const SIDEBAR: &str = "ide.sidebar";
 }
 
 /// The longest name kept.
@@ -145,7 +147,8 @@ pub fn ide_def(settings: &[(Text, Value)], face: u16) -> IdeDef {
         .filter(|(language, t)| language.len() <= 64 && t.valid())
         .take(32)
         .collect();
-    IdeDef { roots, tabs, active, ignored: settings.iter().any(|(k, v)| &**k == key::IGNORED && matches!(v, Value::Bool(true))), autosave, tools, face }
+    let sidebar = settings.iter().find(|(k, _)| &**k == key::SIDEBAR).and_then(|(_, v)| if let Value::Int(i) = v { Some(*i) } else { None }).filter(|w| (180..=600).contains(w)).unwrap_or(0) as u16;
+    IdeDef { roots, tabs, active, ignored: settings.iter().any(|(k, v)| &**k == key::IGNORED && matches!(v, Value::Bool(true))), autosave, tools, face, sidebar }
 }
 
 fn json_text(v: &serde_json::Value) -> Value {
@@ -166,6 +169,9 @@ pub fn ide_settings(d: &IdeDef) -> Settings {
     s.push((Text::from(key::IGNORED), Value::Bool(d.ignored)));
     s.push((Text::from(key::AUTOSAVE), Value::Int(i64::from(d.autosave))));
     s.push((Text::from(key::TOOLS), json_text(&serde_json::Value::Object(tools))));
+    if d.sidebar != 0 {
+        s.push((Text::from(key::SIDEBAR), Value::Int(i64::from(d.sidebar))));
+    }
     s
 }
 
@@ -227,6 +233,7 @@ mod tests {
             autosave: 5,
             tools: vec![("rust".into(), LangTools { server: vec!["rust-analyzer".into()], formatter: vec!["rustfmt".into(), "--emit".into(), "stdout".into()], linter: Vec::new() })],
             face: 3,
+            sidebar: 320,
         };
         assert_eq!(ide_def(&ide_settings(&d), 3), d);
         // A new IDE; an autosave that is not one of the three is off.

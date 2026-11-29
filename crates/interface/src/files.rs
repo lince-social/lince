@@ -121,6 +121,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let root = w.rt.root();
     let open = w.rt.event_name(explorer::OPEN_FILE);
     let place = w.rt.event_name(drop::PLACE_DROPPED);
+    let extract = w.rt.event_name(explorer::EXTRACT);
     w.within(root, |w| {
         w.listen(open, |w, msg| {
             if let Some(file) = msg.payload.downcast_ref::<OpenFile>() {
@@ -130,6 +131,14 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         w.listen(place, |w, msg| {
             if let Some(choice) = msg.payload.downcast_ref::<PlaceDropped>() {
                 place_dropped(w, choice);
+            }
+        });
+        // An embedded explorer's "Extract" (the IDE's): a File Explorer Castle with its folders
+        // at the centre of the view, as the old one placed it.
+        w.listen(extract, |w, msg| {
+            if let Some(def) = msg.payload.downcast_ref::<ExplorerDef>() {
+                let placement = crate::adding::new_placement(Content::Native { kind: Text::from(EXPLORER) }, [0.0, 0.0], explorer::SIZE, "File Explorer Castle");
+                crate::store::add(w, vec![NewItem { placement, area: None, settings: explorer_settings(def) }]);
             }
         });
         // What is dropped on the bare canvas (ED1): files another program dropped, once they are

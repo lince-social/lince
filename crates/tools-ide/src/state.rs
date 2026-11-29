@@ -26,6 +26,10 @@ pub(crate) const TEXT_SIZE: f32 = 14.0;
 const DRAFT_AFTER_NS: u64 = 2_000_000_000;
 /// A reload of a file larger than this is not shown line by line in the review.
 pub(crate) const REVIEW_LINES: usize = 200;
+/// The old Explorer's width beside the text, and how far its divider resizes it.
+pub(crate) const SIDEBAR: f32 = 270.0;
+pub(crate) const SIDEBAR_MIN: f32 = 180.0;
+pub(crate) const SIDEBAR_MAX: f32 = 600.0;
 
 /// Which panel shows under the toolbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +89,8 @@ pub(crate) struct Kept {
     pub find_text: RefCell<Arc<str>>,
     pub replace_text: RefCell<Arc<str>>,
     pub line_text: RefCell<Arc<str>>,
+    /// The embedded Explorer's width (its divider dragged), saved with the IDE.
+    pub sidebar: Cell<f32>,
 }
 
 impl Kept {
@@ -126,6 +132,7 @@ impl Kept {
             find_text: RefCell::new(Arc::from("")),
             replace_text: RefCell::new(Arc::from("")),
             line_text: RefCell::new(Arc::from("1")),
+            sidebar: Cell::new(if def.sidebar == 0 { SIDEBAR } else { f32::from(def.sidebar).clamp(SIDEBAR_MIN, SIDEBAR_MAX) }),
         };
         // The files it showed are read again through their grants.
         for t in &tabs {
@@ -150,6 +157,7 @@ impl Kept {
             autosave: w.peek(self.autosave).unwrap_or(0),
             tools: w.peek(self.tools).map(|t| t.iter().map(|(l, t)| (l.clone(), t.clone())).collect()).unwrap_or_default(),
             face: self.face,
+            sidebar: self.sidebar.get().round() as u16,
         }
     }
 

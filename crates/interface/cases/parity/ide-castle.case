@@ -50,3 +50,14 @@ snapshot "07-clicked-centre"
 click button "Find"
 settle
 snapshot "08-find-row"
+# 09: the old "Licenses and credits" after "Info": its cards under the toolbar.
+click button "Find"
+click button "Licenses and credits"
+settle
+snapshot "09-licenses"
+# 10: the embedded Explorer's "Extract": a File Explorer Castle placed at the view's centre.
+click button "Licenses and credits"
+click button "Extract"
+wait for group "File Explorer Castle"
+settle
+snapshot "10-extracted"

@@ -33,8 +33,8 @@ pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>, explorers: &Rc<e
     // The old body: the embedded File Explorer, the accent divider, and the text with the find
     // row over it; 8 apart, clipped.
     let body = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).clip(), Visual::NONE);
-    sidebar(w, body, k, explorers);
-    w.node(body, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(DIVIDER)).h(Sizing::Fill(1.0)), Visual { fill: look::ACCENT, ..Visual::NONE });
+    let side = sidebar(w, body, k, explorers);
+    divider(w, body, side, k, explorers);
     let pane = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     find_row(w, pane, k);
     let offers = look::column(w, pane, 0.0);
@@ -45,8 +45,7 @@ pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>, explorers: &Rc<e
     keys(w, root, k);
 }
 
-/// The old Explorer's width beside the text, and the divider's.
-const SIDEBAR: f32 = 270.0;
+/// The divider's width (the old Explorer's width and its limits are `state::SIDEBAR*`).
 const DIVIDER: f32 = 6.0;
 /// The old find row's fields: the find and replacement texts 150 wide, the line 65.
 const FIND_W: f32 = 150.0;
@@ -56,12 +55,12 @@ const GUTTER: f32 = 64.0;
 
 /// The old IDE's embedded File Explorer: its folders are the project's (search, saving), a file
 /// opened in it opens in a tab here.
-fn sidebar(w: &mut World, body: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) {
+fn sidebar(w: &mut World, body: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) -> NodeIdx {
     let roots = w.peek(k.roots).unwrap_or_default();
     let def = explorer::ExplorerDef { roots: roots.iter().map(|r| explorer::Root { source: r.source.clone(), name: r.name.clone() }).collect(), grid: false, ignored: w.peek(k.ignored).unwrap_or(false) };
     let k1 = k.clone();
-    explorer::embedded(explorers, w, k.item, body, &def, SIDEBAR, Rc::new(move |w: &mut World, f: explorer::OpenFile| state::open(w, &k1, f.place, f.name)));
-    let Some(listed) = explorers.roots(w, k.item) else { return };
+    let side = explorer::embedded(explorers, w, k.item, body, &def, k.sidebar.get(), Rc::new(move |w: &mut World, f: explorer::OpenFile| state::open(w, &k1, f.place, f.name)));
+    let Some(listed) = explorers.roots(w, k.item) else { return side };
     let k1 = k.clone();
     w.effect(move |w| {
         let next: Vec<Root> = w.get(listed).iter().map(|r| Root { source: r.source.clone(), name: r.name.clone() }).collect();
@@ -71,6 +70,33 @@ fn sidebar(w: &mut World, body: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::
             }
         });
     });
+    side
+}
+
+/// The old 6 px accent divider between the Explorer and the text: dragged sideways, it resizes
+/// the Explorer between 180 and 600 px, and the width is saved with the IDE.
+fn divider(w: &mut World, body: NodeIdx, side: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) {
+    let n = w.node(body, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(DIVIDER)).h(Sizing::Fill(1.0)), Visual { fill: look::ACCENT, ..Visual::NONE });
+    look::tip(w, n, "Drag to resize Explorer", false);
+    let (k, explorers, from) = (k.clone(), explorers.clone(), std::cell::Cell::new(k.sidebar.get()));
+    w.on_held(
+        n,
+        Rc::new(move |w: &mut World, _, held: lince_content::held::Held| match held {
+            lince_content::held::Held::Begin { .. } => from.set(k.sidebar.get()),
+            lince_content::held::Held::Move { travel } => {
+                let width = (from.get() + travel[0]).clamp(state::SIDEBAR_MIN, state::SIDEBAR_MAX);
+                if travel[0].is_finite() && width != k.sidebar.get() {
+                    k.sidebar.set(width);
+                    explorers.set_width(w, k.item, side, width);
+                }
+            }
+            lince_content::held::Held::End { .. } => {
+                if k.sidebar.get() != from.get() {
+                    k.revision.set(k.revision.get() + 1);
+                }
+            }
+        }),
+    );
 }
 
 /// The old find row over the text, shown by "Find" (Ctrl+F, Ctrl+H, Ctrl+G): "Find text", "Find
@@ -199,7 +225,7 @@ fn toggle(w: &mut World, k: &Rc<Kept>, p: Panel) {
 
 fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     // One wrapping row of the old buttons, in the old order.
-    let buttons: [(&str, Act); 16] = [
+    let buttons: [(&str, Act); 15] = [
         ("Save", |w, k| state::save(w, k)),
         ("Open…", |w, k| state::ask_open(w, k)),
         ("Save as…", |w, k| state::ask_save_as(w, k)),
@@ -218,7 +244,6 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         ("Complete code", |w, k| lang::complete(w, k)),
         ("Format", |w, k| lang::format(w, k, false)),
         ("Info", |w, k| toggle(w, k, Panel::Info)),
-        ("Search files", |w, k| toggle(w, k, Panel::Search)),
     ];
     let row = look::wrap_row(w, col);
     for (name, act) in buttons {
@@ -227,6 +252,11 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         // interface's language.
         look::button(w, row, look::tr_text(name), move |w| act(w, &k1));
     }
+    // The old "Licenses and credits" after "Info": its cards show under the toolbar, 240 high.
+    lince_components::parts::credits(w, row, col, crate::credits::CREDITS);
+    // The rebuild's project search, after the old buttons.
+    let k1 = k.clone();
+    look::button(w, row, look::tr_text("Search files"), move |w| toggle(w, &k1, Panel::Search));
 }
 
 /// The question a tab with unsaved edits asks before it closes, and what a file that changed on

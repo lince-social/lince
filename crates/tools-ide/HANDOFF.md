@@ -36,8 +36,9 @@ When cargo may run: `cargo check -p lince-tools-ide --tests`, then `-p lince-int
 change the file outside, connect `rust-analyzer`, quit with unsaved edits and recover them.
 
 ## Left (not built)
-1. **The folders' divider** (PARITY 4) and **the gutter** (PARITY 16): they wait on a
-   drag-resize control in `lince-controls` and on Content's code view.
+1. **The gutter** (PARITY 16) is Content's `code_gutter`; the folders' divider (PARITY 4) is built
+   (29 November, parity cleanup: drag to resize, saved as `ide.sidebar`; "Extract"; the IDE's own
+   "Licenses and credits").
 2. **Hosting the File Explorer** instead of the IDE's own tree (PARITY 3): needs `tools-files`'
    "open-file" to carry its sender, or a host callback. Until then the tree is `project.rs`.
 3. **A question at exit** for unsaved files (PARITY 28): drafts cover it up to two seconds.

@@ -20,6 +20,7 @@
 //!
 //! The Program installs the tool once ([`Ide::install`]).
 
+mod credits;
 mod lang;
 mod project;
 pub mod runs;
@@ -112,7 +113,7 @@ pub fn language_of(name: &str) -> Option<&'static str> {
 
 /// What an IDE is saved as (plain data): its folders, its tabs and which one shows, whether
 /// ignored files are listed, autosave's seconds (0, 2 or 5), each language's commands, and the
-/// monospace face its text is set in.
+/// monospace face its text is set in, and the embedded Explorer's width (0: the old 270 px).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IdeDef {
     pub roots: Vec<Root>,
@@ -122,6 +123,7 @@ pub struct IdeDef {
     pub autosave: u16,
     pub tools: Vec<(Arc<str>, LangTools)>,
     pub face: u16,
+    pub sidebar: u16,
 }
 
 struct Shared {

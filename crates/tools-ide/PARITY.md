@@ -9,7 +9,7 @@ with what it waits on). Where the code is: `tools-ide` (the tool), `components/s
 1. Built — "IDE Castle" in the store, 1,120 × 800 (P, `store::KINDS`).
 2. Built — a toolbar: Open…, Save, Save as…, Undo, Redo, Refresh, Close tab, Discard…, Recover drafts, Find, Complete, Format; Search files, Settings, Language tools, Info.
 3. Changed — the project's folders are a tree of the IDE's own (add, remove, open and close folders, a file opens in a tab), listed through a run (A). The product embedded the File Explorer; the new explorer (`tools-files`) sends "open-file" from the root with no sender, and the Program answers it with an editor of its own, so it cannot be hosted yet. Changes of files (new, rename, delete) are the File Explorer's.
-4. Left — the divider that resizes the folders' column (fixed at 270 px): no drag-resize control in `lince-controls`.
+4. Built — the 6 px accent divider resizes the embedded Explorer between 180 and 600 px when dragged (Content's held press, `World::on_held`); the width is saved with the IDE (`ide.sidebar`). The embedded Explorer's "Extract" places a File Explorer Castle with its folders at the centre of the view (`explorer::EXTRACT`).
 5. Built — a status line; every refusal says why.
 6. Built — saved with the workspace: folders, tabs, the tab that shows, ignored files, autosave, each language's commands (P). Changed — a tab's caret is kept while its document is open, not across restarts; grants come back after a restart only where the Program keeps them, and a tab whose grant is gone says so.
 7. Built — the tutorial's operations "save a file" and "inspect the language tools" are reported and may be forbidden.
@@ -56,7 +56,7 @@ with what it waits on). Where the code is: `tools-ide` (the tool), `components/s
 36. Built — "Run linter" shows what the linter writes.
 37. Built — the tools take files up to 2 MiB; an answer for an older text is dropped and says so.
 38. Built — the Info panel (`info.txt`, written for the new IDE).
-39. Built — the castle's credits (`ide/credits.rs`) are in the Program's "Licenses and credits" (`interface/src/licences.rs`): Ropey, Regex, URL, Similar, Notify, cap-std, Ignore, SHA-2 and libc beside the ones already there.
+39. Built — the castle's own "Licenses and credits" after "Info" (`src/credits.rs`, the old list without Bevy, the file dialog, Lato and the CJK face), its cards 240 high under the toolbar; the same libraries are also in the Program's list (`interface/src/licences.rs`).
 
 ## Files changed elsewhere
 40. Built — a file or folder moved or renamed in the file explorer: the tabs at or under it follow, with their unsaved edits, history and caret (P hears the Program's "source-moved"; E's `moved`). The product reserved the path before the change and refused it while a save was under way; here the move is not the IDE's to refuse.

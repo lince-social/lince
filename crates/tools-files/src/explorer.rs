@@ -81,6 +81,11 @@ pub struct Moved {
     pub to: Arc<str>,
 }
 
+/// The named event an embedded explorer (the IDE's) sends from the root when "Extract" is
+/// pressed, carrying an [`ExplorerDef`] of what it shows: the Program places a File Explorer
+/// Castle with those folders at the centre of the view (the old `Control::Extract`).
+pub const EXTRACT: &str = "extract-explorer";
+
 /// A folder the user granted: the grant's source and the folder's own name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Root {
@@ -957,6 +962,15 @@ impl Store {
     pub fn roots(&self, w: &World, item: ItemId) -> Option<Signal<Rc<Vec<Root>>>> {
         self.kept.get(w, item).map(|k| k.roots)
     }
+
+    /// The embedded explorer of `item`, the column [`embedded`] returned, is `width` wide now
+    /// (the IDE's divider dragged).
+    pub fn set_width(&self, w: &mut World, item: ItemId, col: NodeIdx, width: f32) {
+        if let Some(k) = self.kept.get(w, item) {
+            k.width.set(Some(width));
+        }
+        w.set_layout(col, look::column_layout().w(Sizing::Fixed(width)).h(Sizing::Fill(1.0)).gap(look::CASTLE_GAP).clip());
+    }
 }
 
 fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &ExplorerDef) {
@@ -1114,6 +1128,15 @@ fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
         w.set(k.ignored, !on);
         refresh(w, &k);
     });
+    // Embedded (the IDE's), "Extract" places a File Explorer Castle with the same folders.
+    if cx.k.width.get().is_some() {
+        let k = cx.k.clone();
+        look::button(w, row, look::tr(look::Tr::Extract), move |w| {
+            let def = ExplorerDef { roots: w.peek(k.roots).map(|r| (*r).clone()).unwrap_or_default(), grid: w.peek(k.grid).unwrap_or(false), ignored: w.peek(k.ignored).unwrap_or(false) };
+            let (root, name) = (w.rt.root(), w.rt.event_name(EXTRACT));
+            w.emit(root, name, Rc::new(def));
+        });
+    }
 }
 
 /// The list (FE10–FE16): rebuilt when the view or its cells per row change, its length following

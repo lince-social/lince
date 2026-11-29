@@ -1,7 +1,7 @@
 //! The real KMS device: [`KmsDevice`] over the kernel's ioctls through `drm-ffi` (the raw,
 //! safe wrappers Smithay's DRM backend is built on; DECISIONS.md H-02).
 //!
-//! The one `unsafe` here maps dumb buffers (the cursor image and the check tool's frames).
+//! The one `unsafe` here maps dumb buffers (the cursor image and `DumbScanout`'s frames).
 
 use super::commit::{AtomicRequest, CommitFlags};
 use super::device::{DumbBuffer, FbPlanes, FlipEvent, KmsDevice, Pixels, parse_events};

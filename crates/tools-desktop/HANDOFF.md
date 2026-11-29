@@ -162,7 +162,7 @@ connected devices) and the one that holds this section (the helpers' line, the l
   and `Host::absolute_devices` (a default method: `None` for every other host) names the touch
   screens and tablets; `Stage::absolute_devices` passes it on, `StageSide::devices` brings it to
   the page with the outputs. Data only: nothing is decided from it.
-- **Only the owner can check it, on a TTY:** no agent may start the physical session. To check:
+- **Only the owner can check it, in a real Park session:** no agent may start the physical session. To check:
   the section's line counts the devices; unplugging one and "Refresh connected devices" drops it.
 
 ### The helpers' line (`control/presentation.rs`)

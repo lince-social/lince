@@ -15,12 +15,6 @@ path = "src/lib.rs"
 name = "drm-probe"
 path = "src/bin/drm-probe.rs"
 
-# The check the owner runs on a free virtual terminal: session, mode sets, page flips at the
-# refresh rate, the cursor plane, input, VT switching and hot-plug, without the Stage's GPU side.
-[[bin]]
-name = "drm-check"
-path = "src/bin/drm-check.rs"
-
 [dependencies]
 # the Host trait and the Stage's input types
 lince-stage = { path = "../stage" }

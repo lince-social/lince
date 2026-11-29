@@ -13,7 +13,7 @@
 //! Stage's deadline then asks for the mode before, which brings the connector back through the
 //! same path.
 //!
-//! Never run: the owner's check on a TTY is its first run (`HANDOFF.md`, "Never run").
+//! Never run: the owner's real Park session is its first run (`HANDOFF.md`, "Never run").
 
 use super::DrmHost;
 use super::slot::SlotState;

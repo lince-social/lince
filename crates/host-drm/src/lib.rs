@@ -1,5 +1,5 @@
-//! The physical-session host of the interface core (package B5): the program running on a
-//! TTY as the desktop, directly on KMS (design: `04-tuned-architecture.md` §2, `04c` C4 step 11,
+//! The physical-session host of the interface core (package B5): the program running as the
+//! desktop on the displays (`lince --park`), directly on KMS (design: `04-tuned-architecture.md` §2, `04c` C4 step 11,
 //! C7, C10; `05c`, `05m` §6 and §8).
 //!
 //! ```text
@@ -44,7 +44,7 @@
 //! | [`worker`] | the helper thread for probes and mode sets |
 //! | [`config`] | `LINCE_DRM_*` settings |
 //!
-//! Decisions are in `DECISIONS.md`; the owner's check on a TTY in `TRY-ON-A-TTY.md`.
+//! Decisions are in `DECISIONS.md`; the owner tries the host in a real Park session (`HANDOFF.md`).
 
 #![deny(unsafe_code)]
 

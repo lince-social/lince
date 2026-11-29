@@ -231,7 +231,7 @@ Compositor's one-off's):
   `Host::set_absolute_preferences`; `crates/host-drm`: `input/mod.rs` (`AbsoluteMap`,
   `device_identity`, `device_key`, `tool_pointer_button`), `input/libinput.rs` (the device's key on
   touch and tablet events), `host/mod.rs` (`map_absolute`, `warp_pointer`, `output_origin`).
-  **Only the owner can check this, on a TTY with a touch screen or a tablet:** nothing here was
+  **Only the owner can check this, in a real Park session with a touch screen or a tablet:** nothing here was
   run, and the nested host has no such devices. A device's identity is its libinput name with
   `vvvv:pppp`; nothing lists the identities to the user yet.
 
@@ -1151,7 +1151,7 @@ the display's rate on overlay planes (DR-86), the wake attribution, winit's noti
 pictures' level of detail (DR-88), Mesa's disk-cache threads explained and kept. The virtual clock's
 stepped test flake was fixed by shell's DS-82. The queue now:
 
-1. **The owner's TTY run** (`crates/host-drm/TRY-ON-A-TTY.md`, main's guide): with mpv or a game
+1. **The owner's real Park session**: with mpv or a game
    (a window declaring video or game, or drawing at the display's rate) the record should show
    `with overlays` above 0 on its output and the Stage's `overlay_frames` rising with the program's
    frames; a full-screen opaque window `direct scan-out` above 0. What it shows decides the next plane

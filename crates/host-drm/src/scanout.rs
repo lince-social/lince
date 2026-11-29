@@ -5,8 +5,8 @@
 //! [`ScanoutAllocator`] is the seam:
 //! - [`GpuScanout`]: images on the Stage's Vulkan device (Stage · render's `ScanoutImage`),
 //!   exported as dmabufs with a modifier the primary plane accepts. The real one.
-//! - [`DumbScanout`]: linear CPU buffers on the KMS device, for the TTY check that runs without
-//!   the Stage (its frames are painted by the check itself).
+//! - [`DumbScanout`]: linear CPU buffers on the KMS device, for frames painted without the
+//!   Stage (no user of it remains since the TTY check was removed).
 //! - tests use a recording allocator.
 
 use crate::kms::device::{DumbBuffer, KmsDevice, import_dmabuf_fb};
@@ -140,7 +140,7 @@ impl ScanoutAllocator for GpuScanout {
     }
 }
 
-/// Linear CPU buffers on the KMS device (the TTY check).
+/// Linear CPU buffers on the KMS device (frames painted on the CPU).
 #[derive(Debug, Default)]
 pub struct DumbScanout {
     bufs: HashMap<u64, DumbBuffer>,

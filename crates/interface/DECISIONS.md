@@ -1360,7 +1360,7 @@ requirement needs it).
   floor read only, host-drm's H-26). The floor is never set by lince-interface: the session's unit
   sets it (`05u` #41). Never run here: the owner's live desktop owns the displays. It is checked
   by building, by host-drm's mock tests and by the nested and headless paths unchanged. The
-  owner's TTY check is `crates/host-drm/scripts/try-on-a-tty.sh interface [--priority]`.
+  owner tries it in a real Park session.
 
 - **P-69 — The boards in the program: installed, their notification elements as defaults, their
   tools from the store with their view state saved** (`main`'s round 11, item 1; Boards' API and

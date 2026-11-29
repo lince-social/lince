@@ -5611,7 +5611,7 @@ differently from what it says; **interim** something that stands in until a late
     (`refresh_surface_flags`, O(the window's surfaces)); a change rewrites the record and redraws
     the surface. XRGB views already read alpha as one (their swizzle); the flag changes nothing
     there.
-  - **What the owner's TTY run shows** (host-drm's `TRY-ON-A-TTY.md`): only a window whose program
+  - **What the owner's real Park session shows**: only a window whose program
     says it shows a video or a game (`wp_content_type_v1`) is an overlay candidate; such a window
     in an ARGB buffer with an opaque region now rides an overlay plane (`with overlays` above 0 in
     the host's `output` lines, the Stage's `overlay_frames` rising with the program's frames, the

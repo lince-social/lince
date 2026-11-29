@@ -2,7 +2,7 @@
 
 The physical-session host of Lince's interface core: package B5 of `05s-work-items.md`,
 built by the Seat workstream (`07-workstreams.md`). It runs the Stage on the real displays from
-a TTY, with no other compositor below it:
+the displays (`lince --park`), with no other compositor below it:
 - libseat for devices without root and for VT switching;
 - KMS atomic commits with one clock per output, taken from page-flip events;
 - libinput for input, udev for hot-plug;
@@ -11,7 +11,7 @@ a TTY, with no other compositor below it:
 Design sources: `04-tuned-architecture.md` §2, `04c` C4 step 11, C7, C10, C12.4; `02a`
 §1.1–1.2; `05c`; `05m` §6, §8. Every choice the design leaves open is in
 [`DECISIONS.md`](DECISIONS.md) (H-01 … H-23) with the proposals for the Host trait (P-1 … P-11).
-The owner's check on the displays is [`TRY-ON-A-TTY.md`](TRY-ON-A-TTY.md).
+The owner tries it in a real Park session ("Never run" below).
 
 ## Round of 27 November: park mode's GPU optimisations (Seat, with main's one-off)
 
@@ -25,7 +25,6 @@ they are almost free in GPU wear. What this round built:
 | `lince-interface window --host drm` (the Program's P-68, under main's one-off) | `crates/interface` | wired; never run here. Built, mock tests and the nested and headless paths unchanged |
 | `CAP_SYS_NICE` at start, never passed on; children at the base nice (P-66, P-67) | `crates/interface/src/caps.rs`, `launch.rs` | built; `tests/children.rs` |
 | The park module's `gpu.priority`, `gpu.efficientFloor`, `gpu.floorGroup` | `institute/packaging/linux/park-module.nix` | evaluated (nothing built or switched) |
-| The owner's TTY check of all of it | `scripts/try-on-a-tty.sh interface [N] [--priority]`, `TRY-ON-A-TTY.md` "The whole interface" | written; for the owner |
 
 Tests: `cargo test -p lince-host-drm` 106 pass.
 
@@ -42,14 +41,13 @@ Tests: `cargo test -p lince-host-drm` 106 pass.
 | Probe | `kms/probe.rs`, `bin/drm-probe.rs` | read-only, without master; run on the reference machine (fixture `fixtures/reference-laptop.json`) |
 | Host | `host/mod.rs`, `host/slot.rs` | `DrmHost`: start (probe, assign, rings with modifier tiers tested by the kernel, one blocking mode set), frames, flips into the clock, busy and refused commits, VT pause and resume, hot-plug; the Stage's host events (`Presentable`, `OutputChanged`, `Session`, `Touch`, `TouchFrame`, `Tablet`, `Lid`) and trait methods (`present_cursor`, `switch_session`, `set_leds`, `vblank_time`) |
 | Plane step | `host/planes.rs` | direct scan-out of a full-screen opaque program buffer; overlay planes in composed frames; kernel tests cached by shape; framebuffer cache of program buffers; release at the replacing flip |
-| Scan-out rings | `scanout.rs` | `GpuScanout` (Stage · render's `ScanoutImage`, committed in a0e0defa / fa9c112c), `DumbScanout` (CPU, for the check) |
+| Scan-out rings | `scanout.rs` | `GpuScanout` (Stage · render's `ScanoutImage`, committed in a0e0defa / fa9c112c), `DumbScanout` (CPU frames) |
 | Cursor | `cursor.rs` | two ARGB8888 images per output: the built-in arrow, then the Stage's images (`CursorUpdate::Image`) in the idle buffer, with larger buffers when needed |
 | Input | `input/mod.rs`, `input/layout.rs`, `input/libinput.rs` | libinput as `RawInput`; keys by evdev code (deduplicated across keyboards); relative motion with deltas; scroll frames; gestures; the pointer's plane across outputs; the host's own keys (VT switching, emergency exit); touch points, tablet tools (pressure, tilt, rotation) and the lid as host events of their own; keyboard LEDs |
 | Session | `session/` | libseat (logind or seatd) |
 | Hot-plug | `hotplug.rs` | udev monitor; primary GPU (`boot_vga`) |
 | Helper thread | `worker.rs` | forced probes and mode sets off the Stage thread |
 | Config | `config.rs` | `LINCE_DRM_*` |
-| TTY check | `bin/drm-check.rs`, `scripts/try-on-a-tty.sh` | the host without the Stage, on the real displays |
 
 **Tested:** 96 unit tests (`cargo test -p lince-host-drm`, list below) run every rule against a
 recording KMS device, a scripted session, input and hot-plug, and a fake allocator
@@ -81,13 +79,13 @@ What the tests cover:
 - the input mapping (keys, motion, buttons, scroll frames, gestures, touch points, tablet tools,
   the lid), the layout, the configuration, the keymap.
 
-**Measured:** nothing on the displays yet. That needs the owner on a TTY (`TRY-ON-A-TTY.md`):
+**Measured:** nothing on the displays yet. That is the owner's, in a real Park session:
 nothing here may take DRM master while the desktop runs. The read-only probe ran (H-22,
 `DECISIONS.md` "Probe of the reference machine").
 
 **Wired (27 November):** `lince-interface window --host drm` calls `lince_host_drm::open` on the
-raised Stage thread (the Program's P-68). Never run on this machine: the owner's TTY check
-(`TRY-ON-A-TTY.md`, "The whole interface") is its first run.
+raised Stage thread (the Program's P-68). Never run on this machine: the owner's real Park
+session is its first run.
 
 ## How to build, test, run
 
@@ -98,9 +96,6 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-seat CARGO_BUIL
   .agents/reports/interface-architecture/tools/cargo-guarded.sh seat test -p lince-host-drm
 nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-seat CARGO_BUILD_JOBS=2 \
   .agents/reports/interface-architecture/tools/cargo-guarded.sh seat clippy -p lince-host-drm --all-targets
-crates/host-drm/scripts/try-on-a-tty.sh build     # optimised drm-check and drm-probe
-crates/host-drm/scripts/try-on-a-tty.sh probe     # read-only, safe inside the desktop
-crates/host-drm/scripts/try-on-a-tty.sh run       # on a free virtual terminal only
 ```
 
 ## Public API
@@ -163,8 +158,8 @@ Crates it talks to:
    all taken waits for the next start.
 3. **Stylus buttons** have no route in the Stage yet (H-11): they are counted and dropped.
 4. **On hardware, unverified:** CCS scan-out from Vulkan-made images; EBUSY behaviour beside the
-   helper thread's mode sets; the 0.75 ms cursor lead; hot-plug through udev. The TTY check
-   covers all but CCS, which needs `lince-interface --host drm`.
+   helper thread's mode sets; the 0.75 ms cursor lead; hot-plug through udev. The owner tries
+   them in a real Park session.
 5. **The plane step's Stage side does not exist yet.** It needs: choosing candidates (opaque,
    axis-aligned, nothing composed above), skipping composition for a direct frame, leaving
    overlay surfaces out of the draw list and out of the damage, and giving buffers back from
@@ -191,8 +186,8 @@ November: the tests cover every row. P-11 is routed to Stage · render after H2.
 
 ## Next steps, in order
 
-1. The owner runs `TRY-ON-A-TTY.md`: the check (`run`), then the whole interface (`interface`, without
-   and with `--priority`). Read the logs and the run records: flip intervals, missed vblanks,
+1. The owner tries a real Park session (without and with the park module's `gpu.priority`).
+   Read the logs and the run records: flip intervals, missed vblanks,
    stats; the GPU queue's priority, the threads' and the launched programs' nice values and
    capabilities; direct and overlay frames; the floor. Fix what they show.
 2. Stage · render's side of H-25: offer ARGB and ABGR program buffers whose opaque region covers
@@ -208,7 +203,7 @@ November: the tests cover every row. P-11 is routed to Stage · render after H2.
    `channels()`). Begun and set aside at the coordinator's stop: it is not in the tree.
 5. Stage · render's side of the plane step (P-11). Measure a full-screen video and a windowed
    video: GPU time should drop to zero in the direct case.
-6. Measure on the TTY under the workloads (`05-staged-plan.md` "Priority"): flip intervals, late
+6. Measure in a Park session under the workloads (`05-staged-plan.md` "Priority"): flip intervals, late
    frames in a row, input-to-light with the cursor plane, VRR on a capable monitor.
 7. Later:
    - HDR and 10-bit scan-out (`XRGB2101010` is on the planes);
@@ -252,7 +247,7 @@ machine: the live desktop owns the display.
 ## Never run
 
 What the port of 28 November changed on the physical session's path. **None of it was compiled
-or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one at a time.
+or run**; the owner tries these paths in a real Park session, one at a time.
 
 1. **Ctrl+Alt+Backspace now ends the session.** The host's code is unchanged (it sent
    `HostEvent::Close` and printed a line, and nothing read the request). The Program now takes
@@ -271,7 +266,7 @@ or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one a
      `DrmHost::magnify_output`.
    - **With no magnification ever asked, no commit differs from before.** A saved
      magnification is asked at start (`park.json`, `outputs.<name>.magnification`), so for
-     the first TTY runs keep that key out of the file, or check it on purpose.
+     the first Park sessions keep that key out of the file, or check it on purpose.
    - To check: in the session, run "Increase display magnification" (the palette:
      `/accessibility/magnification-increase`) with the pointer on a display. Expected: the
      picture enlarges by a quarter around the pointer and follows it; the cursor's tip points

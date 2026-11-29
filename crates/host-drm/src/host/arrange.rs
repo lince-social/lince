@@ -41,7 +41,7 @@
 //! before, and only then calls here. Scale, place and adaptive sync are also the user's saved
 //! choices, given at start by the configuration and here while running.
 //!
-//! Never run: the owner's check on a TTY is its first run (`HANDOFF.md`, "Never run").
+//! Never run: the owner's real Park session is its first run (`HANDOFF.md`, "Never run").
 
 use super::DrmHost;
 use super::slot::{Slot, SlotState};

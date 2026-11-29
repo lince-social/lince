@@ -25,7 +25,7 @@ settle
 snapshot "02-placed-in-edit-mode"
 # 03: edit mode off.
 edit off
-settle
+settle 4
 snapshot "03-placed-default"
 # 04: edit mode, the component selected (a press on it).
 edit on

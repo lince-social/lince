@@ -50,7 +50,7 @@ pub const OPEN_RECORD: &str = "trust-open-record";
 pub const OPEN: &str = "trust-open";
 
 /// The size a new Trust Castle is placed at, in logical px.
-pub const SIZE: [f32; 2] = [620.0, 760.0];
+pub const SIZE: [f32; 2] = [520.0, 540.0];
 
 /// What a native item of the Trust tools is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

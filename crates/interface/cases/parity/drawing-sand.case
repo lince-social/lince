@@ -19,8 +19,8 @@ type "Drawing"
 settle
 snapshot "01-store-entry"
 # 02: its store entry pressed: placed at its default size, still in edit mode.
-click button "Drawing"
-wait for group "Drawing"
+click button "Drawing Sand"
+wait for group "Drawing Sand"
 settle
 snapshot "02-placed-in-edit-mode"
 # 03: edit mode off.
@@ -29,7 +29,7 @@ settle
 snapshot "03-placed-default"
 # 04: edit mode, the component selected (a press on it).
 edit on
-click group "Drawing"
+click group "Drawing Sand"
 settle
 snapshot "04-selected-edit-mode"
 # 05: the action bar's Layout.
@@ -43,6 +43,6 @@ snapshot "06-record-properties"
 # 07: edit mode off, a click at its centre.
 edit off
 settle 2
-click group "Drawing"
+click group "Drawing Sand"
 settle
 snapshot "07-clicked-centre"

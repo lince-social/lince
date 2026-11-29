@@ -22,19 +22,19 @@ mod drawing;
 pub(crate) mod surface;
 pub const DRAWING: &str = "spaces.drawing";
 pub const DRAWING_ENTRY: store::Entry = store::Entry {
-    kind: DRAWING, name: "Drawing", description: "Draw, edit and insert native strokes into a Record.", size: [680.,520.],
+    kind: DRAWING, name: "Drawing Sand", description: "Draw, copy and export", size: [680.,610.],
     group: lince_tools_workspace::model::StoreGroup::Sands,
 };
 pub const FREEDOOM: &str = "spaces.freedoom";
 pub const FREEDOOM_ENTRY: store::Entry = store::Entry {
-    kind: FREEDOOM, name: "Freedoom", description: "Play the bundled Freedoom game.", size: [640.,520.],
+    kind: FREEDOOM, name: "Freedoom", description: "Play Freedoom locally with keyboard controls.", size: [520.,540.],
     group: lince_tools_workspace::model::StoreGroup::Sands,
 };
 pub const SIMULATION: &str = "spaces.simulation";
 pub const SIMULATION_ENTRY: store::Entry = store::Entry {
     kind: SIMULATION,
     name: "Simulation Castle",
-    description: "Step through a scenario, compare outcomes and inspect the evidence.",
+    description: "Prepare a seed and events, run headless Cells, and inspect or replay the result.",
     size: [1000., 800.],
     group: lince_tools_workspace::model::StoreGroup::Castles,
 };
@@ -50,7 +50,7 @@ pub const SHADER: &str = "spaces.shader";
 pub const SHADER_ENTRY: store::Entry = store::Entry {
     kind: SHADER,
     name: "Shader Castle",
-    description: "Edit and preview the shader effects of a Record.",
+    description: "Edit and preview a Record's typed WGSL extension, rules and input mappings.",
     size: [920.0, 900.0],
     group: lince_tools_workspace::model::StoreGroup::Castles,
 };
@@ -58,18 +58,18 @@ pub const CONFIGURATION: &str = "spaces.configuration";
 pub const CELL_ENTRY: store::Entry = store::Entry {
     kind: CONFIGURATION,
     name: "Configuration",
-    description: "Cell identity, discovery, storage and contacts.",
-    size: [640.0, 600.0],
+    description: "Cell identity, discovery, storage, and contacts.",
+    size: [520.0, 540.0],
     group: lince_tools_workspace::model::StoreGroup::Sands,
 };
 pub const VISIBILITY: &str = "spaces.visibility";
 const SIZE: [f32; 2] = [520.0, 540.0];
 pub const ENTRY: store::Entry = store::Entry {
     kind: VISIBILITY,
-    name: "Visibility Castle",
-    description: "Review and edit who can access a Record, saved place or live location.",
+    name: "Visibility",
+    description: "Compose Organ and proximity rules for Record data, saved places, and live locations.",
     size: SIZE,
-    group: lince_tools_workspace::model::StoreGroup::Castles,
+    group: lince_tools_workspace::model::StoreGroup::Sands,
 };
 pub const TOOLS: store::ToolKinds = store::ToolKinds {
     is_kind: |kind| matches!(kind, crate::demeter::KIND | VISIBILITY | CONFIGURATION | SHADER | MAP | SIMULATION | FREEDOOM | DRAWING | surface::KIND),

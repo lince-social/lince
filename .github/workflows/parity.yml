@@ -1,0 +1,462 @@
+name: Parity tests
+
+# Parallel test runs for the interface parity work: each job builds and tests one group of crates
+# on lavapipe (software Vulkan). Builds and tests only: nothing is published or deployed.
+on:
+  push:
+    branches:
+      - parity
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+
+jobs:
+  group:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: content-controls-components
+            kind: test
+            packages: lince-content lince-controls lince-components
+          - name: stage-wire-dynamics
+            kind: test
+            packages: lince-stage lince-wire lince-dynamics
+          - name: records-insight-boards
+            kind: test
+            packages: lince-tools-records lince-tools-insight lince-tools-boards
+          - name: life-instinct-workspace-sands
+            kind: test
+            packages: lince-tools-life lince-tools-instinct lince-tools-workspace lince-tools-sands
+          - name: files-ide-media-fiote-sync-spaces-trust-desktop
+            kind: test
+            packages: lince-tools-files lince-tools-ide lince-tools-media lince-tools-fiote lince-tools-sync lince-tools-spaces lince-tools-trust lince-tools-desktop
+          - name: interface
+            kind: test
+            packages: lince-interface
+            targets: --lib --bins --tests
+            # lince-interface depends on every other group's crates: its compiled inputs seed the
+            # shared test cache that every test job restores.
+            save: true
+          - name: workspace-check
+            kind: check
+            save: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GROUP: ${{ matrix.name }}
+      KIND: ${{ matrix.kind }}
+      PACKAGES: ${{ matrix.packages }}
+      TARGETS: ${{ matrix.targets }}
+      # One shared cache for the test jobs and one for the check job, so the parity runs keep two
+      # cache entries in all and never crowd out the release caches of build.yml.
+      CACHE_SCOPE: ${{ matrix.kind == 'check' && 'parity-check' || 'parity-test' }}
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+
+      # System libraries, mold, and the RUSTC_WORKSPACE_WRAPPER that compiles workspace crates
+      # with -Zhigher-ranked-assumptions=yes on the pinned toolchain (the engine crate needs it).
+      - uses: ./.github/actions/linux-build
+
+      - name: Software Vulkan and test environment
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools
+          icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n1)
+          test -n "$icd"
+          # Warnings are reported in the summary, not turned into build failures, so a warning
+          # never hides the test results.
+          echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
+          echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+          echo "LINCE_STAGE_CACHE_DIR=$RUNNER_TEMP/stage-cache" >> "$GITHUB_ENV"
+          for directory in data config cache state runtime; do
+            mkdir -p "$RUNNER_TEMP/xdg/$directory"
+          done
+          chmod 700 "$RUNNER_TEMP/xdg/runtime"
+          {
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg/data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg/config"
+            echo "XDG_CACHE_HOME=$RUNNER_TEMP/xdg/cache"
+            echo "XDG_STATE_HOME=$RUNNER_TEMP/xdg/state"
+            echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg/runtime"
+          } >> "$GITHUB_ENV"
+          VK_DRIVER_FILES=$icd vulkaninfo --summary 2>&1 | head -n 40 || true
+
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: ${{ env.CACHE_SCOPE }}
+
+      - name: Build
+        id: build
+        run: |
+          set -uo pipefail
+          mkdir -p target/parity
+          if [ "$KIND" = check ]; then
+            cargo check --locked --workspace --all-targets --keep-going \
+              --message-format=json-render-diagnostics 2>&1 >target/parity/build.json | tee target/parity/build.log
+            exit "${PIPESTATUS[0]}"
+          fi
+          packages=()
+          for package in $PACKAGES; do packages+=(-p "$package"); done
+          # shellcheck disable=SC2086
+          cargo test --locked --no-run --no-fail-fast "${packages[@]}" $TARGETS \
+            --message-format=json-render-diagnostics 2>&1 >target/parity/build.json | tee target/parity/build.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Save compiled inputs
+        if: ${{ !cancelled() && matrix.save && steps.build.outcome == 'success' && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
+
+      - name: Drop older parity caches
+        if: ${{ !cancelled() && matrix.save && steps.build.outcome == 'success' && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_KEY: ${{ steps.cache.outputs.key }}
+        run: |
+          set -euo pipefail
+          prefix="rust-inputs-v3-${RUNNER_OS}-${RUNNER_ARCH}-${CACHE_SCOPE}-"
+          gh cache list --ref "$GITHUB_REF" --key "$prefix" --limit 100 --json id,key \
+            --jq '.[] | "\(.id) \(.key)"' | while read -r id key; do
+            if [ "$key" != "$NEW_KEY" ]; then
+              echo "Deleting older parity cache $id"
+              gh cache delete "$id" || true
+            fi
+          done
+
+      - name: Test
+        id: test
+        if: ${{ !cancelled() && matrix.kind == 'test' }}
+        timeout-minutes: 60
+        run: |
+          set -uo pipefail
+          unset DISPLAY WAYLAND_DISPLAY
+          status=0
+          if [ "${{ steps.build.outcome }}" = success ]; then
+            packages=()
+            for package in $PACKAGES; do packages+=(-p "$package"); done
+            # shellcheck disable=SC2086
+            cargo test --locked --no-fail-fast "${packages[@]}" $TARGETS 2>&1 | tee target/parity/test.log
+            status=${PIPESTATUS[0]}
+          else
+            # A crate of the group did not compile: test the others one by one.
+            : > target/parity/test.log
+            for package in $PACKAGES; do
+              # shellcheck disable=SC2086
+              cargo test --locked --no-fail-fast -p "$package" $TARGETS 2>&1 | tee -a target/parity/test.log
+              [ "${PIPESTATUS[0]}" = 0 ] || status=1
+            done
+          fi
+          exit "$status"
+
+      - name: Summarize
+        id: summary
+        if: ${{ !cancelled() }}
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          # Tests confirmed to fail on CI only because the runner has no seat, display, audio,
+          # camera or GPU: one name (or `package::name`) per line.
+          KNOWN_ENVIRONMENT: |
+        run: |
+          python3 -B - <<'PYTHON'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          out = Path("target/parity")
+          out.mkdir(parents=True, exist_ok=True)
+          group = os.environ["GROUP"]
+          known = {line.strip() for line in os.environ.get("KNOWN_ENVIRONMENT", "").splitlines() if line.strip()}
+          environment_pattern = re.compile(
+              r"(?i)(no (suitable |compatible )?(gpu |vulkan )?adapter|adapter not found|"
+              r"ERROR_INITIALIZATION_FAILED|ERROR_INCOMPATIBLE_DRIVER|no vulkan|failed to (create|load) (a )?vulkan|"
+              r"WAYLAND_DISPLAY|\bDISPLAY\b|wayland|x11|xcb|libseat|\bseat\b|logind|/dev/dri|/dev/input|"
+              r"drm master|\balsa\b|pulseaudio|pipewire|no (audio|output|input) device|camera|/dev/video|v4l|"
+              r"dbus|org\.freedesktop|XDG_RUNTIME_DIR|udev)"
+          )
+
+          def package_name(package_id):
+              if "#" in package_id:
+                  source, fragment = package_id.split("#", 1)
+                  if "@" in fragment:
+                      return fragment.split("@", 1)[0]
+                  return source.rstrip("/").rsplit("/", 1)[-1]
+              return package_id.split()[0]
+
+          executables = {}
+          build_json = out / "build.json"
+          if build_json.exists():
+              for line in build_json.read_text(errors="replace").splitlines():
+                  try:
+                      message = json.loads(line)
+                  except ValueError:
+                      continue
+                  if message.get("reason") == "compiler-artifact" and message.get("executable"):
+                      executables[os.path.basename(message["executable"])] = (
+                          package_name(message["package_id"]),
+                          message["target"]["name"],
+                      )
+
+          compile_errors = []
+          warnings = 0
+          build_log = out / "build.log"
+          if build_log.exists():
+              lines = build_log.read_text(errors="replace").splitlines()
+              for index, line in enumerate(lines):
+                  if re.match(r"^warning(\[.*?\])?: ", line) and "generated" not in line and "unused manifest key" not in line:
+                      warnings += 1
+                  match = re.match(r"^error(\[E\d+\])?: (.*)$", line)
+                  if not match:
+                      continue
+                  text = match.group(2)
+                  if text.startswith(("could not compile", "aborting due to")) or text.startswith("failed to compile"):
+                      continue
+                  location = ""
+                  for following in lines[index + 1:index + 6]:
+                      found = re.match(r"^\s*--> (.*)$", following)
+                      if found:
+                          location = found.group(1)
+                          break
+                  compile_errors.append({"error": (match.group(1) or "") + " " + text, "location": location})
+              crates = [m.group(1) + " (" + m.group(2) + ")" for m in (re.match(r"^error: could not compile `(.+?)` \((.+?)\)", l) for l in lines) if m]
+          else:
+              crates = []
+
+          packages = {}
+          failures = []
+          crashes = []
+          incomplete = None
+          test_log = out / "test.log"
+          if test_log.exists():
+              lines = test_log.read_text(errors="replace").splitlines()
+              current = ("?", "?")
+              finished = True
+              blocks = {}
+              index = 0
+              while index < len(lines):
+                  line = lines[index]
+                  running = re.match(r"^\s+Running (.+?) \((\S+)\)\s*$", line)
+                  doc = re.match(r"^\s+Doc-tests (\S+)\s*$", line)
+                  if running:
+                      binary = os.path.basename(running.group(2))
+                      current = executables.get(binary, (binary.rsplit("-", 1)[0], running.group(1)))
+                      finished = False
+                  elif doc:
+                      current = (doc.group(1).replace("_", "-"), "doc-tests")
+                      finished = False
+                  header = re.match(r"^---- (.+?) stdout ----$", line)
+                  if header:
+                      body = []
+                      index += 1
+                      while index < len(lines) and not re.match(r"^(---- .+ stdout ----|failures:|successes:)$", lines[index]):
+                          body.append(lines[index])
+                          index += 1
+                      blocks[(current, header.group(1))] = body
+                      continue
+                  result = re.match(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", line)
+                  if result:
+                      counts = packages.setdefault(current[0], {"passed": 0, "failed": 0, "ignored": 0})
+                      counts["passed"] += int(result.group(1))
+                      counts["failed"] += int(result.group(2))
+                      counts["ignored"] += int(result.group(3))
+                      finished = True
+                  failed = re.match(r"^test (.+?) \.\.\. FAILED$", line)
+                  if failed:
+                      failures.append({"package": current[0], "target": current[1], "test": failed.group(1)})
+                  crashed = re.match(r"^error: test failed, to rerun pass `(.+?)`", line)
+                  if crashed:
+                      cause = ""
+                      for following in lines[index + 1:index + 4]:
+                          if "process didn't exit successfully" in following:
+                              cause = re.sub(r"^.*` \(", "(", following.strip())
+                      if cause and "exit status: 101" not in cause:
+                          crashes.append({"package": current[0], "target": current[1], "rerun": crashed.group(1), "cause": cause})
+                  index += 1
+              if not finished:
+                  incomplete = {"package": current[0], "target": current[1]}
+              for failure in failures:
+                  body = blocks.get(((failure["package"], failure["target"]), failure["test"]), [])
+                  message = ""
+                  for position, text in enumerate(body):
+                      if "panicked at" in text:
+                          rest = [t.strip() for t in body[position + 1:] if t.strip()]
+                          message = rest[0] if text.rstrip().endswith(":") and rest else text.split("panicked at", 1)[1].strip()
+                          if message.startswith("assertion") and len(rest) > 1:
+                              message += " " + " ".join(rest[1:3])
+                          break
+                  if not message:
+                      message = next((t.strip() for t in body if t.strip()), "")
+                  failure["message"] = message[:300]
+                  text = "\n".join(body)
+                  name = failure["test"]
+                  if name in known or f'{failure["package"]}::{name}' in known:
+                      failure["environment"] = "known"
+                  else:
+                      found = environment_pattern.search(text)
+                      failure["environment"] = ("possible: " + found.group(0)) if found else None
+
+          code_failures = [f for f in failures if not f["environment"]]
+          summary = {
+              "group": group,
+              "kind": os.environ["KIND"],
+              "build": os.environ.get("BUILD_OUTCOME"),
+              "tests": os.environ.get("TEST_OUTCOME"),
+              "packages": packages,
+              "failures": failures,
+              "crashes": crashes,
+              "incomplete": incomplete,
+              "compile_errors": compile_errors,
+              "failed_crates": crates,
+              "warnings": warnings,
+          }
+          (out / "summary.json").write_text(json.dumps(summary, indent=2))
+
+          md = [f"## {group}", ""]
+          md.append(f"Build: **{summary['build']}**, tests: **{summary['tests'] or 'not run'}**, warnings: {warnings}")
+          md.append("")
+          if crates:
+              md.append("### Did not compile")
+              md += [f"- `{c}`" for c in crates]
+              md += [f"  - {e['error'].strip()} — `{e['location']}`" for e in compile_errors[:30]]
+              md.append("")
+          if packages:
+              md.append("| Crate | Passed | Failed | Ignored |")
+              md.append("|---|---|---|---|")
+              for name, counts in sorted(packages.items()):
+                  md.append(f"| {name} | {counts['passed']} | {counts['failed']} | {counts['ignored']} |")
+              md.append("")
+          if code_failures:
+              md.append("### Failing tests")
+              md += [f"- `{f['package']}` `{f['target']}` **{f['test']}** — {f['message']}" for f in code_failures]
+              md.append("")
+          environmental = [f for f in failures if f["environment"]]
+          if environmental:
+              md.append("### Failing on CI's environment (no seat, display, audio, camera or GPU), not counted as code failures")
+              md += [f"- `{f['package']}` **{f['test']}** ({f['environment']}) — {f['message']}" for f in environmental]
+              md.append("")
+          if crashes:
+              md.append("### Test binaries that crashed")
+              md += [f"- `{c['package']}` `{c['rerun']}` {c['cause']}" for c in crashes]
+              md.append("")
+          if incomplete:
+              md.append(f"### Incomplete: the log ends inside `{incomplete['package']}` `{incomplete['target']}` (timeout or hang)")
+              md.append("")
+          (out / "summary.md").write_text("\n".join(md) + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
+              handle.write("\n".join(md) + "\n")
+          verdict = "fail" if (code_failures or crates or crashes or incomplete or summary["build"] != "success") else "pass"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as handle:
+              handle.write(f"verdict={verdict}\n")
+          PYTHON
+
+      - name: Upload test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-${{ matrix.name }}
+          path: |
+            target/parity/summary.json
+            target/parity/summary.md
+            target/parity/build.log
+            target/parity/test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verdict
+        if: ${{ !cancelled() }}
+        env:
+          VERDICT: ${{ steps.summary.outputs.verdict }}
+        run: test "$VERDICT" = pass
+
+  summary:
+    name: summary
+    needs: group
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parity-*
+          path: parity
+      - name: Failing tests by crate
+        run: |
+          python3 -B - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          summaries = [json.loads(p.read_text()) for p in sorted(Path("parity").glob("*/summary.json"))]
+          md = ["# Parity run", ""]
+          md.append("| Job | Build | Tests | Passed | Failed | Environment | Warnings |")
+          md.append("|---|---|---|---|---|---|---|")
+          by_crate = {}
+          for s in summaries:
+              passed = sum(c["passed"] for c in s["packages"].values())
+              code = [f for f in s["failures"] if not f["environment"]]
+              env = [f for f in s["failures"] if f["environment"]]
+              md.append(f"| {s['group']} | {s['build']} | {s['tests'] or '-'} | {passed} | {len(code)} | {len(env)} | {s['warnings']} |")
+              for f in code:
+                  by_crate.setdefault(f["package"], []).append(f"**{f['test']}** — {f['message']}")
+              for c in s["failed_crates"]:
+                  by_crate.setdefault(c.split(" ")[0], []).append(f"did not compile ({c})")
+              for c in s["crashes"]:
+                  by_crate.setdefault(c["package"], []).append(f"`{c['rerun']}` crashed {c['cause']}")
+              if s["incomplete"]:
+                  by_crate.setdefault(s["incomplete"]["package"], []).append(f"incomplete in `{s['incomplete']['target']}` (timeout or hang)")
+          md.append("")
+          if by_crate:
+              md.append("## Failures by crate")
+              for crate, items in sorted(by_crate.items()):
+                  md.append(f"### {crate}")
+                  md += [f"- {item}" for item in items]
+          else:
+              md.append("No code failures.")
+          text = "\n".join(md) + "\n"
+          Path("parity-summary.md").write_text(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
+              handle.write(text)
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-summary
+          path: parity-summary.md
+          retention-days: 7

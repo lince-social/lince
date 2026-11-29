@@ -36,7 +36,7 @@ pub fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, key: &(Arc<str>, Arc
         let index = w.with(order, |o| o.iter().position(|current| *current == shown)).unwrap_or(0);
         w.with(rules, |r| Arc::from(line(index, &name, &references::state(r, &shown))))
     });
-    let actions = look::row(w, col, 8.0);
+    let actions = look::wrap_row(w, col);
     let (s, id) = (sh.clone(), uid.clone());
     ui::button(w, actions, look::tr(look::Tr::Edit), &format!("Edit rule {title}"), move |w| editor::open(w, &s, &id));
     let (s, id) = (sh.clone(), uid.clone());

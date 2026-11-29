@@ -22,7 +22,7 @@ pub fn focus(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
         ui::flag(w, body, form, 0, &["Click to focus: Off", "Click to focus: On"]);
         ui::flag(w, body, form, 1, &["Focus follows pointer: Off", "Focus follows pointer: On"]);
         ui::flag(w, body, form, 2, &["Warp cursor after keyboard focus: Off", "Warp cursor after keyboard focus: On"]);
-        look::value_label(w, body, lince_content::style::LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.0)), look::SMALL, look::MUTED, "Cursor warping availability", move |w| {
+        look::value_label(w, body, lince_content::style::LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.0)), look::BODY, look::INK, "Cursor warping availability", move |w| {
             Arc::from(if w.get(notes).physical { "Cursor warping is available in this Park session." } else { "This window host cannot warp the system cursor. You can save the preference for a physical Park session." })
         });
         let send = s.clone();

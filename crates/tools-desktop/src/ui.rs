@@ -8,13 +8,13 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::{FieldBinding, World};
-use lince_controls::look::{self, INK, MUTED, SMALL};
+use lince_controls::look::{self, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
 /// A wrapped note in the quiet colour.
 pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    look::paragraph(w, parent, SMALL, MUTED, s)
+    look::paragraph(w, parent, look::BODY, INK, s)
 }
 
 /// A text button that reads `caption` and is named `name`: a short word in a row of a list
@@ -28,9 +28,9 @@ pub fn button(w: &mut World, parent: NodeIdx, caption: &str, name: &str, f: impl
 /// A section: its heading, `summary` (what is saved now, kept current), a switch that shows or
 /// hides its editor, the editor's rows from `body` while it shows, and its status line.
 pub fn section(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, s: Section, summary: impl FnMut(&mut World) -> Arc<str> + 'static, body: impl Fn(&mut World, NodeIdx) + 'static) -> NodeIdx {
-    let col = look::column(w, parent, 4.0);
+    let col = look::column(w, parent, 6.0);
     look::heading(w, col, s.title());
-    look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, MUTED, &format!("Active {}", s.what()), summary);
+    look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::BODY, INK, &format!("Active {}", s.what()), summary);
     let open = sh.open[s.index()];
     let (edit, hide): (Arc<str>, Arc<str>) = (format!("Edit {}", s.what()).into(), format!("Hide {}", s.what()).into());
     look::toggle(w, col, move |w| if w.get(open) { hide.clone() } else { edit.clone() }, move |w| {
@@ -70,9 +70,9 @@ fn bind(w: &mut World, f: NodeIdx, sig: Signal<String>, reset: Signal<u32>) {
 
 /// A one-line field of the draft with its label before it; the field's name is `label`.
 pub fn text(w: &mut World, parent: NodeIdx, form: &Form, i: usize, label: &str, width: f32, max: usize) -> NodeIdx {
-    let row = look::row(w, parent, 8.0);
+    let row = look::wrap_row(w, parent);
     let Some(&sig) = form.texts.get(i) else { return row };
-    look::label(w, row, SMALL, MUTED, label);
+    look::label(w, row, look::BODY, INK, label);
     let initial = w.peek(sig).unwrap_or_default();
     let f = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(width)), label, &initial, max);
     bind(w, f, sig, form.reset);
@@ -83,7 +83,7 @@ pub fn text(w: &mut World, parent: NodeIdx, form: &Form, i: usize, label: &str, 
 pub fn lines(w: &mut World, parent: NodeIdx, form: &Form, i: usize, label: &str, max: usize) -> NodeIdx {
     let col = look::column(w, parent, 2.0);
     let Some(&sig) = form.texts.get(i) else { return col };
-    look::label(w, col, SMALL, MUTED, label);
+    look::label(w, col, look::BODY, INK, label);
     let f = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::field_visual(), look::text(look::BODY, INK), FieldBinding::Local, true);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some(label.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&f) {
@@ -119,7 +119,7 @@ pub fn flag(w: &mut World, parent: NodeIdx, form: &Form, i: usize, captions: &'s
 /// that breaks a rule says so in `status` and stays), "Cancel … changes" puts the saved value
 /// back, and a label says whether the draft is saved or changed.
 pub fn actions<T: Setting>(w: &mut World, parent: NodeIdx, kept: &Rc<Kept<T>>, status: Signal<Arc<str>>, what: &str, save: impl Fn(&mut World, T) + 'static) -> NodeIdx {
-    let row = look::row(w, parent, 8.0);
+    let row = look::wrap_row(w, parent);
     let k = kept.clone();
     look::button(w, row, &format!("Save {what}"), move |w| match k.parse(w) {
         Ok(v) => save(w, v),
@@ -131,6 +131,6 @@ pub fn actions<T: Setting>(w: &mut World, parent: NodeIdx, kept: &Rc<Kept<T>>, s
         w.set(status, Arc::from("Draft discarded."));
     });
     let k = kept.clone();
-    look::value_label(w, row, LayoutStyle::default(), SMALL, MUTED, &format!("State of {what}"), move |w| Arc::from(if k.changed(w) { "Changed: not saved yet" } else { "Saved" }));
+    look::value_label(w, row, LayoutStyle::default(), look::BODY, INK, &format!("State of {what}"), move |w| Arc::from(if k.changed(w) { "Changed: not saved yet" } else { "Saved" }));
     row
 }

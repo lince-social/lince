@@ -312,7 +312,7 @@ fn build(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, target: &Target) {
 
     let s = sh.clone();
     look::status(w, parent, "Status of the opening rule", move |w| state(w, &s));
-    let actions = look::row(w, parent, 8.0);
+    let actions = look::wrap_row(w, parent);
     let s = sh.clone();
     look::button(w, actions, "Save opening preferences", move |w| save(w, &s));
     let s = sh.clone();

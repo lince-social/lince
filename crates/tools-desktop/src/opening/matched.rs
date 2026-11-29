@@ -10,7 +10,7 @@ use crate::state::Shared;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::{ShellEvent, World};
-use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use lince_controls::look::{self, BODY, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -54,9 +54,9 @@ pub fn block(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     }));
     let list = look::column(w, col, 2.0);
     let s = sh.clone();
-    look::keyed(w, list, move |w| shown(w, &s), |w, p, line: &Arc<str>| look::paragraph(w, p, SMALL, MUTED, line));
+    look::keyed(w, list, move |w| shown(w, &s), |w, p, line: &Arc<str>| look::paragraph(w, p, look::BODY, INK, line));
 
-    let actions = look::row(w, col, 8.0);
+    let actions = look::wrap_row(w, col);
     let s = sh.clone();
     look::button(w, actions, "Create a rule from this application", move |w| {
         let first = w.peek(s.opening.matched).flatten().and_then(|windows| windows.into_iter().next());

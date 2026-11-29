@@ -33,7 +33,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
-use lince_controls::look::{self, MUTED, SMALL};
+use lince_controls::look::{self, INK};
 use model::{Ask, Choices, MAX_RULES, Matched, RuleState, Rules};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -238,7 +238,7 @@ pub fn section(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
 
         // Whether the draft is the saved order, and what keeps it from being saved.
         let state = s.clone();
-        look::value_label(w, body, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, MUTED, "State of rule order", move |w| {
+        look::value_label(w, body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::BODY, INK, "State of rule order", move |w| {
             let saved = w.with(state.opening.rules, Rules::order);
             let changed = w.get(state.opening.order) != saved;
             Arc::from(match (changed, problem(w, &state)) {
@@ -247,7 +247,7 @@ pub fn section(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
                 (false, None) => "Saved".to_string(),
             })
         });
-        let actions = look::row(w, body, 8.0);
+        let actions = look::wrap_row(w, body);
         let save = s.clone();
         look::button(w, actions, "Save rule order", move |w| save_order(w, &save));
         let cancel = s.clone();

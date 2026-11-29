@@ -68,7 +68,7 @@ fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> 
             });
         }
         // Tried with the arrangement only, never alone and never saved.
-        let tried_row = look::row(w, col, 8.0);
+        let tried_row = look::wrap_row(w, col);
         look::label(w, tried_row, SMALL, look::MUTED, "In a previewed arrangement:");
         ui::flag(w, tried_row, &trial.form, 0, &["Turn this display off: No", "Turn this display off: Yes"]);
         // Upright, 90° clockwise, upside down, 270° clockwise: each press goes to the next.
@@ -103,7 +103,7 @@ pub fn heads(w: &World, sh: &Shared) -> Result<Vec<Head>, String> {
 /// The row that asks about the displays together: Identify, and the arrangement tested,
 /// previewed, kept or put back.
 fn together(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
-    let row = look::row(w, parent, 8.0);
+    let row = look::wrap_row(w, parent);
     for caption in ["Identify displays", "Test arrangement", "Preview arrangement", "Keep arrangement", "Revert arrangement"] {
         let s = sh.clone();
         look::button(w, row, caption, move |w| {

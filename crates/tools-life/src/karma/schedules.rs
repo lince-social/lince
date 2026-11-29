@@ -226,7 +226,8 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     w.on_cleanup(move |w| form::close_rows(w, sub));
     let frame = frame(w, parent);
     let row = look::row(w, frame, 8.0);
-    crate::form::title(w, row, "Scheduled changes");
+    // The old panel's heading was 18 px (the others' 16).
+    look::label(w, row, 18.0, INK, "Scheduled changes");
     let rows = {
         let k = k.clone();
         w.memo(move |w| Rc::new(form::rows(w, k.schedules.sub)))
@@ -243,6 +244,12 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             w.set(k1.schedules.editing, true);
         });
     }
+    // The old header's third button (K70): the list asked for again.
+    let item = cx.item;
+    look::button(w, row, "Refresh outcomes", move |w| {
+        form::close_rows(w, sub);
+        form::open_rows(w, item, sub, SCHEDULES, "");
+    });
     let k2 = k.clone();
     look::status(w, frame, "Scheduled changes status", move |w| form::rows_refusal(w, k2.schedules.sub).map_or_else(|| Arc::from(""), |why| format!("Could not read scheduled changes: {}", plain(&why)).into()));
     // The editor (K74–K79), built while it is open and again when another draft is loaded.

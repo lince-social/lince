@@ -12,7 +12,7 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
 use lince_content::vocab::Lod;
 use lince_tools_life::karma::sim::{self, SimForm};
-use lince_tools_life::karma::KarmaDef;
+use lince_tools_life::karma::{self, KarmaDef};
 use lince_tools_life::runs::{LifeRun, SimReport, SimRequest, SimStop, SimValue};
 use lince_tools_life::{Kind, Life};
 use std::cell::RefCell;
@@ -52,11 +52,28 @@ fn castle() -> (StageDouble, Life) {
     (d, life)
 }
 
+/// Presses a button; one in the panels' area, which scrolls (K4), is brought into view with the
+/// wheel first (the panel's buttons sit under its form, as the old panel's).
 fn press(d: &mut StageDouble, name: &str) {
-    d.attach();
-    d.click(Role::Button, name).unwrap_or_else(|e| panic!("{name}: {e}"));
-    d.pump();
-    d.attach();
+    // Inside the scrolling area whatever shows under it (the status line, while it says something).
+    let below = [490.0, karma::SIZE[1] * 0.5];
+    let mut last = String::new();
+    for dy in std::iter::once(0.0).chain(std::iter::repeat_n(96.0, 30)).chain(std::iter::repeat_n(-96.0, 60)) {
+        if dy != 0.0 {
+            d.wheel(below, dy);
+            d.pump();
+        }
+        d.attach();
+        match d.click(Role::Button, name) {
+            Ok(_) => {
+                d.pump();
+                d.attach();
+                return;
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    panic!("{name}: {last}");
 }
 
 /// Opens the editor over a rule's cell and types `text` in it.
@@ -372,7 +389,8 @@ fn the_keyboard_reaches_the_panel_its_run_and_its_stop() {
             break;
         }
     }
-    assert_eq!(to_run.len(), 11, "{to_run:?}");
+    // The row's threshold, consequence and Delete, the second rule's seven, the panel's six fields.
+    assert_eq!(to_run.len(), 17, "{to_run:?}");
     d.press(ENTER);
     assert_eq!(runs(&d).len(), 1);
     assert_eq!(focused(&d), "Stop", "the same button, now Stop");

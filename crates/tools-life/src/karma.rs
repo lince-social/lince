@@ -667,8 +667,10 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
     icon::glyph(w, search, Icon::Search, 17.0, INK);
     let initial = k.filter_text.borrow().clone();
     // The old castle's filter: the editor's frame, no padding, the editors' large text, at least
-    // 30 high.
-    let filter = w.field(search, LayoutStyle { min: [0.0, 30.0], ..LayoutStyle::default().w(Sizing::Fixed(200.0)) }, look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+    // 30 high inside its line.
+    let filter_layout = LayoutStyle::default().w(Sizing::Fixed(200.0));
+    let filter = w.field(search, filter_layout, look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+    form::editor_height(w, filter, filter_layout, 30.0, false);
     w.semantics(filter, Semantics { role: Role::TextInput, name: Some("Filter rules".into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&filter) {
         fs.field.max_chars = MAX_FILTER_CHARS;
@@ -803,7 +805,9 @@ fn headings(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, shown: lince_content::
 
 /// The new rule's line (K27–K28): an editor in each column, the name and the slug captioned.
 fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
-    let l = line(w, parent, false);
+    // As wide as its cells, as every line of the table.
+    let holder = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let l = line(w, holder, false);
     let names = ["Name", "Slug", "Condition", "Threshold", "Consequence"];
     let texts = k.new_texts.borrow().clone();
     for (i, name) in names.iter().enumerate() {
@@ -1005,7 +1009,9 @@ fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
 
 /// The rules (K15–K19): a line each, kept by rule, so a change of one rule rebuilds its line only.
 fn table(w: &mut World, scroll: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
-    let list = look::column(w, scroll, 0.0);
+    // Each line as wide as its cells and margins, its grid line under them only (the old grid
+    // rows: `align_self: Start`, width auto), as the headings' line.
+    let list = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
     w.semantics(list, Semantics { role: Role::List, name: Some("rules".into()), ..Default::default() });
     // The rule whose line holds the keyboard: its actions show, as for the pointer.
     let k0 = k.clone();
@@ -1127,7 +1133,9 @@ fn rule_cells(w: &mut World, l: &Line, k: &Rc<Kept>, r: Rule, actions: lince_con
     let k5 = k.clone();
     form::part(w, l.right, 0.0, move |w| w.read(actions).then_some(()), move |w, slot, ()| {
         let k = k5.clone();
-        let b = icon(w, slot, Icon::Close, ACTION, &format!("Delete {label}"), move |w| w.set(k.question, Some(Question::Delete(vec![id]))));
+        // At the margin's right end, 2 px in (the old `right: 2`).
+        let end = w.node(slot, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::End, Align::Start), Visual::NONE);
+        let b = icon(w, end, Icon::Close, ACTION, &format!("Delete {label}"), move |w| w.set(k.question, Some(Question::Delete(vec![id]))));
         track(w, &k5, b, id);
     });
 }

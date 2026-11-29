@@ -132,13 +132,14 @@ fn a_simulation_runs_and_stops_through_the_real_stage_and_composes_only_what_cha
     // the rule's box, its name, its slug, its condition (Enter opens its editor, which takes the
     // keyboard); "2" changes the draft; then the threshold, the consequence, "Delete" (the line's
     // actions show while the keyboard is on the line: "Pause rule" in the left margin, before the
-    // box, "Delete" in the right one), and the panel's "Run unsaved Rules".
+    // box, "Delete" in the right one), the panel's six fields (above its buttons, as the old
+    // panel), and its "Run unsaved Rules".
     // The keys are sent at once: what a key opens exists before the next one, and what was typed
     // is captured by the press that follows it, even inside one turn.
     rig.stage.send(StageCtl::Focus { item: rig.item });
     rig.keys(&[TAB, TAB, TAB, TAB, TAB, ENTER]);
     rig.keys(&[TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, ENTER, '2' as u32]);
-    rig.keys(&[TAB, TAB, TAB, TAB, ENTER]);
+    rig.keys(&[TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, ENTER]);
     // The Simulation's run: the editor's suggestions are questions of their own.
     let run = || {
         rig.requests.lock().unwrap().iter().find_map(|r| match r {

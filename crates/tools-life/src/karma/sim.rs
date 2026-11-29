@@ -20,7 +20,7 @@ use lince_content::bus::{MutationId, Progress};
 use lince_content::reactive::{EventName, Host, Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::runs::RunState;
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{FieldBinding, World};
 use lince_controls::look::{self, INK, MUTED};
@@ -351,8 +351,42 @@ pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bool>) {
     let k = cx.k.clone();
     // The castle's panels scroll together (K4): the panel is as tall as its rows.
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
+    // The old panel: framed in the table's grid line, 14 in, its parts 12 apart; the title, the
+    // form, the buttons, the note, then what the run says.
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(14.0).gap(12.0), Visual { border: look::LINE, border_colour: super::GRID, ..Visual::NONE });
     crate::form::title(w, frame, "Simulate unsaved Rules");
+    // The form (K86): each field a caption over the old editor (22 px on a 22 px line, the
+    // editor's line around it), at most 640 wide.
+    let texts = k.sim.texts.borrow().clone();
+    let mut fields = [0 as NodeIdx; 6];
+    for (i, caption) in CAPTIONS.iter().enumerate() {
+        let line = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+        w.label(line, LayoutStyle::default(), look::text(look::SMALL, MUTED), caption);
+        let style = TextStyle { line_height: 1.0, ..look::text(super::EDITOR, INK) };
+        let l = LayoutStyle::default().w(Sizing::Fill(1.0)).max_w(640.0).clip();
+        let multi = i == INPUTS;
+        let f = w.field(line, l, look::field_visual(), style, FieldBinding::Local, multi);
+        if multi {
+            // Three visible lines of JSON.
+            crate::form::editor_height(w, f, l, 3.0 * super::EDITOR, true);
+        }
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some((*caption).into()), ..Default::default() });
+        if let Some(fs) = w.fields.get_mut(&f) {
+            fs.field.max_chars = if multi { MAX_INPUTS_CHARS } else { MAX_LINE_CHARS };
+        }
+        w.set_field_text(f, &texts[i]);
+        fields[i] = f;
+        // Each field keeps its own text current (as the new rule's row does).
+        let k2 = k.clone();
+        w.effect(move |w| {
+            let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
+            if k2.sim.texts.borrow()[i] != t {
+                k2.sim.texts.borrow_mut()[i] = t;
+                let rev = w.untrack(|w| w.peek(k2.sim.rev)).unwrap_or(0);
+                w.untrack(|w| w.set(k2.sim.rev, rev.wrapping_add(1)));
+            }
+        });
+    }
     let k3 = k.clone();
     let phase = w.memo(move |w| match w.get(k3.sim.run).and_then(|id| w.run_state(id)) {
         None => Phase::Idle,
@@ -377,6 +411,7 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bo
     look::button(w, row, "Use Simulation checks and limits", move |w| ask_limits(w, &c));
     let c = cx.clone();
     look::button(w, row, "Open Simulation", move |w| w.emit(c.scope, c.open_simulation, Rc::new(c.item)));
+    look::paragraph(w, frame, look::SMALL, MUTED, NOTE);
     // The panel's line: its own message, else what the run is doing.
     let k4 = k.clone();
     let status = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
@@ -409,38 +444,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bo
         let earlier = w.read(stale);
         w.untrack(|w| result_rows(w, out, &state, earlier));
     });
-    // The form (K86).
-    let form = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).max_w(640.0), Visual::NONE);
-    let texts = k.sim.texts.borrow().clone();
-    let mut fields = [0 as NodeIdx; 6];
-    for (i, caption) in CAPTIONS.iter().enumerate() {
-        w.label(form, LayoutStyle::default(), look::text(look::SMALL, MUTED), caption);
-        let f = if i == INPUTS {
-            // Three lines of JSON.
-            let l = LayoutStyle { min: [0.0, 58.0], max: [f32::INFINITY, 120.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip() };
-            let f = w.field(form, l, look::field_visual(), look::text(look::BODY, INK), FieldBinding::Local, true);
-            w.semantics(f, Semantics { role: Role::TextInput, name: Some((*caption).into()), ..Default::default() });
-            if let Some(fs) = w.fields.get_mut(&f) {
-                fs.field.max_chars = MAX_INPUTS_CHARS;
-            }
-            w.set_field_text(f, &texts[i]);
-            f
-        } else {
-            look::input(w, form, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), caption, &texts[i], MAX_LINE_CHARS)
-        };
-        fields[i] = f;
-        // Each field keeps its own text current (as the new rule's row does).
-        let k2 = k.clone();
-        w.effect(move |w| {
-            let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
-            if k2.sim.texts.borrow()[i] != t {
-                k2.sim.texts.borrow_mut()[i] = t;
-                let rev = w.untrack(|w| w.peek(k2.sim.rev)).unwrap_or(0);
-                w.untrack(|w| w.set(k2.sim.rev, rev.wrapping_add(1)));
-            }
-        });
-    }
-    look::paragraph(w, frame, look::SMALL, MUTED, NOTE);
     // A Simulation Castle's answer (K95).
     let c = cx.clone();
     w.listen(cx.limits, move |w, msg| {

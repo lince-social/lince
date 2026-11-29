@@ -77,16 +77,20 @@ fn asks(d: &StageDouble, what: &str) -> Vec<(u64, Option<u64>, Ask)> {
 /// Clicks a control in the panels' area, which scrolls (K4): the wheel over it brings the control
 /// into view first, down and then back up.
 fn click_scrolled(d: &mut StageDouble, role: Role, name: &str) {
-    let below = [490.0, karma::SIZE[1] - 20.0];
+    // Inside the scrolling area whatever shows under it (the status line, while it says something).
+    let below = [490.0, karma::SIZE[1] * 0.5];
+    let mut last = String::new();
     for dy in std::iter::repeat_n(96.0, 30).chain(std::iter::repeat_n(-96.0, 60)) {
         d.attach();
-        if d.click(role, name).is_ok() {
-            return;
+        match d.click(role, name) {
+            Ok(_) => return,
+            Err(e) => last = e.to_string(),
         }
         d.wheel(below, dy);
         d.pump();
     }
-    panic!("{name:?} never came into view");
+    let rect = d.find(role, name).and_then(|n| d.node_rect(n));
+    panic!("{name:?} never came into view ({last}; at {rect:?})");
 }
 
 fn text(d: &mut StageDouble, role: Role, name: &str) -> Option<String> {

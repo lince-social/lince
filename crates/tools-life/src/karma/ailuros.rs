@@ -137,8 +137,9 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     form::open_rows(w, item, sub, DEVICES, "");
     w.on_cleanup(move |w| form::close_rows(w, sub));
     let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
+    // The old header: the title on its own line, the buttons under it, then the note.
+    crate::form::title(w, frame, "Ailuros Signals");
     let row = look::row(w, frame, 8.0);
-    crate::form::title(w, row, "Ailuros Signals");
     let k1 = k.clone();
     look::button(w, row, "Enroll device", move |w| {
         // K111: a new device's access ends 90 days from now.

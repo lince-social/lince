@@ -124,8 +124,9 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     form::open_rows(w, item, sub, COMMANDS, "");
     w.on_cleanup(move |w| form::close_rows(w, sub));
     let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
+    // The old header: the title on its own line, the buttons under it, then the note.
+    crate::form::title(w, frame, "Commands and numeric samples");
     let row = look::row(w, frame, 8.0);
-    crate::form::title(w, row, "Commands and numeric samples");
     let k1 = k.clone();
     look::button(w, row, "New command", move |w| k1.commands.new_command(w));
     // The list is asked for again: for a run whose end the Cell did not announce.

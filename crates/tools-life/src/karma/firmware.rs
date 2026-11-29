@@ -305,7 +305,9 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k = cx.k.clone();
     let f = &k.firmware;
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
+    // The old setup: one column, 8 between its parts (each caption and its field too), the
+    // buttons in wrapping rows.
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(look::COLUMN_GAP), super::PANEL_FRAME);
     crate::form::title(w, frame, "Install and connect firmware");
     form::note(w, frame, INTRO);
     let step = |w: &mut World, row: NodeIdx, label: &'static str, op: &'static str| {
@@ -313,13 +315,13 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
         look::button(w, row, label, move |w| run(w, &c, op, None));
     };
     // K118: the USB device.
-    let row = look::row(w, frame, 8.0);
+    let row = look::wrap_row(w, frame);
     step(w, row, "Find USB devices", "ports");
     step(w, row, "Probe selected ESP", "probe");
     step(w, row, "Inspect installed firmware", "inspect");
     step(w, row, "Open USB setup", "usb-setup");
     let k1 = k.clone();
-    form::part(w, frame, 2.0, { let k = k.clone(); move |w| Some(w.get(k.firmware.ports)).filter(|p| !p.is_empty()) }, move |w, slot, ports| {
+    form::part(w, frame, look::COLUMN_GAP, { let k = k.clone(); move |w| Some(w.get(k.firmware.ports)).filter(|p| !p.is_empty()) }, move |w, slot, ports| {
         for path in ports.iter() {
             let (k, path) = (k1.clone(), path.clone());
             look::button(w, slot, &format!("Select {path}"), move |w| k.firmware.texts.set(w, PORT, &path));
@@ -337,18 +339,20 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
         }
     }
     // K120: the firmware project. The board profiles are the Program's: asked once per panel.
-    let project = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let project = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(look::COLUMN_GAP), Visual::NONE);
     let c = cx.clone();
-    form::part(w, project, 2.0, { let k = k.clone(); move |w| Some(w.get(k.firmware.boards)) }, move |w, slot, boards| {
+    form::part(w, project, 0.0, { let k = k.clone(); move |w| Some(w.get(k.firmware.boards)) }, move |w, slot, boards| {
+        // The old "Create … project" buttons: one wrapping row.
+        let row = look::wrap_row(w, slot);
         for (id, label) in boards.iter() {
             let (c, id) = (c.clone(), id.clone());
-            look::button(w, slot, label, move |w| run(w, &c, "export", Some(id.clone())));
+            look::button(w, row, label, move |w| run(w, &c, "export", Some(id.clone())));
         }
     });
     if w.peek(f.boards).is_some_and(|b| b.is_empty()) {
         run(w, cx, "boards", None);
     }
-    let row = look::row(w, project, 8.0);
+    let row = look::wrap_row(w, project);
     let (scope, choose, chosen, open_file, open_video) = (w.current_scope(), w.rt.event_name(CHOOSE_FOLDER), w.rt.event_name(FOLDER_CHOSEN), w.rt.event_name(OPEN_FILE), w.rt.event_name(OPEN_SIGNAL_VIDEO));
     let item = cx.item;
     look::button(w, row, "Choose project folder", move |w| w.emit(scope, choose, Rc::new(u64::from(item))));
@@ -375,11 +379,11 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             w.emit(scope, open_file, Rc::new(path));
         });
     }
-    let row = look::row(w, project, 8.0);
+    // The old row held the six project buttons together.
     step(w, row, "Compile firmware", "compile");
     step(w, row, "Install compiled firmware", "flash");
     // K121: the device on the Cell.
-    let row = look::row(w, frame, 8.0);
+    let row = look::wrap_row(w, frame);
     step(w, row, "Enroll device and prepare Signal", "enroll");
     step(w, row, "Prepare selected Signal", "prepare");
     step(w, row, "Provision and enable", "provision");
@@ -394,9 +398,11 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     });
     let k5 = k.clone();
     look::value_label(w, frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::SMALL, MUTED, "Selected device", move |w| w.get(k5.firmware.selection));
-    // K123: the camera, trust and workflow settings, shown on request.
+    // K123: the camera, trust and workflow settings, shown on request; in the old row with the
+    // wiring's confirmation and the cancel.
+    let tail = look::wrap_row(w, frame);
     let adv = f.advanced;
-    let b = look::button(w, frame, "Camera, trust and workflow settings", move |w| {
+    let b = look::button(w, tail, "Camera, trust and workflow settings", move |w| {
         let now = w.peek(adv).unwrap_or(false);
         w.set(adv, !now);
     });
@@ -411,11 +417,10 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             k6.firmware.texts.input(w, slot, i, caption, MAX_CHARS);
         }
     });
-    let row = look::row(w, frame, 8.0);
-    step(w, row, "Confirm camera wiring", "confirm-pins");
+    step(w, tail, "Confirm camera wiring", "confirm-pins");
     // K126: "Cancel local operation" asks the step to stop; it answers when it has.
     let k7 = k.clone();
-    look::button(w, row, "Cancel local operation", move |w| {
+    look::button(w, tail, "Cancel local operation", move |w| {
         if let Some(id) = k7.firmware.step.id(w).filter(|_| w.untrack(|w| k7.firmware.step.waiting(w))) {
             w.stop(id);
             status(w, &k7, CANCELLING);

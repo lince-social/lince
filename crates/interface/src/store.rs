@@ -103,6 +103,7 @@ pub const KINDS: &[Entry] = &[
     crate::sands::ENTRIES[2],
     crate::sands::ENTRIES[3],
     crate::sands::ENTRIES[4],
+    crate::sands::ENTRIES[5],
     // The Laboratory's panel (`driver::panel`): the driver's suites, the stress run, resources.
     crate::driver::panel::ENTRY,
 ];

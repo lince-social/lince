@@ -26,8 +26,8 @@ use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{ItemId, Visible};
-use lince_content::world::{Builder, FieldBinding, World};
-use lince_controls::look::{self, HOVER_TINT};
+use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
+use lince_controls::look;
 use lince_controls::theme::Token;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -41,9 +41,14 @@ pub const SAND_EDGE: u32 = look::token(Token::SandBorder);
 pub const SAND_INK: u32 = look::token(Token::SandInk);
 /// Secondary text on a Sand.
 pub const SAND_MUTED: u32 = look::mixed(Token::SandInk, Token::SandBackground, 6);
+/// A Sand's border thickness and roundness ("Sand border thickness", "Sand roundness"), resolved
+/// against the item's theme as the colours are.
+pub const SAND_BORDER_WIDTH: f32 = look::length(Token::BorderWidth);
+pub const SAND_ROUNDNESS: f32 = look::length(Token::Roundness);
 
-/// The size of a Square from the store, and of a text Sand (S1, S20).
-pub const SQUARE_SIZE: [f32; 2] = [240.0, 180.0];
+/// The size of a Square and of a text Sand from the store (S1, S20): the "Sand width" and "Sand
+/// height" tokens' defaults, 248 × 184, as the old store made every Sand.
+pub const SQUARE_SIZE: [f32; 2] = [248.0, 184.0];
 pub const TEXT_SAND_SIZE: [f32; 2] = [248.0, 184.0];
 /// The size of an editable text Sand made from a drop (the file tools' ED8).
 pub const DROPPED_TEXT_SIZE: [f32; 2] = [480.0, 360.0];
@@ -58,6 +63,10 @@ pub const INSET: f32 = 16.0;
 pub const TEXT_SIZE: f32 = 22.0;
 /// The least height of a Sand that grows with its text.
 pub const MIN_HEIGHT: f32 = 48.0;
+/// What a new Plain text and Editable text Sand from the store holds: its kind's name, as the old
+/// store put it there.
+pub const PLAIN_TEXT: &str = "Plain text";
+pub const EDITABLE_TEXT_START: &str = "Editable text";
 /// The accessible names (S3, S21, S23).
 pub const SQUARE: &str = "Square";
 pub const STATIC_TEXT: &str = "Text in Sand";
@@ -154,7 +163,7 @@ impl SandDef {
 
     /// The store's Plain text Sand (S20).
     pub fn plain_text() -> SandDef {
-        SandDef { areas: vec![TextArea::new(false, "Text")], ..SandDef::default() }
+        SandDef { areas: vec![TextArea::new(false, PLAIN_TEXT)], ..SandDef::default() }
     }
 
     /// The store's Editable text Sand, holding `text` (S21).
@@ -235,6 +244,8 @@ struct Kept {
     shape: Signal<u32>,
     /// Whether [`TOGGLE_SQUARE`] left it shown.
     shown: Rc<Cell<bool>>,
+    /// Edit mode as the Stage confirmed it ([`Store::follow_mode`]).
+    edit: Option<Signal<bool>>,
 }
 
 impl Kept {
@@ -259,6 +270,8 @@ impl Kept {
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
+    /// Edit mode, made once in the root scope ([`Store::follow_mode`]).
+    edit: Cell<Option<Signal<bool>>>,
 }
 
 impl std::fmt::Debug for Store {
@@ -295,8 +308,26 @@ impl Store {
                 }
                 send(w, if showing { SQUARE_SHOWN } else { SQUARE_HIDDEN }, target);
             });
-            Kept { def: kept, start, version: Cell::new(0), shape: w.signal(0), shown }
+            Kept { def: kept, start, version: Cell::new(0), shape: w.signal(0), shown, edit: self.edit.get() }
         })
+    }
+
+    /// Follows edit mode as the Stage confirms it (`ShellEvent::Mode`), so that text areas show
+    /// their bounds while it is on. Called once, at install.
+    pub fn follow_mode(&self, w: &mut World) {
+        if self.edit.get().is_some() {
+            return;
+        }
+        let root = w.rt.root();
+        let edit = w.within(root, |w| w.signal(false));
+        self.edit.set(Some(edit));
+        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
+            if let ShellEvent::Mode { edit: on } = *ev
+                && w.peek(edit) != Some(on)
+            {
+                w.set(edit, on);
+            }
+        }));
     }
 
     /// Declares `item` as a Sand with `def`: its kept state is made now, and its builder given.
@@ -356,10 +387,22 @@ impl Store {
     }
 }
 
-/// The Square's look at rest, and under the pointer when it is a button.
-fn square_visual(hovered: bool) -> Visual {
-    Visual { fill: if hovered { HOVER_TINT } else { SAND_FILL }, border: 1.0, border_colour: SAND_EDGE, radius: 4.0, shadow: None }
+/// The Square's look, the old canvas item's: the Sand background, the Sand border at the "Sand
+/// border thickness", the "Sand roundness" — the item's own values, its type's, all Sands', the
+/// theme's. A button looks the same under the pointer, as the old Squares did.
+pub fn square_visual() -> Visual {
+    look::sand_visual()
 }
+
+/// A text area's mark in edit mode: a line of one px in the accent colour around it (the old
+/// `sand_text::boundaries` outline).
+const AREA_MARK: Visual = Visual { fill: 0, border: 1.0, border_colour: look::ACCENT, radius: 0.0, shadow: None };
+
+/// An editable text area's field: the accent border at the control border thickness, its text
+/// against the border's inner edge, as the old `text_editor` drew it (its 6 px of padding never
+/// showed: `.agents/parity/old/editable-text/02-placed-in-edit-mode.png`).
+const FIELD_VISUAL: Visual = Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None };
+const FIELD_PAD: f32 = 0.0;
 
 /// The builder of a Sand.
 pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
@@ -381,7 +424,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
     let grows = d.areas.iter().any(|a| a.overflow == TextOverflow::Grow);
     let height = if grows { Sizing::Fit } else { Sizing::Fill(1.0) };
     w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(height));
-    let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, min: [0.0, if grows { MIN_HEIGHT } else { 0.0 }], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(height) }, square_visual(false));
+    let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, min: [0.0, if grows { MIN_HEIGHT } else { 0.0 }], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(height) }, square_visual());
     let button = d.is_button();
     let label: Arc<str> = if d.name.is_empty() { Arc::from(SQUARE) } else { d.name.clone() };
     if button {
@@ -399,27 +442,23 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
         look::block_input(w, frame);
         w.semantics(frame, Semantics { role: Role::Group, name: Some(label), ..Default::default() });
     }
-    if button || d.hover {
-        let (name, hover) = (d.name.clone(), d.hover);
-        w.on_hover(frame, move |w, n, on| {
-            if button {
-                w.set_visual(n, square_visual(on));
-            }
-            if hover {
-                send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name);
-            }
-        });
+    if d.hover {
+        let name = d.name.clone();
+        w.on_hover(frame, move |w, _n, on| send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name));
     }
+    let edit = k.edit;
     for (index, a) in d.areas.iter().enumerate() {
-        area(w, frame, k, index, a);
+        area(w, frame, k, index, a, edit);
     }
     let _ = item;
 }
 
-/// One text area under the Square: a scroll container at its place, its text inside.
-fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea) {
+/// One text area under the Square: a scroll container at its place, its text inside. An editable
+/// area is the old text editor: the accent border and 6 px of padding. In edit mode every area
+/// shows its bounds (`edit`, the mode the Stage confirmed).
+fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea, edit: Option<Signal<bool>>) {
     let grow = a.overflow == TextOverflow::Grow;
-    let (at, size, pad) = match a.rect {
+    let (at, size, inset) = match a.rect {
         Some([x, y, width, height]) => ([x, y], [Sizing::Fixed(width), Sizing::Fixed(height)], 0.0),
         None => ([0.0, 0.0], [Sizing::Fill(1.0), Sizing::Fill(1.0)], INSET),
     };
@@ -428,21 +467,33 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea)
         (true, Some([.., height])) => height,
         _ => 0.0,
     };
+    let h = if grow { Sizing::Fit } else { size[1] };
+    // The area's place: at its rect, or filling the Sand [`INSET`] from its edges.
+    let place = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Column, free_pos: at, size: [size[0], h], min: [0.0, least], padding: [inset; 4], ..LayoutStyle::default() }, Visual::NONE);
+    let rest = if a.editable { FIELD_VISUAL } else { Visual::NONE };
     let host = w.node(
-        frame,
+        place,
         NodeKind::Scroll,
         LayoutStyle {
             dir: Dir::Column,
-            free_pos: at,
-            size: [size[0], if grow { Sizing::Fit } else { size[1] }],
-            min: [0.0, least],
-            padding: [pad; 4],
+            size: [Sizing::Fill(1.0), if grow { Sizing::Fit } else { Sizing::Fill(1.0) }],
+            min: [0.0, (least - 2.0 * inset).max(0.0)],
+            padding: [if a.editable { FIELD_PAD } else { 0.0 }; 4],
             // Unwrapped lines scroll sideways; text taller than a fixed area scrolls.
             overflow: [if a.wrap { Overflow::Clip } else { Overflow::Scroll }, if grow { Overflow::Clip } else { Overflow::Scroll }],
             ..LayoutStyle::default()
         },
-        Visual::NONE,
+        rest,
     );
+    // Its bounds in edit mode: one tracked read of the mode, rerun only when it changes.
+    if let Some(edit) = edit
+        && !a.editable
+    {
+        w.effect(move |w| {
+            let on = w.get(edit);
+            w.untrack(|w| w.set_visual(host, if on { AREA_MARK } else { rest }));
+        });
+    }
     let line = LayoutStyle::default().w(Sizing::Fill(1.0));
     if a.editable {
         let field = w.field(host, line, Visual::NONE, look::text(TEXT_SIZE, SAND_INK), FieldBinding::Local, true);

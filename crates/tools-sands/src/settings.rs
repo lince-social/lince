@@ -24,6 +24,7 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
+use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -124,9 +125,10 @@ fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &
     look::label(w, holder, BODY, INK, TEXT_TITLE);
     look::paragraph(w, holder, SMALL, MUTED, TEXT_NOTE);
     let add = look::row(w, holder, 8.0);
-    for (label, editable) in [(ADD_STATIC, false), (ADD_EDITABLE, true)] {
+    // The old text page's icon buttons: Text and Editable text.
+    for (label, editable, glyph) in [(ADD_STATIC, false, Icon::Text), (ADD_EDITABLE, true, Icon::EditableText)] {
         let store = store.clone();
-        look::button(w, add, label, move |w| {
+        icon::icon_button(w, add, glyph, label, move |w| {
             let full = store.settings(w, item).is_none_or(|d| d.areas.len() >= MAX_AREAS);
             if full {
                 w.set(status, Arc::from(FULL));
@@ -204,10 +206,15 @@ fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &
                 });
             }
         }
-        changing(w, section, store, item, rev, REMOVE, move |d| {
-            if k < d.areas.len() {
-                d.areas.remove(k);
-            }
+        // "Remove text area": the old Close icon button.
+        let s = store.clone();
+        icon::icon_button(w, section, Icon::Close, REMOVE, move |w| {
+            s.change(w, item, |d| {
+                if k < d.areas.len() {
+                    d.areas.remove(k);
+                }
+            });
+            mark(w, rev);
         });
     }
     // "Reset": the settings the Sand was declared with, its text as it is (S28).

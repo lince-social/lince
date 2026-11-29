@@ -49,16 +49,19 @@ pub const TEXT: &str = "sands.text";
 pub const EDITABLE: &str = "sands.editable";
 pub const IMAGE: &str = "sands.image";
 pub const LINK: &str = "sands.link";
+pub const OVERVIEW: &str = "sands.overview";
 /// The workspace setting that says the Sands have seen it (they have no default elements).
 pub const SEEDED: &str = "sands.seeded";
 
 /// The store's entries of the Sands.
-pub const ENTRIES: [Entry; 5] = [
+pub const ENTRIES: [Entry; 6] = [
     Entry { kind: SQUARE, name: "Square", description: "Empty space, or a button that sends its event.", size: sand::SQUARE_SIZE, group: StoreGroup::Sands },
     Entry { kind: TEXT, name: "Plain text", description: "Text to read.", size: sand::TEXT_SAND_SIZE, group: StoreGroup::Sands },
     Entry { kind: EDITABLE, name: "Editable text", description: "Text you can type into, up to 4096 characters.", size: sand::TEXT_SAND_SIZE, group: StoreGroup::Sands },
     Entry { kind: IMAGE, name: "Image Sand", description: "A PNG, JPEG, GIF or WebP picture. Display only; no Record is created.", size: media::IMAGE_SIZE, group: StoreGroup::Sands },
     Entry { kind: LINK, name: "Link Sand", description: "A web address that opens in your browser.", size: media::LINK_SIZE, group: StoreGroup::Sands },
+    // The old store's Overview Sand: one button that opens Overview.
+    Entry { kind: OVERVIEW, name: "Overview", description: "Open the workspace and window overview.", size: lince_tools_sands::overview::SIZE, group: StoreGroup::Sands },
 ];
 
 /// The Sands on the tool seam.
@@ -94,7 +97,7 @@ const MODEL_SCALE: f32 = 100.0;
 const EMBEDDED: &str = "This glTF names files beside it. Drop a GLB, or a glTF with its resources embedded.";
 
 pub fn is_kind(kind: &str) -> bool {
-    matches!(kind, SQUARE | TEXT | EDITABLE | IMAGE | LINK)
+    matches!(kind, SQUARE | TEXT | EDITABLE | IMAGE | LINK | OVERVIEW)
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -110,7 +113,7 @@ pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
 pub fn starting_settings(kind: &str) -> Settings {
     match kind {
         TEXT => sand_settings(&SandDef::plain_text()),
-        EDITABLE => sand_settings(&SandDef::editable_text("")),
+        EDITABLE => sand_settings(&SandDef::editable_text(sand::EDITABLE_TEXT_START)),
         _ => Vec::new(),
     }
 }
@@ -381,6 +384,7 @@ fn settings_of(kind: &Kind) -> Settings {
         Kind::Sand(d) => sand_settings(d),
         Kind::Image(d) => image_settings(d),
         Kind::Link(d) => link_settings(d),
+        Kind::Overview => Vec::new(),
     }
 }
 
@@ -393,6 +397,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         SQUARE | TEXT | EDITABLE => Kind::Sand(sand_def(kind, settings)),
         IMAGE => Kind::Image(image_def(settings)),
         LINK => Kind::Link(link_def(settings)),
+        OVERVIEW => Kind::Overview,
         _ => return false,
     };
     // Its kept state is made now, so a Square hears what toggles it before it is ever built.

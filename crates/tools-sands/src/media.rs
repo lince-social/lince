@@ -16,8 +16,7 @@ use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{FileMode, FileScope, ItemId};
 use lince_content::world::{Builder, ShellEvent, World};
-use crate::sand::{SAND_EDGE, SAND_FILL, SAND_INK, SAND_MUTED};
-use lince_controls::look::{self, BODY, SMALL};
+use lince_controls::look::{self, BODY, INK, SMALL};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -161,11 +160,17 @@ impl Store {
     }
 }
 
+/// The old media Sand's frame: the panel background ("Panel background"), no border, 12 px of
+/// padding, 8 px between its rows; its text in the interface text colour.
 fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: SAND_FILL, border: 1.0, border_colour: SAND_EDGE, radius: 4.0, shadow: None });
+    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
     look::block_input(w, frame);
     frame
 }
+
+/// The size of a media Sand's title and of its picture's name.
+const TITLE: f32 = 22.0;
+const NAME: f32 = 13.0;
 
 /// The builder of an Image Sand: its picture as large as fits, or, without one, what it accepts
 /// and "Choose an image" (the interface's picker; the file is granted for reading).
@@ -176,10 +181,10 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
             let (source, name) = (w.get(k.source), w.get(k.name));
             let k = k.clone();
             w.untrack(move |w| {
+                let col = frame(w, root);
+                look::label(w, col, TITLE, INK, IMAGE_TITLE);
                 if source.is_empty() {
-                    let col = frame(w, root);
-                    look::label(w, col, 22.0, SAND_INK, IMAGE_TITLE);
-                    look::paragraph(w, col, SMALL, SAND_MUTED, "PNG, JPEG, GIF and WebP. Display only; no Record is created.");
+                    look::paragraph(w, col, SMALL, INK, "PNG, JPEG, GIF and WebP. Display only; no Record is created.");
                     look::boxed_button(w, col, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), CHOOSE, move |w| {
                         w.pick_file(item, FileMode::Read, FileScope::File, true);
                     });
@@ -187,11 +192,13 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                     look::status(w, col, "Image Sand status", move |w| w.get(status));
                     return;
                 }
-                // The picture fills the element, so its summary shows it too.
+                // The old Image Sand: its title, the picture's name, then the picture as large as
+                // fits below them. Its summary shows the picture too.
+                look::label(w, col, NAME, INK, &name);
                 let alt: Arc<str> = if name.is_empty() { Arc::from(IMAGE_TITLE) } else { name };
-                let picture = w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: SAND_FILL, ..Visual::NONE }, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
+                let picture = w.image_source(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
                 w.semantics(picture, Semantics { role: Role::Image, name: Some(alt), ..Default::default() });
-                look::block_input(w, picture);
+                w.summary_picture(item, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
             });
         });
     })
@@ -203,7 +210,7 @@ pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep_link(w, item, &def);
         let col = frame(w, root);
-        look::label(w, col, 22.0, SAND_INK, LINK_TITLE);
+        look::label(w, col, TITLE, INK, LINK_TITLE);
         let start = w.peek(k.url).unwrap_or_default();
         let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(34.0)).pad(7.0), ADDRESS, &start, MAX_URL_BYTES);
         let k1 = k.clone();
@@ -233,7 +240,7 @@ pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
         // Following a link only navigates: it stays usable while the tutorial's gate holds.
         w.set_navigates(open, true);
         let status = k.status;
-        let said = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, SAND_MUTED), move |w| w.get(status));
+        let said = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| w.get(status));
         w.semantics(said, Semantics { role: Role::Label, name: Some("Link Sand status".into()), live: Some(Live::Polite), ..Default::default() });
     })
 }

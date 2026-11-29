@@ -1,0 +1,47 @@
+# Parity capture (.agents/parity-plan.md): the Overview Sand. The states are the old capture's
+# (.agents/parity/old/overview/).
+# Run: .agents/parity/capture-new.sh overview     -> .agents/parity/new/overview/<state>.png
+case overview
+tags parity
+output 1920x1080
+timeout 10
+continue
+
+# 01: edit mode, the Sand store filtered to the component.
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+settle 2
+click field "Filter Sand store"
+wait for field "Filter Sand store" focused
+type "Overview"
+settle
+snapshot "01-store-entry"
+# 02: its store entry pressed: placed at its default size, still in edit mode.
+click button "Overview"
+wait for group "Overview Sand"
+settle
+snapshot "02-placed-in-edit-mode"
+# 03: edit mode off.
+edit off
+settle
+snapshot "03-placed-default"
+# 04: edit mode, the component selected (a press on it).
+edit on
+click group "Overview Sand"
+settle
+snapshot "04-selected-edit-mode"
+# 05: the action bar's Layout.
+click button "Layout: size, growth, scrolling and parent"
+settle
+snapshot "05-layout-panel"
+# 06: the action bar's Record properties.
+click button "Record properties"
+settle
+snapshot "06-record-properties"
+# 07: edit mode off, a click at its centre: Overview opens.
+edit off
+settle 2
+click button "Overview"
+settle
+snapshot "07-clicked-centre"

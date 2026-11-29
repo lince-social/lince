@@ -11,12 +11,14 @@
 //! | [`sand`] | the Square and its text areas: empty space, a button that sends its event, a click that shows or hides other Squares, hover events, static and editable text |
 //! | [`media`] | the Image Sand, the Link Sand, a dropped picture's preview |
 //! | [`settings`] | a Sand's own settings and its text page, as rows the workspace tools' Item controls host |
+//! | [`overview`] | the Overview Sand: one button that opens Overview |
 //!
 //! The Program installs them once ([`Sands::install`]) and declares each item with
 //! [`Sands::declare`], which makes the item's kept state at once: a Square hears the event that
 //! toggles it whether or not it was ever built.
 
 pub mod media;
+pub mod overview;
 pub mod sand;
 pub mod settings;
 
@@ -35,6 +37,8 @@ pub enum Kind {
     Image(media::ImageDef),
     /// The Link Sand (M20–M25).
     Link(media::LinkDef),
+    /// The Overview Sand: one button that opens Overview ([`overview`]).
+    Overview,
 }
 
 /// The installed Sands and the state they keep apart from their rows.
@@ -46,8 +50,10 @@ pub struct Sands {
 
 impl Sands {
     /// Installs the Sands into Content's state.
-    pub fn install(_w: &mut World) -> Sands {
-        Sands { sands: Rc::default(), media: Rc::default() }
+    pub fn install(w: &mut World) -> Sands {
+        let sands: Rc<sand::Store> = Rc::default();
+        sands.follow_mode(w);
+        Sands { sands, media: Rc::default() }
     }
 
     /// Declares `item` as a Sand of `kind`: what it keeps is made now, and its builder given.
@@ -56,6 +62,7 @@ impl Sands {
             Kind::Sand(def) => self.sands.declare(w, item, def),
             Kind::Image(def) => media::declare_image(&self.media, w, item, def),
             Kind::Link(def) => media::declare_link(&self.media, w, item, def),
+            Kind::Overview => overview::overview(),
         }
     }
 

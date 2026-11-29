@@ -1012,11 +1012,12 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         }
         var l = (corner * 2.0 - vec2<f32>(1.0, 1.0)) * (half + grow);
         if ring {
-            // The ring form: the border alone, its widths device px whatever the zoom, as a strip
+            // The ring form: the border alone, its widths logical px of the output whatever the zoom
+            // (the old interface's 1 logical px outline; never under one device px), as a strip
             // of outer and inner corners in turn, (0,0) (1,0) (1,1) (0,1) and back to the first, so
             // nothing inside the border is drawn. The inner corners lie a coverage pixel inside the
             // border, never past the centre.
-            out.border = style.border;
+            out.border = style.border * max(view.px_per_logical, 1.0);
             let s = min(vi - RING_STRIP_FIRST, 9u);
             let c = (s >> 1u) & 3u;
             let sgn = vec2<f32>(select(-1.0, 1.0, c == 1u || c == 2u), select(-1.0, 1.0, c >= 2u));

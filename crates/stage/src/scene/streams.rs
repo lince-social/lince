@@ -16,7 +16,8 @@ use crate::shell::placements::{Placements, ROW_CAPACITY, Row};
 use crate::shell::{EdgeRec, MarksSrc};
 
 /// The Stage's style of the selection's outlines and the live rectangle (DR-56): a border of one
-/// device px in the accent colour, nothing inside. The last of the Stage's style ids.
+/// logical px of the output (the shader scales the ring form's widths by `px_per_logical`) in the
+/// accent colour, nothing inside. The last of the Stage's style ids.
 pub const OUTLINE_STYLE: StyleId = StyleId(crate::scene::STAGE_STYLE_SLOTS - 1);
 const _: () = assert!(OUTLINE_STYLE.0 < crate::scene::STAGE_STYLE_SLOTS && OUTLINE_STYLE.0 > 1, "a style of the Stage's, past the proxies' and the arrows'");
 
@@ -38,7 +39,7 @@ pub fn outline_style_in(colour: u32) -> Style {
 /// The marks stream (`05al` §2, DS-49): one outline per selected row, through the row's root so it
 /// follows the row with nothing re-encoded, then the live rectangle's through `rect_root` (placed at
 /// its corner by [`mark_root`]). Each is a `Rect` of its box's size in [`OUTLINE_STYLE`], drawn in
-/// the ring form (`DrawCmd::rings`): one device px inside the box, and nothing else. Hidden rows
+/// the ring form (`DrawCmd::rings`): one logical px inside the box, and nothing else. Hidden rows
 /// keep their outline, which their root hides with them. Prim k is outline k; the rectangle is last.
 pub fn encode_marks(pl: &Placements, src: &MarksSrc, rect_root: u32, out: &mut Vec<Prim>) {
     out.clear();

@@ -302,7 +302,7 @@ impl DrawCmd {
         DrawCmd { vertex_count: EDGE_STRIP_VERTICES, instance_count: count, first_vertex: EDGE_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
     }
 
-    /// The marks stream: each `Rect` as its border alone, in device px (DR-56).
+    /// The marks stream: each `Rect` as its border alone, in logical px of the output (DR-56).
     #[inline]
     pub fn rings(block: u16, first: u32, count: u32) -> Self {
         DrawCmd { vertex_count: RING_STRIP_VERTICES, instance_count: count, first_vertex: RING_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }

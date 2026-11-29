@@ -5,6 +5,15 @@ the **influence report** (pages and sections of the edit panel, hosted through
 `crates/tool-hosts` keys) and the **Source view** (a canvas item). Built by
 `crates/components/PORTING.md`; what each does, line by line, is `PARITY.md`.
 
+## Parity (29 November; `.agents/parity-plan.md`)
+
+The crate's tests pass on lavapipe (`test -p lince-tools-insight`, 26). Photographed with the
+cases `crates/interface/cases/parity/source-view.case` and `insight.case`
+(`.agents/parity/new/source-view/`, `new/insight/`). Brought to the old looks: Information's
+action buttons across the page (the old ones stretched in their column); Inspection's toggles
+as the old small buttons (wrapping 6 × 4, 5 px inside, the surface in an accent border, 12 px
+"Click: off" and so on). The Source view has no Sand type (the Program's `theme::style_kind`).
+
 ## State (28 November, round 2)
 
 **Written, never run.** What compiled: this crate (`cargo check --all-targets`, after the last

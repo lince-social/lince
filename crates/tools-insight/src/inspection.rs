@@ -242,9 +242,13 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
     });
     w.on_cleanup(move |w| w.set_overlay(host, Some(workspace), Vec::new()));
     let col = look::column(w, row, 4.0);
-    let line = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    // The old toggles: a wrapping row (6 apart on a line, lines 4 apart) of small buttons, 5 px
+    // inside, on the surface in an accent border, their 12 px labels "Click: off" and so on.
+    let line = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 4.0), Visual::NONE);
     for (k, label) in LABELS.into_iter().enumerate() {
-        look::toggle(w, line, move |w| format!("{label}: {}", if w.get(t)[k] { look::tr(look::Tr::On) } else { look::tr(look::Tr::Off) }).into(), move |w| {
+        let b = w.bound_label(line, LayoutStyle::default().pad(5.0), look::text(12.0, look::INK), move |w| format!("{label}: {}", if w.get(t)[k] { look::tr(look::Tr::On) } else { look::tr(look::Tr::Off) }).into());
+        w.set_visual(b, Visual { fill: look::SURFACE, border_colour: look::ACCENT, border: look::EDGE, radius: look::RADIUS, shadow: None });
+        look::make_button(w, b, None, move |w| {
             let mut now = w.untrack(|w| w.get(t));
             now[k] = !now[k];
             w.set(t, now);

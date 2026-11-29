@@ -190,7 +190,8 @@ fn update(w: &mut World, st: &Rc<State>, action: InsightAction) {
 /// its label 15 px; named `name`, or by its text when none.
 fn action_button(w: &mut World, parent: NodeIdx, name: Option<&str>, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     use lince_content::style::Visual;
-    let b = w.bound_label(parent, LayoutStyle::default().pad_xy(10.0, 7.0), look::text(15.0, INK), label);
+    // Across the page, as the old button stretched in its column.
+    let b = w.bound_label(parent, LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.0)).pad_xy(10.0, 7.0), look::text(15.0, INK), label);
     w.set_visual(b, Visual { fill: look::PANEL, border_colour: look::ACCENT, border: look::EDGE, radius: look::RADIUS, shadow: None });
     look::make_button(w, b, name.map(Arc::from), f);
     b

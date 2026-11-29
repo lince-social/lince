@@ -5,26 +5,32 @@
 //! schedules it can express, renames the others, and a frequency nothing uses is deleted after a
 //! question.
 //!
-//! Changed from the earlier castle: one live list ([`FREQUENCIES`]) in one continuous list of rows (F24 changed),
-//! paused while the castle is not shown (F12 changed); a row's countdown reads the shared second
-//! only while the row exists and has a beat (F21 changed); a save and a deletion are changes
-//! answered by their own receipts — a deleted row goes at once and comes back with the reason on a
-//! refusal (F48, F54 changed); refusals show their plain reason (F50 changed). What the form's
-//! texts mean is the Cell's to say: the draft travels as it is and the Program builds the
-//! definition from it.
+//! It looks and behaves as the old castle did: the title, the creation controls and the filter on
+//! one line; below them one scrolling column with the draft's form first and the list after it,
+//! in pages of [`PAGE_SIZE`]; each frequency a block of its heading (circle, name, slug, Edit,
+//! Delete) and its schedule line, the delete question opening inside the block; the status line
+//! under everything, only while it says something.
+//!
+//! On the new core: one live list ([`FREQUENCIES`]) paused while the castle is not shown (F12
+//! changed); a row's countdown reads the shared second only while the row exists and has a beat
+//! (F21 changed); a page's blocks are kept by frequency, so a change of one frequency rebuilds its
+//! block only; a save and a deletion are changes answered by their own receipts (F48); refusals
+//! show their plain reason (F50 changed). What the form's texts mean is the Cell's to say: the
+//! draft travels as it is and the Program builds the definition from it.
 
 use crate::actions::LifeAction;
 use crate::civil;
 use crate::clock::Clock;
 use crate::form::{self, Texts, plain};
 use lince_content::bus::{RecordId, SubId, Value};
-use lince_content::reactive::{EventName, Host, RtExt, ScopeId, Signal};
+use lince_content::reactive::{EventName, Host, Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
-use lince_controls::look::{self, ACCENT, INK, MUTED};
+use lince_content::world::{Builder, FieldBinding, World};
+use lince_controls::icon::{self, Icon};
+use lince_controls::look::{self, INK};
 use serde_json::{Value as J, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -69,7 +75,10 @@ const NAME: usize = 0;
 const SLUG: usize = 1;
 const INTERVAL: usize = 2;
 const DATE: usize = 3;
-const ROW_H: f32 = 48.0;
+/// The editors' text size (the old castle's editors).
+const EDITOR: f32 = 22.0;
+/// Frequencies on one page of the list (F24).
+pub const PAGE_SIZE: usize = 20;
 
 /// The castle's settings, saved with the workspace (F56): the filter and the open draft.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -133,8 +142,8 @@ struct Kept {
     days: Signal<u8>,
     /// The row that asks whether to delete it (F52).
     asking: Signal<Option<RecordId>>,
-    /// Frequencies deleted here and not yet confirmed (shown at once, F54 changed).
-    hidden: Signal<Rc<Vec<RecordId>>>,
+    /// The page of the list shown, from 0 (F24); the filter's change goes back to the first.
+    page: Signal<usize>,
     status: Signal<Arc<str>>,
 }
 
@@ -193,7 +202,7 @@ impl Store {
                 texts: Texts::new(w, &["", "", "1 minute", ""]),
                 days: w.signal(0),
                 asking: w.signal(None),
-                hidden: w.signal(Rc::new(Vec::new())),
+                page: w.signal(0),
                 status: w.signal(Arc::<str>::from("")),
             };
             // F56: a restored draft comes back as it was, its "Next date" included. The frequency
@@ -238,49 +247,109 @@ pub fn frequency(store: Rc<Store>, clock: Rc<Clock>, def: FrequencyDef) -> Build
         let sub = k.sub;
         form::open_rows(w, item, sub, FREQUENCIES, "");
         let cx = Rc::new(Ctx { k: k.clone(), scope: w.current_scope(), saved: w.rt.event_name(SAVED), fields: form::RowFields::of(w) });
-        // The rows the filter keeps (F23), without those deleted here and not yet confirmed.
+        // The rows the filter keeps (F23).
         let c = cx.clone();
         let shown = w.memo(move |w| {
             let filter = w.get(c.k.filter);
-            let hidden = w.get(c.k.hidden);
             let ids = form::row_ids(w, c.k.sub);
-            Rc::new(ids.into_iter().filter(|id| !hidden.contains(id)).filter(|id| {
+            Rc::new(ids.into_iter().filter(|id| {
                 let r = form::row(w, &c.fields, *id);
                 matches(&filter, &r.slug, &r.name, form::jstr(&r.data, "status"))
             }).collect::<Vec<RecordId>>())
         });
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
-        look::block_input(w, col);
+        // The page shown (F24): a page past the last shows the last.
+        let k0 = k.clone();
+        let paged = w.memo(move |w| {
+            let all = w.read(shown);
+            let pages = all.len().div_ceil(PAGE_SIZE).max(1);
+            let page = w.get(k0.page).min(pages - 1);
+            Paged { page, pages, count: all.len(), ids: all.iter().skip(page * PAGE_SIZE).take(PAGE_SIZE).copied().collect() }
+        });
+        // The castle's frame (the old castle's: the panel's colour, square corners, no edge), with
+        // the status line under the rest.
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
+        look::block_input(w, frame);
+        let col = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         header(w, col, &cx);
-        // The draft's form first, when there is one (F4), made again when another draft is loaded.
+        // One scrolling column: the draft's form first, when there is one (F4), made again when
+        // another draft is loaded; then the list.
+        let scroll = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
         let c = cx.clone();
-        form::part(w, col, 4.0, { let k = k.clone(); move |w| w.get(k.drafting).then(|| w.get(k.loaded)) }, move |w, slot, _| draft_form(w, slot, &c));
-        // The delete question (F52): one row asks at a time.
-        let c = cx.clone();
-        form::part(w, col, 4.0, { let k = k.clone(); move |w| w.get(k.asking) }, move |w, slot, id| question(w, slot, &c, id));
-        // F6: the empty message, until rows show.
+        form::part(w, scroll, 8.0, { let k = k.clone(); move |w| w.get(k.drafting).then(|| w.get(k.loaded)) }, move |w, slot, _| draft_form(w, slot, &c));
+        list(w, scroll, &cx, paged);
+        // The status line (F5), announced politely (F62 changed): a refused query's reason first;
+        // it takes no room while it says nothing.
         let k1 = k.clone();
-        look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::BODY, MUTED, "Frequencies", move |w| if w.read(shown).is_empty() { EMPTY.into() } else { "".into() });
-        list(w, col, &cx, shown);
-        // The status line (F5), announced politely (F62 changed): a refused query's reason first.
-        let st = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
+        let message = w.memo(move |w| {
             let msg = w.get(k1.status);
             match form::rows_refusal(w, k1.sub) {
-                Some(reason) => format!("Could not read frequencies: {}", plain(&reason)).into(),
+                Some(reason) => Arc::<str>::from(format!("Could not read frequencies: {}", plain(&reason))),
                 None => msg,
             }
         });
-        w.semantics(st, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
+        form::part(w, frame, 0.0, move |w| Some(w.read(message)).filter(|m| !m.is_empty()), |w, slot, msg| {
+            let line = w.node(slot, NodeKind::Box, LayoutStyle { padding: [0.0, 8.0, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)) }, Visual::NONE);
+            let st = w.label(line, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, INK), &msg);
+            w.semantics(st, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
+        });
     })
 }
 
-/// The header (F2–F3): the title, the creation controls, and the filter.
+/// One page of the list.
+#[derive(Clone, Debug, PartialEq)]
+struct Paged {
+    page: usize,
+    pages: usize,
+    /// Frequencies the filter keeps, on every page.
+    count: usize,
+    ids: Vec<RecordId>,
+}
+
+/// A button of the castle (the old castle's: a bordered box, its title in the body size).
+fn button(w: &mut World, parent: NodeIdx, title: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let l = LayoutStyle { padding: [8.0, 4.0, 8.0, 4.0], min: [0.0, 30.0], ..LayoutStyle::row() };
+    look::boxed_button(w, parent, l, title, f)
+}
+
+/// An icon button of the castle (the old castle's: `size` px square, the icon in Ink, outlined by
+/// a 1 px accent line, the old square buttons' outline), named `name` and telling `tip`.
+fn icon(w: &mut World, parent: NodeIdx, which: Icon, size: f32, name: &str, tip: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().fixed(size, size).align(Align::Centre, Align::Centre), Visual { border: look::LINE, border_colour: look::ACCENT, radius: look::RADIUS, ..Visual::NONE });
+    icon::glyph(w, b, which, size, INK);
+    look::make_button(w, b, Some(name.into()), f);
+    look::tip(w, b, tip, false);
+    b
+}
+
+/// A caption above a field of the form, then the field, at the form's gap.
+fn field(w: &mut World, parent: NodeIdx, texts: &Rc<Texts>, i: usize, caption: &str) {
+    w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, INK), caption);
+    let f = editor(w, parent, Sizing::Fill(1.0), caption, &texts.get(i), MAX_FIELD_CHARS);
+    texts.bind(w, f, i);
+}
+
+/// One of the castle's editors (the old castle's: the editor's frame, no padding, its text in the
+/// editors' large size, at least 36 high), named `name`.
+fn editor(w: &mut World, parent: NodeIdx, width: Sizing, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
+    let l = LayoutStyle { min: [0.0, 36.0], ..LayoutStyle::default().w(width) };
+    let f = w.field(parent, l, look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = max_chars;
+    }
+    if !initial.is_empty() {
+        w.set_field_text(f, initial);
+    }
+    f
+}
+
+/// The header (F2–F3): the title, the creation controls, and the filter at the right.
 fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
     let k = &cx.k;
-    let row = look::row(w, col, 8.0);
-    let title = w.label(row, LayoutStyle::default(), look::text(18.0, INK), "Frequency");
+    let row = look::row(w, col, 6.0);
+    let title = w.label(row, LayoutStyle::default(), look::text(22.0, INK), "Frequency");
     w.semantics(title, Semantics { role: Role::Label, name: Some("Frequency".into()), ..Default::default() });
-    let controls = look::row(w, row, 6.0);
+    let controls = w.node(row, NodeKind::Box, LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre), Visual::NONE);
     let c = cx.clone();
     w.effect(move |w| {
         let drafting = w.get(c.k.drafting);
@@ -290,34 +359,36 @@ fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
             if drafting {
                 let existing = c.k.base.borrow().get("uid").is_some_and(|u| !u.is_null());
                 let c2 = c.clone();
-                look::button(w, controls, if existing { look::tr(look::Tr::Save) } else { "Create" }, move |w| save(w, &c2));
+                button(w, controls, if existing { look::tr(look::Tr::Save) } else { "Create" }, move |w| save(w, &c2));
                 let k3 = c.k.clone();
                 // F28: the draft closes unsaved.
-                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| {
-                    w.set(k3.drafting, false);
-                    say(w, &k3, "");
-                });
+                button(w, controls, look::tr(look::Tr::Cancel), move |w| w.set(k3.drafting, false));
             } else {
                 let k2 = c.k.clone();
-                let plus = look::button(w, controls, "+", move |w| {
+                icon(w, controls, Icon::Plus, 22.0, "New frequency", "New frequency", move |w| {
                     let draft = new_draft(k2.clock.now_ms());
                     k2.load(w, &draft, None);
                     w.set(k2.drafting, true);
-                    say(w, &k2, "");
                 });
-                w.semantics(plus, Semantics { role: Role::Button, name: Some("New frequency".into()), ..Default::default() });
-                look::tip(w, plus, "New frequency", false);
             }
         });
     });
+    // The filter, pushed to the right end of the line.
     w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
-    w.label(row, LayoutStyle::default(), look::text(look::BODY, MUTED), "⌕");
+    let search = w.node(row, NodeKind::Box, LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre), Visual::NONE);
+    icon::glyph(w, search, Icon::Search, 17.0, INK);
     let initial = k.filter_text.borrow().clone();
-    let filter = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(230.0)).pad(4.0), "Filter frequencies", &initial, MAX_FILTER_CHARS);
+    let filter = editor(w, search, Sizing::Fixed(230.0), "Filter frequencies", &initial, MAX_FILTER_CHARS);
     let k2 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(filter).map(|(t, _)| t).unwrap_or_default();
-        w.untrack(|w| w.set(k2.filter, t.clone()));
+        w.untrack(|w| {
+            // A new filter goes back to the first page.
+            if w.peek(k2.filter).as_deref() != Some(&*t) {
+                w.set(k2.filter, t.clone());
+                w.set(k2.page, 0);
+            }
+        });
         *k2.filter_text.borrow_mut() = t;
     });
 }
@@ -329,35 +400,41 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
         let base = k.base.borrow();
         (base.get("uid").is_some_and(|u| !u.is_null()), base.get("cadence_editable") != Some(&J::Bool(false)), base.get("zone").and_then(J::as_str).map(str::to_string))
     };
-    let col = form::section(w, parent, if existing { "Edit frequency · existing rules keep the same reference" } else { "New frequency" });
-    k.texts.input(w, col, NAME, "Name", MAX_FIELD_CHARS);
-    k.texts.input(w, col, SLUG, "Slug", MAX_FIELD_CHARS);
+    // The form's rows sit straight in its column, at the column's gap.
+    let col = parent;
+    let title = if existing { "Edit frequency · existing rules keep the same reference" } else { "New frequency" };
+    crate::form::title(w, col, title);
+    field(w, col, &k.texts, NAME, "Name");
+    field(w, col, &k.texts, SLUG, "Slug");
     if !editable {
         // F43: a schedule the form cannot express is kept as it is when renaming.
-        form::note(w, col, KEPT);
+        look::paragraph(w, col, 12.0, INK, KEPT);
         return;
     }
-    k.texts.input(w, col, INTERVAL, EVERY, MAX_FIELD_CHARS);
-    w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), MOVE);
+    field(w, col, &k.texts, INTERVAL, EVERY);
+    look::label(w, col, 13.0, INK, MOVE);
     let row = look::row(w, col, 6.0);
     let days = k.days;
     for (i, (label, _)) in DAYS.into_iter().enumerate() {
-        // F35 changed: a chosen day says so (a pressed toggle) and is marked.
-        let b = look::button(w, row, label, move |w| {
+        // F35: a chosen day reads "[Mon]"; it also says so (a pressed toggle).
+        let b = button(w, row, label, move |w| {
             let now = w.peek(days).unwrap_or(0);
             w.set(days, now ^ (1 << i));
         });
+        let caption = w.rows.children(b).next();
         w.effect(move |w| {
             let on = w.get(days) & (1 << i) != 0;
             w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), checked: Some(on), ..Default::default() });
-            w.set_visual(b, if on { Visual { fill: look::SELECTED, radius: 3.0, ..Visual::NONE } } else { Visual::NONE });
+            if let Some(t) = caption {
+                w.set_text(t, if on { format!("[{label}]").into() } else { label.into() });
+            }
         });
     }
     let caption = match zone {
         Some(zone) => format!("Next date · {zone} local time"),
         None => "Next date · date and time with offset".to_string(),
     };
-    k.texts.input(w, col, DATE, &caption, MAX_FIELD_CHARS);
+    field(w, col, &k.texts, DATE, &caption);
     // F46: while "Next date" still holds the date it was given and the frequency's revision is
     // unchanged, it follows the scheduler; a date the user typed is never overwritten.
     let Some(id) = k.editing.get() else { return };
@@ -409,93 +486,88 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
     });
 }
 
-/// The delete question (F52–F55).
-fn question(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
-    let k = &cx.k;
-    let name = w.untrack(|w| form::row(w, &cx.fields, id)).name;
-    let row = look::row(w, parent, 8.0);
-    look::label(w, row, look::BODY, INK, &if name.is_empty() { QUESTION.to_string() } else { format!("{name}: {QUESTION}") });
-    let k1 = k.clone();
-    look::button(w, row, "Confirm delete", move |w| {
-        // F54 changed: the row goes at once and comes back with the reason on a refusal.
-        let mut h = (*w.peek(k1.hidden).unwrap_or_default()).clone();
-        h.push(id);
-        w.set(k1.hidden, Rc::new(h));
-        w.set(k1.asking, None);
-        say(w, &k1, look::tr(look::Tr::Saving));
-        let action = w.action(Some(id), &LifeAction::change(DELETE, json!({})).json());
-        let k = k1.clone();
-        w.on_receipt(action, move |w, result| {
-            if !w.rt_ref().signal_alive(k.status.id) {
-                return;
+/// The list (F14–F24): the page's frequencies, each kept by its Record (a frequency that stays
+/// keeps its block, moved, not rebuilt); under them the empty message (F6) or the pages.
+fn list(w: &mut World, scroll: NodeIdx, cx: &Rc<Ctx>, paged: Memo<Paged>) {
+    let col = look::column(w, scroll, 0.0);
+    w.semantics(col, Semantics { role: Role::List, name: Some("frequencies".into()), ..Default::default() });
+    let blocks = look::column(w, col, 8.0);
+    let c = cx.clone();
+    look::keyed(w, blocks, move |w| w.read(paged).ids, move |w, parent, id| block(w, parent, &c, *id));
+    let c = cx.clone();
+    form::part(w, col, 0.0, move |w| {
+        let p = w.read(paged);
+        Some(if p.count == 0 { Tail::Empty } else if p.pages > 1 { Tail::Pages(p.page, p.pages) } else { Tail::Nothing })
+    }, move |w, slot, tail| match tail {
+        Tail::Empty => {
+            look::label(w, slot, look::BODY, INK, EMPTY);
+        }
+        Tail::Pages(page, pages) => {
+            let row = w.node(slot, NodeKind::Box, LayoutStyle { padding: [0.0, 8.0, 0.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).align(Align::Start, Align::Centre) }, Visual::NONE);
+            let k = c.k.clone();
+            if page > 0 {
+                let k = k.clone();
+                button(w, row, "Previous", move |w| w.set(k.page, page - 1));
             }
-            match result {
-                Ok(()) => say(w, &k, "Frequency deleted"),
-                Err(reason) => {
-                    let mut h = (*w.peek(k.hidden).unwrap_or_default()).clone();
-                    h.retain(|r| *r != id);
-                    w.set(k.hidden, Rc::new(h));
-                    // F55: the question is left open.
-                    w.set(k.asking, Some(id));
-                    say(w, &k, plain(&reason));
-                }
+            look::label(w, row, 13.0, INK, &format!("Page {} / {pages}", page + 1));
+            if page + 1 < pages {
+                button(w, row, "Next", move |w| w.set(k.page, page + 1));
             }
-        });
+        }
+        Tail::Nothing => {}
     });
-    let k2 = k.clone();
-    look::button(w, row, "Keep frequency", move |w| w.set(k2.asking, None));
 }
 
-/// The list (F14–F22, F24 changed): one continuous list; only the rows in view exist.
-fn list(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, shown: lince_content::reactive::Memo<Rc<Vec<RecordId>>>) {
-    let c0 = cx.clone();
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let c = c0.clone();
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(2.0), Visual::NONE);
-        let id = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.read(shown).get(i).copied()
-        });
-        w.effect(move |w| {
-            let Some(id) = w.read(id) else { return };
-            // The row's own cells: another frequency's change makes nothing here again (F9).
-            let r = form::row(w, &c.fields, id);
-            let active = match c.fields.quantity.map(|f| w.cell(id, f)) {
-                Some(Value::Float(q)) => q != 0.0,
-                Some(Value::Int(q)) => q != 0,
-                Some(Value::Text(t)) => t.trim().parse::<f64>().is_ok_and(|q| q != 0.0),
-                _ => false,
-            };
-            let c = c.clone();
-            w.untrack(|w| frequency_row(w, row, &c, &r, active));
-        });
-        w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
-        row
-    });
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: look::SURFACE, radius: 4.0, ..Visual::NONE }, lince_content::list::ListDef { count: 0, row_h: ROW_H, estimate: None }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some("frequencies".into()), ..Default::default() });
+/// What follows the page's frequencies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tail {
+    Empty,
+    /// The page shown and the pages.
+    Pages(usize, usize),
+    Nothing,
+}
+
+/// One frequency's block (F14–F16, F52): made again when its own cells change or the delete
+/// question opens or closes on it; another frequency's change makes nothing here again (F9).
+fn block(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) -> NodeIdx {
+    let b = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    w.semantics(b, Semantics { role: Role::ListItem, ..Default::default() });
+    let asking = cx.k.asking;
+    let deleting = w.memo(move |w| w.get(asking) == Some(id));
+    let c = cx.clone();
     w.effect(move |w| {
-        let n = w.read(shown).len() as u32;
-        w.set_list_count(list, n);
+        let r = form::row(w, &c.fields, id);
+        let active = match c.fields.quantity.map(|f| w.cell(id, f)) {
+            Some(Value::Float(q)) => q != 0.0,
+            Some(Value::Int(q)) => q != 0,
+            Some(Value::Text(t)) => t.trim().parse::<f64>().is_ok_and(|q| q != 0.0),
+            _ => false,
+        };
+        let deleting = w.read(deleting);
+        let c = c.clone();
+        w.untrack(|w| frequency_row(w, b, &c, &r, active, deleting));
     });
+    b
 }
 
-/// One frequency (F14–F16): its circle, name and slug, "Edit" and "Delete", then its schedule and
-/// the countdown to its next beat.
-fn frequency_row(w: &mut World, row: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, active: bool) {
+/// One frequency (F14–F16): its circle, name, slug, "Edit" and "Delete" on one line, then its
+/// schedule and the countdown to its next beat; under them, while it is asked, the delete
+/// question (F52).
+fn frequency_row(w: &mut World, b: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, active: bool, deleting: bool) {
     let k = &cx.k;
     let id = r.id;
-    let line = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
-    // F15 changed: the circle says what it means.
-    let circle = w.node(line, NodeKind::Box, LayoutStyle::default().fixed(17.0, 17.0), Visual { fill: if active { ACCENT } else { look::SURFACE }, border: 1.5, border_colour: ACCENT, radius: 8.5, shadow: None });
+    let line = w.node(b, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).align(Align::Start, Align::Centre).clip(), Visual::NONE);
+    // The circle is filled while the frequency is active; it says what it means (F15).
+    let circle = w.node(line, NodeKind::Box, LayoutStyle::default().fixed(17.0, 17.0), Visual { fill: if active { INK } else { Visual::NONE.fill }, border: 1.5, border_colour: INK, radius: 8.5, shadow: None });
     let state = if active { "Active" } else { "Inactive · quantity 0" };
     w.semantics(circle, Semantics { role: Role::Image, name: Some(state.into()), ..Default::default() });
     look::tip(w, circle, state, false);
-    let title = if r.slug.is_empty() { r.name.to_string() } else { format!("{} @{}", r.name, r.slug) };
-    let name = w.label(line, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), look::text(17.0, INK), &title);
+    let title = format!("{} @{}", r.name, r.slug);
+    let name = w.label(line, LayoutStyle::default().clip(), look::text(17.0, INK), &r.name);
     w.semantics(name, Semantics { role: Role::Label, name: Some(title.as_str().into()), ..Default::default() });
+    w.label(line, LayoutStyle::default().clip(), look::text(17.0, INK), &format!("@{}", r.slug));
     let (k1, data) = (k.clone(), r.data.clone());
-    let edit = look::button(w, line, "✎", move |w| {
+    icon(w, line, Icon::Pencil, 17.0, &format!("Edit {}", r.name), look::tr(look::Tr::Edit), move |w| {
         // F27: one draft at a time.
         if w.peek(k1.drafting).unwrap_or(false) {
             return say(w, &k1, ONE_DRAFT);
@@ -505,22 +577,52 @@ fn frequency_row(w: &mut World, row: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, activ
         draft["zone"] = data.get("zone").cloned().unwrap_or(J::Null);
         k1.load(w, &draft, Some(id));
         w.set(k1.drafting, true);
-        say(w, &k1, "");
     });
-    w.semantics(edit, Semantics { role: Role::Button, name: Some(format!("Edit {}", r.name).into()), ..Default::default() });
-    look::tip(w, edit, look::tr(look::Tr::Edit), false);
     let k2 = k.clone();
-    let del = look::button(w, line, "🗑", move |w| w.set(k2.asking, Some(id)));
-    w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {}", r.name).into()), ..Default::default() });
-    look::tip(w, del, look::tr(look::Tr::Delete), false);
+    icon(w, line, Icon::Delete, 17.0, &format!("Delete {}", r.name), look::tr(look::Tr::Delete), move |w| w.set(k2.asking, Some(id)));
     // F21 changed: the countdown reads the shared second only while this row exists and has a
     // beat; a row without one never ticks.
     let (k3, data) = (k.clone(), r.data.clone());
     let ticking = form::jint(&data, "next_at_ms").is_some() && data.get("next").is_some_and(J::is_string);
-    look::value_label(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, MUTED, &format!("Schedule of {}", r.name), move |w| {
+    look::value_label(w, b, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, INK, &format!("Schedule of {}", r.name), move |w| {
         let now = if ticking { k3.clock.second(w) * civil::SECOND } else { 0 };
         details(&data, now).into()
     });
+    if deleting {
+        question(w, b, cx, id);
+    }
+}
+
+/// The delete question inside a frequency's block (F52–F55): it stays open until the deletion's
+/// receipt, which closes it, or brings the reason and leaves it open.
+fn question(w: &mut World, b: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
+    let k = &cx.k;
+    look::paragraph(w, b, 13.0, INK, QUESTION);
+    let row = look::row(w, b, 6.0);
+    let k1 = k.clone();
+    button(w, row, "Confirm delete", move |w| {
+        if w.peek(k1.asking).flatten() != Some(id) {
+            return;
+        }
+        say(w, &k1, look::tr(look::Tr::Saving));
+        let action = w.action(Some(id), &LifeAction::change(DELETE, json!({})).json());
+        let k = k1.clone();
+        w.on_receipt(action, move |w, result| {
+            if !w.rt_ref().signal_alive(k.status.id) {
+                return;
+            }
+            match result {
+                Ok(()) => {
+                    w.set(k.asking, None);
+                    say(w, &k, "Frequency deleted");
+                }
+                // F55: the question is left open.
+                Err(reason) => say(w, &k, plain(&reason)),
+            }
+        });
+    });
+    let k2 = k.clone();
+    button(w, row, "Keep frequency", move |w| w.set(k2.asking, None));
 }
 
 #[cfg(test)]

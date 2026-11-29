@@ -129,7 +129,7 @@ fn editing_starts_from_the_rows_draft_and_one_draft_is_open_at_a_time() {
 }
 
 #[test]
-fn a_confirmed_deletion_hides_the_row_at_once_and_a_refusal_brings_it_back() {
+fn a_confirmed_deletion_waits_for_its_receipt_and_a_refusal_keeps_the_question() {
     let (mut d, _life, _clock) = castle();
     d.click(Role::Button, "Delete Weekly review").unwrap();
     d.pump();
@@ -138,13 +138,53 @@ fn a_confirmed_deletion_hides_the_row_at_once_and_a_refusal_brings_it_back() {
     d.click(Role::Button, "Confirm delete").unwrap();
     d.pump();
     d.attach();
-    assert!(d.find(Role::Button, "Edit Weekly review").is_none(), "F54 changed: gone at once");
+    assert!(d.find(Role::Button, "Edit Weekly review").is_some() && d.find(Role::Button, "Confirm delete").is_some(), "F54: the row and its question stay until the receipt");
     let (record, what, _, id) = changes(&d).last().cloned().expect("the deletion was sent");
     assert_eq!((record, what.as_str()), (Some(22), frequency::DELETE));
     receipt(&mut d, 2, id, Some("conflict: encountered unexpected or invalid data: a rule still reads that frequency"));
     d.pump();
     d.attach();
-    assert!(d.find(Role::Button, "Edit Weekly review").is_some(), "the row is back");
     assert_eq!(text(&mut d, Role::Label, "status").as_deref(), Some("a rule still reads that frequency"), "F55 changed: the plain reason");
     assert!(d.find(Role::Button, "Confirm delete").is_some(), "F55: the question is left open");
+    d.click(Role::Button, "Confirm delete").unwrap();
+    d.pump();
+    let id = changes(&d).last().map(|c| c.3).expect("sent again");
+    receipt(&mut d, 3, id, None);
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Button, "Confirm delete").is_none(), "the receipt closes the question");
+    assert_eq!(text(&mut d, Role::Label, "status").as_deref(), Some("Frequency deleted"));
+}
+
+#[test]
+fn the_list_shows_twenty_frequencies_a_page() {
+    let (mut d, _life, clock) = castle();
+    let rows = (0..45).map(|i| row(100 + i, &[("slug", Value::Text(format!("f{i:02}").into())), ("quantity", Value::Float(1.0)), ("life_data", data("Every 1 minute", Some(clock.now() + 60_000), &format!("f{i:02}"), &format!("Frequency {i:02}")))])).collect();
+    snapshot(&mut d, SUB, 2, rows);
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Button, "Edit Frequency 19").is_some() && d.find(Role::Button, "Edit Frequency 20").is_none(), "F24: twenty a page");
+    assert!(d.find(Role::Label, "Page 1 / 3").is_some() && d.find(Role::Button, "Previous").is_none());
+    // The pages' buttons are under the list: scrolled to.
+    let mut pressed = false;
+    for _ in 0..40 {
+        d.attach();
+        if d.click(Role::Button, "Next").is_ok() {
+            pressed = true;
+            break;
+        }
+        d.wheel([470.0, 400.0], 96.0);
+        d.pump();
+    }
+    assert!(pressed, "\"Next\" came into view");
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Button, "Edit Frequency 20").is_some() && d.find(Role::Button, "Edit Frequency 19").is_none());
+    assert!(d.find(Role::Label, "Page 2 / 3").is_some() && d.find(Role::Button, "Previous").is_some());
+    // A new filter goes back to the first page.
+    let f = d.find(Role::TextInput, "Filter frequencies").expect("the filter");
+    d.w().set_field_text(f, "frequency");
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Label, "Page 1 / 3").is_some());
 }

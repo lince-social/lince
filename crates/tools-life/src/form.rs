@@ -187,8 +187,13 @@ pub fn switch(w: &mut World, parent: NodeIdx, on: Signal<bool>, label: impl Fn(b
 pub fn section(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
     let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     w.semantics(col, Semantics { role: Role::Group, name: Some(title.into()), ..Default::default() });
-    look::heading(w, col, title);
+    self::title(w, col, title);
     col
+}
+
+/// A title inside a panel (the old castles' 16 px Ink label).
+pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
+    look::label(w, parent, 16.0, INK, s)
 }
 
 /// A wrapped line of plain text.

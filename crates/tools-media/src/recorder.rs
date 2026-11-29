@@ -10,6 +10,7 @@ use std::{cell::{Cell,RefCell},collections::BTreeMap, rc::Rc, sync::Arc};
 
 /// The old text editor's text size (the take's name, the search).
 const EDITOR: f32 = 22.0;
+const READY: &str = "Ready · saves in Lince/recordings · up to 120 seconds";
 
 /// A wrapping row of the old Recorder: 6 between controls and between lines.
 fn row6(w: &mut World, parent: NodeIdx) -> NodeIdx {
@@ -41,7 +42,7 @@ impl Panel {
         saved.name = saved.name.chars().take(180).collect();
         saved.effects.retain(|k, v| k.len() <= 200 && v.valid());
         let panel = Rc::new(Self { item, settings: w.signal(saved), paths: w.signal(Arc::from([])),
-            status: w.signal("Ready · saves in Lince/recordings · up to 120 seconds".into()), recording: w.signal(None), playing: w.signal(None),practice_play:Default::default(),
+            status: w.signal(READY.into()), recording: w.signal(None), playing: w.signal(None),practice_play:Default::default(),
             acknowledged:Cell::new(None),stop_requested:Cell::new(None) });
         let p=panel.clone();
         w.effect(move |w| {
@@ -106,7 +107,10 @@ impl Panel {
                 if let Some(selected) = &list.selected {
                     panel.revise(w, |s| s.selected.clone_from(selected));
                 }
-                w.set(panel.status, list.message.as_str().into());
+                // The library read on opening leaves the old "Ready · …" line in place.
+                if w.get(panel.status).as_ref() != READY || list.message != "Recordings refreshed" {
+                    w.set(panel.status, list.message.as_str().into());
+                }
             } else {
                 let message = match state {
                     RunState::Failed(e) => e.clone(),

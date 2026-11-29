@@ -8,7 +8,7 @@ use lince_stage::{host::Host,stage::{Stage,input::HandMotion}};
 use lince_tools_media::{Request,request};
 use std::{cell::{Cell,RefCell},rc::Rc,sync::{Arc,atomic::{AtomicBool,AtomicU8,AtomicUsize,Ordering}},time::{Duration,Instant}};
 pub const KIND:&str="media.hand-camera";
-pub const ENTRY:crate::store::Entry=crate::store::Entry {kind:KIND,name:"Hand Camera",description:"Preview a camera and control a flat workspace with hand movements.",size:[640.,600.],group:lince_tools_workspace::model::StoreGroup::Sands};
+pub const ENTRY:crate::store::Entry=crate::store::Entry {kind:KIND,name:"Hand Camera",description:"Preview a camera and control a flat workspace with hand movements.",size:[640.,470.],group:lince_tools_workspace::model::StoreGroup::Sands};
 pub enum Job {
     Outputs { poster:lince_content::jobs::Poster, answers:Signal<Vec<(usize,String)>> },
     Motion {item:ItemId,output:usize,motion:HandMotion,time:std::time::Instant},
@@ -140,15 +140,38 @@ pub fn declare(w:&mut World,item:ItemId,title:&str) {
         let Some(adder)=w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) else {return};
         // The old panel: "Hand Camera Castle" over its controls.
         let root=lince_tools_media::video::sand_frame(w,root,"Hand Camera Castle");look::block_input(w,root);
-        let p=Rc::new(Panel{item,adder,devices:w.signal(vec![]),outputs:w.signal(vec![]),status:w.signal("Camera off".into()),picture:w.signal(None),source:Default::default(),state:Default::default(),generation:Cell::new(0),mode:Cell::new(0),output:Cell::new(0)});
-        let scan=p.clone();look::button(w,root,"List cameras and outputs",move |w| scan.scan(w));
-        let controls=look::column(w,root,3.);let devices=p.devices;let choose=p.clone();
-        look::keyed(w,controls,move |w| w.get(devices),move |w,row,(index,name)| {let p=choose.clone();let i=*index;look::button(w,row,name,move |w| p.start(w,i))});
-        let outputs=p.outputs;let choose=p.clone();let list=look::column(w,root,3.);
-        look::keyed(w,list,move |w| w.get(outputs),move |w,row,(index,name)| {let p=choose.clone();let i=*index;look::button(w,row,name,move |w| {p.motion(HandMotion::Cancel);p.output.set(i);if let Some(s)=p.state.borrow().as_ref(){s.output.store(i,Ordering::Release);}w.set(p.status,format!("Selected output {}",i+1).into());})});
-        let row=look::row(w,root,4.);
-        for (label,mode) in [("Disable analysis",0),("Pan mode",1),("Pointer mode",2)] {let p=p.clone();look::button(w,row,label,move |w| {p.motion(HandMotion::Cancel);p.mode.set(mode);if let Some(s)=p.state.borrow().as_ref(){s.mode.store(mode,Ordering::Release);}w.set(p.status,label.into());});}
-        let end=p.clone();look::button(w,row,"Stop camera",move |w| {end.cancel();end.source.take();w.set(end.picture,None);w.set(end.status,"Camera off".into());});
+        let p=Rc::new(Panel{item,adder,devices:w.signal(vec![]),outputs:w.signal(vec![]),status:w.signal("Off".into()),picture:w.signal(None),source:Default::default(),state:Default::default(),generation:Cell::new(0),mode:Cell::new(0),output:Cell::new(0)});
+        // The old controls: the help, the camera, the analysis and its display, the mode; a line
+        // saying which camera, display and mode; the status.
+        look::paragraph(w,root,look::BODY,look::INK,"Pan: hold an open palm above, below or beside your head. Pointer: aim with your index finger, pinch to select and move, and open your hand to release. Press Escape to cancel.");
+        // Which camera, display (automatic until one is chosen) and mode; analysis off until enabled.
+        let camera:Signal<u32>=w.signal(0);let display:Signal<Option<usize>>=w.signal(None);let chosen:Signal<u8>=w.signal(1);let analysis=Rc::new(Cell::new(false));
+        let apply=Rc::new({let p=p.clone();let analysis=analysis.clone();move |w:&mut World|{
+            let mode=if analysis.get(){w.peek(chosen).unwrap_or(1)}else{0};
+            p.motion(HandMotion::Cancel);p.mode.set(mode);if let Some(s)=p.state.borrow().as_ref(){s.mode.store(mode,Ordering::Release);}
+        }});
+        let row=look::wrap_row(w,root);
+        look::button(w,row,"Previous camera",move |w| {let c=w.peek(camera).unwrap_or(0);w.set(camera,c.saturating_sub(1));});
+        let devices=p.devices;look::button(w,row,"Next camera",move |w| {let c=w.peek(camera).unwrap_or(0);let n=w.peek(devices).map_or(0,|d|d.len()) as u32;w.set(camera,if n>0 {(c+1)%n} else {c+1});});
+        let start=p.clone();look::button(w,row,"Enable camera",move |w| {let c=w.peek(camera).unwrap_or(0);start.start(w,c);});
+        let end=p.clone();look::button(w,row,"Disable camera",move |w| {end.cancel();end.source.take();w.set(end.picture,None);w.set(end.status,"Off".into());});
+        let row=look::wrap_row(w,root);
+        let (a,on)=(apply.clone(),analysis.clone());look::button(w,row,"Enable hand analysis",move |w| {on.set(true);a(w);});
+        let (a,on)=(apply.clone(),analysis.clone());look::button(w,row,"Disable hand analysis",move |w| {on.set(false);a(w);});
+        let next=p.clone();look::button(w,row,"Next control display",move |w| {
+            let n=w.peek(next.outputs).map_or(0,|o|o.len());
+            if n==0 {next.scan(w);return;}
+            let i=w.peek(display).flatten().map_or(0,|i|(i+1)%n);
+            next.motion(HandMotion::Cancel);next.output.set(i);if let Some(s)=next.state.borrow().as_ref(){s.output.store(i,Ordering::Release);}
+            w.set(display,Some(i));
+        });
+        let row=look::wrap_row(w,root);
+        for (label,mode) in [("Pan mode",1u8),("Pointer mode",2)] {let a=apply.clone();look::button(w,row,label,move |w| {w.set(chosen,mode);a(w);});}
+        let outputs=p.outputs;
+        look::value_label(w,root,LayoutStyle::default(),look::SMALL,look::INK,"Hand Camera choices",move |w| {
+            let shown=match w.get(display) {Some(i)=>w.get(outputs).iter().find(|(id,_)|*id==i).map_or_else(||(i+1).to_string(),|(_,n)|n.clone()),None=>"automatic".into()};
+            format!("Camera {} · display {shown} · {}",w.get(camera),if w.get(chosen)==2 {"Pointer"} else {"Pan"}).into()
+        });
         let status=p.status;look::status(w,root,"Hand Camera status",move |w|w.get(status));
         let picture=p.picture;let host=look::column(w,root,0.);let display=p.clone();
         look::keyed(w,host,move |w|w.get(picture).into_iter().collect(),move |w,parent,_|{

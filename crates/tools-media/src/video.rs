@@ -172,17 +172,19 @@ impl Panel {
             let saved = w.get(panel.settings);
             let source = look::field(w, body, "Signal slug or video file", &saved.source, 4096);
             let row = look::wrap_row(w, body);
-            for (label, file) in [("Open Signal", false), ("Open video file / URL", true)] {
-                let p = panel.clone();
-                look::button(w, row, label, move |w| { let s = look::field_text(w, source); p.open(w, s, file); });
-            }
+            let p = panel.clone();
+            look::button(w, row, "Open Signal", move |w| { let s = look::field_text(w, source); p.open(w, s, false); });
+            // "Open video file / URL": an address in the field opens; otherwise the picker gives
+            // the file (no element names a path).
+            let (p, item) = (panel.clone(), panel.item);
+            look::button(w, row, "Open video file / URL", move |w| {
+                let s = look::field_text(w, source);
+                if s.contains("://") { p.open(w, s, true); } else { w.pick_file(item, FileMode::Read, FileScope::File, true); }
+            });
             let p = panel.clone();
             look::button(w, row, "Mute / unmute", move |w| p.toggle_mute(w));
             let p = panel.clone();
             look::button(w, row, "Pause / resume", move |w| p.toggle_pause(w));
-            // A file is chosen in the picker (no element names a path).
-            let item = panel.item;
-            look::button(w, row, "Choose file", move |w| { w.pick_file(item, FileMode::Read, FileScope::File, true); });
             let seek = look::field(w, body, "Video position (seconds)", &(saved.position_ms / 1000).to_string(), 12);
             let p = panel.clone();
             look::button(w, body, "Seek video", move |w| p.seek(w, seek));

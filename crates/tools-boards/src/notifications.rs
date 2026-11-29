@@ -42,8 +42,19 @@ pub const EDIT_MODE_OPENED: &str = "edit-mode-opened";
 /// The toast stack's width (N23); the Program places it 16 px from the left and 64 px from the
 /// bottom, at most 94 % wide and 60 % high.
 pub const TOAST_WIDTH: f32 = 376.0;
-/// The panel's width (N7); placed 16 px from the right and 12 px from the top.
+/// The panel's natural width, the "Panel width" token's default (N7): the size the Program pins
+/// its element at before it covers the output; the card itself takes the token.
 pub const PANEL_WIDTH: f32 = 420.0;
+/// The panel's card: 12 px below the output's top, 16 px from its right (N7).
+pub const PANEL_TOP: f32 = 12.0;
+pub const PANEL_RIGHT: f32 = 16.0;
+/// Where the bell's button starts in its 48 px element (its holder's offset in [`bell`]).
+pub const BELL_BUTTON_TOP: f32 = 8.0;
+/// The bell's element ends this far above the output's bottom: the Program's pin, level with the
+/// toolbar's controls (the toolbar's padding).
+pub const BELL_BOTTOM: f32 = 4.0;
+/// The panel's card ends 8 px above the bell's button, as the product's.
+pub const PANEL_BOTTOM: f32 = BELL_BOTTOM + 48.0 - BELL_BUTTON_TOP + 8.0;
 /// The estimated height of a panel card before it is laid out.
 const CARD_ESTIMATE: f32 = 132.0;
 
@@ -375,7 +386,7 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
     // The product's bell: the toolbar's icon button (the bell icon), level with the toolbar's
     // controls.
     let mut hl = LayoutStyle::row();
-    hl.free_pos = [0.0, 8.0];
+    hl.free_pos = [0.0, BELL_BUTTON_TOP];
     let holder = w.node(root, NodeKind::Box, hl, Visual::NONE);
     let l = log.clone();
     let item = Some(w.rows.item[root as usize]);
@@ -414,22 +425,28 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
 /// "Delete all notifications" and the cards, newest first, in one continuous list.
 pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, log: &Rc<Log>) {
     log.panel_item.set(Some(item));
+    // The product's panel ran from 12 px below the output's top to 8 px above the bell, 16 px
+    // from the right, the panel width wide: the element covers the output and lays its card out
+    // there, so the card follows the output's height. Only the card takes input.
+    w.fill(item, Some(lince_content::vocab::CoverRect::Output));
+    if let Some(it) = w.items.get_mut(&item) {
+        it.body = BodyHit::None;
+    }
+    w.hit_dirty.insert(item);
+    w.set_layout(root, LayoutStyle { padding: [0.0, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::End, Align::Start) });
+    w.set_visual(root, Visual::NONE);
     let l = log.clone();
     w.effect(move |w| {
         let open = w.get(l.panel_open);
-        if let Some(it) = w.items.get_mut(&item) {
-            it.body = if open { BodyHit::Whole } else { BodyHit::None };
-        }
-        w.hit_dirty.insert(item);
         // Open, it holds the keyboard until Escape: Tab stays inside it (N9; Content's C-115,
         // main's one-off, round 8).
         w.keep_tab(item, open);
-        w.set_visual(root, if open { kit::card_visual() } else { Visual::NONE });
         if !open {
             l.panel_close.set(None);
             return;
         }
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(16.0).gap(10.0), Visual::NONE);
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(lince_controls::theme::size(lince_controls::theme::Token::PanelWidth))).h(Sizing::Fill(1.0)).pad(16.0).gap(10.0), kit::card_visual());
+        lince_controls::look::block_input(w, col);
         let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre), Visual::NONE);
         let t = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), kit::tr(kit::Tr::Notifications));
         w.semantics(t, Semantics { role: Role::Label, name: Some(kit::tr(kit::Tr::Notifications).into()), ..Default::default() });

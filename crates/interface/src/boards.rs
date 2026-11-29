@@ -565,6 +565,8 @@ mod tests {
         assert_eq!(bell_pid(&s, ws), Some(bell.pid));
         // After the toolbar's last control (Edit 40 + eight controls and their gaps + padding).
         assert_eq!(bell_pin().offset, [507.0, -4.0]);
+        // The open panel's card ends 8 px above the bell's button, wherever the bell's pin puts it.
+        assert_eq!((notifications::BELL_BOTTOM, BELL_SIZE[1]), (-bell_pin().offset[1], 48.0));
         let panel = native(&s, ws, PANEL);
         assert_eq!((panel.pin, panel.natural, panel.layer, panel.visibility), (Some(panel_pin()), [420.0, 640.0], PANEL_LAYER, Visibility::Always));
         let toasts = native(&s, ws, TOASTS);

@@ -32,9 +32,10 @@ fn wait(mut pred: impl FnMut() -> bool) -> bool {
     false
 }
 
+/// The glyphs drawn on the output: its canvas view's and its screen layer's (the panel covers the
+/// output as a screen element, as the product's panel ran from the top to above the bell).
 fn glyphs(stage: &mut StageHandle) -> usize {
-    let probe = stage.probe(0).expect("the Stage answers");
-    probe.prims.iter().filter(|p| p.kind_bits() == lince_wire::Kind::Glyph as u32).count()
+    (0..4).map(|v| stage.probe(v).expect("the Stage answers").prims.iter().filter(|p| p.kind_bits() == lince_wire::Kind::Glyph as u32).count()).sum()
 }
 
 /// What Content's thread reports when it stops.

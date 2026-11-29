@@ -18,6 +18,11 @@ pub(super) struct Members{
     source:bool,
     at_source:bool,
     targets:Option<Vec<String>>,
+    /// "After physics steps": the steps a new card settles for before it shows.
+    physics:Option<u32>,
+    /// The spawn placement is the board's own (saved with its item, or chosen in its Protein
+    /// section): the source Area's saved configuration no longer sets it.
+    spawn_own:bool,
     pub(super) placements:BTreeMap<usize,ItemId>,
     columns:BTreeMap<usize,Column>,
 }
@@ -133,6 +138,13 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
         return true;
     }
     let shared=live(w,n.placement.pid);
+    // The spawn placement the board saved as its own (chosen in its Protein section).
+    if let Some(Value::Text(placement))=saved(n,SPAWN){
+        let ticks=match saved(n,SPAWN_TICKS){Some(Value::Int(t))=>(*t).clamp(1,i64::from(SpawnMode::MAX_TICKS)) as u32,_=>SpawnMode::DEFAULT_TICKS};
+        let targets=match saved(n,SPAWN_TARGETS){Some(Value::Text(raw))=>serde_json::from_str::<Vec<String>>(raw).ok().filter(|t|!t.is_empty()),_=>None};
+        let placement=placement.clone();
+        edit_members(w,&shared,|m|{m.spawn_own=true;m.at_source=&*placement=="Source";m.physics=(&*placement=="Physics").then_some(ticks);m.targets=targets;});
+    }
     let scope=w.kept_scope(item);let start=match saved(n,QUERY){Some(Value::Text(t))=>t.clone(),_=>crate::tool_settings::kanban_query()};
     let q=w.within(scope,|w|w.signal(start));let sub=w.own_sub();let bind=shared.clone();
     *shared.query.borrow_mut()=Some(q);
@@ -144,8 +156,28 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
     // The board's item is its first column's header when the others are items of their own, as
     // the old board's owner Sand was; otherwise the strip of all seven.
     w.add_item(item,&n.placement.summary.title,super::headers::builder(shared.clone(),saved(n,HEADER_ITEMS)==Some(&Value::Bool(true))));
-    crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))]));
+    let spawn=shared.clone();
+    crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|{
+        let mut out=vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))];
+        let m=spawn.master.borrow();
+        if m.spawn_own{
+            out.push((SPAWN.into(),Value::Text(placement_of(&m).into())));
+            if let Some(ticks)=m.physics{out.push((SPAWN_TICKS.into(),Value::Int(i64::from(ticks))));}
+            if let Some(t)=&m.targets{out.push((SPAWN_TARGETS.into(),Value::Text(serde_json::to_string(t).unwrap_or_default().into())));}
+        }
+        out
+    }));
     true
+}
+
+/// The board's own spawn placement, saved with its item: "Source", "MatchingAreas" or
+/// "Physics" (the old Protein's names), the steps for "Physics", the destination Areas' ids.
+const SPAWN:&str="kanban.spawn-placement";
+const SPAWN_TICKS:&str="kanban.spawn-ticks";
+const SPAWN_TARGETS:&str="kanban.spawn-targets";
+
+fn placement_of(m:&Members)->&'static str{
+    if m.at_source{"Source"}else if m.physics.is_some(){"Physics"}else{"MatchingAreas"}
 }
 
 /// As the old board showed its Areas: the source Area only in edit mode, and a column's name,
@@ -206,8 +238,11 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
         if slot==0{
             let targets=cfg["protein"]["spawn_targets"].as_array().filter(|ids|!ids.is_empty()).map(|ids|ids.iter().filter_map(Json::as_str).map(str::to_owned).collect::<Vec<_>>());
             let at_source=cfg["protein"]["placement"]=="Source";
+            let physics=(cfg["protein"]["placement"]=="Physics").then(||cfg["protein"]["settling_ticks"].as_u64().map_or(SpawnMode::DEFAULT_TICKS,|t|t.min(u64::from(SpawnMode::MAX_TICKS)) as u32));
             let enabled=cfg["protein"]["enabled"]!=false;
-            w.effect(move|w|{let active=w.with(entry.spec,|s|s.enabled)&&enabled;edit_members(w,&s,|m|{m.source=active;m.at_source=at_source;m.targets=targets.clone();});});
+            // The source Area's placement, unless the board has its own.
+            edit_members(w,&s,|m|if !m.spawn_own{m.at_source=at_source;m.targets=targets;m.physics=physics;});
+            w.effect(move|w|{let active=w.with(entry.spec,|s|s.enabled)&&enabled;edit_members(w,&s,|m|m.source=active);});
         }else{
             let rules=serde_json::from_value::<Vec<nucleus::property_rule::PropertyRule>>(cfg["rules"].clone()).unwrap_or_default();
             let all=cfg["match_all"]==true;
@@ -260,7 +295,8 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
                 }
             }
             w.despawn(item,prior.keys().filter(|k|!now.contains_key(*k)).copied().collect());w.reorder(item,moved);
-            w.spawn(item,spawned,SpawnMode::AtSource,builder.clone());prior=now;
+            let mode=m.physics.map_or(SpawnMode::AtSource,|ticks|SpawnMode::AfterPhysics{ticks});
+            w.spawn(item,spawned,mode,builder.clone());prior=now;
         });
     });
     true
@@ -273,9 +309,12 @@ fn find_board(w:&World,pick:impl Fn(&World,&Live)->bool)->Option<Rc<Live>>{
     found
 }
 
-/// The old Area panel's "Protein" section of a Kanban's source Area (the board's Protein): its
-/// 18 px heading, "Configure Protein" (the Protein Castle on the board's query, whose run the
-/// board saves) and its status. False when `area` is not a board's source Area.
+/// The old Area panel's "Protein" section of a Kanban's source Area (the board's Protein), in the
+/// old order: its 18 px heading, "Configure Protein" (the Protein Castle on the board's query,
+/// whose run the board saves), "Spawn placement" ("At the source", "In matching areas", "After
+/// physics steps", then "Initial physics steps"), the destination Areas (each column, "✓" or
+/// "○"; none chosen is all of them), its status, and "Data" with the data source. False when
+/// `area` is not a board's source Area.
 pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,area:ItemId)->bool{
     let Some(board)=find_board(w,|w,b|w.peek(b.members).is_some_and(|m|m.placements.get(&0)==Some(&area)))else{return false};
     let col=look::column(w,parent,look::CASTLE_GAP);
@@ -286,6 +325,7 @@ pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,ar
         let (name,root)=(w.rt.event_name(lince_tools_records::protein::EDIT_QUERY),w.rt.root());
         w.emit(root,name,Rc::new(host));
     });
+    spawn_controls(w,col,&board);
     let status=w.bound_label(col,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(14.,look::INK),move|w|{
         let running=w.get(board.members).source;
         let Some((host,sub))=w.get(board.feed)else{return Arc::from("Stopped")};
@@ -298,7 +338,61 @@ pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,ar
         }
     });
     w.semantics(status,lince_content::rows::Semantics{role:lince_content::rows::Role::Label,name:Some("Protein status".into()),..Default::default()});
+    look::label(w,col,14.,look::INK,"Data");
+    // A board reads this Cell's Records; one that reads another Organ's is authored so on the
+    // Canvas (its eight Areas are declared for that Organ), not switched here.
+    look::paragraph(w,col,14.,look::INK,lince_components::protein::panel::SOURCE_NOTE);
     true
+}
+
+/// The spawn placement of `board` and its destination Areas, built again when they change.
+fn spawn_controls(w:&mut World,parent:lince_content::rows::NodeIdx,board:&Rc<Live>){
+    const PLACEMENTS:[&str;3]=["At the source","In matching areas","After physics steps"];
+    const TICKS:[u32;4]=[30,120,300,600];
+    let holder=look::column(w,parent,look::CASTLE_GAP);
+    let members=board.members;
+    // What the controls show: the placement, the steps, the chosen ids and each column's id and
+    // name, in column order.
+    let shown=w.memo(move|w|{
+        let m=w.get(members);
+        let columns:Vec<(String,Arc<str>)>=m.columns.iter().filter_map(|(slot,c)|{
+            let item=m.placements.get(slot)?;Some((c.id.clone(),w.items.get(item).map_or_else(||Arc::from(c.id.as_str()),|i|i.title.clone())))
+        }).collect();
+        (placement_of(&m),m.physics,m.targets.clone(),columns)
+    });
+    let board=board.clone();
+    w.effect(move|w|{
+        let (placement,physics,targets,columns)=w.read(shown);
+        let board=board.clone();
+        w.untrack(move|w|{
+            let at=match placement{"Source"=>0,"Physics"=>2,_=>1};
+            let b=board.clone();
+            lince_controls::dropdown::dropdown(w,holder,lince_controls::dropdown::DropdownDef{name:"Spawn placement",placeholder:""},
+                |_|PLACEMENTS.iter().map(|&s|Arc::from(s)).collect(),move|_|Some(at),
+                move|w,i|edit_members(w,&b,|m|{m.spawn_own=true;m.at_source=i==0;m.physics=(i==2).then(||m.physics.unwrap_or(SpawnMode::DEFAULT_TICKS));}));
+            if let Some(ticks)=physics{
+                let b=board.clone();
+                lince_controls::dropdown::dropdown(w,holder,lince_controls::dropdown::DropdownDef{name:"Initial physics steps",placeholder:""},
+                    |_|TICKS.iter().map(|t|Arc::from(t.to_string())).collect(),move|_|TICKS.iter().position(|&t|t==ticks),
+                    move|w,i|edit_members(w,&b,|m|{m.spawn_own=true;m.physics=Some(TICKS[i]);}));
+            }
+            if placement=="Source"{return;}
+            look::label(w,holder,14.,look::INK,"Destination areas · empty selects all");
+            for (id,name) in columns{
+                let chosen=targets.as_ref().is_some_and(|t|t.contains(&id));
+                let b=board.clone();
+                let n=w.node(holder,lince_content::rows::NodeKind::Box,LayoutStyle::row().pad(6.),lince_content::style::Visual{fill:look::SURFACE,..lince_content::style::Visual::NONE});
+                look::label(w,n,14.,look::INK,&format!("{} {name}",if chosen{"✓"}else{"○"}));
+                look::make_button(w,n,Some(format!("{name}: destination area").into()),move|w|edit_members(w,&b,|m|{
+                    m.spawn_own=true;
+                    let mut t=m.targets.take().unwrap_or_default();
+                    if let Some(k)=t.iter().position(|x|*x==id){t.remove(k);}else{t.push(id.clone());}
+                    m.targets=(!t.is_empty()).then_some(t);
+                }));
+                look::tip(w,n,"Choose this destination area",false);
+            }
+        });
+    });
 }
 
 /// Board `board` takes `query`, run in its Protein Castle, as its Protein: saved with its item.

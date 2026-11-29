@@ -31,4 +31,20 @@ tree
 edit on
 settle
 snapshot "11-cards-edit-mode"
+# 12–13: the source Area's Protein section on the Areas tab (the old Area panel's: "Configure
+# Protein", "Spawn placement", the destination Areas, the status, "Data"), then "After physics
+# steps" chosen.
+camera 0 0 zoom 1
+click button "Configure the WIP column and all its behaviors"
+settle
+click button "Areas of influence"
+settle
+choose combo "Selected Area" "Kanban · Task spawning"
+click button "Protein"
+settle
+snapshot "12-source-protein"
+choose combo "Spawn placement" "After physics steps"
+settle
+snapshot "13-spawn-after-physics"
+choose combo "Spawn placement" "In matching areas"
 edit off

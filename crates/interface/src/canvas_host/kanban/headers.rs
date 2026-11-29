@@ -38,23 +38,43 @@ const HIDDEN: &[usize] = &[];
 /// board whose headers are items of their own (`alone`, the store's), only the first column's,
 /// as the old board's owner Sand was.
 pub(super) fn builder(shared: Rc<Live>, alone: bool) -> Builder {
-    Rc::new(move |w: &mut World, _item, root| {
+    Rc::new(move |w: &mut World, item, root| {
         let strip = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
         w.semantics(strip, Semantics { role: Role::Group, name: Some("Kanban".into()), ..Default::default() });
         let shown = if alone { 1 } else { COLUMNS.len() };
         for (index, (name, _, _)) in COLUMNS.into_iter().enumerate().take(shown) {
             header(w, strip, &shared, index + 1, name, !alone);
         }
+        if alone {
+            follow_width(w, item, &shared, 1);
+        }
     })
 }
 
 /// The header of column `slot` as an item of its own, one of the board's header Sands.
 pub(super) fn single(shared: Rc<Live>, slot: usize) -> Builder {
-    Rc::new(move |w: &mut World, _item, root| {
+    Rc::new(move |w: &mut World, item, root| {
         let Some((name, _, _)) = slot.checked_sub(1).and_then(|i| COLUMNS.get(i)) else { return };
         let strip = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
         header(w, strip, &shared, slot, name, false);
+        follow_width(w, item, &shared, slot);
     })
+}
+
+/// Header item `item` as wide as its column's Area, as the old board kept each header Sand: when
+/// the column is resized, the header is too (from its top-left corner, as the Area grows from
+/// its own; saved as a resize is).
+fn follow_width(w: &mut World, item: ItemId, shared: &Rc<Live>, slot: usize) {
+    let s = shared.clone();
+    w.effect(move |w| {
+        let Some(width) = column(w, &s, slot).map(|(column, _)| w.item_size(column)[0]) else { return };
+        let own = w.item_size(item);
+        if width > 0.0 && own[1] > 0.0 && (width - own[0]).abs() > 0.5
+            && let Some(adder) = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone())
+        {
+            adder.resize(item, [width, own[1]]);
+        }
+    });
 }
 
 /// The Area of column `slot` while it is placed, with its entry in the Areas' list.

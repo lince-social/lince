@@ -6376,6 +6376,31 @@ differently from what it says; **interim** something that stands in until a late
     layouts the copy leaves (`SHADER_READ_ONLY_OPTIMAL` after the slice) and that no report
     names the texture array. Then the real GPU under the hang watcher.
 
+- **DR-115 — The canvas pattern of the old themes: crosses, steps and a thickness in logical px**
+  (parity, 29 November; the old `canvas_background.rs` and `canvas_pattern.wesl` of `51684cbe`).
+  The old grid drew, from every crossing, each line only `spacing × 0.5 × CanvasPattern/100` either
+  way, with round ends: 100 the full lines (Lince Dark and Light), Comfy Pink's 25 and Moss's 40
+  small crosses, 0 nothing. `Background::strength` (the pattern ÷ 100) was taken here as the
+  grid's opacity, so those themes showed full lines at a quarter strength. Now `grid.wgsl` takes
+  `GridParams::reach` (the former `pad`, same 64 bytes: each arm's length in cells, the pattern ÷
+  200) and measures the distance to the nearest arm instead of the nearest line: past an arm's end
+  the distance along the line counts too. At a reach of half a cell or more nothing is past an
+  end and the coverage is exactly the one before, so the full-line themes draw what they drew;
+  the cost is two `max`, two `length` and a `min` a pixel on the one full-view triangle, nothing
+  on the CPU. A pattern of 0 sets `strength` 0 (the early return: no grid). Two more of the old
+  look in `compose.rs`, CPU only, per view per frame: the step is the spacing doubled until a cell
+  is at least 16 logical px on the screen (`grid_step`, the old `grid_axis`; phase from the step),
+  so zooming out never packs the pattern into a haze (the 4 px fade stays for the backdrop's
+  smaller texels); and the thickness is logical px at every zoom (the old `GridThickness`), not
+  world units. The backdrop's `scaled_grid` keeps `reach` as it is: cells do not scale.
+  The shader adds no branch, so every frame runs the whole of it at any pattern. Validated on
+  lavapipe with validation and GPU-assisted validation: the backdrop unit tests and
+  `capture_gpu`, `marks_gpu`, `overlay_gpu`, `preview_gpu`, `fast_gpu`, `partial_redraw` pass
+  with no error but naga's 10684; the Program's themes case (`cases/parity/themes.case`, the four
+  themes, crosses drawn in Comfy Pink and Moss) with the layer loaded on instance and device: no
+  validation message at all. Then the same six suites on the real GPU under the hang watcher: all
+  pass, no hang.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

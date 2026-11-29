@@ -1764,7 +1764,7 @@ DR-88).
 
 ## From the Program, round 15 (28 November; additive, code only, never compiled or run)
 
-- `Stage::set_background(workspace, Background)` (`stage/mod.rs`, DS-119): the Program gives each workspace its saved background and grid (`crates/interface/src/background.rs`). The pattern's strength is left to render (one field, one line of `compose.rs`).
+- `Stage::set_background(workspace, Background)` (`stage/mod.rs`, DS-119): the Program gives each workspace its saved background and grid (`crates/interface/src/background.rs`). The pattern is drawn by render (DR-115).
 - `Stage::set_repeating_commands(&[u32])` (`shell/select.rs`, `input/bindings.rs`, DS-118): a held chord sends a marked command again from the input tick (`stage/input.rs`: two hunks, the deadline and the tick); any other key event ends it.
 
 - `Stage::workspace_of_pid(pid)` (`shell/saved.rs`) and `Stage::ask_window_move(cmd, window, to)` (`shell/moves.rs`, a wrapper of `ask_workspace_move`): the Program's opening rules send a new window to a workspace and move one when the rules are applied again (the Program's P-90).
@@ -1974,8 +1974,11 @@ compile pass.
 
 **Built, no gate (data through existing drawing):**
 
-- **The canvas pattern's strength** (DR-100): `shell::Background::strength`, multiplied into
-  `GridParams::strength` in `compose.rs`; the Program's `Canvas::pattern`
+- **The canvas pattern** (DR-100, DR-115): `shell::Background::strength` is the old
+  `CanvasPattern` ÷ 100, drawn as the old pattern — each line only that share of a cell's edge
+  around every crossing (`GridParams::reach`, `grid.wgsl`): full lines at 1, Comfy Pink's and
+  Moss's crosses at 0.25 and 0.4, no grid at 0; the step doubled under 16 logical px a cell and the
+  thickness in logical px, as the old canvas; the Program's `Canvas::pattern`
   (`crates/interface/src/background.rs`, the Customization page's pattern slider).
 
 **Built, gated — each path: validate on lavapipe (validation and GPU-assisted validation)

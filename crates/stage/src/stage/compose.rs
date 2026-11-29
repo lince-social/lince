@@ -210,6 +210,17 @@ const MAX_HOLES: usize = 4;
 /// The most rectangles the background of one scissor rectangle is cut into around them.
 const MAX_PIECES: usize = 16;
 
+/// The grid's step in world units at `zoom` (logical px a unit), as the old canvas drew it:
+/// `spacing` doubled until a cell is at least 16 logical px on the screen, never less than
+/// `spacing`. Steps are powers of two of the spacing, so each holds through a zoom octave and the
+/// crossings of a coarser step are crossings of the finer one.
+fn grid_step(spacing: f64, zoom: f64) -> f64 {
+    if !(zoom.is_finite() && zoom > 0.0) {
+        return spacing;
+    }
+    spacing * (16.0 / (spacing * zoom)).log2().ceil().max(0.0).exp2()
+}
+
 /// The device px of an axis-aligned world rectangle that a surface over it paints in `view`
 /// (unrotated): those whose centres it covers, as the rasteriser decides for a quad with hard edges
 /// (`MODE_TEXTURE` draws with full coverage), so a window at a fractional position paints exactly
@@ -512,18 +523,23 @@ impl<H: Host> Stage<H> {
             let view = &self.shell.views[vi as usize];
             let bg = &self.shell.workspaces[view.workspace as usize].background;
             let ppu = view.px_per_unit();
-            let spacing_px = (bg.spacing * ppu) as f32;
+            // The old canvas's steps: the theme's spacing doubled until a cell is 16 logical px
+            // or more on the screen, so zooming out never packs the pattern tighter.
+            let step = grid_step(bg.spacing, view.camera.zoom);
+            let spacing_px = (step * ppu) as f32;
             let grid = GridParams {
                 bg: bg.bg,
                 line: bg.line,
                 centre: [view.target.x0 as f32 + view.target.width() as f32 * 0.5, view.target.y0 as f32 + view.target.height() as f32 * 0.5],
-                phase: [(view.camera.centre[0] / bg.spacing).rem_euclid(1.0) as f32, (view.camera.centre[1] / bg.spacing).rem_euclid(1.0) as f32],
+                phase: [(view.camera.centre[0] / step).rem_euclid(1.0) as f32, (view.camera.centre[1] / step).rem_euclid(1.0) as f32],
                 spacing_px,
-                thickness_px: (bg.thickness * ppu as f32).max(1.0),
-                // Fade out when the spacing falls under 4 device px; the workspace's own pattern
-                // strength (0 to 1) multiplies it.
-                strength: ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0) * bg.strength.clamp(0.0, 1.0),
-                pad: 0.0,
+                // The old line: logical px at every zoom, never under one device px.
+                thickness_px: (bg.thickness * view.px_per_logical).max(1.0),
+                // Fade out when the spacing falls under 4 device px; a pattern of 0 shows no grid.
+                strength: if bg.strength > 0.0 && spacing_px.is_finite() { ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0) } else { 0.0 },
+                // The pattern (0 to 1) is how much of each cell's edge shows around a crossing:
+                // 1 the full lines, 0.25 the Comfy Pink crosses.
+                reach: bg.strength.clamp(0.0, 1.0) * 0.5,
             };
             views[k] = Some(ViewFrame { id: vi, gpu, grid, target: view.target });
             if gpu.flags & view_flags::SCALING != 0 {

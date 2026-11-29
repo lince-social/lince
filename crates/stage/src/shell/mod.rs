@@ -76,16 +76,19 @@ pub enum DynState {
 /// The canvas background of a workspace: a procedural grid, colours as literals.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Background {
-    /// Grid spacing in world units.
+    /// Grid spacing in world units, doubled while a cell would be under 16 logical px on the
+    /// screen (the old canvas's steps, `stage/compose.rs`).
     pub spacing: f64,
-    /// Line thickness in world units; never drawn thinner than one device px.
+    /// Line thickness in logical px, the same at every zoom (the old `GridThickness`); never drawn
+    /// thinner than one device px.
     pub thickness: f32,
     /// Opaque background colour, RGBA in [0, 1].
     pub bg: [f32; 4],
     /// Line colour, premultiplied RGBA.
     pub line: [f32; 4],
-    /// How much of the grid shows, 0 (none) to 1 (the old `CanvasPattern` token ÷ 100). It
-    /// multiplies the grid's fade with zoom (`stage/compose.rs`).
+    /// How much of the grid shows, 0 (none) to 1 (the old `CanvasPattern` token ÷ 100): how much
+    /// of each cell's edge is drawn around every crossing — 1 the full lines, less the crosses of
+    /// the old Comfy Pink (0.25) and Moss (0.4), 0 no grid (`stage/compose.rs`, `grid.wgsl`).
     pub strength: f32,
 }
 

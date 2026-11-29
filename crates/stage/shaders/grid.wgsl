@@ -13,7 +13,8 @@ struct GridParams {
     spacing_px: f32,        // device px between lines
     thickness_px: f32,      // device px of line width
     strength: f32,          // 0 when the spacing is too small to resolve, else up to 1
-    pad: f32,
+    reach: f32,             // each arm's length from a crossing, in cells: 0.5 and over is the full
+                            // lines, less is the old themes' crosses (`CanvasPattern` ÷ 200)
 }
 
 var<immediate> grid: GridParams;
@@ -34,8 +35,12 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     // Position in cells, then distance in device px to the nearest line on each axis.
     let p = (frag.xy - grid.centre) / grid.spacing_px + grid.phase;
     let d = abs(fract(p + vec2<f32>(0.5, 0.5)) - vec2<f32>(0.5, 0.5)) * grid.spacing_px;
+    // The old canvas pattern: each line drawn only `reach` cells either side of a crossing, with
+    // round ends. Past each arm's end, the distance along the line counts too; at a reach of half
+    // a cell or more nothing is past an end and this is the distance to the nearest line.
+    let past = max(d - vec2<f32>(grid.reach * grid.spacing_px), vec2<f32>(0.0, 0.0));
+    let dist = min(length(vec2<f32>(past.x, d.y)), length(vec2<f32>(d.x, past.y)));
     let half_w = grid.thickness_px * 0.5;
-    let c = clamp(vec2<f32>(half_w + 0.5, half_w + 0.5) - d, vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0));
-    let cov = max(c.x, c.y) * grid.strength;
+    let cov = clamp(half_w + 0.5 - dist, 0.0, 1.0) * grid.strength;
     return grid.bg * (1.0 - cov * grid.line.a) + grid.line * cov;
 }

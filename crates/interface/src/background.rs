@@ -12,8 +12,11 @@
 //! id ([`key`]). The Stage thread gets them at start with the saved workspaces
 //! (`adding::Ext::set_canvas`), so the first frame shows them.
 //!
-//! The grid's pattern strength (the old `CanvasPattern` token, 0 to 100 %) is [`Canvas::pattern`]:
-//! the Stage multiplies it into the grid's fade with zoom (`shell::Background::strength`).
+//! The grid's pattern (the old `CanvasPattern` token, 0 to 100 %) is [`Canvas::pattern`]: how much
+//! of each cell's edge the Stage draws around every crossing, 100 the full lines, Comfy Pink's 25
+//! and Moss's 40 small crosses, 0 no grid (`shell::Background::strength`). The spacing is the old
+//! `GridSpacing` in world units (doubled by the Stage while a cell is under 16 px on the screen),
+//! the thickness the old `GridThickness` in logical px.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

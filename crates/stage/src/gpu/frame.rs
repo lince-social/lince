@@ -60,7 +60,9 @@ pub struct GridParams {
     pub spacing_px: f32,
     pub thickness_px: f32,
     pub strength: f32,
-    pub pad: f32,
+    /// Each arm's length from a crossing, in cells: 0.5 and over draws full lines, less the old
+    /// themes' crosses (the `CanvasPattern` token ÷ 200).
+    pub reach: f32,
 }
 
 /// One region of a staged table update: `len` bytes from staging offset `src` to byte `dst` of

@@ -201,14 +201,16 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
         Arc::from(if names.is_empty() { "Assignees ▾".to_string() } else { format!("{} ▾", names.join(", ")) })
     };
     let s4 = st.clone();
-    let b = kit::text_button(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::text(14.0, kit::INK), label, move |w| {
+    // The old card's button: the full width, at least 32 px tall, the buttons' frame, its 14 px
+    // label in the card's text colour (RV39).
+    let b = kit::text_button(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(32.0).pad(4.0), kit::text(14.0, kit::SAND_INK), label, move |w| {
         if s4.open.get().is_some_and(popup::is_open) {
             s4.close(w);
         } else {
             open(w, &s4);
         }
     });
-    w.set_visual(b, kit::field_visual());
+    w.set_visual(b, kit::button_visual(0));
     st.button.set(b);
     w.semantics(b, Semantics { role: Role::ComboBox, name: Some("Assignees".into()), expanded: Some(false), ..Default::default() });
     // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on the button: the assignees' own history (RV56).
@@ -262,7 +264,7 @@ fn open(w: &mut World, st: &Rc<Picker>) {
 
 /// The picker's rows (RV40–RV42).
 fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 6.0, shadow: None });
+    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
     let filter = kit::input(w, col, "Filter people", 256);
     w.rows.handlers.entry(filter).or_default().tooltip = Some("Filter people; Enter selects, Escape closes".into());
     // The people, a windowed query owned by the picker, re-issued as the filter changes; the

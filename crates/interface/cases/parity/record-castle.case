@@ -46,3 +46,22 @@ settle 2
 click group "Record Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: the form's Title typed (its matches open under it), a Record of that title in the Cell.
+create "Buy milk" "Two **litres**, from the corner shop." quantity 3
+click field "Title"
+type "Buy milk"
+settle 2
+snapshot "08-form-title-typed"
+# 09: Enter opens the first match: the Castle shows the Record's card.
+key Enter
+wait for group "Record"
+settle
+snapshot "09-created-record"
+# 10: the card's accordion opened (the disclosure "⌄").
+click button "Show properties"
+settle
+snapshot "10-properties-open"
+# 11: "Title only": the card shows its title alone.
+click button "Title only"
+settle
+snapshot "11-title-only"

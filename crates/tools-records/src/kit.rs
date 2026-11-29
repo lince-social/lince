@@ -20,10 +20,11 @@ pub use lince_content::lang::{tr, tr_text, Token as Tr};
 // The colours are the shared look's (`lince_controls::look`): references to the theme's tokens,
 // which Content resolves and resolves again, in place, when the theme changes. Use them only in
 // styles; never take one's channels apart (`crates/controls/HANDOFF.md`, "Theme").
-/// Text.
-pub const INK: u32 = look::INK;
-/// Secondary text: captions, counts, hints, ids.
-pub const MUTED: u32 = look::MUTED;
+/// Text: the item's "Sand text" — every Record tool is a Sand or a Castle, whose labels took it
+/// in the old interface.
+pub const INK: u32 = SAND_INK;
+/// Captions, counts, hints, ids: the old interface drew them in the text colour too.
+pub const MUTED: u32 = SAND_INK;
 /// Controls.
 pub const ACCENT: u32 = look::ACCENT;
 /// Errors and destructive controls.
@@ -45,14 +46,106 @@ pub const EMPHASIS: u32 = look::mixed(Token::Ink, Token::Surface, 3);
 /// A code block's background: two steps off the panel.
 pub const CODE_FILL: u32 = look::mixed(Token::Surface, Token::Ink, 2);
 
-/// A text style of the shared face.
-pub fn text(size: f32, colour: u32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour }
+// The old interface's look of a Record card and of the Castles' controls (`51684cbe`,
+// `native/protein_area/{rows,record_layout}.rs`, `native/sand_panel.rs`, `controls.rs`): every
+// value one of the theme's tokens, the same token the old element took.
+/// Text inside a Sand or a Castle: the old interface gave every label of a canvas item its type's
+/// "Sand text" (`token_style::presentation::text_token`); the shared look's text colour resolves
+/// to it inside an item with a Sand type.
+pub const SAND_INK: u32 = look::INK;
+
+/// A Sand's or a Castle's own surface: "Sand background", its "Sand border" at "Sand border
+/// thickness", "Sand roundness" (what the old interface drew on every canvas item of a type).
+pub fn sand_visual() -> Visual {
+    look::sand_visual()
 }
 
-/// The frame a tool draws its rows in: a column filling the item.
+/// The frame of a Castle the old interface spawned without a Sand type (the Protein Castle, the
+/// Extension Editor, the relation rules): its own "Panel background", square, no border.
+pub fn castle_visual() -> Visual {
+    look::castle_visual()
+}
+
+/// An editor's look in a Castle (`controls::text_editor`, `single_line_editor`): an "Accent and
+/// focus" border at "Control border thickness", square corners (the old editors never took
+/// "Button roundness"). The old editors had no fill; this one is filled with the Castle's own
+/// "Panel background", which looks the same and keeps Content's hit regions (a field without a
+/// fill loses its item's hit map once typed in).
+pub fn editor_visual() -> Visual {
+    Visual { fill: PANEL, border_colour: ACCENT, border: look::EDGE, radius: 0.0, shadow: None }
+}
+
+/// [`editor_visual`] on a Record's card: filled with the card's "Sand background".
+pub fn card_editor_visual() -> Visual {
+    Visual { fill: look::SAND_FILL, ..editor_visual() }
+}
+
+/// A picker floating over the canvas (`protein_area::assignees`' popup): "Panel background", no
+/// frame of its own, square.
+pub fn popup_visual() -> Visual {
+    Visual { fill: PANEL, ..Visual::NONE }
+}
+
+/// Every button's frame in the old interface (`sand::button_borders`): an "Accent and focus"
+/// border at "Control border thickness", "Button roundness", on `fill`.
+pub fn button_visual(fill: u32) -> Visual {
+    Visual { fill, border_colour: ACCENT, border: look::EDGE, radius: look::RADIUS, shadow: None }
+}
+
+/// A bordered button (`sand_panel::button`): an "Accent and focus" border at "Control border
+/// thickness", "Button roundness", 8 × 5 px padding, at least 30 px tall, its label 14 px in the
+/// item's text colour. Its accessible name and tooltip are its label.
+pub fn boxed_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad_xy(8.0, 5.0).min_h(30.0).align(lince_content::style::Align::Centre, lince_content::style::Align::Centre), button_visual(0));
+    w.label(b, LayoutStyle::default(), text(14.0, SAND_INK), s);
+    make_button(w, b, Some(s.into()), f);
+    tip(w, b, s);
+    b
+}
+
+/// A filled button of a Castle's form (`protein_castle::ui::button`): the buttons' frame on
+/// "Panel background", 8 × 5 px padding, its 14 px label in the item's text colour, named `name`
+/// (its tooltip too, when it differs from the label).
+pub fn surface_button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad_xy(8.0, 5.0).align(lince_content::style::Align::Centre, lince_content::style::Align::Centre), button_visual(PANEL));
+    w.label(b, LayoutStyle::default(), text(14.0, SAND_INK), label);
+    make_button(w, b, Some(name.into()), f);
+    if label != name {
+        tip(w, b, name);
+    }
+    b
+}
+
+/// A borderless button (`sand::Borderless`): its label `size` px in the item's text colour, named
+/// `name` (its tooltip too, when it differs from the label).
+pub fn plain_button(w: &mut World, parent: NodeIdx, label: &str, size: f32, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.label(parent, LayoutStyle::default().pad(3.0), text(size, SAND_INK), label);
+    make_button(w, b, Some(name.into()), f);
+    if label != name {
+        tip(w, b, name);
+    }
+    b
+}
+
+/// A button of a panel that is not a Sand (`record_creation::button`): the buttons' frame, at
+/// least 32 px tall, 6 px inside, its 14 px label in the interface's text colour. Its accessible name is its
+/// label.
+pub fn form_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0).min_h(32.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), button_visual(0));
+    w.label(b, LayoutStyle::default(), text(14.0, INK), s);
+    make_button(w, b, Some(s.into()), f);
+    b
+}
+
+/// A text style of the shared face.
+pub fn text(size: f32, colour: u32) -> TextStyle {
+    look::text(size, colour)
+}
+
+/// The frame a tool draws its rows in: a column filling the item, on the Sand's own surface, 10 px
+/// inside, 8 px between its rows (`sand_panel::frame`).
 pub fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
-    w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: PANEL, radius: 8.0, ..Visual::NONE })
+    w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(8.0), sand_visual())
 }
 
 /// A tool's title, named by its text.
@@ -101,21 +194,25 @@ fn make_button(w: &mut World, n: NodeIdx, name: Option<Arc<str>>, f: impl Fn(&mu
     w.semantics(n, Semantics { role: Role::Button, name, ..Default::default() });
 }
 
-/// A button with a fixed label; its accessible name is the label.
+/// The old Castles' button (`sand_panel::button`, the look every button took): the buttons' frame,
+/// 8 × 5 px inside, at least 30 px tall, its 14 px label in the item's text colour.
+fn button_box(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::row().pad_xy(8.0, 5.0).min_h(30.0).align(lince_content::style::Align::Centre, lince_content::style::Align::Centre), button_visual(0))
+}
+
+/// A button with a fixed label (the old Castles' bordered button); its accessible name and its
+/// tooltip are the label.
 pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), s);
-    make_button(w, n, Some(s.into()), f);
-    n
+    boxed_button(w, parent, s, f)
 }
 
 /// A button whose accessible name says more than its label (a short word under a full sentence,
 /// as an icon button's): the name is its tooltip too.
 pub fn named_button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), label);
+    let n = button_box(w, parent);
+    w.label(n, LayoutStyle::default(), text(14.0, SAND_INK), label);
     make_button(w, n, Some(name.into()), f);
-    if label != name {
-        tip(w, n, name);
-    }
+    tip(w, n, name);
     n
 }
 
@@ -128,7 +225,8 @@ pub fn tip(w: &mut World, n: NodeIdx, text: &str) {
 
 /// A button whose label a computation keeps current, under a fixed accessible name.
 pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), label);
+    let n = button_box(w, parent);
+    w.bound_label(n, LayoutStyle::default(), text(14.0, SAND_INK), label);
     make_button(w, n, Some(name.into()), f);
     n
 }
@@ -140,14 +238,15 @@ pub fn text_button(w: &mut World, parent: NodeIdx, l: LayoutStyle, style: TextSt
     n
 }
 
-/// The look of an editable field.
+/// The look of an editable field: the old editors' (see [`editor_visual`]).
 pub fn field_visual() -> Visual {
-    Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }
+    editor_visual()
 }
 
-/// A one-line text input of its own (not bound to a Record), at most `max_chars` characters.
+/// A one-line text input of its own (not bound to a Record), at most `max_chars` characters: the
+/// old single-line editor (`sand_panel::field`), 16 px, 4 px inside, the editors' border.
 pub fn input(w: &mut World, parent: NodeIdx, name: &str, max_chars: usize) -> NodeIdx {
-    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_visual(), text(13.0, INK), FieldBinding::Local, false);
+    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_visual(), text(16.0, INK), FieldBinding::Local, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;

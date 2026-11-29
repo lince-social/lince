@@ -80,8 +80,10 @@ fn a_quantity_of_zero_and_blank_text_count_as_empty() {
     open(&mut d, &r, 1, ViewDef::new(R, SUB));
     snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("A note")), ("quantity", Value::Int(0)), ("slug", text("   "))])]);
     d.pump();
-    assert!(d.find(Role::TextInput, "Quantity").is_none());
-    assert!(d.find(Role::TextInput, "Slug").is_none());
+    // The slug and quantity keep their row, filled or not, as on the old card; the disclosure
+    // shows for the other empty properties.
+    assert_eq!(field_text(&d, Role::TextInput, "Quantity").as_deref(), Some("0"));
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("   "));
     assert!(d.find(Role::Button, "Show properties").is_some(), "the disclosure shows while a property is empty");
 }
 
@@ -122,12 +124,15 @@ fn title_only_shows_only_the_title_and_each_record_keeps_its_choice() {
     snapshot(&mut d, SUB + 2, 1, vec![row(8, &[("head", text("Call the plumber")), ("slug", text("plumber"))])]);
     d.pump();
     assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("plumber"), "only the other Record shows its slug");
-    // The pointer over the first card brings its controls back; "Show filled properties" restores
-    // it. (Three cards each have a Title: the first card's, by its item.)
+    // The pointer over the first card brings its disclosure back (alone, as the old corner
+    // toolbar); opened, the toolbar's "Show filled properties" restores the card and closes the
+    // accordion. (Three cards each have a Title: the first card's, by its item.)
     let title = d.c.w.rows.semantics.iter().find(|(n, s)| s.role == Role::TextInput && s.name.as_deref() == Some("Title") && d.c.w.rows.item[**n as usize] == 1).map(|(n, _)| *n).unwrap();
     let rect = d.node_rect(title).unwrap();
     d.hover(Some([rect[0] + 4.0, rect[1] + 4.0]));
     d.pump();
+    assert!(d.find(Role::Button, "Show filled properties").is_none(), "only the disclosure while only the title shows");
+    d.click(Role::Button, "Show properties").unwrap();
     d.click(Role::Button, "Show filled properties").unwrap();
     assert_eq!(r.views().snapshot(&d.c.w), Vec::<(u64, bool, bool)>::new());
 }

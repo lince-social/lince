@@ -213,9 +213,10 @@ fn facts(live: Option<&WindowInfo>, saved: &(Arc<str>, Arc<str>)) -> [String; 3]
 
 /// The read-only header of a window's Record (RV73) under `parent`.
 fn header(w: &mut World, parent: NodeIdx, st: &Rc<WindowState>, window: Option<WindowId>) {
-    let box_ = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(2.0), Visual { fill: kit::PANEL, border: 1.0, border_colour: kit::BORDER, radius: 8.0, shadow: None });
+    // The old header: its lines as one 14 px text in the card's text colour, no frame of its own.
+    let box_ = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
     w.semantics(box_, Semantics { role: Role::Group, name: Some("Application metadata".into()), ..Default::default() });
-    kit::label(w, box_, 14.0, kit::MUTED, HEADING);
+    kit::label(w, box_, 14.0, kit::INK, HEADING);
     let live = window.map(|id| Windows::of(w, id));
     // What the program says now is what the view saves.
     if let Some(live) = live {

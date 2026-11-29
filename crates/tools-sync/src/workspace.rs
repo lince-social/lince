@@ -13,7 +13,7 @@ pub enum Command{
     Operation{host:String,op:Value},Protein{host:String,query:Value},
 }
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
-    title(w,root,"Shared workspaces");let host=field(w,root,"Host Organ (empty for local)","",128);let username=field(w,root,"Username","",256);let password=secret(w,root,"Password");
+    section(w,root,"Shared workspaces");let host=field(w,root,"Host Organ (empty for local)","",128);let username=field(w,root,"Username","",256);let password=secret(w,root,"Password");
     let destination=w.signal(String::new());let catalogue=w.signal(Value::Null);let selection=w.signal(None::<(String,String)>);
     let result=w.signal(Value::Null);let draft=w.signal(Value::Null);
     let p=panel.clone();button(w,root,"Connect",move|w|{let host=value(w,host);w.set(destination,host.clone());w.set(selection,None);w.set(catalogue,Value::Null);w.set(result,Value::Null);

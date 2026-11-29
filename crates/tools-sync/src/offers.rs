@@ -3,7 +3,7 @@ use super::*;
 pub enum Command{Preview{record:String,target:String},Send{record:String,target:String,hash:String},Thread{id:String,accept:bool},Replica{root:String,target:String},Move{id:String,accept:bool},CancelMove(String),Transfer{id:String,transfer:String,person:String,revision:u64,accept:bool}}
 fn action(p:&Rc<Panel>,w:&mut W,body:Node,title:&str,command:Command){let p=p.clone();button(w,body,title,move|w|p.send(w,Request::Offer(command.clone())));}
 pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
-    title(w,body,"Pending offers");let record=field(w,body,"Record to move","",128);let target=field(w,body,"Destination Organ","",256);
+    section(w,body,"Pending offers");let record=field(w,body,"Record to move","",128);let target=field(w,body,"Destination Organ","",256);
     let prepared=w.signal(None::<(String,String,String)>);let preview=w.signal(Arc::<str>::from(""));
     let panel=p.clone();button(w,body,"Preview move",move|w|{let record=value(w,record);let target=value(w,target);let req=Command::Preview{record:record.clone(),target:target.clone()};
         w.set(prepared,None);panel.call(w,Request::Offer(req),move|w,result|{if let Some(hash)=result["hash"].as_str(){w.set(prepared,Some((record.clone(),target.clone(),hash.into())));}w.set(preview,pretty(result).into());});

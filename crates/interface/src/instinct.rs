@@ -462,7 +462,7 @@ pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::T
         O::PauseTransferRule => (Role::Button, "Pause transfer rule"),
         O::ExportPracticeFiles => (Role::Button, "Export practice Records"),
         O::EditPracticeFile => (Role::Button, "Apply the example file edit"),
-        O::StopPracticeSync => (Role::Button, "Stop file sync"),
+        O::StopPracticeSync => (Role::Button, "File sync: on"),
         O::PreviewRecording => (Role::Button, "▶ Preview FX"),
         O::StopRecordingPlayback => (Role::Button, "■ Stop playback"),
         O::EnableAreaSound => (Role::Button, "Enable sound area"),

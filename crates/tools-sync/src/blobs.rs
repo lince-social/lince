@@ -2,7 +2,7 @@
 use super::*;
 pub enum Command{Send{recipient:String,sources:Vec<String>},Accept{id:String,directory:String},Stop(String)}
 pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
-    title(w,body,"Blob Sync");note(w,body,"Send a fixed copy. The recipient must accept each offer.");
+    section(w,body,"Blob Sync");note(w,body,"Send a fixed copy. The recipient must accept each offer.");
     let sources=w.signal(Vec::<(String,String)>::new());let recipient=w.signal(String::new());
     let row=look::row(w,body,4.);
     for (name,scope) in [("Choose files",FileScope::File),("Choose folder",FileScope::Folder)]{

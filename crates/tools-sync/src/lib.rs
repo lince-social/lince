@@ -104,11 +104,22 @@ impl Panel{
     }
     pub fn mount(self:&Rc<Self>,w:&mut W,body:Node,full_sync:bool){
         if full_sync{
+            // The old Sync Castle: one scrolling column, "Sync" over its sections in order (each
+            // section in a column of its own, so what arrives later stays in its place).
             look::label(w,body,22.,look::INK,"Sync");
-            let bar=look::wrap_row(w,body);
-            for (name,page) in [("Directories",Page::Directory),("File copies",Page::Files),("Offers",Page::Offers),("Plugins",Page::Plugins),("Workspace sharing",Page::Workspace)] {
-                let sig=self.page;look::button(w,bar,name,move|w|w.set(sig,page));
+            let status=self.status;look::status(w,body,"Status",move|w|w.get(status));
+            for page in [Page::Directory,Page::Files,Page::Offers,Page::Plugins,Page::Workspace]{
+                let part=look::stack(w,body);
+                match page{
+                    Page::Directory=>directory::mount(self,w,part),
+                    Page::Files=>blobs::mount(self,w,part),
+                    Page::Offers=>offers::mount(self,w,part),
+                    Page::Plugins=>plugins::mount(self,w,part),
+                    _=>workspace::mount(self,w,part),
+                }
             }
+            if let Some(h)=w.ext::<lince_tool_hosts::SyncActivity>(){(h.0)(w,body);}
+            return;
         }
         let status=self.status;look::status(w,body,"Status",move|w|w.get(status));
         let p=self.clone();w.effect(move|w|{
@@ -129,6 +140,8 @@ impl Panel{
 }
 /// A Castle's or a section's title: the old panels' 20 px heading.
 pub fn title(w:&mut W,p:Node,s:&str){look::heading(w,p,s);}
+/// A section's heading inside a Castle: the old 18 px.
+pub fn section(w:&mut W,p:Node,s:&str){look::label(w,p,18.,look::INK,s);}
 /// A note: the old 13 px Ink line.
 pub fn note(w:&mut W,p:Node,s:&str){look::paragraph(w,p,look::SMALL,look::INK,s);}
 /// A captioned one-line field (the old `sand_panel::field`).

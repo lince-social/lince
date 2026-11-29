@@ -9,7 +9,7 @@ pub enum Command{
     SetEnabled{uid:String,enabled:bool}, Remove(String),
 }
 pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
-    title(w,body,"Directory sync");
+    section(w,body,"Personal folder");
     if w.cell_source(p.item).is_some(){
         for (name,operation,edit) in [("Export practice Records","export Records to files",false),("Apply the example file edit","apply a file edit",true)]{
             let panel=p.clone();button(w,body,name,move|w|{
@@ -24,14 +24,17 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
     p.watch(w,Page::Directory,move|w,data|{
         target.replace(data.clone());let cfg=&data["config"];let enabled=cfg["enabled"]==true;
         let current=string(cfg,"path");
-        note(w,body,&format!("{} · {}",if enabled{"Running"}else{"Stopped"},current));
-        let row=look::row(w,body,4.);let panel2=panel.clone();
-        button(w,row,if enabled{"Stop file sync"}else{"Enable file sync"},move|w|{
+        // The old switch "File sync: on / off", the directory's settings while on, the status;
+        // then "Folder syncs".
+        let panel2=panel.clone();
+        button(w,body,if enabled{"File sync: on"}else{"File sync: off"},move|w|{
             if enabled&&!w.operation_allowed("stop a folder sync"){return;}
             let item=panel2.item;panel2.call(w,Request::Directory(Command::Enable(!enabled)),move|w,_|if enabled{w.report_operation(item,"stop a folder sync");});
         });
-        if enabled{button(w,row,"Configure directory",move|w|w.set(edit,Some((false,String::new()))));}
-        button(w,row,"Add folder sync",move|w|w.set(edit,Some((true,String::new()))));
+        if enabled{button(w,body,"Configure directory",move|w|w.set(edit,Some((false,String::new()))));}
+        look::label(w,body,look::BODY,look::INK,&if current.is_empty(){(if enabled{"Running"}else{"Stopped"}).to_owned()}else{format!("{} · {current}",if enabled{"Running"}else{"Stopped"})});
+        section(w,body,"Folder syncs");
+        button(w,body,"Add folder sync",move|w|w.set(edit,Some((true,String::new()))));
         for entry in rows(data,"directories"){
             let s=&entry["settings"];let id=string(s,"uid").to_owned();let name=string(s,"name");
             note(w,body,&format!("{name} · {} · {} · {}",string(s,"path"),string(s,"format"),if entry["checked"]==true{"checked"}else{"waiting"}));

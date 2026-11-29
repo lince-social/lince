@@ -5,7 +5,7 @@ use serde_json::json;
 pub enum Command { Install(String), Operation(Value) }
 
 pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
-    title(w,root,"Plugins and recurring sync");
+    section(w,root,"Plugins and recurring sync");
     let p=panel.clone();
     picker(w,root,"Install from folder",p.item,FileMode::Read,FileScope::Folder,move|w,g,_|p.send(w,Request::Plugin(Command::Install(g.into()))));
     operation(panel,w,root,"Reload plugins",json!({"operation":"reload"}));

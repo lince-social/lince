@@ -364,7 +364,15 @@ pub fn calendar(w: &mut World, root: NodeIdx, def: &CalendarDef, st: Rc<State>, 
     header(w, col, &cal);
     period_row(w, col, &cal);
     let c = cal.clone();
-    kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "error", move |w| w.get(c.st.error));
+    // The error line only while there is one, as the product's.
+    let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let error = w.memo(move |w| w.get(c.st.error));
+    w.effect(move |w| {
+        if w.read(error).is_empty() {
+            return;
+        }
+        kit::value_label(w, slot, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "error", move |w| w.read(error));
+    });
     body(w, col, &cal);
 }
 

@@ -399,8 +399,9 @@ fn valid_name(s: &str) -> bool {
 
 /// Vocabularies (O21–O26).
 fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
+    // The name field across the panel, its buttons in a row under it, as the product's.
+    let name = name_field(w, body);
     let row = crate::ontology::panel_row(w, body);
-    let name = name_field(w, row);
     let o2 = o.clone();
     kit::button(w, row, "Create", move |w| {
         let n = kit::field_text(w, name);
@@ -457,8 +458,9 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
 
 /// Concepts and the hierarchy (O37–O45).
 fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
+    // The name field across the panel, its buttons in a row under it, as the product's.
+    let name = name_field(w, body);
     let row = crate::ontology::panel_row(w, body);
-    let name = name_field(w, row);
     let o2 = o.clone();
     kit::button(w, row, "Create", move |w| {
         let n = kit::field_text(w, name);

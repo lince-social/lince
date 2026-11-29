@@ -274,7 +274,8 @@ pub fn view(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, st: Rc<St
     );
     renumber_button(w, bar, &v);
     kit::label(w, controls, 12.0, kit::INK, HINT);
-    chooser(w, controls, &v);
+    // The chooser after the controls, taking no room while closed.
+    chooser(w, body, &v);
     list(w, body, &v);
     receipts(w, &v);
 }

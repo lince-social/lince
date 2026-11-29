@@ -206,7 +206,7 @@ fn day_clicks_choose_the_period_and_emit_date_selected() {
     d.click(Role::Button, "Select 2026-11-05").unwrap();
     d.wait(Wait::Value(Role::Label, "error".into(), END_BEFORE_START.into()), 3).unwrap();
     d.click(Role::Button, "Select 2026-11-20").unwrap();
-    d.wait(Wait::Value(Role::Label, "error".into(), String::new()), 3).unwrap();
+    d.wait(Wait::Absent(Role::Label, "error".into()), 3).unwrap();
     assert_eq!(d.c.w.text_of(d.find(Role::Button, "Select End date").unwrap()).as_deref(), Some("End: 2026-11-20"));
     // The same day again still emits (C47).
     d.click(Role::Button, "Select 2026-11-20").unwrap();

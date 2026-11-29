@@ -54,17 +54,17 @@ pub fn editor(title: String, start: Appearance, record_override: bool, submit: R
         let status=w.signal(Arc::<str>::from(""));
         let d=draft.borrow();
         let values = fields.borrow();
-        let row=look::row(w,page,4.);
+        let row=crate::parts::row(w, page);
         let reference=field(w,row,"Record UID for the surface",&values[0],256);
         let organ=field(w,row,"Source Organ UID (blank for this Cell)",&values[1],256);
         let effect=field(w,row,"Effect ID (empty for default)",&values[2],64);
         let qty=field(w,row,"Preview quantity",&values[3],128);
-        let row=look::row(w,page,4.);
+        let row=crate::parts::row(w, page);
         let size=field(w,row,"Size",&values[4],8);
         let gap=field(w,row,"Gap",&values[5],8);
         let elevation=field(w,row,"Elevation",&values[6],8);
         let pixels=field(w,row,"Distance threshold (pixels)",&values[7],8);
-        let row=look::row(w,page,4.);
+        let row=crate::parts::row(w, page);
         drop(values);
         for (index, node) in [reference, organ, effect, qty, size, gap, elevation, pixels].into_iter().enumerate() {
             let fields = fields.clone();
@@ -77,30 +77,30 @@ pub fn editor(title: String, start: Appearance, record_override: bool, submit: R
         for (name,get) in [("Effect enabled",(0,d.enabled)),("Billboard",(1,d.billboard)),("Record sphere",(2,d.sphere)),("Motion",(3,d.motion)),("Freeze snapshot",(4,d.frozen)),("Use local WGSL with the Record quantity",(5,d.quantity_only))] {
             let state=w.signal(get.1);
             let d=draft.clone();
-            let group=look::row(w,row,2.);
+            let group=crate::parts::row(w, row);
             w.effect(move|w|{
                 let value=w.get(state);
                 let d=d.clone();
-                look::button(w,group,&format!("{name} · {}",if value{"on"}else{"off"}),move|w|{
+                crate::parts::castle_button(w,group,&format!("{name} · {}",if value{"on"}else{"off"}),move|w|{
                     w.set(state,!value);
                     let mut d=d.borrow_mut();
                     match get.0 {0=>d.enabled=!value,1=>d.billboard=!value,2=>d.sphere=!value,3=>d.motion=!value,4=>d.frozen=!value,_=>d.quantity_only=!value}
                 });
             });
         }
-        let row=look::row(w,page,4.);
+        let row=crate::parts::row(w, page);
         let distance=w.signal(Arc::<str>::from(d.distance.as_str()));
         look::status(w,row,"At a distance",move|w|w.get(distance));
         for policy in ["thumbnail","hide","live"] {
             let d=draft.clone();
-            look::button(w,row,policy,move|w|{d.borrow_mut().distance=policy.into();w.set(distance,policy.into());});
+            crate::parts::castle_button(w,row,policy,move|w|{d.borrow_mut().distance=policy.into();w.set(distance,policy.into());});
         }
         drop(d);
         look::label(w,page,look::BODY,look::INK,"Local surface source");
         let code=w.node(page,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(320.)),Visual::NONE);
         lince_components::editor::editor(doc.clone(),w.mono_face,14.)(w,item,code);
         let apply=submit.clone();let d=draft.clone();let doc=doc.clone();
-        look::button(w,page,if record_override{"Save Record override"}else{"Apply appearance"},move|w|{
+        crate::parts::castle_button(w,page,if record_override{"Save Record override"}else{"Apply appearance"},move|w|{
             let result=(|| {
                 let raw=|n|w.field_text(n).unwrap_or("").trim().to_owned();
                 let mut next=d.borrow().clone();
@@ -113,7 +113,7 @@ pub fn editor(title: String, start: Appearance, record_override: bool, submit: R
             w.set(status,result.err().unwrap_or_else(||"Appearance saved".into()).into());
         });
         let reset=submit.clone();
-        look::button(w,page,if record_override{"Use Castle defaults"}else{"Remove appearance"},move|w|{
+        crate::parts::castle_button(w,page,if record_override{"Use Castle defaults"}else{"Remove appearance"},move|w|{
             let r=reset(w,None);w.set(status,r.err().unwrap_or_else(||"Appearance reset".into()).into());
         });
         look::status(w,page,"Appearance status",move|w|w.get(status));

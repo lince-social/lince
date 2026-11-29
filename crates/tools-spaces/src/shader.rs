@@ -4,7 +4,7 @@ use lince_components::editor::{self, Doc, Syntax};
 use lince_content::{
     bus::{RecordId, SubDemand, SubId},
     reactive::{RtExt, Signal},
-    rows::{NodeIdx, NodeKind},
+    rows::{NodeIdx, NodeKind, Role, Semantics},
     style::{LayoutStyle, Sizing, Visual},
     vocab::ItemId,
     world::{Builder, World},
@@ -330,43 +330,33 @@ impl Castle {
             let release = this.host.release;
             let c=this.clone();
             w.on_cleanup(move |w| { c.previewing.set(false); release(w,item); });
-            let page = w.node(
-                root,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-                    .scroll_y()
-                    .gap(6.0)
-                    .pad(8.0),
-                Visual {
-                    fill: look::PANEL,
-                    ..Visual::NONE
-                },
-            );
-            look::label(w, page, 20.0, look::INK, "Shader Castle");
-            let row = look::row(w, page, 5.0);
-            let slug = look::input(
-                w,
-                row,
-                LayoutStyle::default().w(Sizing::Fill(1.0)),
-                "Record slug",
-                &this.saved.borrow().slug,
-                256,
-            );
-            let organ=catalog::field(w,row,"Source Organ UID (blank for this Cell)",&this.saved.borrow().organ,256);
+            // The Castle's frame: padding 8, 6 between its parts; the editor takes the rest.
+            let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).gap(6.0).pad(8.0).clip(), look::castle_visual());
+            // The header as it was: the title, the Record slug (220 wide), Open and the example.
+            let row = w.node(page, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0)
+                .align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE);
+            look::label(w, row, 18.0, look::INK, "Shader Castle");
+            look::label(w, row, 14.0, look::INK, "Record slug");
+            let editor = Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None };
+            let slug = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(220.0)).pad(6.0), "Record slug", &this.saved.borrow().slug, 256);
+            w.set_visual(slug, editor);
+            let organ = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(220.0)).pad(6.0), "Source Organ UID (blank for this Cell)", &this.saved.borrow().organ, 256);
+            w.set_visual(organ, editor);
             let c = this.clone();
-            look::button(w, row, "Open", move |w| {
+            crate::parts::castle_button(w, row, "Open", move |w| {
                 let text = w.field_text(slug).unwrap_or("").to_owned();
                 let organ=w.field_text(organ).unwrap_or("").to_owned();
                 c.set_slug(w, &organ,&text);
             });
             let c = this.clone();
-            look::button(w, page, "Create extension / Energy example", move |w| {
+            crate::parts::castle_button(w, row, "Create extension / Energy example", move |w| {
                 c.publish(w, true)
             });
             let status = this.status;
-            look::status(w, page, "Shader status", move |w| w.get(status));
+            let n = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, look::INK), move |w| w.get(status));
+            w.semantics(n, Semantics { role: Role::Label, name: Some("Shader status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+            let place = w.node(page, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y().gap(6.0), Visual::NONE);
+            look::paragraph(w, page, 12.0, look::INK, "Edit the Record's WGSL extension below. Save / Apply publishes a validated effect. The Record description is unchanged; drafts are kept separately for up to eight selected Records.");
             let c = this.clone();
             w.effect(move |w| {
                 let slug = w.get(c.slug);
@@ -424,7 +414,7 @@ impl Castle {
             w.effect(move |w| {
                 w.get(c.display);
                 w.untrack(|w| {
-                    c.draw(w, page);
+                    c.draw(w, place);
                     if c.previewing.get() { c.preview(w); }
                 });
             });
@@ -617,7 +607,7 @@ impl Castle {
         );
         let c = self.clone();
         if d.json.is_some() {
-            look::button(w, page, "Use catalog changes", move |w| {
+            crate::parts::castle_button(w, page, "Use catalog changes", move |w| {
                 c.edit(w, |d| {
                     let mut catalog: Value = serde_json::from_str(d.json.as_deref().unwrap_or(""))
                         .map_err(|e| e.to_string())?;
@@ -636,7 +626,7 @@ impl Castle {
             self.catalog_controls(w, page, d);
             self.binding_controls(w, page, d);
             self.rule_controls(w,page,d,qty);
-            look::button(w, page, "Edit effect catalog, rules and inputs", move |w| {
+            crate::parts::castle_button(w, page, "Edit effect catalog, rules and inputs", move |w| {
                 c.edit(w, |d| {
                     d.json =
                         Some(serde_json::to_string_pretty(&d.catalog).map_err(|e| e.to_string())?);
@@ -644,10 +634,10 @@ impl Castle {
                 })
             });
             if let Some(effects) = d.catalog["effects"].as_object() {
-                let row = look::row(w, page, 4.0);
+                let row = crate::parts::row(w, page);
                 for (id, effect) in effects {
                     let (c, id) = (self.clone(), id.clone());
-                    look::button(w, row, effect["label"].as_str().unwrap_or(&id), {
+                    crate::parts::castle_button(w, row, effect["label"].as_str().unwrap_or(&id), {
                         let id = id.clone();
                         move |w| {
                             c.edit(w, |d| {
@@ -665,10 +655,10 @@ impl Castle {
             if let Some(programs) =
                 d.catalog["effects"][&d.effect]["effect"]["programs"].as_object()
             {
-                let row = look::row(w, page, 4.0);
+                let row = crate::parts::row(w, page);
                 for key in programs.keys() {
                     let (c, name) = (self.clone(), key.clone());
-                    look::button(w, row, &format!("Edit program: {key}"), move |w| {
+                    crate::parts::castle_button(w, row, &format!("Edit program: {key}"), move |w| {
                         c.edit(w, |d| {
                             d.program = name.clone();
                             Ok(())
@@ -676,7 +666,7 @@ impl Castle {
                     });
                 }
             }
-            let row = look::row(w, page, 4.0);
+            let row = crate::parts::row(w, page);
             let quantity = look::input(
                 w,
                 row,
@@ -686,7 +676,7 @@ impl Castle {
                 128,
             );
             let c = self.clone();
-            look::button(w, row, "Preview quantity", move |w| {
+            crate::parts::castle_button(w, row, "Preview quantity", move |w| {
                 let text = w.field_text(quantity).unwrap_or("").trim().to_owned();
                 c.edit(w, |d| {
                     d.quantity = Some(text);
@@ -695,7 +685,7 @@ impl Castle {
                 c.preview(w);
             });
             let c = self.clone();
-            look::button(w, row, "Use Record quantity", move |w| {
+            crate::parts::castle_button(w, row, "Use Record quantity", move |w| {
                 c.edit(w, |d| {
                     d.quantity = None;
                     Ok(())
@@ -707,7 +697,7 @@ impl Castle {
             self.preview_pane(w, page);
         }
         let c = self.clone();
-        look::button(w, page, "Preview selected program", move |w| c.preview(w));
+        crate::parts::castle_button(w, page, "Preview selected program", move |w| c.preview(w));
         if let Some(doc) = self.document.borrow().as_ref().map(|open| open.doc.clone()) {
             let body = w.node(
                 page,
@@ -720,9 +710,9 @@ impl Castle {
             editor::editor(doc, w.mono_face, 14.0)(w, self.item, body);
         }
         let c = self.clone();
-        look::button(w, page, "Save / Apply", move |w| c.publish(w, false));
+        crate::parts::castle_button(w, page, "Save / Apply", move |w| c.publish(w, false));
         let c = self.clone();
-        look::button(w, page, "Reload saved extension", move |w| {
+        crate::parts::castle_button(w, page, "Reload saved extension", move |w| {
             let latest = c
                 .live
                 .borrow()

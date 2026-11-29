@@ -59,7 +59,7 @@ impl Castle {
             id, cell: w.cell_source(self.item).cloned(), organ: d.organ.clone(),
             uid: d.uid.clone(), effect: d.effect.clone(), bindings: value.clone(),
         }));
-        let present = look::row(w, page, 4.0);
+        let present = crate::parts::row(w, page);
         look::label(w, present, look::BODY, look::INK, "Numeric inputs");
         if let Some(id) = job {
             let c = self.clone();
@@ -88,17 +88,17 @@ impl Castle {
             look::status(w, page, &title, move |w| current(w, id)
                 .and_then(|v| v.0[slot].clone()).unwrap_or_else(|| "Unavailable".into()).into());
         }
-        let row = look::row(w, page, 4.0);
+        let row = crate::parts::row(w, page);
         let name = field(w, row, "Input label", binding["label"].as_str().unwrap_or(""), 64);
         let source = &binding["source"];
         let organ = field(w, row, "Organ UID (blank for this Cell)", source["organ"].as_str().unwrap_or(""), 256);
         let record = field(w, row, "Record UID (blank for this Record)", source["record"].as_str().unwrap_or(""), 256);
-        let row = look::row(w, page, 4.0);
+        let row = crate::parts::row(w, page);
         let ns = field(w, row, "Extension namespace (blank for quantity)", source["field"]["namespace"].as_str().unwrap_or(""), 128);
         let parts = source["field"]["path"].as_array().map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default();
         let path = field(w, row, "Field path (JSON array of keys)", &if parts.is_empty(){String::new()}else{source["field"]["path"].to_string()}, 2048);
         let c = self.clone();
-        look::button(w, row, "Set input", move |w| {
+        crate::parts::castle_button(w, row, "Set input", move |w| {
             let text = |n| w.field_text(n).unwrap_or("").trim().to_owned();
             let (name, organ, record, ns, path) = (text(name), text(organ), text(record), text(ns), text(path));
             c.edit(w, |d| {
@@ -121,7 +121,7 @@ impl Castle {
         });
         if !binding.is_null() {
             let c = self.clone();
-            look::button(w, row, "Remove binding", move |w| c.edit(w, |d| {
+            crate::parts::castle_button(w, row, "Remove binding", move |w| c.edit(w, |d| {
                 let effect = &mut d.catalog["effects"][&d.effect]["effect"];
                 if effect["rules"].as_array().is_some_and(|r| r.iter().any(|v| v["binding"].as_u64() == Some(slot as u64))) {
                     return Err("Remove the rules that use this binding first".into());

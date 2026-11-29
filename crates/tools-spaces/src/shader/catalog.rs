@@ -17,10 +17,10 @@ impl Castle {
         let named = &draft.catalog["effects"][&draft.effect];
         let default = draft.catalog["default_effect"].as_str().unwrap_or("");
         look::label(w, page, look::BODY, look::INK, &format!("Effect {} · default {default}", draft.effect));
-        let row = look::row(w, page, 4.0);
+        let row = crate::parts::row(w, page);
         let name = field(w, row, "Effect label", named["label"].as_str().unwrap_or(""), 64);
         let c = self.clone();
-        look::button(w, row, "Rename", move |w| {
+        crate::parts::castle_button(w, row, "Rename", move |w| {
             let text = w.field_text(name).unwrap_or("").to_owned();
             c.edit(w, |d| {
                 d.catalog["effects"][&d.effect]["label"] = label(&text)?.into();
@@ -30,7 +30,7 @@ impl Castle {
         });
         if draft.effect != default {
             let c = self.clone();
-            look::button(w, row, "Make default", move |w| c.edit(w, |d| {
+            crate::parts::castle_button(w, row, "Make default", move |w| c.edit(w, |d| {
                 d.catalog["default_effect"] = d.effect.clone().into();
                 d.dirty = true;
                 Ok(())
@@ -39,7 +39,7 @@ impl Castle {
         let count = draft.catalog["effects"].as_object().map_or(0, |e| e.len());
         if count > 1 {
             let c = self.clone();
-            look::button(w, row, "Remove selected effect", move |w| c.edit(w, |d| {
+            crate::parts::castle_button(w, row, "Remove selected effect", move |w| c.edit(w, |d| {
                 let effects = d.catalog["effects"].as_object().ok_or("Missing effects")?;
                 let default = d.catalog["default_effect"].as_str().unwrap_or("");
                 let next = if default != d.effect && effects.contains_key(default) { default }
@@ -55,11 +55,11 @@ impl Castle {
             }));
         }
         if count < 8 {
-            let row = look::row(w, page, 4.0);
+            let row = crate::parts::row(w, page);
             let id = field(w, row, "New effect ID", "", 64);
             let name = field(w, row, "New effect label", "", 64);
             let c = self.clone();
-            look::button(w, row, "Create from selected", move |w| {
+            crate::parts::castle_button(w, row, "Create from selected", move |w| {
                 let id = w.field_text(id).unwrap_or("").trim().to_owned();
                 let name = w.field_text(name).unwrap_or("").to_owned();
                 c.edit(w, |d| {
@@ -82,10 +82,10 @@ impl Castle {
         }
         let mode = &named["effect"]["mode"];
         look::label(w, page, look::BODY, look::INK, &format!("Mode · {}", mode["kind"].as_str().unwrap_or("surface")));
-        let row = look::row(w, page, 4.0);
+        let row = crate::parts::row(w, page);
         for (title, kind) in [("Surface", "surface"), ("Sphere", "sphere"), ("Plane", "plane"), ("Cuboid", "cuboid"), ("Volume", "volume")] {
             let c = self.clone();
-            look::button(w, row, title, move |w| c.edit(w, |d| {
+            crate::parts::castle_button(w, row, title, move |w| c.edit(w, |d| {
                 let mode = &mut d.catalog["effects"][&d.effect]["effect"]["mode"];
                 match kind {
                     "surface" => *mode = json!({"kind":"surface"}),
@@ -101,11 +101,11 @@ impl Castle {
             }));
         }
         if mode["kind"] == "volume" {
-            let row = look::row(w, page, 4.0);
+            let row = crate::parts::row(w, page);
             let density = field(w, row, "Density", &mode["density"].to_string(), 16);
             for quality in ["low","medium","high"] {
                 let c = self.clone();
-                look::button(w, row, quality, move |w| {
+                crate::parts::castle_button(w, row, quality, move |w| {
                     let density = w.field_text(density).unwrap_or("").trim().parse::<f32>().ok();
                     c.edit(w, |d| {
                         let density = density.filter(|n| n.is_finite() && *n > 0.0).ok_or("Use a positive finite density")?;

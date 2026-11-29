@@ -3525,6 +3525,33 @@ differently from what it says; **interim** something that stands in until a late
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer
   in the input tick would step off the frame clock. Left for the round that builds that spring.
+- **DS-135 — The levels' hysteresis is the camera's, not each row's; a zoom that settles off its
+  last classification is classified at rest** (`shell/view.rs`, one condition in
+  `stage/compose.rs`; the camera bug's second cause, 29 November).
+  - **What was wrong.** Each row's level remembered its previous one: Live stayed Live down to a
+    content scale of 0.36, a row without Live needed 0.45. A row coming into view has no previous
+    level, so in the band between the two it was a summary while the rows already in view, at the
+    same scale, stayed Live: the Kanban capture zoomed 1 → 0.48 → 1 → 0.4 and the columns not seen
+    at zoom 1 came in as dark summary boxes beside the Live ones, until a zoom past 0.45. The same
+    zoom showed the same element two ways by where the camera had been. And a zoom that stopped
+    within 3 % of its last classification (0.44 → 0.452, across the threshold) was never classified
+    again: Summary at rest where Live was due.
+  - **Decision.** A view keeps one reference zoom (`hyst_zoom`) that follows the zoom with the
+    hysteresis as play — up with a zoom in, down only past `zoom / 0.8` — and every row is
+    classified, and its demand decided, with no memory of its own, at its size and scale times
+    `hyst_zoom / zoom` (1 to 1.25). For a row in view throughout this is exactly the per-row rule
+    (Live from 0.45 up, kept down to 0.36, the label and demand thresholds the same); a row coming
+    in gets what its neighbours of the same scale have. `View::settled_off_scale`: the frame the
+    zoom settles (SCALING cleared) at another zoom than the last classification classifies once.
+    `promote_core` and the spin's rate rule (`spin.rs`) use the same factor.
+  - **Given up:** hysteresis against a row's own scale changing (an Area's scale, the governor's
+    bias): it acts on the camera only. Neither jitters as a pinch does.
+  - **Cost:** one multiply per row classified; one comparison per frame per view; one
+    classification at the end of a zoom that stopped short of 3 %. Tests:
+    `camera_cull_null` `columns_a_zoom_brings_into_view_are_drawn_at_the_level_their_scale_calls_for`
+    and the level check at rest in its other two; unit tests
+    `a_row_a_zoom_out_brings_into_view_takes_the_level_of_the_rows_already_in_it`,
+    `a_zoom_that_settles_within_three_percent_of_its_classification_is_classified_at_rest`.
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

@@ -3,8 +3,10 @@
 //! A view owns no content. It caches the visible rows of its workspace, z-ordered, each with
 //! its level of detail, and a `list_dirty` flag that is set exactly when membership, order or a
 //! level changed. Nothing here runs per frame unless a placement moved, the camera left the fat
-//! bounds or the scale changed by more than 3 % — but for the rows held at their summary outside
-//! the core, looked at again as the camera moves (`promote_core`, O(rows held)).
+//! bounds or the scale changed by more than 3 % (and once more when a zoom settles off the scale
+//! last classified) — but for the rows held at their summary outside the core, looked at again as
+//! the camera moves (`promote_core`, O(rows held)). The levels' hysteresis is the camera's
+//! (`hyst_zoom`), not each row's: a row coming into view is classified as those already in it.
 
 use super::placements::{Placements, Row, pl_flags};
 use crate::geom::{DRect, IRect, split_cell};
@@ -191,6 +193,14 @@ pub struct View {
     pub fat_bounds: DRect,
     /// Zoom at the last classification.
     classified_zoom: f64,
+    /// The zoom the levels' hysteresis is reckoned from (0: none yet): it follows the zoom with a
+    /// play of the hysteresis, `zoom ≤ hyst_zoom ≤ zoom / HYSTERESIS` — up with a zoom in, down
+    /// only once a zoom out passes the play. Every row is classified at its size and scale
+    /// times `hyst_zoom / zoom`: a row coming into view gets the level the rows already in view
+    /// at its scale have, as if it had been there all along — not the higher upward threshold
+    /// a per-row memory gave it (columns a zoom out brought in drawn as summaries beside Live
+    /// ones, the camera bug's second cause).
+    hyst_zoom: f64,
     /// The draw list must be rebuilt.
     pub list_dirty: bool,
     /// A placement of the workspace moved, resized or was reordered since the last update.
@@ -241,6 +251,7 @@ impl View {
             vis: Vec::new(),
             fat_bounds: DRect::default(),
             classified_zoom: 0.0,
+            hyst_zoom: 0.0,
             list_dirty: true,
             placements_changed: true,
             updates: 0,
@@ -350,6 +361,21 @@ impl View {
         !self.fat_bounds.contains_rect(&self.world_rect())
     }
 
+    /// The zoom has settled (its last `view_gpu` cleared SCALING) other than where the view was
+    /// last classified: a zoom that stopped within 3 % of its last classification — just past a
+    /// threshold — is classified once more at rest, so levels and demand are those of the zoom
+    /// shown. One comparison a frame; one classification at the end of such a zoom.
+    pub fn settled_off_scale(&self) -> bool {
+        self.camera.zoom != self.classified_zoom && self.gpu_flags & view_flags::SCALING == 0
+    }
+
+    /// The factor on a row's size and scale that carries the levels' hysteresis at `zoom`
+    /// (1 to 1/HYSTERESIS; [`View::hyst_zoom`]), and the reference zoom it comes from.
+    pub(crate) fn hysteresis_at(&self, zoom: f64) -> (f32, f64) {
+        let h = if self.hyst_zoom > 0.0 { self.hyst_zoom.clamp(zoom, zoom / f64::from(thresholds::HYSTERESIS)) } else { zoom };
+        ((h / zoom) as f32, h)
+    }
+
     /// C3 `update_view`. Scans the bounds columns, walks the stacking order, classifies, marks
     /// occlusion, and diffs against the previous result.
     ///
@@ -403,6 +429,10 @@ impl View {
         // Walk the stacking order: `visible` comes out z-ordered.
         let ppu = self.px_per_unit() as f32;
         let ppl = self.px_per_logical;
+        // The hysteresis is the camera's, not each row's (`hyst_zoom`): sizes and scales are
+        // classified times `k`, with no row's previous level.
+        let (k, hyst_zoom) = self.hysteresis_at(self.camera.zoom);
+        self.hyst_zoom = hyst_zoom;
         // A split screen layer (DS-77): the rows at or below the element previews draw above, or
         // those above it. A row the other half shows keeps what this view asked for it, so the
         // demand over the two never dips.
@@ -425,16 +455,15 @@ impl View {
             let s_h = 2.0 * h[1] * scale * ppu / ppl;
             let e = self.camera.zoom as f32 * scale;
             let f = pl.flags[i];
-            let prev = Lod::from_u8(self.level[i]);
             let moving = camera_moved || row_moved(&mut self.seen_pos[i], i);
-            let lod = classify(prev, s_w, s_h, e, f & pl_flags::HIDDEN != 0, f & pl_flags::MUST_BE_LIVE != 0, self.live_bias);
+            let lod = classify(Lod::Hidden, s_w * k, s_h * k, e * k, f & pl_flags::HIDDEN != 0, f & pl_flags::MUST_BE_LIVE != 0, self.live_bias);
             self.level[i] = lod as u8;
             let prev_demand = Lod::from_u8(self.demand[i]);
             // A preview asks for nothing (DS-76): its demand stays hidden, so Content builds
             // nothing for it and the coalesced demand is the other views'.
             // A hole is listed as a preview and asks all the same (DR-110): what shows through it
             // is built.
-            let mut want = if self.preview && self.kind != ViewKind::Hole { Lod::Hidden } else { demand(prev_demand, lod, e) };
+            let mut want = if self.preview && self.kind != ViewKind::Hole { Lod::Hidden } else { demand(Lod::Hidden, lod, e * k) };
             // A row its layout is moving (GLIDE: physics or a spring, until it has been still for
             // 150 ms) or one just outside the core is not promoted to Live: it asks for its
             // summary meanwhile, and is promoted when it settles in view.
@@ -514,6 +543,7 @@ impl View {
         let core = self.world_rect().inflate_frac(thresholds::FAT * 0.5);
         let moving = self.classified.is_some_and(|(ws, target, cam)| ws == self.workspace && target == self.target && cam != self.camera);
         let zoom = self.camera.zoom as f32;
+        let (k, _) = self.hysteresis_at(self.camera.zoom);
         let first = demand_out.len();
         let (level, demand_of, demand_scale) = (&self.level, &mut self.demand, &mut self.demand_scale);
         let rows = pl.len() as usize;
@@ -527,7 +557,7 @@ impl View {
                 return true;
             }
             let e = zoom * pl.resolved[i].scale;
-            if demand(Lod::Summary, Lod::from_u8(level[i]), e) != Lod::Live {
+            if demand(Lod::Hidden, Lod::from_u8(level[i]), e * k) != Lod::Live {
                 return true;
             }
             demand_of[i] = Lod::Live as u8;
@@ -595,6 +625,7 @@ impl View {
         self.vis.clear();
         self.fat_bounds = DRect::default();
         self.classified_zoom = 0.0;
+        self.hyst_zoom = 0.0;
         self.list_dirty = true;
         self.placements_changed = true;
         self.drawn_camera = None;
@@ -1094,6 +1125,53 @@ mod tests {
         assert!(v.visible.iter().all(|r| r.lod == Lod::Live));
         // Already demanded: a quarter more scale only tells the new scale at the same level.
         assert!(demand.iter().all(|d| d.level == Lod::Live && d.rescale), "{demand:?}");
+    }
+
+    #[test]
+    fn a_row_a_zoom_out_brings_into_view_takes_the_level_of_the_rows_already_in_it() {
+        // One row of cards 300 units apart from the origin: at zoom 1 the view (1920 wide, fat
+        // 2880) holds six, at 0.4 (4800 wide, fat 7200) thirteen.
+        let (pl, members, z) = grid(40);
+        let mut v = View::new(0, 0, IRect::from_size(1920, 1080), 1.0);
+        v.camera.centre = [0.0, 0.0];
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        let seen = v.visible.len();
+        assert!(seen < 15 && v.visible.iter().all(|r| r.lod == Lod::Live));
+        // Out to 0.4, between the Live threshold (0.45) and its hysteresis (0.36): the rows in
+        // view keep Live, and so do those seen for the first time.
+        v.camera.zoom = 0.4;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(v.visible.len() > seen + 5, "{} rows at 0.4", v.visible.len());
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Live), "{:?}", v.visible.iter().filter(|r| r.lod != Lod::Live).collect::<Vec<_>>());
+        // Out past the hysteresis and back into the band: none Live until 0.45; then Live down
+        // to 0.36.
+        for (zoom, live) in [(0.3, false), (0.4, false), (0.44, false), (0.46, true), (0.37, true), (0.35, false)] {
+            v.camera.zoom = zoom;
+            v.update(&pl, &members, &z, |_| None, &mut demand);
+            assert!(v.visible.iter().all(|r| (r.lod == Lod::Live) == live), "at {zoom}: Live {live}");
+        }
+    }
+
+    #[test]
+    fn a_zoom_that_settles_within_three_percent_of_its_classification_is_classified_at_rest() {
+        let (pl, members, z) = grid(8);
+        let mut v = View::new(0, 0, IRect::from_size(1920, 1080), 1.0);
+        v.camera.centre = [1050.0, 0.0];
+        v.camera.zoom = 0.44;
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Summary));
+        // 2.7 % in, across the Live threshold: no classification while the zoom moves.
+        v.set_zoom(0.452, 1);
+        let _ = v.view_gpu(2, 0);
+        assert!(!v.needs_update() && !v.settled_off_scale(), "scaling: not yet");
+        // Settled: once, and the rows are Live.
+        let _ = v.view_gpu(1 + thresholds::SETTLE_NS, 0);
+        assert!(v.settled_off_scale());
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Live));
+        assert!(!v.settled_off_scale(), "once");
     }
 
     #[test]

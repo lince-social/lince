@@ -45,6 +45,26 @@ fn start(clock: &Arc<VirtualClock>) -> Scene {
 /// than the band between the core and the fat bounds (an eighth of the view: 100 × 60), so an
 /// element lies in that band on every side wherever the camera is.
 fn start_with(clock: &Arc<VirtualClock>, grid: bool) -> Scene {
+    // A fixed scatter (a linear congruential sequence) over 8,000 × 6,000.
+    let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) as f64 / (1u64 << 31) as f64
+    };
+    let layout = (0..if grid { 40 * 30 } else { 70 })
+        .map(|k| {
+            if grid {
+                ([70.0, 40.0], (k % 40) as f64 * 90.0 - 1755.0, (k / 40) as f64 * 50.0 - 725.0)
+            } else {
+                (KINDS[k % KINDS.len()], next() * 8000.0 - 4000.0, next() * 6000.0 - 3000.0)
+            }
+        })
+        .collect();
+    start_layout(clock, layout)
+}
+
+/// Elements of the given sizes (logical px) centred at the given world points.
+fn start_layout(clock: &Arc<VirtualClock>, layout: Vec<([f32; 2], f64, f64)>) -> Scene {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
     let output = HeadlessOutput { name: "C".into(), width: W as u32, height: H as u32, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 };
@@ -53,19 +73,8 @@ fn start_with(clock: &Arc<VirtualClock>, grid: bool) -> Scene {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        // A fixed scatter (a linear congruential sequence) over 8,000 × 6,000.
-        let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
-        let mut next = || {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-            (seed >> 33) as f64 / (1u64 << 31) as f64
-        };
         let mut boxes = Vec::new();
-        for k in 0..if grid { 40 * 30 } else { 70 } {
-            let ([w, h], x, y) = if grid {
-                ([70.0, 40.0], (k % 40) as f64 * 90.0 - 1755.0, (k / 40) as f64 * 50.0 - 725.0)
-            } else {
-                (KINDS[k % KINDS.len()], next() * 8000.0 - 4000.0, next() * 6000.0 - 3000.0)
-            };
+        for ([w, h], x, y) in layout {
             let item: ItemId = s.add_item(ws, Pose::flat(x, y), [w * 0.5, h * 0.5, 0.0], 0xFF40_5060, Authority::Authored).expect("item");
             let row = s.item_row(item).expect("row");
             let (hw, hh) = (f64::from(w) * 0.5, f64::from(h) * 0.5);
@@ -107,9 +116,17 @@ fn check(scene: &mut Scene, centre: [f64; 2], zoom: f64, rest: bool, when: &str)
     let mut undrawn = Vec::new();
     let mut extra = Vec::new();
     let mut not_live = Vec::new();
+    // At rest, the level each element in view is drawn at: what its scale calls for — Live from a
+    // content scale of 0.45 (`LIVE_SCALE`), never below 0.36 (0.45 × the hysteresis), and in
+    // between one level for all (whether they were in view before the zoom or not).
+    let mut live_in_view = Vec::new();
+    let mut summary_in_view = Vec::new();
     for &(item, row, b) in &scene.boxes {
         let listed = p.visible.iter().find(|(r, _)| *r == row).map(|&(_, l)| l);
         if meets(&b, &view) {
+            if let Some(l) = listed {
+                if l == Lod::Live { live_in_view.push(row) } else { summary_in_view.push((row, l)) }
+            }
             match listed {
                 Some(l) if l != Lod::Hidden => {
                     // No Content here: every element is drawn by its proxy (or its stand-in), a
@@ -132,6 +149,19 @@ fn check(scene: &mut Scene, centre: [f64; 2], zoom: f64, rest: bool, when: &str)
     assert!(undrawn.is_empty(), "{when}: elements listed but not drawn: {undrawn:?}\nview {view:?}");
     assert!(extra.is_empty(), "{when}: elements far outside the view listed: {extra:?}\nview {view:?}");
     assert!(not_live.is_empty(), "{when}: elements in view at rest not asked for at Live: {not_live:?}\nview {view:?}");
+    if rest {
+        if p.zoom >= 0.45 {
+            assert!(summary_in_view.is_empty(), "{when}: elements in view at rest at zoom {} not drawn Live: {summary_in_view:?}", p.zoom);
+        } else if p.zoom < 0.36 {
+            assert!(live_in_view.is_empty(), "{when}: elements in view at rest at zoom {} drawn Live: {live_in_view:?}", p.zoom);
+        } else {
+            assert!(
+                live_in_view.is_empty() || summary_in_view.is_empty(),
+                "{when}: at rest at zoom {} some elements in view are drawn Live ({live_in_view:?}) and others not ({summary_in_view:?})",
+                p.zoom
+            );
+        }
+    }
 }
 
 /// Sends the camera, lets one frame be composed (the view still in motion) and checks; with
@@ -219,6 +249,46 @@ fn cards_a_short_pan_brings_into_view_are_asked_for_at_live_at_rest() {
             step(&mut scene, c, 1.0, true, &format!("pan ({dx}, {dy}) by {d}"));
             step(&mut scene, [0.0, 0.0], 1.0, true, &format!("back from ({dx}, {dy}) by {d}"));
         }
+    }
+    scene.stage.stop().expect("clean stop");
+}
+
+/// A board like the Kanban Castle's (the parity capture of 29 November): seventeen columns side by
+/// side under one header strip, scaled to the 800 × 480 output as the board is to 1920 × 1080.
+/// The capture's steps — overview at 0.48, back to 1, out to 0.4 — bring columns into view at a
+/// zoom between the Live threshold and its hysteresis that the view has never classified: they
+/// were drawn as their summaries (black boxes) beside the columns seen before, still Live. Then a
+/// zoom out and in by small steps that stops just past the Live threshold, within the 3 % that
+/// classifies again: the columns must be Live at rest. And a pan at 0.4 over columns not yet seen.
+#[test]
+fn columns_a_zoom_brings_into_view_are_drawn_at_the_level_their_scale_calls_for() {
+    let clock = VirtualClock::new();
+    let mut layout: Vec<([f32; 2], f64, f64)> = (-8..=8).map(|k| ([280.0, 270.0], f64::from(k) * 280.0, 0.0)).collect();
+    layout.push(([4760.0, 34.0], 0.0, -152.0));
+    let mut scene = start_layout(&clock, layout);
+    for _ in 0..12 {
+        assert!(scene.stage.step_clock(PERIOD), "the Stage answers");
+    }
+    check(&mut scene, [0.0, 0.0], 1.0, true, "start");
+    // The capture's camera: jumps, each settled.
+    for (z, when) in [(0.48, "overview"), (1.0, "back to 1"), (0.4, "out to 0.4"), (0.37, "out to 0.37"), (1.0, "in to 1")] {
+        step(&mut scene, [0.0, 0.0], z, true, when);
+    }
+    // Out by small steps past the hysteresis, then in by small steps to just under the threshold
+    // and, within 3 %, just over it.
+    let mut z = 1.0f64;
+    while z > 0.3 {
+        z /= 1.06;
+        step(&mut scene, [0.0, 0.0], z, true, &format!("zoom out to {z:.3}"));
+    }
+    for z in [0.33, 0.36, 0.39, 0.42, 0.44, 0.452] {
+        step(&mut scene, [0.0, 0.0], z, true, &format!("zoom in to {z}"));
+    }
+    // In the band, from Live: a pan over columns no classification has seen.
+    step(&mut scene, [0.0, 0.0], 1.0, true, "in to 1 again");
+    step(&mut scene, [0.0, 0.0], 0.4, true, "out to 0.4 again");
+    for k in 1..=12 {
+        step(&mut scene, [f64::from(k) * 140.0, 0.0], 0.4, k % 3 == 0, &format!("pan at 0.4, {k}"));
     }
     scene.stage.stop().expect("clean stop");
 }

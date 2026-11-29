@@ -460,7 +460,7 @@ impl<H: Host> Stage<H> {
                 self.outputs[o].damage.add_full();
             }
             self.demand_scratch.clear();
-            if view.needs_update() {
+            if view.needs_update() || view.settled_off_scale() {
                 n.view_updates += 1;
                 self.counters.view_updates += 1;
                 let wsi = view.workspace as usize;

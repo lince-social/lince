@@ -249,7 +249,8 @@ impl<H: Host> Stage<H> {
                 }
                 let ppu = view.px_per_unit();
                 let (h, per) = (pl.half_ext[i], own * ppu as f32 / view.px_per_logical);
-                let level = classify(view.level_of(row), 2.0 * h[0] * per, 2.0 * h[1] * per, view.camera.zoom as f32 * own, false, pl.flags[i] & pl_flags::MUST_BE_LIVE != 0, view.live_bias);
+                let (k, _) = view.hysteresis_at(view.camera.zoom);
+                let level = classify(Lod::Hidden, 2.0 * h[0] * per * k, 2.0 * h[1] * per * k, view.camera.zoom as f32 * own * k, false, pl.flags[i] & pl_flags::MUST_BE_LIVE != 0, view.live_bias);
                 if level != Lod::Live {
                     continue;
                 }

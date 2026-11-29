@@ -39,7 +39,7 @@ impl Default for Draft {
             scenario: String::new(), current_database: false, selected_cell: "a".into(),
             source: Folder::Private, output: Folder::Private, run: None,
             count: "1".into(), through: "2030-01-03".into(),
-            record: String::new(), set_name: String::new(), saved_set: None, assumptions: vec![],
+            record: String::new(), set_name: "My checks".into(), saved_set: None, assumptions: vec![],
         }
     }
 }

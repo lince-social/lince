@@ -46,3 +46,14 @@ settle 2
 click group "Simulation Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: the checks as the old ones (the quantity basis, "New quantity check", each check's
+# evaluation, the old form), scrolled to.
+wheel group "Simulation Castle" 12
+settle
+snapshot "08-checks"
+# 09: "Record changes" open: "Record UID or slug" and the two captures.
+click button "Record changes"
+settle
+wheel group "Simulation Castle" 6
+settle
+snapshot "09-record-changes"

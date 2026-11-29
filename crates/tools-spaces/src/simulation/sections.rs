@@ -11,6 +11,116 @@ pub(super) fn optional<T>(text:&str, f:impl FnOnce(&str)->Result<T,String>)->Res
 pub(super) fn entry<'a>(v:&'a mut Value,key:&str)->Result<&'a mut Vec<Value>,String>{
     v[key].as_array_mut().ok_or_else(||format!("Scenario has no {key} list"))
 }
+
+/// The quantity basis a new check starts with, and the name a new quantity check takes.
+const STORED:&str="stored";
+const DEFAULT_NAME:&str="Quantity limit";
+/// The form's captions (12 px) and editors (150 wide), as the old.
+const FORM_CAPTION:f32=12.;
+const FORM_WIDTH:f32=150.;
+/// The comparisons in the old order of "Compare: …".
+const COMPARISONS:[&str;5]=["less","at_most","equal","at_least","greater"];
+
+/// A name as the old buttons wrote the choice (Rust's names of the variants: `at_least` →
+/// `AtLeast`, `every-change` → `EveryChange`).
+fn variant(name:&str)->String{
+    name.split(['_','-']).map(|w|{let mut c=w.chars();c.next().map(|f|f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()}).collect()
+}
+/// An evaluation as the old interface printed it: `End`, `At { at_ms: … }`, `EveryChange`,
+/// `EveryEvents { every: … }`, `EveryDuration { millis: … }`.
+fn debug_evaluation(e:&Value)->String{
+    let kind=e["kind"].as_str().unwrap_or("default");
+    match kind {
+        "at"=>format!("At {{ at_ms: {} }}",e["at_ms"]),"every-events"=>format!("EveryEvents {{ every: {} }}",e["every"]),
+        "every-duration"=>format!("EveryDuration {{ millis: {} }}",e["millis"]),_=>variant(kind),
+    }
+}
+/// When check `check` is evaluated, as the old row said it (`CheckDefinition::evaluation`: the
+/// default is the predicate's own time — its `at_ms`, a quantity check's end, else every change).
+fn evaluation_label(check:&Value)->String{
+    let e=&check["options"]["evaluation"];
+    if e["kind"].as_str().is_some_and(|k|k!="default"){return debug_evaluation(e);}
+    let p=&check["predicate"];
+    debug_evaluation(&match p["kind"].as_str().unwrap_or("") {
+        "quantity-equals"|"quantities-equal"|"converged"=>json!({"kind":"at","at_ms":p["at_ms"]}),
+        "quantity"=>json!({"kind":"end"}),_=>json!({"kind":"every-change"}),
+    })
+}
+/// The interval field's text for evaluation `e` (the old form's).
+fn interval_of(e:&Value)->String{
+    ["at_ms","every","millis"].iter().find_map(|k|e.get(*k)).map(|v|v.to_string()).unwrap_or_else(||"1".into())
+}
+/// The first `prefix-N` no check of scenario `s` has (the old ids).
+fn free_id(s:&Value,prefix:&str)->String{
+    let taken=|id:&str|s["checks"].as_array().is_some_and(|l|l.iter().any(|c|c["id"]==id));
+    (1..).map(|i|format!("{prefix}-{i}")).find(|id|!taken(id)).unwrap_or_default()
+}
+
+/// The old checks form (`checks_ui::Form`): the check it edits (none: a new one), its fields as
+/// typed, and its three choices.
+#[derive(Clone)]
+pub(super) struct CheckForm {
+    pub selected:Option<usize>,
+    pub name:String, pub cell:String, pub record:String, pub amount:String, pub unit:String,
+    pub interval:String, pub from:String, pub until:String,
+    pub comparison:&'static str, pub evaluation:Value, pub quantity:&'static str,
+}
+impl Default for CheckForm {
+    fn default()->Self{
+        Self{selected:None,name:DEFAULT_NAME.into(),cell:"a".into(),record:String::new(),amount:"0".into(),unit:String::new(),
+            interval:"1".into(),from:String::new(),until:String::new(),comparison:"at_least",evaluation:json!({"kind":"every-change"}),quantity:STORED}
+    }
+}
+impl CheckForm {
+    /// The form takes check `check`, the `index`th (the old `Select`).
+    fn take(&mut self,index:usize,check:&Value){
+        let o=&check["options"];let p=&check["predicate"];
+        self.selected=Some(index);
+        self.name=o["name"].as_str().unwrap_or("").into();
+        let e=&o["evaluation"];
+        self.evaluation=if e["kind"].is_string(){e.clone()}else{json!({"kind":"default"})};
+        self.quantity=if o["quantity"]=="available"{"available"}else{STORED};
+        let time=|v:&Value|v.as_i64().map(|t|t.to_string()).unwrap_or_default();
+        self.from=time(&o["window"]["from_ms"]);self.until=time(&o["window"]["until_ms"]);
+        self.interval=interval_of(&self.evaluation);
+        match p["kind"].as_str().unwrap_or("") {
+            kind@("quantity"|"quantity-equals")=>{
+                self.cell=p["cell"].as_str().unwrap_or("").into();self.record=p["record"].as_str().unwrap_or("").into();
+                let value=&p["expected"]["value"];
+                self.amount=value.as_str().map(str::to_owned).unwrap_or_else(||value.to_string());
+                self.unit=p["expected"]["unit"].as_str().unwrap_or("").into();
+                self.comparison=if kind=="quantity"{COMPARISONS.iter().copied().find(|c|p["comparison"]==*c).unwrap_or("at_least")}else{"equal"};
+            }
+            "nonnegative"=>{
+                self.cell=p["cell"].as_str().unwrap_or("").into();self.record=p["record"].as_str().unwrap_or("").into();
+                self.amount="0".into();self.unit.clear();self.comparison="at_least";
+            }
+            _=>{}
+        }
+    }
+    /// The check the form describes, in scenario `s` (the old `definition`): a check it edits
+    /// keeps its id, whether it is on, and a predicate that is no quantity's.
+    fn definition(&self,s:&Value,types:&super::Types)->Result<Value,String>{
+        let mut evaluation=self.evaluation.clone();
+        match evaluation["kind"].as_str().unwrap_or("") {
+            "at"=>evaluation["at_ms"]=json!((types.instant)(&self.interval)?),
+            "every-events"=>evaluation["every"]=json!(number(&self.interval)?),
+            "every-duration"=>evaluation["millis"]=json!(number(&self.interval)?),
+            _=>{}
+        }
+        let existing=self.selected.and_then(|i|s["checks"].get(i)).filter(|c|c.is_object());
+        let id=existing.and_then(|c|c["id"].as_str()).map(str::to_owned).unwrap_or_else(||free_id(s,"check"));
+        let predicate=match existing.map(|c|&c["predicate"]) {
+            Some(p) if !matches!(p["kind"].as_str(),Some("quantity"|"nonnegative"|"quantity-equals"))=>p.clone(),
+            _=>json!({"kind":"quantity","cell":self.cell.trim(),"record":self.record.trim(),"comparison":self.comparison,
+                "expected":{"value":(types.decimal)(self.amount.trim())?,"unit":(!self.unit.trim().is_empty()).then(||self.unit.trim())}}),
+        };
+        let enabled=existing.is_none_or(|c|c["options"]["enabled"].as_bool().unwrap_or(true));
+        let time=|t:&str|optional(t,types.instant);
+        Ok(json!({"id":id,"predicate":predicate,"options":{"quantity":self.quantity,"name":self.name.trim(),"enabled":enabled,"evaluation":evaluation,
+            "window":{"from_ms":time(&self.from)?,"until_ms":time(&self.until)?}}}))
+    }
+}
 impl Castle {
     /// One of the setup's sections, in its own place, always shown and kept current with the
     /// draft: 1 checks, 2 Record changes, 3 limits, 4 transfer assumptions, 5 sharing.
@@ -20,10 +130,12 @@ impl Castle {
         // What the section shows, so that typing elsewhere in the setup does not rebuild it.
         let c=self.clone();let shown=w.memo(move|w|{
             let version=w.get(c.version);
+            // The checks form's choices, and whether Record changes is open, rebuild their section.
+            let (form,open)=(w.get(c.form_rev),w.get(c.records_open));
             let s=serde_json::from_str::<Value>(&c.draft.borrow().scenario).ok();
             let assumptions=c.draft.borrow().assumptions.clone();
             s.map(|s|match which {
-                1=>json!([s["checks"],s["checking"]]),3=>json!(s["limits"]),
+                1=>json!([s["checks"],s["checking"],form]),2=>json!([s,open]),3=>json!(s["limits"]),
                 4=>json!([s["inputs"],s["start_ms"],assumptions]),5=>json!([version,s]),_=>s,
             })
         });
@@ -52,51 +164,112 @@ impl Castle {
                 "steps":number(&steps)?,"evidence_bytes":number(&bytes)?,"pending_messages":number(&messages)?});Ok(())});
         });
     }
+    /// The old checks section (`checks_ui::render`): its 16 px title; a row of the quantity basis,
+    /// what a failure does, "New quantity check" and the four built-in checks; one row per check
+    /// (Enabled / Disabled, its name and evaluation — pressed, the form takes it — and Remove);
+    /// the form's three rows of captioned 150 wide editors; its choices and actions; the note.
     fn checks(self:&Rc<Self>,w:&mut World,parent:NodeIdx,s:&Value){
         look::label(w,parent,16.,look::INK,"Checks · optional and private");
         let ctl=Castle::row(w,parent);
+        let c=self.clone();let basis=self.form.borrow().quantity;
+        Castle::button(w,ctl,&format!("Quantity: {}",if basis==STORED{"Stored"}else{"Available"}),move|w|{
+            {let mut f=c.form.borrow_mut();f.quantity=if f.quantity==STORED{"available"}else{STORED};}
+            c.form_changed(w);
+        });
         let c=self.clone();let stop=s["checking"]["on_failure"]!="continue";
         Castle::button(w,ctl,if stop{"On failure: Stop"}else{"On failure: Continue"},move|w|c.edit(w,|s|{
             s["checking"]["on_failure"]=json!(if stop{"continue"}else{"stop"});Ok(())
         }));
+        let c=self.clone();
+        Castle::button(w,ctl,"New quantity check",move|w|{
+            let cell=c.draft.borrow().selected_cell.clone();
+            {let mut f=c.form.borrow_mut();f.selected=None;f.name=DEFAULT_NAME.into();f.cell=cell;f.record.clear();}
+            c.form_changed(w);
+        });
         for (name,kind) in [("Fact integrity","fact-chain"),("No duplicates","once-per-occurrence"),
             ("No unexpected refusals","no-unexpected-refusals"),("No feedback cycles","no-rule-cycles")] {
             let c=self.clone();Castle::button(w,ctl,name,move|w|{
-                c.edit(w,|s|{entry(s,"checks")?.push(json!({"id":(c.types.uid)("check"),"predicate":{"kind":kind}}));Ok(())});
+                c.form.borrow_mut().selected=None;
+                c.edit(w,|s|{let id=free_id(s,"builtin");entry(s,"checks")?.push(json!({"id":id,"predicate":{"kind":kind}}));Ok(())});
             });
         }
-        for check in s["checks"].as_array().into_iter().flatten() {
+        let checks=s["checks"].as_array().cloned().unwrap_or_default();
+        for (index,check) in checks.iter().enumerate() {
             let row=Castle::row(w,parent);
             let id=check["id"].as_str().unwrap_or("").to_string();
             let enabled=check["options"]["enabled"].as_bool().unwrap_or(true);
             let name=check["options"]["name"].as_str().filter(|s|!s.is_empty()).unwrap_or(&id);
-            let c=self.clone();let key=id.clone();
-            // As the old rows: Enabled / Disabled, the check's name, Remove.
+            let c=self.clone();
             Castle::button(w,row,if enabled{"Enabled"}else{"Disabled"},move|w|c.edit(w,|s|{
-                let ch=entry(s,"checks")?.iter_mut().find(|v|v["id"]==key).ok_or("Check no longer exists")?;
+                let ch=entry(s,"checks")?.get_mut(index).ok_or("Check no longer exists")?;
                 ch["options"]["enabled"]=json!(!enabled);Ok(())
             }));
-            look::label(w,row,look::BODY,look::INK,name);
-            let c=self.clone();Castle::button(w,row,"Remove",move|w|c.edit(w,|s|{entry(s,"checks")?.retain(|v|v["id"]!=id);Ok(())}));
-            self.edit_check(w,parent,check);
-        }
-        let cell=self.draft.borrow().selected_cell.clone();
-        let fields=[("Check name",""),("Cell",&cell),("Record",""),("Comparison (less, at_most, equal, at_least, greater)","at_least"),("Amount","0"),("Unit UID",""),
-            ("Quantity basis (stored, available)","stored"),("Evaluation (default, end, at, every-change, every-events, every-duration)","default"),
-            ("Time or evaluation interval",""),("Window from (UTC)",""),("Window until (UTC)","")].map(|(n,v)|self.field(w,parent,n,v,4096));
-        let c=self.clone();Castle::button(w,parent,"Add quantity check",move|w|{
-            let [name,cell,record,comparison,amount,unit,basis,when,interval,from,until]=fields.map(|f|look::field_text(w,f));
-            c.edit(w,|s|{
-                let mut evaluation=json!({"kind":when});
-                match when.as_str() {"at"=>evaluation["at_ms"]=json!((c.types.instant)(&interval)?),"every-events"=>evaluation["every"]=json!(number(&interval)?),
-                    "every-duration"=>evaluation["millis"]=json!(number(&interval)?),_=>()}
-                entry(s,"checks")?.push(json!({"id":(c.types.uid)("check"),"options":{"name":name,"enabled":true,"quantity":basis,"evaluation":evaluation,
-                    "window":{"from_ms":optional(&from,c.types.instant)?,"until_ms":optional(&until,c.types.instant)?}},
-                    "predicate":{"kind":"quantity","comparison":comparison,"record":record,"cell":cell,
-                    "expected":{"value":(c.types.decimal)(&amount)?,"unit":(!unit.is_empty()).then_some(unit)}}}));Ok(())
+            let (c,picked)=(self.clone(),check.clone());
+            Castle::button(w,row,&format!("{name} · {}",evaluation_label(check)),move|w|{c.form.borrow_mut().take(index,&picked);c.form_changed(w);});
+            let c=self.clone();Castle::button(w,row,"Remove",move|w|{
+                c.form.borrow_mut().selected=None;
+                c.edit(w,|s|{let list=entry(s,"checks")?;if index<list.len(){list.remove(index);}Ok(())});
             });
+        }
+        if checks.iter().all(|c|c["options"]["enabled"].as_bool()==Some(false)) {
+            look::label(w,parent,crate::parts::CAPTION,look::INK,"No checks enabled: this run will be unverified.");
+        }
+        let form=self.form.borrow().clone();let set=self.draft.borrow().set_name.clone();
+        let rows:[[(&str,String,fn(&mut CheckForm,String));3];3]=[
+            [("Name",form.name.clone(),|f,v|f.name=v),("Cell",form.cell.clone(),|f,v|f.cell=v),("Record",form.record.clone(),|f,v|f.record=v)],
+            [("Amount",form.amount.clone(),|f,v|f.amount=v),("Unit UID (blank: no unit)",form.unit.clone(),|f,v|f.unit=v),("Time / events / milliseconds",form.interval.clone(),|f,v|f.interval=v)],
+            [("From (blank: start)",form.from.clone(),|f,v|f.from=v),("Until (blank: end)",form.until.clone(),|f,v|f.until=v),("Saved set",set,|_,_|())],
+        ];
+        for fields in rows {
+            let line=Castle::row(w,parent);
+            for (label,value,keep) in fields {
+                if label=="Saved set" {
+                    self.line_editor(w,line,label,FORM_CAPTION,FORM_WIDTH,&value,200,|c,v|c.draft.borrow_mut().set_name=v);
+                } else {
+                    self.line_editor(w,line,label,FORM_CAPTION,FORM_WIDTH,&value,200,move|c,v|keep(&mut c.form.borrow_mut(),v));
+                }
+            }
+        }
+        let line=Castle::row(w,parent);
+        let c=self.clone();
+        Castle::button(w,line,&format!("Compare: {}",variant(form.comparison)),move|w|{
+            {let mut f=c.form.borrow_mut();let i=COMPARISONS.iter().position(|v|*v==f.comparison).unwrap_or(3);f.comparison=COMPARISONS[(i+1)%COMPARISONS.len()];}
+            c.form_changed(w);
         });
-        self.buttons(w,parent,&[("Save check set",Op::SaveChecks),("Load check set",Op::LoadChecks),("List saved sets",Op::ListChecks),("Search with these checks",Op::SearchSelected)]);
+        let c=self.clone();let end=s["end_ms"].clone();
+        Castle::button(w,line,&format!("Evaluate: {}",debug_evaluation(&form.evaluation)),move|w|{
+            {let mut f=c.form.borrow_mut();
+                f.evaluation=match f.evaluation["kind"].as_str().unwrap_or("default") {
+                    "default"|"end"=>json!({"kind":"at","at_ms":end}),"at"=>json!({"kind":"every-change"}),
+                    "every-change"=>json!({"kind":"every-events","every":1}),"every-events"=>json!({"kind":"every-duration","millis":1000}),
+                    _=>json!({"kind":"end"}),
+                };
+                f.interval=interval_of(&f.evaluation);}
+            c.form_changed(w);
+        });
+        let c=self.clone();Castle::button(w,line,"Apply check",move|w|{
+            let form=c.form.borrow().clone();
+            let mut placed=None;
+            let applied=c.apply(w,|s|{
+                let check=form.definition(s,&c.types)?;
+                let list=entry(s,"checks")?;
+                match form.selected {
+                    Some(i)=>*list.get_mut(i).ok_or("Check changed; select it again")?=check,
+                    None=>{placed=Some(list.len());list.push(check);}
+                }
+                Ok(())
+            });
+            if applied && placed.is_some(){c.form.borrow_mut().selected=placed;}
+        });
+        for (label,op) in [("Save set",Op::SaveChecks),("Load set",Op::LoadChecks),("List sets",Op::ListChecks),("Search with these checks",Op::SearchSelected)] {
+            let c=self.clone();Castle::button(w,line,label,move|w|c.issue(w,op));
+        }
+        look::label(w,parent,12.,look::INK,"Every change checks committed states. Event and time intervals are sampled. Times use UTC dates, timestamps or milliseconds.");
+    }
+    /// The checks form's choices changed: its section is built again.
+    fn form_changed(&self,w:&mut World){
+        let next=w.peek(self.form_rev).unwrap_or_default().wrapping_add(1);
+        w.set(self.form_rev,next);
     }
     fn transfers(self:&Rc<Self>,w:&mut World,parent:NodeIdx,s:&Value){
         let pending=self.draft.borrow().assumptions.first().cloned().unwrap_or_default();

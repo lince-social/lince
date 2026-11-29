@@ -5,9 +5,21 @@ use serde_json::{Value,json};
 use std::rc::Rc;
 
 impl Castle {
+    /// The old "Record changes" (`records_ui::render`): a button that opens and closes it (closed
+    /// at first); open, the captioned "Record UID or slug", the two captures, then what was
+    /// captured, or the note that says what capturing is for.
     pub(super) fn records(self:&Rc<Self>,w:&mut World,parent:NodeIdx,scenario:&Value) {
-        self.buttons(w,parent,&[("Capture Record base",Op::Capture),("Capture fresh base",Op::Recapture),("Compare with baseline",Op::Compare)]);
-        let Some(records)=scenario["proposal"]["records"].as_array() else{return};
+        let open=w.peek(self.records_open).unwrap_or(false);
+        let c=self.clone();
+        Castle::button(w,parent,if open{"Hide Record changes"}else{"Record changes"},move|w|w.set(c.records_open,!open));
+        if !open {return;}
+        let record=self.draft.borrow().record.clone();
+        self.line_editor(w,parent,"Record UID or slug",13.,460.,&record,65_536,|c,v|c.draft.borrow_mut().record=v);
+        self.buttons(w,parent,&[("Capture Record from base",Op::Capture),("Capture fresh current base",Op::Recapture)]);
+        let Some(records)=scenario["proposal"]["records"].as_array() else{
+            look::label(w,parent,crate::parts::CAPTION,look::INK,"Capture a base to try edits without saving them to your live Records.");
+            return
+        };
         let selected=records.iter().filter_map(|r|Some((r["uid"].as_str()?.into(),r["revision"].as_i64()?))).collect();
         if let Ok(spec)=serde_json::to_string(&Command::Observe{records:selected}){
             let id=w.run(Some(self.item),None,&format!("{PREFIX}{spec}"));

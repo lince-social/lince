@@ -21,13 +21,18 @@ pub struct Castle {
     pub(super) editor: Cell<Option<NodeIdx>>,
     pub(super) version: Signal<u64>, pick: Cell<Option<Pick>>,
     pub(super) types: Types,
+    /// The old checks form (`checks_ui::Form`), and a number that moves when its choices do.
+    pub(super) form: RefCell<super::sections::CheckForm>, pub(super) form_rev: Signal<u64>,
+    /// "Record changes" open (the old section started closed).
+    pub(super) records_open: Signal<bool>,
 }
 impl Castle {
     pub fn new(w:&mut World,item:ItemId,draft:Draft,types:Types)->Rc<Self> {
         Rc::new(Self {item,draft:RefCell::new(draft),answer:Default::default(),
             frozen:Default::default(),reported:Cell::new(None),stop_requested:Cell::new(None),
             job:w.signal(None),note:w.signal("Press Run or Next event to begin".into()),
-            editor:Cell::new(None),version:w.signal(0),pick:Cell::new(None),types})
+            editor:Cell::new(None),version:w.signal(0),pick:Cell::new(None),types,
+            form:Default::default(),form_rev:w.signal(0),records_open:w.signal(false)})
     }
     pub fn snapshot(&self) -> String {
         serde_json::to_string(&*self.draft.borrow()).unwrap_or_default()
@@ -169,10 +174,18 @@ impl Castle {
     pub(super) fn button(w:&mut World,parent:NodeIdx,label:&str,f:impl Fn(&mut World)+'static)->NodeIdx{
         crate::parts::castle_button(w,parent,label,f)
     }
-    /// The scenario's editor: 280 high.
+    /// The scenario's editor: 280 high, scrolling, shown at its end at first as the old one (its
+    /// editor showed the end of what it was given).
     fn scenario(self:&Rc<Self>,w:&mut World,parent:NodeIdx) {
         let text=self.draft.borrow().scenario.clone();
-        let scenario=Self::multiline(w,parent,"Cells, seeds, events, checks and limits",&text,280.,1024*1024);
+        let frame=w.node(parent,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(280.)).scroll_y(),Self::editor_visual());
+        let scenario=w.field(frame,LayoutStyle::default().w(Sizing::Fill(1.)).pad(6.),Visual::NONE,look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,true);
+        w.semantics(scenario,Semantics{role:Role::TextInput,name:Some("Cells, seeds, events, checks and limits".into()),..Default::default()});
+        if let Some(field)=w.fields.get_mut(&scenario){field.field.max_chars=1024*1024;}
+        w.set_field_text(scenario,&text);
+        // Held at its end while its rows are laid out, then left where the user puts it.
+        w.scroll_stick_end(frame,true);
+        w.after(SETTLE_NS,move|w|w.scroll_stick_end(frame,false));
         self.editor.set(Some(scenario));
         let c=self.clone();w.effect(move|w|{
             if let Some((text,_))=w.field_value(scenario){
@@ -181,11 +194,11 @@ impl Castle {
             }
         });
     }
-    /// The setup's own fields, each a caption beside a 420 wide input.
+    /// The setup's own fields, each a caption beside a 420 wide input ("Record UID or slug" is in
+    /// Record changes and the saved check set in the checks form, as the old ones).
     fn inputs(self:&Rc<Self>,w:&mut World,cell:NodeIdx,rest:NodeIdx) {
         let d=self.draft.borrow().clone();
-        let fields=[("Seed Cell",&d.selected_cell),("Search cases",&d.count),("Run through (UTC date, timestamp or milliseconds)",&d.through),
-            ("Record UID or slug",&d.record),("Saved check set",&d.set_name)].map(|(name,value)|{
+        let fields=[("Seed Cell",&d.selected_cell),("Search cases",&d.count),("Run through (UTC date, timestamp or milliseconds)",&d.through)].map(|(name,value)|{
                 let line=Self::row(w,if name=="Seed Cell"{cell}else{rest});
                 look::label(w,line,crate::parts::CAPTION,look::INK,name);
                 let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(420.)).pad_xy(LINE_PAD,0.),Self::editor_visual(),
@@ -196,9 +209,25 @@ impl Castle {
                 f
             });
         let c=self.clone();w.effect(move|w|{
-            let [cell,count,through,record,set]=fields.map(|f|w.field_value(f).map(|(v,_)|v.to_string()).unwrap_or_default());
-            let mut d=c.draft.borrow_mut();d.selected_cell=cell;d.count=count;d.through=through;d.record=record;d.set_name=set;
+            let [cell,count,through]=fields.map(|f|w.field_value(f).map(|(v,_)|v.to_string()).unwrap_or_default());
+            let mut d=c.draft.borrow_mut();d.selected_cell=cell;d.count=count;d.through=through;
         });
+    }
+    /// A captioned one-line editor of the Castle kept in step with the draft or the checks form:
+    /// the caption (`caption` px) beside an editor `width` wide, 22 px text as the old ones.
+    pub(super) fn line_editor(self:&Rc<Self>,w:&mut World,parent:NodeIdx,name:&str,caption:f32,width:f32,value:&str,max:usize,keep:impl Fn(&Rc<Self>,String)+'static)->NodeIdx {
+        let line=Self::row(w,parent);
+        look::label(w,line,caption,look::INK,name);
+        let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(width)).pad_xy(LINE_PAD,0.),Self::editor_visual(),
+            look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,false);
+        w.semantics(f,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
+        if let Some(field)=w.fields.get_mut(&f){field.field.max_chars=max;}
+        if !value.is_empty(){w.set_field_text(f,value);}
+        let c=self.clone();w.effect(move|w|{
+            let text=w.field_value(f).map(|(v,_)|v.to_string()).unwrap_or_default();
+            keep(&c,text);
+        });
+        f
     }
     pub(super) fn buttons(self:&Rc<Self>,w:&mut World,parent:NodeIdx,ops:&[(&str,Op)]) {
         let row=Self::row(w,parent);
@@ -209,7 +238,7 @@ impl Castle {
             self.reported.set(Some((id,steps))); w.report_operation(self.item,"step a simulation");
         }
     }
-    fn issue(self:&Rc<Self>,w:&mut World,op:Op) {
+    pub(super) fn issue(self:&Rc<Self>,w:&mut World,op:Op) {
         let active=w.peek(self.job).flatten();
         let before=self.draft.borrow().clone();
         let command=match active {
@@ -297,3 +326,5 @@ impl Castle {
 const EDITOR_TEXT: f32 = 22.0;
 /// The old one-line editor's room beside its text: across only, its box the text's line.
 const LINE_PAD: f32 = 2.0;
+/// How long the scenario is held at its end after it is built, while its rows are laid out.
+const SETTLE_NS: u64 = 500_000_000;

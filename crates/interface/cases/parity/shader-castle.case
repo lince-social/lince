@@ -7,6 +7,8 @@ tags parity
 output 1920x1080
 timeout 10
 continue
+# A Record with a slug, so that "Open" finds one and the Castle's body fills (09).
+record plain "Shader subject" slug "shader-subject" quantity 2
 
 # 01: edit mode, the Sand store filtered to the component.
 edit on
@@ -52,3 +54,11 @@ click button "Protein" in "Shader Castle"
 wait for group "Protein Castle"
 settle
 snapshot "08-protein"
+# 09: the fixture's slug typed and "Open" pressed: the Record found on the small canvas and its
+# WGSL editor filling the body (the old Castle's filled body).
+click field "Record slug" in "Shader Castle"
+key Ctrl+A
+type "shader-subject"
+click button "Open" in "Shader Castle"
+settle 3
+snapshot "09-record-open"

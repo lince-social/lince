@@ -226,6 +226,24 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
     let o = Rc::new(O { item, st, outbox, sub: def.sub, f });
     o.subscribe(w, 0, Some(BoardQuery::Linguas), &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F]);
     o.subscribe(w, 1, Some(BoardQuery::Concepts), &[NAME, PARENTS, LINGUAS]);
+    // The product chose Local, the permanent home, at first: once, when the Linguas arrive and
+    // none is chosen.
+    let o2 = o.clone();
+    let picked = std::cell::Cell::new(false);
+    w.effect(move |w| {
+        if picked.get() {
+            return;
+        }
+        let rows = o2.rows(w, 0);
+        if let Some(r) = rows.into_iter().find(|r| o2.flag(w, *r, PERMANENT_F)) {
+            picked.set(true);
+            w.untrack(|w| {
+                if w.peek(o2.st.lingua).flatten().is_none() {
+                    w.set(o2.st.lingua, Some(r));
+                }
+            });
+        }
+    });
     // The product's Sand panel: a Sand's background, border and roundness ("Sand background",
     // "Sand border", "Sand border thickness", "Sand roundness"), 10 px padding, 8 px between the
     // title (20 px), the tabs and the body.

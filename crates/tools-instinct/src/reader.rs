@@ -297,7 +297,8 @@ fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
 /// I15–I19: one entry's page, shown from its top.
 fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
     let Some(p) = c.book.pages.get(i) else { return };
-    let pane = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
+    // The old article: its parts stretched across it (its buttons as wide as the page).
+    let pane = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).align(Align::Stretch, Align::Start).scroll_y(), Visual::NONE);
     w.semantics(pane, Semantics { role: Role::Group, name: Some(p.title.clone()), ..Default::default() });
     heading(w, pane, &p.title, 26.0);
     if p.lesson {
@@ -310,11 +311,11 @@ fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
                 w.untrack(|w| look::label(w, slot, 13.0, look::INK, &format!("Learning progress: {state}")));
             }
         });
-        let row = look::row(w, pane, 8.0);
+        // "Free" and "Assisted" one under the other, as the old page.
         let start = w.rt.event_name(START_LESSON);
         for (name, assisted) in [("Free", false), ("Assisted", true)] {
             let (scope, page) = (c.scope, p.id.clone());
-            look::boxed_button(w, row, LayoutStyle::row().pad(6.0), name, move |w| w.emit(scope, start, Rc::new(StartLesson { page: page.clone(), assisted })));
+            look::button(w, pane, name, move |w| w.emit(scope, start, Rc::new(StartLesson { page: page.clone(), assisted })));
         }
     }
     // I16: the page's text.

@@ -187,6 +187,9 @@ pub struct Shared {
     pub status: [Signal<Arc<str>>; 10],
     /// Whether each section's editor shows.
     pub open: [Signal<bool>; 10],
+    /// Whether each accordion of the page is expanded: "Park desktop", then its groups in the
+    /// order of [`crate::GROUPS`]; all closed at first, as before.
+    pub expanded: [Signal<bool>; 8],
     /// The opening rules' list and editor.
     pub opening: crate::opening::State,
     /// The touch screens and tablets connected now; none while the host names no devices.
@@ -233,6 +236,7 @@ impl Shared {
                 editing_program: w.signal(empty.clone()),
                 status: std::array::from_fn(|_| w.signal(empty.clone())),
                 open: std::array::from_fn(|_| w.signal(false)),
+                expanded: std::array::from_fn(|_| w.signal(false)),
                 opening,
                 devices: w.signal(None),
                 notes: w.signal(Notes::default()),

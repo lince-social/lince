@@ -25,6 +25,39 @@ pub fn button(w: &mut World, parent: NodeIdx, caption: &str, name: &str, f: impl
     n
 }
 
+/// An accordion of the Customization page, as the old one: a header the page's width (the panel
+/// colour, its accent line at the control border, square, padding 8) with its 18 px title and
+/// "+" or "−" at the right; under it, while `open`, the rows `body` builds, 8 apart and 8 in from
+/// the left. Returns the accordion's column.
+pub fn accordion(w: &mut World, parent: NodeIdx, title: &str, open: Signal<bool>, body: impl Fn(&mut World, NodeIdx) + 'static) -> NodeIdx {
+    use lince_content::rows::NodeKind;
+    use lince_content::style::{Align, Visual};
+    const TEXT: f32 = 18.0;
+    let col = look::column(w, parent, look::COLUMN_GAP);
+    let header = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(8.0).gap(8.0).align(Align::Start, Align::Centre), Visual { fill: look::SURFACE, radius: 0.0, ..look::button_visual() });
+    w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(TEXT, INK), title);
+    w.bound_label(header, LayoutStyle::default(), look::text(TEXT, INK), move |w| Arc::from(if w.get(open) { "−" } else { "+" }));
+    let name: Arc<str> = title.into();
+    look::make_button(w, header, Some(name.clone()), move |w| {
+        let on = w.peek(open).unwrap_or(false);
+        w.set(open, !on);
+    });
+    w.effect(move |w| {
+        let on = w.get(open);
+        w.semantics(header, Semantics { role: Role::Button, name: Some(name.clone()), expanded: Some(on), ..Default::default() });
+    });
+    let mut l = look::column_layout().gap(look::COLUMN_GAP);
+    l.padding[0] = 8.0;
+    let slot = w.node(col, NodeKind::Box, l, Visual::NONE);
+    // The rows exist only while it is expanded; the drafts are kept apart from them.
+    w.effect(move |w| {
+        if w.get(open) {
+            w.untrack(|w| body(w, slot));
+        }
+    });
+    col
+}
+
 /// A section: its heading, `summary` (what is saved now, kept current), a switch that shows or
 /// hides its editor, the editor's rows from `body` while it shows, and its status line.
 pub fn section(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, s: Section, summary: impl FnMut(&mut World) -> Arc<str> + 'static, body: impl Fn(&mut World, NodeIdx) + 'static) -> NodeIdx {

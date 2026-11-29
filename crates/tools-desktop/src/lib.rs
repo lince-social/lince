@@ -160,15 +160,33 @@ impl Desktop {
         }
     }
 
-    /// Every section under `parent`, in the page's order ([`Section::ALL`]), and "Reload desktop
-    /// settings" at the end.
+    /// The "Park desktop" accordion as the old Customization page had it: its groups, each an
+    /// accordion of its sections ([`GROUPS`]), all closed at first; "Reload desktop settings" at
+    /// the end of it.
     pub fn page(&self, w: &mut World, parent: NodeIdx) {
-        look::heading(w, parent, "Park desktop");
-        ui::note(w, parent, "Settings of Lince as the desktop. Each section shows what is saved; a change applies when it is saved, at once where the desktop takes it while running, else from its next start.");
-        for section in Section::ALL {
-            self.section(w, parent, section);
-        }
-        let sh = self.shared.clone();
-        look::button(w, parent, "Reload desktop settings", move |w| sh.send(w, Change::Reload));
+        let me = self.clone();
+        ui::accordion(w, parent, "Park desktop", self.shared.expanded[0], move |w, body| {
+            for (i, (title, sections)) in GROUPS.iter().enumerate() {
+                let group = me.clone();
+                ui::accordion(w, body, title, me.shared.expanded[i + 1], move |w, rows| {
+                    for section in *sections {
+                        group.section(w, rows, *section);
+                    }
+                });
+            }
+            let sh = me.shared.clone();
+            look::button(w, body, "Reload desktop settings", move |w| sh.send(w, Change::Reload));
+        });
     }
 }
+
+/// The groups of the "Park desktop" accordion, in the old order, and the sections in each.
+pub const GROUPS: [(&str, &[Section]); 7] = [
+    ("Displays and magnification", &[Section::Displays]),
+    ("Keyboard", &[Section::Keyboard]),
+    ("Pointer and touch devices", &[Section::Pointer, Section::Tablets]),
+    ("Focus and application opening", &[Section::Focus, Section::Opening]),
+    ("Gestures and overview", &[Section::Gestures, Section::Overview]),
+    ("External programs and desktop bindings", &[Section::External]),
+    ("Session programs", &[Section::Programs]),
+];

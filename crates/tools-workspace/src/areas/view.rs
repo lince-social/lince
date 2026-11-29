@@ -10,11 +10,11 @@
 use super::{Areas, Entry, Outline, Reach, Spec};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
-use lince_content::style::{rgba, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, Stroke, World};
-use lince_controls::look::{self, INK, MUTED, SMALL};
+use lince_controls::look::{self, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -26,8 +26,10 @@ pub const LINE_OFF: u32 = MUTED;
 pub const REACH: u32 = look::faded(look::ACCENT, 150);
 /// The tint inside a Square Area.
 pub const TINT: u32 = look::faded(look::ACCENT, 16);
-/// The label's plate.
-pub const PLATE: u32 = look::faded(look::SURFACE, 230);
+/// The label's plate: the panel background, opaque (the old label's).
+pub const PLATE: u32 = look::PANEL;
+/// The label's greatest width.
+pub const LABEL_MAX_W: f32 = 240.0;
 /// The band along the box that takes the pointer.
 pub const BAND: f32 = 10.0;
 /// The target handle's side.
@@ -143,13 +145,10 @@ pub fn lines(spec: &Spec, size: [f32; 2], selected: bool) -> Vec<Stroke> {
     if !(size[0] > 0.0 && size[1] > 0.0) {
         return out;
     }
-    // The Area's own colour, opaque (its opacity is its background's); grey while it is off.
-    let colour = match (spec.enabled, spec.background) {
-        (false, _) => LINE_OFF,
-        (true, Some(c)) => rgba(c[0], c[1], c[2], 255),
-        (true, None) => LINE,
-    };
-    closed(&mut out, &spec.outline.points(size), if selected { 3.0 } else { 2.0 }, colour);
+    // The accent, as the old outline was whatever the Area's colour; grey while it is off.
+    let colour = if spec.enabled { LINE } else { LINE_OFF };
+    // The old outline: 1 px, 2 px while the Area is selected.
+    closed(&mut out, &spec.outline.points(size), if selected { 2.0 } else { 1.0 }, colour);
     let centre = [size[0] * 0.5, size[1] * 0.5];
     let small = size[0].min(size[1]);
     if let Some(pull) = spec.pull {
@@ -218,19 +217,94 @@ pub fn summary(spec: &Spec, status: &str, size: [f32; 2]) -> String {
     lines.join("\n")
 }
 
-/// The fill of an Area's box and its corner radius, in a box of `size` (AR87): the Area's
-/// background at its opacity — a Square's box, a Circle's box rounded by half its smaller side
-/// — or, with none set, the light tint a Square has. A drawn outline and an Area that is off
-/// have no fill.
+/// The fill of an Area's box and its corner radius, in a box of `size`: what an Area shows on the
+/// canvas, as the old interface drew it ([`area_fill`]: the old volume over the Area's colour,
+/// the default colour at half opacity when it has none). The Kanban's columns take it too.
 pub fn background(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
+    area_fill(spec, size)
+}
+
+/// The old volume over every Area's shape: (128, 102, 217) at half opacity, drawn over the Area's
+/// own colour whatever it is (`topology::areas`: the shape's material, alpha 0.5).
+pub const VOLUME: [u8; 4] = [128, 102, 217, 128];
+
+/// An Area's fill on the canvas as the old interface showed it, in a box of `size`: the old
+/// volume over the Area's colour at its opacity (the default colour, [`super::page::DEFAULT_BACKGROUND`],
+/// when it has none), as one colour — the two layers composed — on a Square's box or a Circle's
+/// box rounded by half its smaller side. A drawn outline has no fill.
+pub fn area_fill(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     let radius = if spec.outline == Outline::Circle { size[0].min(size[1]).max(0.0) * 0.5 } else { 0.0 };
-    let fill = match (&spec.outline, spec.enabled, spec.background) {
-        (Outline::Drawn(_), _, _) | (_, false, _) => 0,
-        (_, true, Some(c)) => rgba(c[0], c[1], c[2], c[3]),
-        (Outline::Square, true, None) => TINT,
-        (Outline::Circle, true, None) => 0,
-    };
-    (fill, radius)
+    if matches!(spec.outline, Outline::Drawn(_)) {
+        return (0, radius);
+    }
+    let c = spec.background.unwrap_or(super::page::DEFAULT_BACKGROUND);
+    (over(VOLUME, c), radius)
+}
+
+/// The old behaviour summary's rows inside an Area (`topology::area_summary`): one per behaviour
+/// — hole, force, Record changes, sorting, immunity, size — each cut to 35 characters, or "No
+/// behaviors".
+pub fn behaviours(spec: &Spec) -> Vec<String> {
+    let mut rows = Vec::new();
+    if spec.hole {
+        rows.push("Hole · workspace below".to_string());
+    }
+    let filter = if spec.filter.trim().is_empty() { "general".to_string() } else { spec.filter.trim().to_string() };
+    if let Some(p) = spec.pull.filter(|p| p.strength > 0.0) {
+        rows.push(format!("{} · {}", if p.repel { "Repels" } else { "Attracts" }, if spec.filter.trim().is_empty() { "choose properties" } else { &filter }));
+    }
+    rows.extend(super::changes::summary(spec));
+    if let Some(s) = spec.sort {
+        rows.push(format!("Sorts · {} · {}", if s.vertical { "vertical" } else { "horizontal" }, if s.reversed { "reverse" } else { "forward" }));
+    }
+    if spec.immunity != lince_content::vocab::Immunity::None {
+        rows.push(format!("Immunity · {}", super::immunity_name(spec.immunity)));
+    }
+    if (spec.scale - 1.0).abs() > 1e-4 {
+        rows.push(format!("Size × {} · {filter}", super::number(spec.scale)));
+    }
+    if rows.is_empty() {
+        rows.push(NO_BEHAVIOURS.to_string());
+    }
+    rows.into_iter().map(|r| compact(&r, ROW_CHARS)).collect()
+}
+
+/// `text` cut to `limit` characters, the last an ellipsis.
+fn compact(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.to_string();
+    }
+    let mut s: String = text.chars().take(limit.saturating_sub(1)).collect();
+    s.push('…');
+    s
+}
+
+/// The behaviour summary: its rows' text, their width, height and gap, and the room it takes of
+/// the Area at most (the old summary's 304 × 28 rows, 4 apart, within 90 % of the box).
+pub const NO_BEHAVIOURS: &str = "No behaviors";
+pub const ROW_CHARS: usize = 35;
+pub const ROW_W: f32 = 304.0;
+pub const ROW_H: f32 = 28.0;
+pub const ROW_GAP: f32 = 4.0;
+/// The old volume as it lay over the summary's rows.
+const ROW_TINT: u32 = rgba(VOLUME[0], VOLUME[1], VOLUME[2], 100);
+
+/// The summary's scale in a box of `size` for `rows` rows: as large as fits 90 % of the box, at
+/// most 1.
+pub fn summary_scale(size: [f32; 2], rows: usize) -> f32 {
+    let desired = [ROW_W, rows as f32 * (ROW_H + ROW_GAP) - ROW_GAP];
+    (size[0] * 0.9 / desired[0]).min(size[1] * 0.9 / desired[1].max(1.0)).clamp(0.0, 1.0)
+}
+
+/// Straight-alpha `top` over straight-alpha `under`, as a premultiplied colour.
+fn over(top: [u8; 4], under: [u8; 4]) -> u32 {
+    let (at, au) = (f32::from(top[3]) / 255.0, f32::from(under[3]) / 255.0);
+    let a = at + au * (1.0 - at);
+    if a <= 0.0 {
+        return 0;
+    }
+    let ch = |i: usize| ((f32::from(top[i]) * at + f32::from(under[i]) * au * (1.0 - at)) / a).round().clamp(0.0, 255.0) as u8;
+    rgba(ch(0), ch(1), ch(2), (a * 255.0).round() as u8)
 }
 
 /// Where the target handle's corner is in a box of `size` for a target offset.
@@ -261,17 +335,47 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             let spec = w.get(e.spec);
             let size = w.item_size(item);
             let selected = w.with(a.selection, |s| s.contains(&item));
-            let strokes: Rc<[Stroke]> = lines(&spec, size, selected).into();
-            let (tint, radius) = background(&spec, size);
+            // As the old interface drew them: the outline and the arrows in edit mode only; outside
+            // it an Area is its colour.
+            let strokes: Rc<[Stroke]> = if w.get(a.edit) { lines(&spec, size, selected).into() } else { Rc::from(Vec::new()) };
+            let (tint, radius) = area_fill(&spec, size);
             w.untrack(|w| {
                 w.set_strokes(frame, strokes);
                 w.set_visual(frame, Visual { fill: tint, radius, ..Visual::NONE });
             });
         });
-        // The label: the name and the effects; under it, while selected, the summary.
-        let plate = w.node(frame, NodeKind::Box, LayoutStyle { free_pos: [BAND, BAND], ..LayoutStyle::column() }.pad(4.0).gap(2.0), Visual { fill: PLATE, radius: 4.0, ..Visual::NONE });
+        // The old behaviour summary: a column of rows at the Area's middle, scaled to fit it,
+        // built again when the Area or its box changes.
         let e = entry.clone();
-        let label = w.bound_label(plate, LayoutStyle::default(), look::text(SMALL, INK), move |w| w.with(e.spec, |s| format!("{} · {}", s.name, s.effects()).into()));
+        w.effect(move |w| {
+            let spec = w.get(e.spec);
+            let size = w.item_size(item);
+            let rows = behaviours(&spec);
+            let k = summary_scale(size, rows.len());
+            let (bw, rh, gap) = (ROW_W * k, ROW_H * k, ROW_GAP * k);
+            let bh = (rows.len() as f32 * (rh + gap) - gap).max(0.0);
+            w.untrack(|w| {
+                let band = w.node(frame, NodeKind::Box, LayoutStyle { free_pos: [(size[0] - bw) * 0.5, (size[1] - bh) * 0.5], gap: [0.0, gap], ..LayoutStyle::column().fixed(bw, bh) }, Visual::NONE);
+                w.semantics(band, Semantics { role: Role::Group, name: Some("Area behaviors".into()), ..Default::default() });
+                for r in rows {
+                    let row = w.node(band, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(rh)), Visual { fill: look::PANEL, border: k, border_colour: look::ACCENT, radius: 0.0, shadow: None });
+                    let tint = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0 * k, 0.0, 8.0 * k, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Start, Align::Centre).clip() }, Visual { fill: ROW_TINT, ..Visual::NONE });
+                    w.label(tint, LayoutStyle::default(), look::text(look::BODY * k, look::INK), &r);
+                }
+            });
+        });
+        // The label: the name and the effects; under it, while selected, the summary.
+        // The old label: at the Area's top-left corner, 12 px accent text on the panel background,
+        // at most 240 px wide.
+        // In edit mode only, as the outline.
+        let plate = w.node(frame, NodeKind::Box, LayoutStyle { free_pos: [0.0, 0.0], max: [LABEL_MAX_W, f32::INFINITY], ..LayoutStyle::column() }.gap(2.0), Visual::NONE);
+        let a = areas.clone();
+        w.effect(move |w| {
+            let on = w.get(a.edit);
+            w.untrack(|w| w.set_visual(plate, Visual { fill: if on { PLATE } else { 0 }, ..Visual::NONE }));
+        });
+        let (a, e) = (areas.clone(), entry.clone());
+        let label = w.bound_label(plate, LayoutStyle::default(), look::text(SMALL, LINE), move |w| if w.get(a.edit) { w.with(e.spec, |s| format!("{} · {}", s.name, s.effects()).into()) } else { Arc::from("") });
         w.semantics(label, Semantics { role: Role::Label, name: Some("Area effects".into()), ..Default::default() });
         let (a, e) = (areas.clone(), entry.clone());
         let more = w.bound_label(plate, LayoutStyle::default(), look::text(SMALL, MUTED), move |w| {
@@ -358,6 +462,21 @@ mod tests {
         assert!(selected.len() > with_sort.len() && selected.len() <= with_sort.len() + 2 * MAX_DASHES);
         // The square's half-side is half the larger side plus the radius.
         assert!(selected.iter().any(|l| l.colour == REACH && (l.a[0] - (100.0 - 150.0)).abs() < 0.01));
+    }
+
+    #[test]
+    fn ar_an_area_shows_the_old_volume_over_its_colour_and_its_behaviours() {
+        // The default colour under the old volume: the same purple at three quarters.
+        let s = Spec::new(Outline::Square);
+        assert_eq!(area_fill(&s, [320.0, 320.0]), (rgba(128, 102, 217, 192), 0.0));
+        assert_eq!(area_fill(&Spec::new(Outline::Circle), [320.0, 200.0]).1, 100.0);
+        assert_eq!(behaviours(&s), vec![NO_BEHAVIOURS.to_string()]);
+        let mut s = s;
+        s.pull = Some(Pull { repel: true, newtonian: false, strength: 10.0 });
+        s.sort = Some(Sorting { vertical: true, reversed: false, strength: 1.0 });
+        assert_eq!(behaviours(&s), vec!["Repels · choose properties".to_string(), "Sorts · vertical · forward".to_string()]);
+        // The old summary fits 90 % of a 320 px Area: 288 of its 304 px.
+        assert!((summary_scale([320.0, 320.0], 1) * ROW_W - 288.0).abs() < 0.01);
     }
 
     #[test]

@@ -31,8 +31,8 @@ use lince_wire::ValuePhase;
 pub const TITLE: &str = "Area drawing";
 /// The line of the shape being drawn: the theme's accent (a reference, resolved by Content).
 const LINE: u32 = lince_controls::look::ACCENT;
-/// A veil over the canvas while a tool is in hand, so it reads as taken.
-const VEIL: u32 = lince_controls::look::faded(LINE, 10);
+/// The surface's fill while a tool is in hand: none, as the old interface drew only the shape.
+const VEIL: u32 = 0;
 /// Between two samples of a drawn outline, in screen px.
 const SAMPLE_PX: f32 = 3.0;
 /// The element's stacking layer: above the canvas, below the corner controls and the panel.
@@ -107,6 +107,8 @@ fn surface(areas: Rc<Areas>) -> Builder {
         }
         let track = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: VEIL, ..Visual::NONE });
         w.semantics(track, Semantics { role: Role::Group, name: Some("Area drawing surface".into()), ..Default::default() });
+        // "Start" at a drawn outline's first point while it is drawn (the old interface's).
+        let start = w.label(track, LayoutStyle::default(), lince_controls::look::text(lince_controls::look::SMALL, LINE), "");
         let drawing = Rc::new(RefCell::new(Drawing::default()));
         let (a, d) = (areas.clone(), drawing.clone());
         let on_drag: ValueHandler = Rc::new(move |w: &mut World, n, f: [f32; 2], phase| {
@@ -119,6 +121,9 @@ fn surface(areas: Rc<Areas>) -> Builder {
                     d.points.clear();
                     d.points.push(p);
                     d.active = true;
+                    if tool == Tool::Drawn {
+                        show_start(w, start, Some(p));
+                    }
                 }
                 ValuePhase::Move if d.active => match tool {
                     Tool::Drawn => ui::sample(&mut d.points, p, SAMPLE_PX),
@@ -141,6 +146,7 @@ fn surface(areas: Rc<Areas>) -> Builder {
                     d.points.clear();
                     drop(d);
                     w.set_strokes(n, Rc::from(Vec::new()));
+                    show_start(w, start, None);
                     match asked {
                         Ok(area) => {
                             if a.create(w, area) {
@@ -176,10 +182,28 @@ fn surface(areas: Rc<Areas>) -> Builder {
                 let mut d = d.borrow_mut();
                 d.points.clear();
                 d.active = false;
-                w.untrack(|w| w.set_strokes(track, Rc::from(Vec::new())));
+                w.untrack(|w| {
+                    w.set_strokes(track, Rc::from(Vec::new()));
+                    show_start(w, start, None);
+                });
             }
         });
     })
+}
+
+/// Shows "Start" at `at` (12 px accent text on the panel background), or hides it.
+fn show_start(w: &mut World, start: NodeIdx, at: Option<[f32; 2]>) {
+    match at {
+        Some(p) => {
+            w.set_layout(start, LayoutStyle { free_pos: p, ..LayoutStyle::default() });
+            w.set_visual(start, Visual { fill: lince_controls::look::PANEL, ..Visual::NONE });
+            w.set_text(start, Arc::from("Start"));
+        }
+        None => {
+            w.set_visual(start, Visual::NONE);
+            w.set_text(start, Arc::from(""));
+        }
+    }
 }
 
 /// Follows the tool in hand: with one, the drawing element shows over the workspace the first

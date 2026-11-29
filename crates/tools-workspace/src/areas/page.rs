@@ -15,6 +15,8 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{command, ItemId};
 use lince_content::world::World;
+use lince_controls::dropdown;
+use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -23,6 +25,20 @@ use std::sync::Arc;
 pub const NONE_YET: &str = "No Areas in this workspace yet. Take a tool and drag on the canvas, or add one at the centre of the view.";
 /// What it says while a drawing tool is in hand.
 pub const DRAWING: &str = "Drag on the canvas to draw the Area. Escape puts the tool down.";
+/// The "Cancel drawing" button (the old tab's, a Close icon button), and the size of the tab's
+/// section headings ("Create Area", the old 18 px).
+pub const CANCEL_DRAWING: &str = "Cancel drawing";
+pub const SECTION: f32 = 18.0;
+
+/// A drawing tool's name in the "Drawing tool" dropdown (the old tab's).
+pub fn tool_name(t: Tool) -> &'static str {
+    match t {
+        Tool::Square => "Square",
+        Tool::Circle => "Circle",
+        Tool::Drawn => "Free outline",
+    }
+}
+
 /// What a field says of a value it did not take.
 pub const NOT_SAVED: &str = "Not saved. Enter a number within the range.";
 pub const PLACE_TARGET: &str = "Place target on the canvas";
@@ -38,7 +54,8 @@ pub const NO_FILTER_LABEL: &str = "No filter";
 pub const BACKGROUND: &str = "Area background";
 pub const THEME_BACKGROUND: &str = "Use the theme's color";
 /// Where the picker starts for an Area with no colour of its own.
-pub const DEFAULT_BACKGROUND: [u8; 4] = [90, 150, 255, 128];
+/// The old Area's default colour (128, 102, 217) at opacity 0.5.
+pub const DEFAULT_BACKGROUND: [u8; 4] = [128, 102, 217, 128];
 /// The hole's toggle (AR86): "Hole to workspace below: On" or "… Off".
 pub const HOLE: &str = "Hole to workspace below";
 pub const HOLE_OFF_AREA: &str = "The Area is off: its hole is closed.";
@@ -57,74 +74,76 @@ pub fn subject(w: &mut World, areas: &Areas, workspace: u8) -> Option<ItemId> {
 /// Builds the page under `page`, for the panel of Stage workspace `workspace`.
 pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
     let areas = Areas::of(w);
-    look::paragraph(w, page, SMALL, MUTED, "An Area attracts, repels, sorts, resizes or shields the Sands inside its reach. Move and resize it on the canvas like any Sand.");
-    // New Areas: the drawing tools, and the same shapes added without drawing.
-    look::label(w, page, BODY, INK, "New Area");
-    let tools = look::row(w, page, 8.0);
-    for tool in Tool::ALL {
-        let (a1, a2) = (areas.clone(), areas.clone());
-        let b = look::toggle(
-            w,
-            tools,
-            move |w| Arc::from(if w.get(a1.tool) == Some(tool) { format!("Drawing: {}", tool.label()) } else { format!("Draw {}", tool.label()) }),
-            move |w| {
-                let now = w.peek(a2.tool).flatten();
-                w.set(a2.tool, if now == Some(tool) { None } else { Some(tool) });
-                w.set(a2.targeting, None);
-                w.set(a2.notice, Arc::from(if now == Some(tool) { "" } else { DRAWING }));
-            },
-        );
-        // Escape on the tool's own button puts the tool down.
-        let a3 = areas.clone();
-        look::on_key(w, b, move |w, _n, ks, _repeat| {
-            if ks == keysym::ESCAPE && w.peek(a3.tool).flatten().is_some() {
-                w.set(a3.tool, None);
-                w.set(a3.notice, Arc::from(""));
-                return true;
-            }
-            false
-        });
-    }
+    // The old tab: "Create Area" — "Add square" and "Add circle" as icon buttons, the "Drawing
+    // tool" dropdown and, while a tool is in hand, "Cancel drawing" — then the "Selected Area"
+    // dropdown and the chosen Area's settings.
+    look::label(w, page, SECTION, INK, "Create Area");
     let adds = look::row(w, page, 8.0);
-    for (name, outline) in [("Add Square", Outline::Square), ("Add Circle", Outline::Circle)] {
+    for (name, outline, glyph) in [("Add square", Outline::Square, Icon::Square), ("Add circle", Outline::Circle, Icon::Circle)] {
         let a = areas.clone();
-        look::button(w, adds, name, move |w| {
+        icon::icon_button(w, adds, glyph, name, move |w| {
             a.create(w, NewArea { spec: Spec::new(outline.clone()), at: [0.0, 0.0], size: [super::NEW_SIDE, super::NEW_SIDE] });
         });
     }
+    let (a1, a2) = (areas.clone(), areas.clone());
+    let tool_menu = dropdown::dropdown(
+        w,
+        page,
+        dropdown::DropdownDef { name: "Drawing tool", placeholder: "Choose drawing tool" },
+        |_| Tool::ALL.iter().map(|t| Arc::from(tool_name(*t))).collect(),
+        move |w| w.get(a1.tool).and_then(|t| Tool::ALL.iter().position(|x| *x == t)),
+        move |w, i| {
+            w.set(a2.tool, Tool::ALL.get(i).copied());
+            w.set(a2.targeting, None);
+            w.set(a2.notice, Arc::from(DRAWING));
+        },
+    );
+    // Escape on the dropdown puts the tool down.
+    let a3 = areas.clone();
+    look::on_key(w, tool_menu, move |w, _n, ks, _repeat| {
+        if ks == keysym::ESCAPE && w.peek(a3.tool).flatten().is_some() {
+            w.set(a3.tool, None);
+            w.set(a3.notice, Arc::from(""));
+            return true;
+        }
+        false
+    });
+    let cancel_row = look::row(w, page, 8.0);
+    let a4 = areas.clone();
+    w.effect(move |w| {
+        if w.get(a4.tool).is_none() {
+            return;
+        }
+        let a = a4.clone();
+        w.untrack(|w| {
+            icon::icon_button(w, cancel_row, Icon::Close, CANCEL_DRAWING, move |w| {
+                w.set(a.tool, None);
+                w.set(a.notice, Arc::from(""));
+            });
+        });
+    });
     let a = areas.clone();
     look::status(w, page, "Areas status", move |w| w.get(a.notice));
-    // The Areas of this workspace.
-    look::label(w, page, BODY, INK, "Areas in this workspace");
-    let a = areas.clone();
-    look::status(w, page, "Areas count", move |w| {
-        w.get(a.generation);
-        let n = a.in_workspace(workspace).len();
-        Arc::from(if n == 0 { NONE_YET.to_string() } else { format!("{n} of {} on this canvas", a.count()) })
-    });
-    let list = look::column(w, page, 2.0);
-    let (a, a2) = (areas.clone(), areas.clone());
-    look::keyed(
+    // The Areas of this workspace, by name.
+    let (a, a2, a3) = (areas.clone(), areas.clone(), areas.clone());
+    dropdown::dropdown(
         w,
-        list,
+        page,
+        dropdown::DropdownDef { name: "Selected Area", placeholder: "Choose an Area" },
         move |w| {
             w.get(a.generation);
-            a.in_workspace(workspace).iter().map(|e| e.item).collect::<Vec<ItemId>>()
+            a.in_workspace(workspace).iter().map(|e| w.with(e.spec, |s| s.name.clone())).collect()
         },
-        move |w, parent, item| {
-            let item = *item;
-            let (a3, a4) = (a2.clone(), a2.clone());
-            let spec = a2.entry(item).map(|e| e.spec);
-            look::toggle(
-                w,
-                parent,
-                move |w| {
-                    let shown = subject(w, &a3, workspace) == Some(item);
-                    let name = spec.map_or_else(String::new, |s| w.with(s, |s| format!("{} · {}", s.name, s.effects())));
-                    Arc::from(if shown { format!("▸ {name}") } else { name })
-                },
-                move |w| w.set(a4.chosen, Some(item)),
-            )
+        move |w| {
+            w.get(a2.generation);
+            let chosen = subject(w, &a2, workspace)?;
+            a2.in_workspace(workspace).iter().position(|e| e.item == chosen)
+        },
+        move |w, i| {
+            let item = a3.in_workspace(workspace).get(i).map(|e| e.item);
+            if let Some(item) = item {
+                w.set(a3.chosen, Some(item));
+            }
         },
     );
     // The shown Area's settings: built when another Area becomes the subject.

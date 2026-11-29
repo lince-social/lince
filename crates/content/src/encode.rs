@@ -1299,6 +1299,12 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     chunks.extend(replaces);
     up.chunks.extend(chunks);
+    // Props the encoding made (a clipping box's new clip, the one it replaced) go with the chunks
+    // that name them: a clip sent a turn later leaves the Stage drawing those prims against a
+    // slot it does not hold yet — nothing, or an old clip's rectangle.
+    if let Some(it) = w.items.get_mut(&item) {
+        up.props.append(&mut it.props);
+    }
     if w.hit_dirty.contains(&item) || reordered || order != old_order {
         up.hit = Some(Arc::new(hit_map(w, item, root)));
         w.stats.hit_maps += 1;

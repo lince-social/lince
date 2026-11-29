@@ -2362,3 +2362,186 @@ fn a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_
     d.pump();
     assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::CardAnchors { owner: 1, points: p } if *p == points)), "{:?}", d.shell);
 }
+
+/// Content that grows inside a scroll area after the area was placed — a panel built later under
+/// the rows, a row that grows deeper down — reaches the Stage's extent of the area: the wheel
+/// takes the view down to it and a press there lands on it, not on what is behind (found by
+/// Life: a panel opened under the Karma table could not be pressed).
+#[test]
+fn content_that_grows_inside_a_scroll_area_can_be_scrolled_to_and_pressed() {
+    let mut d = double();
+    let open = d.w().signal(false);
+    let taller = d.w().signal(false);
+    let hits = Rc::new(Cell::new(0));
+    let h = hits.clone();
+    d.w().add_item(1, "Sheet", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        // The rows: one deeper down grows (a nested box, not the area's own child).
+        let sheet = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), panel());
+        let inner = w.node(sheet, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        let row = w.node(inner, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(250.0)), panel());
+        w.effect(move |w| {
+            let h = if w.get(taller) { 500.0 } else { 250.0 };
+            w.untrack(|w| w.set_layout(row, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(h))));
+        });
+        // The panel, built only while it is open, below the rows.
+        let slot = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        let h = h.clone();
+        w.effect(move |w| {
+            if !w.get(open) {
+                return;
+            }
+            let h = h.clone();
+            w.untrack(move |w| {
+                w.node(slot, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(150.0)), Visual::NONE);
+                let b = w.label(slot, LayoutStyle::default().pad(4.0), ink(14.0), "Run");
+                w.on_click(b, Action::Fn(Rc::new(move |_, _| h.set(h.get() + 1))));
+                w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+            });
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    // The panel opens: 250 px of rows, then 150 px and the button, in a 200 px viewport.
+    d.w().set(open, true);
+    d.pump();
+    d.wheel([150.0, 100.0], 1000.0);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Run").unwrap();
+    assert_eq!(hits.get(), 1, "the press reached the panel's button");
+    // A row above it grows (inside a box inside the area): the button goes further down.
+    d.w().set(taller, true);
+    d.pump();
+    d.wheel([150.0, 100.0], 1000.0);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Run").unwrap();
+    assert_eq!(hits.get(), 2, "the press reached the button below the grown row");
+}
+
+/// Every clip a chunk's prims name reaches the Stage in the same transaction as the chunk: a box
+/// that clips what it holds (a Castle's frame, `clip()`, around a scroll area and inside one) as
+/// well as a scroll area's viewport. A clipping box's clip used to go out a turn later, so the
+/// Stage drew what the box holds against a clip slot it did not have yet — nothing, or an old
+/// clip's rectangle — until something else made a turn (found by Records, Spaces, Files and
+/// Life: frames that drew empty, cut short or unclipped).
+#[test]
+fn every_clip_a_chunk_names_comes_in_the_same_transaction() {
+    let mut d = double();
+    let grown = d.w().signal(false);
+    let named = |w: &mut World, parent: NodeIdx, s: &str| {
+        let n = w.label(parent, LayoutStyle::default(), ink(14.0), s);
+        w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    };
+    d.w().add_item(1, "Framed", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        // A Castle's frame: a stretching column that clips, its title, then a scroll area.
+        let stretch = LayoutStyle::column().w(Sizing::Fill(1.0)).align(lince_content::style::Align::Stretch, lince_content::style::Align::Start);
+        let frame = w.node(root, NodeKind::Box, stretch.h(Sizing::Fill(1.0)).pad(8.0).clip(), panel());
+        named(w, frame, "Title");
+        let body = w.node(frame, NodeKind::Scroll, stretch.h(Sizing::Fill(1.0)).pad(8.0).scroll_y(), Visual::NONE);
+        let boxed = w.node(body, NodeKind::Box, stretch.clip(), panel());
+        named(w, boxed, "Inside");
+        let filler = w.node(boxed, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)), Visual::NONE);
+        w.effect(move |w| {
+            let h = if w.get(grown) { 400.0 } else { 40.0 };
+            w.untrack(|w| w.set_layout(filler, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(h))));
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    let check = |d: &mut StageDouble| {
+        let it = &d.items[&1];
+        let named: Vec<u32> = d.prims(1).iter().map(|(p, _)| p.clip).filter(|c| *c != 0).collect();
+        assert!(!named.is_empty());
+        for c in named {
+            assert!(it.clips.contains_key(&c), "clip {c} named by a prim is not at the Stage: {:?}", it.clips);
+        }
+        d.attach();
+        for name in ["Title", "Inside"] {
+            let n = d.find(Role::Label, name).expect("named");
+            assert_eq!(d.readable(n).verdict, Ok(()), "{name}");
+        }
+    };
+    // One turn: the item is built, laid out and published.
+    d.pump();
+    check(&mut d);
+    // The clipping boxes change size: their new clips come with the prims that name them.
+    d.w().set(grown, true);
+    d.pump();
+    check(&mut d);
+    d.resize(1, [360.0, 240.0]);
+    d.pump();
+    check(&mut d);
+}
+
+/// A scroll area with an opaque fill of its own draws what it scrolls over that fill: the fill
+/// is drawn with the area's box in the chunk around it, before the area's own chunk (found by
+/// Records: the Extension Editor's scroll area showed an empty dark box).
+#[test]
+fn a_scroll_area_with_an_opaque_fill_shows_what_it_scrolls() {
+    let mut d = double();
+    d.w().add_item(1, "Editor", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), panel());
+        let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0), Visual::NONE);
+        let n = w.label(col, LayoutStyle::default(), ink(20.0), "Extension Editor");
+        w.semantics(n, Semantics { role: Role::Label, name: Some("Extension Editor".into()), ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let n = d.find(Role::Label, "Extension Editor").expect("named");
+    assert_eq!(d.readable(n).verdict, Ok(()));
+}
+
+/// A row with its own chunk inside a scroll area names the area's viewport clip; when the row
+/// goes, the clip stays the area's. It used to be removed with the row, so its slot came back and
+/// was handed out again — here to a small clipping box — while the area's rows still named it:
+/// they were drawn and hit through the other clip's rectangle (found by Life: a button in a panel
+/// under the Karma table was "covered by row 1"; Records, Spaces and Files saw scroll areas cut
+/// short, empty or unclipped).
+#[test]
+fn a_rows_going_leaves_its_scroll_areas_clip_in_place() {
+    let mut d = double();
+    let shown = d.w().signal(true);
+    let boxed = d.w().signal(false);
+    let hits = Rc::new(Cell::new(0));
+    let h = hits.clone();
+    d.w().add_item(1, "Panel", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        w.set_visual(root, panel());
+        let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        let b = w.label(scroll, LayoutStyle::default().pad(4.0), ink(14.0), "Run");
+        let h = h.clone();
+        w.on_click(b, Action::Fn(Rc::new(move |_, _| h.set(h.get() + 1))));
+        w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+        // A row with its own chunk, while `shown`.
+        let rows = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        // (Rows made in an effect go when it runs again.)
+        w.effect(move |w| {
+            if w.get(shown) {
+                w.owner_node(rows, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), panel());
+            }
+        });
+        // Later, a small box that clips: it takes the next clip slot.
+        let tail = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        w.effect(move |w| {
+            if w.get(boxed) {
+                w.node(tail, NodeKind::Box, LayoutStyle::default().fixed(4.0, 4.0).clip(), panel());
+            }
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.w().set(shown, false);
+    d.pump();
+    d.w().set(boxed, true);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Run").unwrap();
+    assert_eq!(hits.get(), 1, "the press reached the button inside the scroll area");
+    let n = d.find(Role::Button, "Run").unwrap();
+    assert_eq!(d.readable(n).verdict, Ok(()), "and it is drawn inside the area's own clip");
+}

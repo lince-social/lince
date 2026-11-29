@@ -1133,7 +1133,9 @@ impl StageDouble {
                     if px < 0.0 || py < 0.0 || px >= self.output[0] || py >= self.output[1] {
                         continue;
                     }
-                    if p.clip != 0 && !self.clip_contains(item, p.clip, [px - pos[0], py - pos[1]]) {
+                    // A clip slot the Stage was never given draws against whatever its table
+                    // holds there: nothing to count on, so nothing shows.
+                    if p.clip != 0 && (!self.items.get(&item).is_some_and(|it| it.clips.contains_key(&p.clip)) || !self.clip_contains(item, p.clip, [px - pos[0], py - pos[1]])) {
                         continue;
                     }
                     unclipped += 1;

@@ -633,10 +633,21 @@ impl Host for World {
             } else {
                 self.enc.unused_inner(o.slot);
             }
-            if o.clip != 0 {
+            // Only a scroll area's viewport clip is its own; any other owner names the clip of
+            // the scroll area around it, which stays in use (removed here, its slot went back
+            // and came out again for another clip while the area's rows still named it).
+            if o.clip != 0 && matches!(self.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List) {
                 it.props.push(PropPatch::RemoveClip { slot: o.clip });
                 self.items_dirty.insert(item);
             }
+        }
+        // A box that clipped what it held: its clip goes too (its owner's chunk is drawn again
+        // without it), and a row made later in this slot starts without it.
+        if let Some(c) = self.enc.clips.remove(&n)
+            && let Some(it) = self.items.get_mut(&item)
+        {
+            it.props.push(PropPatch::RemoveClip { slot: c.slot });
+            self.items_dirty.insert(item);
         }
         self.forget_save_deadline(n);
         if self.fields.remove(&n).is_some_and(|fs| fs.rows.is_some())

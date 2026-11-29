@@ -557,9 +557,7 @@ fn title(w: &mut World, card: NodeIdx, record: RecordId, rs: RecordState, hovere
         let Some(head) = w.schema.id("head") else { return row };
         // The property's frame (4 px), then the editor: 22 px, 6 px inside, no border.
         let holder = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0), Visual::NONE);
-        // Filled with the card's own background: it looks borderless and boxless, and keeps
-        // Content's hit regions (see `kit::editor_visual`).
-        let f = w.field(holder, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual { fill: lince_controls::look::SAND_FILL, ..Visual::NONE }, kit::text(22.0, kit::SAND_INK), FieldBinding::Cell { record, field: head }, true);
+        let f = w.field(holder, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, kit::text(22.0, kit::SAND_INK), FieldBinding::Cell { record, field: head }, true);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some("Title".into()), ..Default::default() });
         w.rows.handlers.entry(f).or_default().tooltip = Some("Title".into());
         if let Some(fs) = w.fields.get_mut(&f) {
@@ -661,23 +659,30 @@ fn full(w: &mut World, card: NodeIdx, slot: NodeIdx, def: &ViewDef, rs: RecordSt
                 if props.is_empty() {
                     continue;
                 }
-                let g = w.node(acc, NodeKind::Box, section_style(Dir::Wrap), Visual::NONE);
-                w.semantics(g, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
-                let h = w.label(g, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(16.0, kit::SAND_INK), name);
+                // The group's 16 px title on a line of its own, its properties wrapping under it.
+                let gc = w.node(acc, NodeKind::Box, section_style(Dir::Column), Visual::NONE);
+                w.semantics(gc, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
+                let h = w.label(gc, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(16.0, kit::SAND_INK), name);
                 w.semantics(h, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
-                let dates = props.contains(&Prop::Start).then(|| w.node(g, NodeKind::Box, dates_style(), Visual::NONE));
+                // The properties with a least width share wrapping rows; the description, the
+                // assertions and the threads take a whole line each (RV30).
+                let mut wrap: Option<NodeIdx> = None;
+                let mut dates: Option<NodeIdx> = None;
                 for p in props {
-                    let parent = match (p, dates) {
-                        (Prop::Start | Prop::Due, Some(d)) => d,
-                        _ => g,
-                    };
+                    if basis(p).is_none() {
+                        wrap = None;
+                        property(w, gc, record, p, rs, &ed, picking);
+                        continue;
+                    }
+                    let g = *wrap.get_or_insert_with(|| w.node(gc, NodeKind::Box, section_style(Dir::Wrap), Visual::NONE));
+                    let parent = if matches!(p, Prop::Start | Prop::Due) { *dates.get_or_insert_with(|| w.node(g, NodeKind::Box, dates_style(), Visual::NONE)) } else { g };
                     property(w, parent, record, p, rs, &ed, picking);
                 }
             }
         });
     });
     section(w, card, Dir::Column, &[Slot::One(Prop::Description)]);
-    let holder = collapsible(w, card, section_style(Dir::Wrap), move |w| !minimal(w, rs));
+    let holder = collapsible(w, card, section_style(Dir::Column), move |w| !minimal(w, rs));
     actions(w, holder, def, rs, message);
     // The Record's threads come last (RV18).
     section(w, card, Dir::Column, &[Slot::One(Prop::Threads)]);
@@ -811,7 +816,7 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
             }
         }
         Prop::WorkTimer => {
-            caption(w, col, p);
+            // Life's work timer brings its "Work timer" caption.
             if let Some(t) = host::work_timer(w) {
                 (t.0)(w, col, record);
             }
@@ -934,7 +939,7 @@ fn scalar(w: &mut World, parent: NodeIdx, under: NodeIdx, record: RecordId, p: P
         return parent;
     };
     // The old card's one-line editor: 32 px tall, 4 px inside, 16 px text, the editors' border.
-    let input = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).min_w(48.0).h(Sizing::Fixed(32.0)).pad(4.0), kit::card_editor_visual(), kit::text(16.0, kit::SAND_INK), FieldBinding::Local, false);
+    let input = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).min_w(48.0).h(Sizing::Fixed(32.0)).pad(4.0), kit::editor_visual(), kit::text(16.0, kit::SAND_INK), FieldBinding::Local, false);
     w.watch_field_save(input, record, field);
     w.semantics(input, Semantics { role: Role::TextInput, name: Some(p.label().into()), ..Default::default() });
     w.rows.handlers.entry(input).or_default().tooltip = Some(p.label().into());
@@ -1065,21 +1070,27 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
         }
         let kind = kind_field.map(|f| w.cell(record, f).display()).unwrap_or_default();
         w.untrack(|w| {
+            // The caption on a line of its own, then the buttons in one wrapping row.
             let h = w.label(holder, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(16.0, kit::SAND_INK), "Record actions");
             w.semantics(h, Semantics { role: Role::Label, name: Some("Record actions".into()), ..Default::default() });
+            let row = w.node(holder, NodeKind::Box, section_style(Dir::Wrap), Visual::NONE);
             // In the old card's order (RV58–RV62): the hosted Fiote, location and visibility
-            // controls; the Trust Castle on a Person or an Organ; "Simulate"; "Edit Record
-            // data…"; "WGSL effect…"; "Extensions…"; the source card; "Delete this Record".
+            // controls (each as wide as its buttons, flowing with the others); the Trust Castle
+            // on a Person or an Organ; "Simulate"; "Edit Record data…"; "WGSL effect…";
+            // "Extensions…"; the source card; "Delete this Record".
+            let hosted = |w: &mut World| w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0), Visual::NONE);
             if let Some(fiote) = w.ext::<lince_tool_hosts::FioteControls>() {
-                (fiote.0)(w, holder, record);
+                let b = hosted(w);
+                (fiote.0)(w, b, record);
             }
             if let Some(location) = w.ext::<lince_tool_hosts::LocationControls>() {
-                (location.0)(w, holder, record);
+                let b = hosted(w);
+                (location.0)(w, b, record);
             }
             if let Some(visibility) = w.ext::<lince_tool_hosts::VisibilityControls>() {
-                (visibility.0)(w, holder, record);
+                let b = hosted(w);
+                (visibility.0)(w, b, record);
             }
-            let row = holder;
             // A Person's or an Organ's Record opens the Trust Castle on what it may be sent.
             if matches!(&*kind, "person" | "organ") {
                 let organ = &*kind == "organ";

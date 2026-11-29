@@ -66,18 +66,11 @@ pub fn castle_visual() -> Visual {
     look::castle_visual()
 }
 
-/// An editor's look in a Castle (`controls::text_editor`, `single_line_editor`): an "Accent and
-/// focus" border at "Control border thickness", square corners (the old editors never took
-/// "Button roundness"). The old editors had no fill; this one is filled with the Castle's own
-/// "Panel background", which looks the same and keeps Content's hit regions (a field without a
-/// fill loses its item's hit map once typed in).
+/// An editor's look in a Castle (`controls::text_editor`, `single_line_editor`): no fill, an
+/// "Accent and focus" border at "Control border thickness", square corners (the old editors never
+/// took "Button roundness").
 pub fn editor_visual() -> Visual {
-    Visual { fill: PANEL, border_colour: ACCENT, border: look::EDGE, radius: 0.0, shadow: None }
-}
-
-/// [`editor_visual`] on a Record's card: filled with the card's "Sand background".
-pub fn card_editor_visual() -> Visual {
-    Visual { fill: look::SAND_FILL, ..editor_visual() }
+    Visual { fill: 0, border_colour: ACCENT, border: look::EDGE, radius: 0.0, shadow: None }
 }
 
 /// A picker floating over the canvas (`protein_area::assignees`' popup): "Panel background", no
@@ -177,6 +170,20 @@ pub fn label(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str) ->
 pub fn value_label(w: &mut World, parent: NodeIdx, l: LayoutStyle, size: f32, colour: u32, name: &str, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
     let n = w.bound_label(parent, l, text(size, colour), f);
     w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+    n
+}
+
+/// A label kept current by a computation, named `name`, that takes no room while its text is
+/// empty (the old interface spawned such a line only when it had something to say).
+pub fn line_when_said(w: &mut World, parent: NodeIdx, size: f32, colour: u32, name: &str, live: bool, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+    let said = w.memo(f);
+    let shown = LayoutStyle::default().w(Sizing::Fill(1.0));
+    let n = w.bound_label(parent, shown, text(size, colour), move |w| w.read(said));
+    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), live: live.then_some(Live::Polite), ..Default::default() });
+    w.effect(move |w| {
+        let empty = w.read(said).is_empty();
+        w.untrack(|w| w.set_layout(n, if empty { shown.h(Sizing::Fixed(0.0)) } else { shown }));
+    });
     n
 }
 

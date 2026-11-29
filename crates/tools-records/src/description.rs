@@ -237,12 +237,8 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         if m.shows_editor() {
             if def.editable {
                 // The old editor: the editors' border, 6 px inside, 14 px text (DE2).
-                // The frame on a box around the scroller (a scroller's opaque fill would cover
-                // what it scrolls); the field filled with the card's background (see
-                // `kit::editor_visual`: until Content keeps an unfilled field's hit regions).
-                let frame = w.node(content, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(def.editor_h)), kit::card_editor_visual());
-                let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
-                let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual { fill: lince_controls::look::SAND_FILL, ..Visual::NONE }, kit::text(14.0, kit::SAND_INK), FieldBinding::Cell { record, field: body }, true);
+                let scroll = w.node(content, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(def.editor_h)).scroll_y(), kit::editor_visual());
+                let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, kit::text(14.0, kit::SAND_INK), FieldBinding::Cell { record, field: body }, true);
                 w.semantics(f, Semantics { role: Role::TextInput, name: Some("Description".into()), ..Default::default() });
                 if let Some(fs) = w.fields.get_mut(&f) {
                     fs.field.max_chars = BODY_MAX;

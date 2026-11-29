@@ -887,7 +887,8 @@ fn filter(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, predicate: &Value
                     let p = path.to_string();
                     Box::new(move |q: &mut Value| query::regroup(q, &p, true))
                 };
-                let slot = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(120.0)), Visual::NONE);
+                // The group's dropdown across the group, as the old one stretched.
+                let slot = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
                 select(w, slot, cx, path, "Match conditions", &query::title(key), vec![("All".into(), all), ("Any".into(), any)]);
             } else {
                 caption(w, line, "All", 14.0);
@@ -1330,8 +1331,8 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
     // A row: a column 8 px in from a 1 px accent line on its left; its position (16 px), then
     // each property's title and value one under the other (14 px), 4 px apart.
     let rows: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let line = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let accent = w.node(line, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(1.0)).h(Sizing::Fixed(LINE)), Visual { fill: kit::ACCENT, ..Visual::NONE });
+        let line = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Stretch), Visual::NONE);
+        w.node(line, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(1.0)), Visual { fill: kit::ACCENT, ..Visual::NONE });
         let row = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
         // A row whose values did not change is not built again when a new result lands (PC42
         // changed).
@@ -1344,9 +1345,6 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
             let content = w.read(content);
             w.untrack(|w| {
                 let Some(content) = content else { return };
-                // The accent line runs the row's height: its lines, 4 px apart.
-                let (n, lh) = (2.0 * content.lines.len() as f32, lince_controls::look::LINE_HEIGHT);
-                w.set_layout(accent, LayoutStyle::default().w(Sizing::Fixed(1.0)).h(Sizing::Fixed(16.0 * lh + n * 14.0 * lh + 4.0 * n)));
                 let position = content.position.to_string();
                 let p = w.label(row, LayoutStyle::default(), kit::text(16.0, kit::SAND_INK), &position);
                 w.semantics(p, Semantics { role: Role::Label, name: Some(format!("Row {position}").into()), ..Default::default() });

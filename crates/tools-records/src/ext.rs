@@ -401,10 +401,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
         let d = d0.clone();
         w.untrack(|w| w.open_query(item, sub, RecordQuery::Extensions { record }.to_query(), d));
     });
-    // The frame under the scrolling column (a scroller's own opaque fill would cover what it
-    // scrolls).
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), kit::castle_visual());
-    let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+    let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), kit::castle_visual());
     // The old editor: 10 px inside, its parts one right under the other (no gap).
     let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0), Visual::NONE);
     // Its heading (RX6).
@@ -415,7 +412,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     // neither is known here.
     let head = w.schema.id("head");
     let s0 = st.clone();
-    kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "Record", move |w| {
+    kit::line_when_said(w, col, 14.0, kit::INK, "Record", false, move |w| {
         let Some(record) = w.get(s0.record) else { return Arc::from("") };
         let picked = w.get(s0.record_name);
         let title = head.map(|f| w.cell(record, f).display()).filter(|t| !t.trim().is_empty()).or(picked);
@@ -446,6 +443,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
         w.subscribe(sub, RecordQuery::Extensions { record }.to_query(), demand.clone());
     });
     let s3 = st.clone();
+    // The status keeps its line while empty: a line that goes as it empties moves what is under
+    // it while Content's hit map still has it where it was (reported).
     kit::status(w, col, move |w| {
         // Tracked reads first: the message and the query's answers.
         let message = w.get(s3.message);
@@ -462,10 +461,10 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     // Without a Record (RX22).
     let s0 = st.clone();
     // Shown, as before, once a schema is chosen (RX22).
-    let hint = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| Arc::from(if w.get(s0.record).is_none() && w.get(s0.chosen).is_some() { NO_RECORD } else { "" }));
-    w.semantics(hint, Semantics { role: Role::Label, name: Some("Record hint".into()), ..Default::default() });
+    kit::line_when_said(w, col, 14.0, kit::INK, "Record hint", false, move |w| Arc::from(if w.get(s0.record).is_none() && w.get(s0.chosen).is_some() { NO_RECORD } else { "" }));
     // The chosen schema's row, or the list.
-    let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    // Its parts right under each other, as the old editor's.
+    let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
     let s4 = st.clone();
     let row_of = w.memo(move |w| {
         let id = w.get(s4.chosen)?;

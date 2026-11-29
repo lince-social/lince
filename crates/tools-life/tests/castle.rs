@@ -115,8 +115,9 @@ fn bands_the_hand_and_the_upcoming_list_follow_the_rows() {
     let (mut d, _life, _clock) = castle();
     let empty = lines(&d);
     // The dial alone: two circles of 3° steps and 60 ticks, the hand, and the skull of the
-    // memento mori (78 strokes).
-    assert_eq!(empty, 2 * 121 + 60 + 1 + 78, "{empty}");
+    // memento mori (the old SVG's: a head of 51 strokes, two eyes of 24, the nose's 3, the jaw's
+    // line and three teeth, 106).
+    assert_eq!(empty, 2 * 121 + 60 + 1 + 106, "{empty}");
     the_day(&mut d);
     // TC32: Review's arc (10 minutes, 60°) ahead; Stand-up's from now to 10:05 at the seam.
     assert!(lines(&d) > empty + 20, "{} lines", lines(&d));
@@ -540,15 +541,15 @@ fn the_controls_button_is_tinted_until_the_future_simulation_is_ready() {
     // The colours as Content resolved them in the castle's theme.
     let look = lince_tools_life::castle::face::Look::themed(&mut d.c.w, 1);
     let ink = lince_controls::theme::literal(&mut d.c.w, lince_controls::look::INK);
-    // TC67: no answer yet — the skull's 78 strokes are in the present marker's colour, with the hand.
-    assert_eq!((lines_in(&d, look.present), lines_in(&d, ink)), (78 + 1, 0));
+    // TC67: no answer yet — the skull's 106 strokes are in the present marker's colour, with the hand.
+    assert_eq!((lines_in(&d, look.present), lines_in(&d, ink)), (106 + 1, 0));
     snapshot(&mut d, SUB, 1, vec![entry(2, "Review", 20, Some(30)), status(9, "updating")]);
     d.pump();
     assert_eq!(lines_in(&d, ink), 0, "updating: still tinted");
     // Ready: the ink.
     snapshot(&mut d, SUB, 2, vec![entry(2, "Review", 20, Some(30)), status(9, "ready")]);
     d.pump();
-    assert_eq!((lines_in(&d, look.present), lines_in(&d, ink)), (1, 78));
+    assert_eq!((lines_in(&d, look.present), lines_in(&d, ink)), (1, 106));
 }
 
 #[test]

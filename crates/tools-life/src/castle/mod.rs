@@ -38,7 +38,7 @@ use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, Spin, World};
+use lince_content::world::{Builder, Ease, Spin, World};
 use lince_controls::look::{self, INK, MUTED};
 use lince_controls::schedule::Zones;
 use std::cell::{Cell, RefCell};
@@ -1199,48 +1199,109 @@ fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto:
     }
 }
 
-/// "memento mori" under the skull along an arc around it, as the old face wrote it: each letter
-/// placed on a circle of [`MOTTO_RADIUS`] centred on the skull, 11 px.
+/// "memento mori" around the skull, as the old face wrote it (an SVG text on a path): 11 px, 2 px
+/// between letters, along the lower half of a circle centred on the skull whose half is exactly
+/// as long as the text, each letter's baseline on the circle and its top towards the skull. Each
+/// letter is an owner node of its own, resting turned about its baseline's middle: an ease from
+/// and to the same turn, which the Stage writes once (nothing runs afterwards).
 fn motto_arc(w: &mut World, parent: NodeIdx) {
     const TEXT: &str = "memento mori";
-    let n = TEXT.chars().count() as f32;
-    // About one letter's advance (6.5 px at 11 px) of arc per letter, centred under the skull.
-    let step = 6.5 / MOTTO_RADIUS;
-    let end = (n - 1.0) * 0.5 * step;
-    let (wd, ht) = (2.0 * MOTTO_RADIUS + 12.0, MOTTO_RADIUS * (1.0 - end.cos()) + 14.0);
-    let arc = w.node(parent, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.fixed(wd, ht), Visual::NONE);
-    for (i, ch) in TEXT.chars().enumerate() {
-        let a = (i as f32 - (n - 1.0) * 0.5) * step;
-        let (x, y) = (wd * 0.5 + MOTTO_RADIUS * a.sin(), MOTTO_RADIUS * (a.cos() - end.cos()));
-        if ch != ' ' {
-            w.label(arc, LayoutStyle { free_pos: [x - 3.0, y], ..LayoutStyle::default() }, look::text(11.0, MUTED), &ch.to_string());
-        }
+    // The old letter spacing, between letters.
+    const SPACING: f32 = 2.0;
+    // Each letter's box, the letter centred in it, and its baseline's height there: the face's
+    // ascent on an 11 px line of 1.2 (Lato's ascent and descent fill the line), the box 14 high.
+    let (bw, bh) = (14.0f32, 14.0f32);
+    let baseline = (bh - 11.0 * look::LINE_HEIGHT) * 0.5 + 11.0 * MOTTO_ASCENT;
+    let style = look::text(11.0, MUTED);
+    let arc = w.node(parent, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }, Visual::NONE);
+    let letter_box = |at: [f32; 2]| LayoutStyle { free_pos: at, ..LayoutStyle::row() }.fixed(bw, bh).align(Align::Centre, Align::Centre);
+    // The letters first, to measure their advances; the space is an advance alone: the whole
+    // motto's width less its letters'.
+    let whole = w.label(arc, LayoutStyle::default(), style, TEXT);
+    let whole_w = lince_content::layout::nat_w(w, whole);
+    w.set_layout(whole, LayoutStyle::default().fixed(0.0, 0.0));
+    w.set_text(whole, Arc::from(""));
+    let mut letters: Vec<(Option<NodeIdx>, f32)> = TEXT
+        .chars()
+        .map(|ch| {
+            if ch == ' ' {
+                return (None, 0.0);
+            }
+            let b = w.owner_node(arc, NodeKind::Box, letter_box([0.0, 0.0]), Visual::NONE);
+            let l = w.label(b, LayoutStyle::default(), style, &ch.to_string());
+            (Some(b), lince_content::layout::nat_w(w, l))
+        })
+        .collect();
+    let space = (whole_w - letters.iter().map(|(_, a)| a).sum::<f32>()).max(0.0);
+    for l in letters.iter_mut().filter(|l| l.0.is_none()) {
+        l.1 = space;
+    }
+    let length: f32 = letters.iter().map(|(_, a)| a).sum::<f32>() + SPACING * (letters.len() as f32 - 1.0);
+    let r = length / std::f32::consts::PI;
+    // The circle's centre is the skull's: 14 above its bottom and the column's 2 px gap above
+    // the arc's box.
+    let (wd, ht) = (2.0 * r + 2.0 * bw, (r - 16.0).max(0.0) + bh);
+    let centre = [wd * 0.5, -16.0];
+    w.set_layout(arc, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.fixed(wd, ht));
+    let pivot = [bw * 0.5, baseline];
+    let now = w.now_ns;
+    let mut s = 0.0;
+    for (b, adv) in letters {
+        // From the circle's left end, through its bottom, to its right end; the letter's x axis
+        // along the way (a turn of π/2 − φ, clockwise).
+        let phi = (s + adv * 0.5) / r;
+        s += adv + SPACING;
+        let Some(b) = b else {
+            continue;
+        };
+        let at = [centre[0] - r * phi.cos(), centre[1] + r * phi.sin()];
+        w.set_layout(b, letter_box([at[0] - pivot[0], at[1] - pivot[1]]));
+        let (sn, c) = (std::f32::consts::FRAC_PI_2 - phi).sin_cos();
+        let turn = [c, sn, -sn, c, pivot[0] - (c * pivot[0] - sn * pivot[1]), pivot[1] - (sn * pivot[0] + c * pivot[1])];
+        w.ease(b, Some(Ease { from: turn, to: turn, opacity: [1.0, 1.0], omega: 12.0, epoch: now, reach: 0.0 }));
     }
     w.semantics(arc, Semantics { role: Role::Label, name: Some(TEXT.into()), ..Default::default() });
 }
 
-/// The radius the motto's letters lie on, around the skull.
-const MOTTO_RADIUS: f32 = 60.0;
+/// The face's ascent as a share of its size (Lato: 1974 of 2000 units), where a letter's baseline
+/// lies on its line.
+const MOTTO_ASCENT: f32 = 0.987;
 
 /// A 28 px skull outline (TC7): a round head, two eyes and the jaw's teeth.
 fn skull_strokes(colour: u32) -> Vec<lince_content::world::Stroke> {
+    // The old face's skull, an SVG of 32 units drawn at 0.875 about the skull's centre with
+    // 1.3-unit strokes: the head down to the jaw, two eyes of radius 3, the nose and the teeth.
+    const K: f32 = 0.875;
+    let width = 1.3 * K;
+    let at = |p: [f32; 2]| [p[0] * K, p[1] * K];
     let mut out = Vec::new();
-    let ring = |cx: f32, cy: f32, r: f32, from: f64, to: f64, out: &mut Vec<lince_content::world::Stroke>| {
-        let n = 24;
-        let pts: Vec<[f32; 2]> = (0..=n).map(|i| {
-            let a = from + (to - from) * i as f64 / n as f64;
-            [cx + r * a.sin() as f32, cy - r * a.cos() as f32]
-        }).collect();
-        crate::draw::polyline(&pts, 1.2, colour, out);
+    // A cubic from `a` through controls `b`, `c` to `d`.
+    let cubic = |a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2], pts: &mut Vec<[f32; 2]>| {
+        for i in 1..=12 {
+            let t = i as f32 / 12.0;
+            let u = 1.0 - t;
+            let f = |k: usize| u * u * u * a[k] + 3.0 * u * u * t * b[k] + 3.0 * u * t * t * c[k] + t * t * t * d[k];
+            pts.push(at([f(0), f(1)]));
+        }
     };
-    use std::f64::consts::PI;
-    ring(14.0, 12.0, 10.0, -0.75 * PI, 0.75 * PI, &mut out);
-    ring(10.0, 12.0, 2.4, 0.0, 2.0 * PI, &mut out);
-    ring(18.0, 12.0, 2.4, 0.0, 2.0 * PI, &mut out);
-    let jaw = [[7.0, 19.0], [7.0, 25.0], [21.0, 25.0], [21.0, 19.0]];
-    crate::draw::polyline(&jaw, 1.2, colour, &mut out);
-    for x in [11.0, 14.0, 17.0] {
-        out.push(lince_content::world::Stroke { a: [x, 21.0], b: [x, 25.0], width: 1.0, colour });
+    let mut head = vec![at([16.0, 2.0])];
+    cubic([16.0, 2.0], [7.0, 2.0], [3.0, 7.0], [3.0, 13.0], &mut head);
+    cubic([3.0, 13.0], [3.0, 18.0], [6.0, 21.0], [9.0, 22.0], &mut head);
+    head.extend([at([9.0, 29.0]), at([23.0, 29.0]), at([23.0, 22.0])]);
+    cubic([23.0, 22.0], [26.0, 21.0], [29.0, 18.0], [29.0, 13.0], &mut head);
+    cubic([29.0, 13.0], [29.0, 7.0], [25.0, 2.0], [16.0, 2.0], &mut head);
+    crate::draw::polyline(&head, width, colour, &mut out);
+    for cx in [10.0f32, 22.0] {
+        let eye: Vec<[f32; 2]> = (0..=24).map(|i| {
+            let a = std::f32::consts::TAU * i as f32 / 24.0;
+            at([cx + 3.0 * a.cos(), 13.0 + 3.0 * a.sin()])
+        }).collect();
+        crate::draw::polyline(&eye, width, colour, &mut out);
+    }
+    crate::draw::polyline(&[at([16.0, 17.0]), at([13.0, 21.0]), at([19.0, 21.0]), at([16.0, 17.0])], width, colour, &mut out);
+    crate::draw::polyline(&[at([9.0, 24.0]), at([23.0, 24.0])], width, colour, &mut out);
+    for x in [12.0, 16.0, 20.0] {
+        crate::draw::polyline(&[at([x, 24.0]), at([x, 29.0])], width, colour, &mut out);
     }
     out
 }

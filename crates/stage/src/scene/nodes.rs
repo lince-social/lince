@@ -47,6 +47,17 @@ pub fn invert(xf: &[f32; 6]) -> Option<[f32; 6]> {
 /// Flags a node passes on to its descendants.
 const INHERITED: u32 = inner_flags::HIDDEN | inner_flags::SCALED | inner_flags::ROTATED | inner_flags::SCALING;
 
+/// `ROTATED` and `SCALED` as a node's own transform has them, whoever wrote it (Content's add, a
+/// turn, an ease): the vertex stage draws a glyph of a node without them as exact text, an
+/// upright raster on whole device px, so a turned node's text would be drawn upright at turned
+/// pens. Under a millionth (a turn of 0, a whole turn's rounding) counts as none.
+fn shape_flags(l: &[f32; 6]) -> u32 {
+    const EPS: f32 = 1e-6;
+    let rotated = l[1].abs() > EPS || l[2].abs() > EPS;
+    let scaled = (l[0].hypot(l[1]) - 1.0).abs() > EPS || (l[2].hypot(l[3]) - 1.0).abs() > EPS;
+    (if rotated { inner_flags::ROTATED } else { 0 }) | if scaled { inner_flags::SCALED } else { 0 }
+}
+
 /// A Stage-owned scroller whose content is one node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scroller {
@@ -248,7 +259,7 @@ impl NodeTree {
                 },
             };
             let xf = compose(&parent_xf, &effective_local(n));
-            let flags = n.flags | (parent_flags & INHERITED);
+            let flags = n.flags | shape_flags(&n.local) | (parent_flags & INHERITED);
             let opacity = n.opacity * parent_opacity;
             write(s, InnerGpu { xf, opacity, flags, root: n.root, _pad: 0 });
             stack.extend_from_slice(&n.children);
@@ -259,7 +270,7 @@ impl NodeTree {
         let Some(n) = self.get(slot) else {
             return 0;
         };
-        n.flags | if n.parent == NONE { 0 } else { self.composed_flags(n.parent) & INHERITED }
+        n.flags | shape_flags(&n.local) | if n.parent == NONE { 0 } else { self.composed_flags(n.parent) & INHERITED }
     }
 
     fn composed_opacity(&self, slot: u32) -> f32 {
@@ -332,6 +343,25 @@ mod tests {
         let mut w4 = |s: u32, v: InnerGpu| written4.push((s, v));
         t.add(304, 7, 42, 303, IDENTITY, 0, 1.0, &mut w4);
         assert_ne!(written4.last().unwrap().1.flags & inner_flags::SCALED, 0);
+    }
+
+    #[test]
+    fn a_turned_or_scaled_transform_marks_the_node_and_its_children() {
+        let mut t = NodeTree::default();
+        let flags = std::cell::RefCell::new([0u32; 2]);
+        let shape = inner_flags::ROTATED | inner_flags::SCALED;
+        let mut w = |s: u32, v: InnerGpu| flags.borrow_mut()[(s - 300) as usize] = v.flags & shape;
+        t.add(300, 7, 42, NONE, translate(10.0, 20.0), 0, 1.0, &mut w);
+        t.add(301, 7, 42, 300, translate(1.0, 2.0), 0, 1.0, &mut w);
+        assert_eq!(*flags.borrow(), [0, 0]);
+        // A quarter turn written later (a turn, an ease): the node and its text child are turned.
+        t.set_local(300, [0.0, 1.0, -1.0, 0.0, 10.0, 20.0], &mut w);
+        assert_eq!(*flags.borrow(), [inner_flags::ROTATED; 2]);
+        // Scaled, then back at rest: the flags follow the transform.
+        t.set_local(300, [2.0, 0.0, 0.0, 2.0, 10.0, 20.0], &mut w);
+        assert_eq!(*flags.borrow(), [inner_flags::SCALED; 2]);
+        t.set_local(300, translate(10.0, 20.0), &mut w);
+        assert_eq!(*flags.borrow(), [0, 0]);
     }
 
     #[test]

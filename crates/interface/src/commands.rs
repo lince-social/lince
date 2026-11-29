@@ -660,7 +660,7 @@ mod tests {
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
         assert_eq!(ids.len(), 154, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 96, 39]);
+        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [9, 10, 96, 39]);
         assert!(unavailable("effect.edit", Scope::Interface, false).is_none(), "it runs");
         // "Log out of Park" runs in the desktop session only (P-82); the other Park commands wait.
         assert!(unavailable("session.logout", Scope::Park, false).is_some() && unavailable("session.logout", Scope::Park, true).is_none());

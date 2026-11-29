@@ -685,11 +685,10 @@ mod tests {
     }
 
     #[test]
-    fn every_action_is_a_table_command_but_display_power() {
+    fn every_action_is_a_table_command() {
         let table = crate::commands::table();
         for action in Action::ALL {
-            let listed = table.iter().any(|c| &*c.id == action.id());
-            assert_eq!(listed, !matches!(action, Action::DisplayOff | Action::DisplayOn), "{}", action.id());
+            assert!(table.iter().any(|c| &*c.id == action.id()), "{}", action.id());
             assert_eq!(Action::of_command(action.id()), Some(action));
         }
         for id in ["launch.terminal", "launch.launcher", "session.lock"] {

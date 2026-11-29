@@ -1038,7 +1038,7 @@ mod tests {
         assert!(!card(&h, &run, Some(5), 0).practice, "another workspace shown");
         run.runner.next(Observation::Viewed, 0, TIMEOUT_MS);
         let c = card(&h, &run, Some(4), 0);
-        assert_eq!((&*c.instructions, &*c.status, c.can_perform), ("Open edit mode.", READY_OPERATION, true));
+        assert_eq!((&*c.instructions, &*c.status, c.can_perform), ("Open edit mode.", READY_TRY, true));
         run.runner.next(Observation::Unavailable(NOT_YET.into()), 0, TIMEOUT_MS);
         let c = card(&h, &run, Some(4), 0);
         assert_eq!((&*c.status, c.can_retry), (NOT_YET, true));
@@ -1098,7 +1098,7 @@ mod tests {
         for name in [notifications::OP_OPEN, notifications::OP_CLOSE_TOAST, notifications::OP_DELETE_ALL, calendar::OP_OPEN_DATED, threads::OP_SEND, assertions::editor::OP_ASSERT, ontology::OP_ASSERT, ontology::OP_IDENTITY, ontology::OP_CONNECT_PARENT, ontology::OP_CREATE_LINGUA, todo::OP_COMPLETE, todo::OP_UNDO, lince_tools_life::karma::sim::OP_SIMULATE] {
             assert!(performs(name).is_some_and(confirmable), "{name}");
         }
-        assert!(!confirmable(Operation::OpenEdit), "no tool reports it yet");
+        assert!(confirmable(Operation::OpenEdit), "the Program reports it");
     }
 
     /// TU18 and TU20 on the runner (P-81): off the practice workspace nothing counts and Next says
@@ -1393,24 +1393,19 @@ mod null_stage {
         ask(&go, |w| w.set_edit_mode(true));
         until("edit mode on", &mut || shown(&go).2);
 
-        // Next; Perform on the step's operation (unavailable here, Retry offered); Skip records it.
+        // Next; Perform on the step's operation (the Program confirms it: the card waits); Skip records it.
         op(&go, Op::Tutorial(TutorialOp::Next));
-        let c = card_when(&go, "the second step", &|c| c.is_some_and(|c| &*c.status == READY_OPERATION)).expect("the card");
+        let c = card_when(&go, "the second step", &|c| c.is_some_and(|c| &*c.status == READY_TRY)).expect("the card");
         assert_eq!((&*c.instructions, c.can_perform), ("Open edit mode.", true));
         op(&go, Op::Tutorial(TutorialOp::Perform));
-        let c = card_when(&go, "not available yet", &|c| c.is_some_and(|c| &*c.status == NOT_YET)).expect("the card");
-        assert!(c.can_retry);
-        op(&go, Op::Tutorial(TutorialOp::Retry));
-        card_when(&go, "Retry readies the step again", &|c| c.is_some_and(|c| &*c.status == READY_OPERATION && !c.can_retry));
-        op(&go, Op::Tutorial(TutorialOp::Perform));
-        card_when(&go, "unavailable again", &|c| c.is_some_and(|c| &*c.status == NOT_YET));
+        card_when(&go, "waiting for the Program", &|c| c.is_some_and(|c| &*c.status == WAITING));
         op(&go, Op::Tutorial(TutorialOp::Skip));
         let c = card_when(&go, "the page finished", &|c| c.is_some_and(|c| &*c.status == FINISHED)).expect("the card");
         assert_eq!(c.next_page.as_deref(), Some("Second things"));
         // Saved on the worker after the card's commands.
         until("the progress saved", &mut || {
             let p = read_progress(&progress_path);
-            p.0.get("first-read") == Some(&Progress::Visited) && p.0.get("first-op") == Some(&Progress::Unavailable) && p.0.get("first") == Some(&Progress::Unavailable)
+            p.0.get("first-read") == Some(&Progress::Visited) && p.0.get("first-op") == Some(&Progress::Skipped) && p.0.get("first") == Some(&Progress::Skipped)
         });
 
         // Close, then Discard: back to Graph with edit mode off; the practice workspace trashed for good.

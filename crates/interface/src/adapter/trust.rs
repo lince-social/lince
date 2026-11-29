@@ -904,7 +904,7 @@ mod tests {
 
     #[test]
     fn typed_identities_read_and_write_back() {
-        let ids = identities("organ:r_b, person:r_a\nperson:r_a").expect("typed identities");
+        let ids = identities("organ:r_0000000000000000000000000B, person:r_0000000000000000000000000A\nperson:r_0000000000000000000000000A").expect("typed identities");
         assert_eq!(ids.len(), 2, "sorted, once each");
         assert_eq!(identities(&typed(&ids)).expect("round trip"), ids);
         assert_eq!(identities("r_a").unwrap_err(), "Use person:r_… or organ:r_… identities");
@@ -930,7 +930,7 @@ mod tests {
     #[test]
     fn a_filter_round_trips_through_the_forms_conditions() {
         let mut f = form();
-        f.rules.push(Rule { identities: "organ:r_b".into(), known: 1, lower: "2".into(), lower_inclusive: false, ..Rule::new(Scope::Issuer, false) });
+        f.rules.push(Rule { identities: "organ:r_0000000000000000000000000B".into(), known: 1, lower: "2".into(), lower_inclusive: false, ..Rule::new(Scope::Issuer, false) });
         f.rules.push(Rule::new(Scope::Issuer, true));
         f.rules.push(Rule::new(Scope::Serving, false));
         let issuers = filter(&f, Scope::Issuer).expect("a filter");

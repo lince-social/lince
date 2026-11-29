@@ -545,8 +545,8 @@ mod tests {
         assert_eq!(bell.layer, lince_wire::screen::layer::CORNER);
         assert_eq!(bell.visibility, Visibility::Reveal { trigger: corner, hide_ms: 1_000 });
         assert_eq!(bell_pid(&s, ws), Some(bell.pid));
-        // After the toolbar's last control (Edit 120 + seven controls and their gaps + padding).
-        assert_eq!(bell_pin().offset, [676.0, -4.0]);
+        // After the toolbar's last control (Edit 120 + eight controls and their gaps + padding).
+        assert_eq!(bell_pin().offset, [746.0, -4.0]);
         let panel = native(&s, ws, PANEL);
         assert_eq!((panel.pin, panel.natural, panel.layer, panel.visibility), (Some(panel_pin()), [420.0, 640.0], PANEL_LAYER, Visibility::Always));
         let toasts = native(&s, ws, TOASTS);
@@ -826,13 +826,13 @@ mod tests {
             r.settle("at start");
             let (w, h) = (f64::from(OUT[0]), f64::from(OUT[1]));
             let (bell, panel, toasts) = (r.item(BELL), r.item(PANEL), r.item(TOASTS));
-            let bell_at = [676.0 + 24.0, h - 4.0 - 24.0];
+            let bell_at = [746.0 + 24.0, h - 4.0 - 24.0];
             assert_eq!(r.item_box(bell), Some((bell_at, BELL_SIZE)), "the bell after the toolbar's controls");
             assert_eq!(r.item_box(panel), Some(([w - 16.0 - 210.0, 12.0 + 320.0], PANEL_SIZE)), "the panel at the top right");
             assert_eq!(r.item_box(toasts), Some(([16.0 + 188.0, h - 64.0 - 240.0], TOASTS_SIZE)), "the toasts at the bottom left");
             // The bell's button (40 × 40 at the item's (0, 8)): hidden, so a click there opens
             // nothing; once the corner mark is pointed at, it shows and a click opens the panel.
-            let button = [676.0 + 20.0, h - 4.0 - 48.0 + 8.0 + 20.0];
+            let button = [746.0 + 20.0, h - 4.0 - 48.0 + 8.0 + 20.0];
             r.click(button);
             r.settle("a click where the hidden bell is");
             let c = f64::from(lince_tools_workspace::toolbar::CORNER) / 2.0;

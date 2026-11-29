@@ -118,8 +118,8 @@ mod tests {
     #[test]
     fn every_entry_carries_its_licence() {
         let all = list();
-        assert_eq!(all.len(), ENTRIES.len());
-        for l in &all {
+        assert_eq!(all.len(), ENTRIES.len() + lince_tools_fiote::credits::ENTRIES.len() + crate::demeter::CREDITS.len(), "the libraries, then Fiote's and Demeter's credits");
+        for l in &all[..ENTRIES.len()] {
             assert!(!l.name.is_empty() && !l.author.is_empty() && l.text.len() > 500, "{}", l.name);
         }
         let ash = all.iter().find(|l| l.name.starts_with("ash")).expect("ash");

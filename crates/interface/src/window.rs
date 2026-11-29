@@ -3076,7 +3076,7 @@ mod tests {
     fn bold_and_italic_are_the_ui_familys_own_faces() {
         use lince_content::text::{TextSys, face_bits::{BOLD, ITALIC}};
         let db = font_db().expect("fonts");
-        assert_eq!(db.faces.len(), 5);
+        assert_eq!(db.faces.len(), usize::from(SCRIPT_FACE) + 1, "the UI three, the fallbacks and the script face after 0 and 1");
         let (_, fonts) = lince_wire::PlainTable::new::<lince_wire::FontInstGpu>(256);
         let (_, glyphs) = lince_wire::PlainTable::new::<lince_wire::GlyphInfo>(1024);
         let mut t = TextSys::new(db, fonts, glyphs).expect("text");

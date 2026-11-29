@@ -106,18 +106,33 @@ fn status_text(form: &HabitForm, preview: Option<&(HabitForm, HabitPreview)>, st
     lines.join("\n")
 }
 
+/// One of the helper's editors (the old helper's: the editor's frame, no padding, the editors'
+/// large text, at least 30 high), the width of the helper.
+fn editor(w: &mut World, parent: NodeIdx, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
+    let l = LayoutStyle { min: [0.0, 30.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) };
+    let f = w.field(parent, l, look::field_visual(), look::text(22.0, look::INK), lince_content::world::FieldBinding::Local, false);
+    w.semantics(f, lince_content::rows::Semantics { role: lince_content::rows::Role::TextInput, name: Some(name.into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = max_chars;
+    }
+    if !initial.is_empty() {
+        w.set_field_text(f, initial);
+    }
+    f
+}
+
 /// The helper under `parent` (I44–I47).
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
     let col = look::column(w, parent, 8.0);
     look::label(w, col, 18.0, look::INK, TITLE);
     look::paragraph(w, col, look::BODY, look::INK, ABOUT);
     // I45: the two fields.
-    look::label(w, col, 13.0, look::MUTED, "Local time (HH:MM)");
+    look::label(w, col, 13.0, look::INK, "Local time (HH:MM)");
     let time0 = k.time.borrow().clone();
-    let time = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Local time (HH:MM)", &time0, 5);
-    look::label(w, col, 13.0, look::MUTED, "Timezone (UTC or an IANA name)");
+    let time = editor(w, col, "Local time (HH:MM)", &time0, 5);
+    look::label(w, col, 13.0, look::INK, "Timezone (UTC or an IANA name)");
     let zone0 = k.zone.borrow().clone();
-    let zone = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Timezone (UTC or an IANA name)", &zone0, 255);
+    let zone = editor(w, col, "Timezone (UTC or an IANA name)", &zone0, 255);
     let k0 = k.clone();
     w.on_cleanup(move |w| {
         if let Some(t) = w.field_text(time) {

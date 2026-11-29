@@ -135,10 +135,11 @@ pub(crate) fn reader(shared: Rc<Shared>, def: ReaderDef) -> Builder {
         let k = shared.readers.kept(w, item, &def);
         let scope = w.current_scope();
         // I2: the frame, the title and the introduction.
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(12.0).clip(), Visual { fill: look::SURFACE, radius: 8.0, ..Visual::NONE });
+        // The old reader's frame: the panel's colour, square corners, no edge.
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(12.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
         look::block_input(w, frame);
         look::label(w, frame, 18.0, look::INK, TITLE);
-        look::paragraph(w, frame, 13.0, look::MUTED, INTRODUCTION);
+        look::paragraph(w, frame, 13.0, look::INK, INTRODUCTION);
         let body = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
         // The book arrives once per run: everything under the introduction is built for it.
         let shared = shared.clone();
@@ -191,7 +192,15 @@ fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<
 fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
     let row = look::row(w, body, 8.0);
     let typed = k.typed.borrow().clone();
-    let field = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "Search Instinct", &typed, 256);
+    // The old reader's search: the editor's frame, no padding, the editors' large text.
+    let field = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::field_visual(), look::text(22.0, look::INK), lince_content::world::FieldBinding::Local, false);
+    w.semantics(field, Semantics { role: Role::TextInput, name: Some("Search Instinct".into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&field) {
+        fs.field.max_chars = 256;
+    }
+    if !typed.is_empty() {
+        w.set_field_text(field, &typed);
+    }
     let k1 = k.clone();
     let find = move |w: &mut World| {
         let text = look::field_text(w, field);
@@ -218,10 +227,18 @@ fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
+/// A heading of the reader (the old reader's: bold, the line's full width).
+fn heading(w: &mut World, parent: NodeIdx, s: &str, size: f32) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(size, look::INK), s);
+    w.set_text_faces(n, Some(Arc::from([(0..s.len(), lince_content::text::face_bits::BOLD)])));
+    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    n
+}
+
 /// I11–I13: a heading before each run of entries of one chapter, each entry a full-width button;
 /// the open one marked and brought into view.
 fn chapter_list(w: &mut World, main: NodeIdx, c: &Ctx) {
-    let nav = w.node(main, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(0.28)).h(Sizing::Fill(1.0)).gap(2.0).scroll_y(), Visual::NONE);
+    let nav = w.node(main, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(0.28)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
     w.semantics(nav, Semantics { role: Role::List, name: Some("Instinct Records".into()), ..Default::default() });
     let c = c.clone();
     // The filter rebuilds the list; opening an entry only moves the mark.
@@ -235,7 +252,7 @@ fn chapter_list(w: &mut World, main: NodeIdx, c: &Ctx) {
                     continue;
                 }
                 if chapter.as_ref() != Some(&p.chapter) {
-                    look::heading(w, nav, &p.chapter);
+                    heading(w, nav, &p.chapter, 16.0);
                     chapter = Some(p.chapter.clone());
                 }
                 entry(w, nav, &c, i);
@@ -246,20 +263,21 @@ fn chapter_list(w: &mut World, main: NodeIdx, c: &Ctx) {
 
 fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
     let p = &c.book.pages[i];
-    let b = w.node(nav, NodeKind::Box, LayoutStyle { min: [0.0, 32.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(5.0).align(Align::Start, Align::Centre) }, Visual::NONE);
-    // I12: a 3 px accent bar at the left of the open entry.
-    let bar = w.node(b, NodeKind::Box, LayoutStyle::row().fixed(3.0, 24.0), Visual::NONE);
-    w.label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::BODY, look::INK), &p.title);
+    // The old reader's entry: a full-width button (the buttons' frame, at least 32 high, its title
+    // 8 from its left edge) with, on the open entry, a 3 px accent bar at its left edge, 4 from
+    // its top and its bottom (I12).
+    let b = w.node(nav, NodeKind::Box, LayoutStyle { min: [0.0, 32.0], padding: [0.0, 4.0, 8.0, 4.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Stretch) }, Visual { border: look::EDGE, border_colour: look::ACCENT, radius: look::RADIUS, ..Visual::NONE });
+    let bar = w.node(b, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(3.0)), Visual::NONE);
+    w.label(b, LayoutStyle { padding: [5.0, 2.0, 0.0, 2.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) }, look::text(look::BODY, look::INK), &p.title);
     let c1 = c.clone();
     look::make_button(w, b, Some(p.title.clone()), move |w| c1.open(w, i));
     look::tip(w, b, &p.title, false);
-    look::hover_visual(w, b, Visual::NONE, Visual { fill: look::HOVER_TINT, radius: 4.0, ..Visual::NONE });
     let (index, title) = (c.index, p.title.clone());
     let first = Cell::new(true);
     w.effect(move |w| {
         let open = w.read(index) == i;
         w.untrack(|w| {
-            w.set_visual(bar, if open { Visual { fill: look::ACCENT, radius: 1.5, ..Visual::NONE } } else { Visual::NONE });
+            w.set_visual(bar, if open { Visual { fill: look::ACCENT, ..Visual::NONE } } else { Visual::NONE });
             w.semantics(b, Semantics { role: Role::Button, name: Some(title.clone()), selected: Some(open), ..Default::default() });
             if !open {
                 first.set(false);
@@ -279,9 +297,9 @@ fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
 /// I15–I19: one entry's page, shown from its top.
 fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
     let Some(p) = c.book.pages.get(i) else { return };
-    let pane = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+    let pane = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
     w.semantics(pane, Semantics { role: Role::Group, name: Some(p.title.clone()), ..Default::default() });
-    w.label(pane, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(26.0, look::INK), &p.title);
+    heading(w, pane, &p.title, 26.0);
     if p.lesson {
         // I15 (changed): the progress follows the lesson engine, from the first frame.
         let slot = w.node(pane, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
@@ -289,7 +307,7 @@ fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
         w.effect(move |w| {
             let state = w.get(progress).get(&id).cloned();
             if let Some(state) = state {
-                w.untrack(|w| look::label(w, slot, 13.0, look::MUTED, &format!("Learning progress: {state}")));
+                w.untrack(|w| look::label(w, slot, 13.0, look::INK, &format!("Learning progress: {state}")));
             }
         });
         let row = look::row(w, pane, 8.0);
@@ -449,8 +467,11 @@ fn footer(w: &mut World, body: NodeIdx, c: &Ctx) {
             w.untrack(|w| w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), disabled, ..Default::default() }));
         });
     };
+    // The old footer: "‹" at the left end, the position in the middle, "›" at the right end.
     step(w, row, "‹", "Previous chapter", false);
+    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
     let index = c.index;
     look::value_label(w, row, LayoutStyle::default(), look::BODY, look::INK, "Position", move |w| Arc::from(format!("{} / {total}", w.read(index) + 1)));
+    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
     step(w, row, "›", "Next chapter", true);
 }

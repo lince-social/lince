@@ -387,6 +387,29 @@ fn paged(w: &mut World, o: &Rc<O>, rows: Memo<Vec<RecordId>>) -> Memo<usize> {
     })
 }
 
+/// The product's chooser: its 13 px caption above a dropdown of catalog `catalog`'s entries by
+/// name, showing and setting `target` ("Choose…" while none is).
+fn entry_dropdown(w: &mut World, body: NodeIdx, o: &Rc<O>, caption: &'static str, catalog: u32, target: Signal<Option<RecordId>>) {
+    kit::label(w, body, 13.0, kit::INK, caption);
+    let (o2, o3) = (o.clone(), o.clone());
+    let entries = w.memo(move |w| o2.rows(w, catalog));
+    lince_controls::dropdown::dropdown(
+        w,
+        body,
+        lince_controls::dropdown::DropdownDef { name: caption, placeholder: "Choose…" },
+        move |w| w.read(entries).into_iter().map(|r| o3.name_of(w, r)).collect(),
+        move |w| {
+            let t = w.get(target)?;
+            w.read(entries).iter().position(|r| *r == t)
+        },
+        move |w, i| {
+            if let Some(r) = w.untrack(|w| w.read(entries)).get(i).copied() {
+                w.set(target, Some(r));
+            }
+        },
+    );
+}
+
 /// The name field shared by create and rename.
 fn name_field(w: &mut World, parent: NodeIdx) -> NodeIdx {
     crate::ontology::field(w, parent, "Name (for create or rename)", 256)
@@ -399,6 +422,7 @@ fn valid_name(s: &str) -> bool {
 
 /// Vocabularies (O21–O26).
 fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
+    entry_dropdown(w, body, o, "Vocabulary", 0, o.st.lingua);
     // The name field across the panel, its buttons in a row under it, as the product's.
     let name = name_field(w, body);
     let row = crate::ontology::panel_row(w, body);
@@ -458,6 +482,8 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
 
 /// Concepts and the hierarchy (O37–O45).
 fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
+    entry_dropdown(w, body, o, "Vocabulary", 0, o.st.lingua);
+    entry_dropdown(w, body, o, "Concept", 1, o.st.concept);
     // The name field across the panel, its buttons in a row under it, as the product's.
     let name = name_field(w, body);
     let row = crate::ontology::panel_row(w, body);

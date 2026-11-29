@@ -33,7 +33,7 @@ pub fn identity(v: &J) -> String {
 }
 
 fn contacts(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Disclose a contact");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Disclose a contact");
     admin_part(w, p, st, |w, p, st| {
         choice(w, p, st, F::IssuerOrgan, &["Issuer: my Person", "Issuer: this Organ"]);
     });
@@ -69,7 +69,7 @@ fn contacts(w: &mut World, p: NodeIdx, st: &St) {
         line(w, p, &format!("Audience: {} · signing key {}", statement["audience"], text(&document["key_id"], "")));
         ask_button(w, p, &s2, "Sign and retain reviewed disclosure", What::PublishContact, (*review).clone());
     });
-    look::heading(w, p, "Import signed evidence");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Import signed evidence");
     note(w, p, "A key inside a disclosure does not establish identity. Receive the Person profile and compare the key or fingerprint independently before recognizing it. Recognize Organ roots independently through normal Organ identity controls.");
     st.texts.input(w, p, T::Import, "Portable contact disclosure");
     ask_button(w, p, st, "Compare candidate Person signing key", What::PreviewIdentity, J::Null);
@@ -77,7 +77,7 @@ fn contacts(w: &mut World, p: NodeIdx, st: &St) {
 }
 
 fn paths(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Search my permitted contact evidence");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Search my permitted contact evidence");
     choice(w, p, st, F::AnchorOrgan, &["Anchor kind: Person", "Anchor kind: Organ"]);
     st.texts.input(w, p, T::Anchor, "Starting profile Record (does not change reader permissions)");
     st.texts.input(w, p, T::Depth, "Maximum contacts away (1–6)");
@@ -109,7 +109,7 @@ pub fn measurement_caption(m: &J) -> String {
 }
 
 fn analysis(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Analyze permitted Transfer evidence");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Analyze permitted Transfer evidence");
     note(w, p, "This profile is separate from your reader identity and the contact-path anchor. Person history requires explicit attribution; Organ membership does not inherit it.");
     st.texts.input(w, p, T::Subject, "Profile Record being analyzed");
     choice(w, p, st, F::SubjectOrgan, &["Subject: Person", "Subject: Organ"]);
@@ -168,7 +168,7 @@ fn analysis(w: &mut World, p: NodeIdx, st: &St) {
 }
 
 fn roots(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Independently recognize an Organ owner key");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Independently recognize an Organ owner key");
     note(w, p, "Use retained public key-control evidence and compare the full fingerprint through an independent channel. The owner's key can remain offline. Accepting an owner identity permits verification of its future signed statements and roster updates; it does not establish reliability or delivery. The local review lasts five minutes.");
     st.texts.input(w, p, T::RootSubject, "Existing Organ Record UID");
     st.texts.input(w, p, T::RootDocument, "Public key-control proof");
@@ -184,7 +184,7 @@ fn roots(w: &mut World, p: NodeIdx, st: &St) {
 const SERVING_KINDS: [&str; 3] = ["Evidence type: receipt", "Evidence type: contact", "Evidence type: claim"];
 
 fn serving(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Share minimal signed evidence with queries");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Share minimal signed evidence with queries");
     note(w, p, "The approval stays private. Share one fixed signed document, or explicitly allow a recipe's changing outputs within its reviewed meaning, audience and permit term. No included Organ conditions means private. Device and contact Answer consent and a current accepted representative roster are required. This is sharing permission, not a retention promise or physical-delivery confirmation.");
     let (s, s2) = (st.clone(), st.clone());
     part(w, p, move |w| Some(s.flag(w, F::ServingRecipe) == 1), move |w, p, recipe| {
@@ -209,7 +209,7 @@ fn serving(w: &mut World, p: NodeIdx, st: &St) {
 }
 
 fn custody(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Retain public signed evidence for others");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Retain public signed evidence for others");
     note(w, p, "Custody is optional and off by default. A signed acknowledgment promises retained bytes until expiry; it is not a contribution or confirmation of physical delivery. Full storage refuses new promises. Disabling serving does not erase an existing retention commitment.");
     ask_button(w, p, st, "Load current custody settings", What::CustodyLoad, J::Null);
     admin_part(w, p, st, |w, p, st| {
@@ -259,7 +259,7 @@ fn profile(w: &mut World, p: NodeIdx, st: &St) {
         let st = &s2;
         let statement = &document["statement"];
         let d = &statement["descriptor"];
-        look::heading(w, p, "Profile claim snapshot");
+        look::label(w, p, crate::ui::CAPTION, look::INK, "Profile claim snapshot");
         line(w, p, &measurement_caption(&d["measurement"]));
         line(w, p, &format!("{} · {} · reporting period {} to {}", show(&d["role"]), show(&d["level"]), crate::ui::at(&d["from"]), crate::ui::at(&d["until"])));
         if statement["withdrawn"] == true {
@@ -284,7 +284,7 @@ fn profile(w: &mut World, p: NodeIdx, st: &St) {
 
 fn claims(w: &mut World, p: NodeIdx, st: &St) {
     profile(w, p, st);
-    look::heading(w, p, "Profile claims and independent checking");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Profile claims and independent checking");
     note(w, p, "A signature identifies the publisher. It does not verify the amount. Claims use one exact activity definition, role, evidence class and period from the Analysis section. The reader keeps their own source choices.");
     note(w, p, "Issuer, private/public audience, extra viewers and term use the disclosure controls in Contacts. A public signed payload does not widen its private holder Record.");
     choice(w, p, st, F::ClaimCategory, &CATEGORIES);
@@ -326,7 +326,7 @@ fn conditions(list: &J) -> String {
 }
 
 fn recipes(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Reviewed automatic local summaries");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Reviewed automatic local summaries");
     note(w, p, "Reuse the claim's activity, issuer, audience and output term (Claims, Analysis and Contacts). Only publication-approved receipt evidence enters this summary. Private Transfers, accounting, contact paths and known/proximity criteria are excluded. No remote Ask around runs automatically.");
     st.texts.input(w, p, T::Recipe, "Recipe identity (empty for a new recipe)");
     st.texts.input(w, p, T::RecipeRevision, "Current recipe revision");

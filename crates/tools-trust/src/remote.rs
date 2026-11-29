@@ -16,7 +16,7 @@ use serde_json::{Value as J, json};
 use std::sync::Arc;
 
 pub fn build(w: &mut World, p: NodeIdx, st: &St) {
-    look::heading(w, p, "Ask around for original evidence");
+    look::label(w, p, crate::ui::CAPTION, look::INK, "Ask around for original evidence");
     note(w, p, "Review the actual public questions and pinned contacts before sending. Your weights, source policy and reader identity stay local unless named in the reviewed question. Work lasts at most 15 seconds; closing or changing this view cancels it. No automatic import or Transfer effects.");
     choice(w, p, st, F::IncludeContacts, &["Include disclosed contacts about subject: no", "Include disclosed contacts about subject: yes"]);
     ask_button(w, p, st, "Review questions and replace prior transient query", What::RemotePreview, J::Null);

@@ -13,7 +13,7 @@ use lince_content::runs::RunState;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::{FieldBinding, World};
-use lince_controls::look::{self, INK, MUTED};
+use lince_controls::look::{self, INK};
 use serde_json::{Value as J, json};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -91,11 +91,11 @@ impl Texts {
     pub fn input(self: &Rc<Self>, w: &mut World, parent: NodeIdx, t: T, caption: &str) -> NodeIdx {
         let i = t as usize;
         let max = TEXTS[i].2;
-        w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), caption);
+        w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(crate::ui::CAPTION, INK), caption);
         let text = self.get(t);
         let f = if max > 4096 {
             let l = LayoutStyle { min: [0.0, 58.0], max: [f32::INFINITY, 160.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip() };
-            let f = w.field(parent, l, look::field_visual(), look::text(look::BODY, INK), FieldBinding::Local, true);
+            let f = w.field(parent, l, look::field_visual(), look::input_text(), FieldBinding::Local, true);
             w.semantics(f, Semantics { role: Role::TextInput, name: Some(caption.into()), ..Default::default() });
             if let Some(fs) = w.fields.get_mut(&f) {
                 fs.field.max_chars = max;
@@ -105,7 +105,15 @@ impl Texts {
             }
             f
         } else {
-            look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), caption, &text, max)
+            let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), look::field_visual(), look::input_text(), FieldBinding::Local, false);
+            w.semantics(f, Semantics { role: Role::TextInput, name: Some(caption.into()), ..Default::default() });
+            if let Some(fs) = w.fields.get_mut(&f) {
+                fs.field.max_chars = max;
+            }
+            if !text.is_empty() {
+                w.set_field_text(f, &text);
+            }
+            f
         };
         self.bind(w, f, i);
         f

@@ -9,7 +9,7 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
-use lince_controls::look::{self, INK, MUTED};
+use lince_controls::look::{self, INK};
 use serde_json::Value as J;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,12 +18,12 @@ pub type St = Rc<State>;
 
 /// A wrapped line of plain text.
 pub fn line(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    look::paragraph(w, parent, look::SMALL, INK, s)
+    look::paragraph(w, parent, CAPTION, INK, s)
 }
 
 /// A wrapped note in the quiet colour.
 pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    look::paragraph(w, parent, look::SMALL, MUTED, s)
+    look::paragraph(w, parent, CAPTION, INK, s)
 }
 
 /// A value as text: a string as it is, anything else as the Cell wrote it.
@@ -140,7 +140,7 @@ fn rule(w: &mut World, parent: NodeIdx, st: &St, id: u32) -> NodeIdx {
         s.rules.get(id).map_or_else(|| Arc::from(""), |(n, r)| format!("{} {} condition {n}", r.scope.caption(), if r.exclusion { "exclude" } else { "include" }).into())
     });
     let field = |w: &mut World, caption: &str, initial: &str, set: fn(&mut crate::form::Rule, String)| {
-        w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), caption);
+        w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(CAPTION, INK), caption);
         let f = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), caption, initial, 4096);
         let s = st.clone();
         let mut seen: Arc<str> = Arc::from(initial);
@@ -192,43 +192,47 @@ pub fn add_rules(w: &mut World, parent: NodeIdx, st: &St, buttons: &[(&str, Scop
     }
 }
 
-/// The castle's rows.
+/// The castle's rows, as they were: the title, then one scrolling column: what contacts prove,
+/// the status, the acting Person and reader, then every part in turn (contacts, paths, analysis,
+/// asking around, Organ roots, sharing, custody, claims, recipes) and the Cell's newest result.
 pub fn build(w: &mut World, root: NodeIdx, st: &St) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
-    look::heading(w, col, "Trust Castle");
+    // A Sand of its own type: the Sand's frame outside, the panel inside.
+    let col = look::frame(w, root, "Trust Castle");
+    let frame = w.rows.parent[col as usize];
+    w.set_visual(frame, look::sand_visual());
+    let body = w.node(col, NodeKind::Scroll, look::column_layout().h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+    line(w, body, "Signed contacts help explain permitted evidence paths. They do not prove reliability, independent people or physical delivery.");
     let notice = st.notice;
-    look::status(w, col, "Trust status", move |w| w.get(notice));
-    header(w, col, st);
-    tabs(w, col, st);
-    let body = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
-    note(w, body, "Signed contacts help explain permitted evidence paths. They do not prove reliability, independent people or physical delivery.");
-    let (s, s2) = (st.clone(), st.clone());
-    part(w, body, move |w| Some(w.get(s.section)), move |w, p, section| crate::sections::build(w, p, &s2, section));
+    let n = w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(CAPTION, INK), move |w| w.get(notice));
+    w.semantics(n, Semantics { role: Role::Label, name: Some("Trust status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+    header(w, body, st);
+    for section in 0..SECTIONS.len() {
+        let place = look::column(w, body, 8.0);
+        crate::sections::build(w, place, st, section);
+    }
     crate::results::build(w, body, st);
     st.bootstrap(w);
 }
 
+/// The panels' caption size.
+pub const CAPTION: f32 = look::SMALL;
+
+
+
 /// The question under way with its Stop, the identity choices, the reader and the two controls
-/// that concern every section.
+/// that concern every part.
 fn header(w: &mut World, col: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(w, col, move |w| w.get(s.pending).map(|(_, long)| long), move |w, p, long| {
-        let row = look::row(w, p, 8.0);
-        let waiting = look::label(w, row, look::SMALL, MUTED, if long { "Working on the Cell… this may take a while" } else { "Waiting for the Cell…" });
+        let row = look::wrap_row(w, p);
+        let waiting = look::label(w, row, CAPTION, INK, if long { "Working on the Cell… this may take a while" } else { "Waiting for the Cell…" });
         w.semantics(waiting, Semantics { role: Role::Label, live: Some(lince_content::rows::Live::Polite), ..Default::default() });
         // 01: what can be stopped stops quickly. The state flips at once; the work ends at the
         // Cell's next check.
         let s = s2.clone();
         look::button(w, row, look::tr(look::Tr::Stop), move |w| s.stop(w));
     });
-    let row = look::row(w, col, 8.0);
-    ask_button(w, row, st, "Refresh identity choices", What::Context, J::Null);
-    ask_button(w, row, st, "My retained disclosures", What::ListContacts, J::Null);
-    let s = st.clone();
-    look::button(w, row, "Clear private results", move |w| {
-        s.clear_scope(w);
-        s.say(w, "Private results cleared");
-    });
+    ask_button(w, col, st, "Refresh identity choices", What::Context, J::Null);
     let (s, s2) = (st.clone(), st.clone());
     part(w, col, move |w| Some(w.get(s.context)), move |w, p, context| {
         let st = &s2;
@@ -245,25 +249,13 @@ fn header(w: &mut World, col: NodeIdx, st: &St) {
             choice(w, p, st, F::AsOrgan, &["Reader: Person grants", "Reader: Organ grants (administration)"]);
         }
     });
-}
-
-/// The sections, as tabs in two rows.
-fn tabs(w: &mut World, col: NodeIdx, st: &St) {
-    let list = look::column(w, col, 2.0);
-    w.semantics(list, Semantics { role: Role::TabList, name: Some("Trust sections".into()), ..Default::default() });
-    let section = st.section;
-    for (r, names) in SECTIONS.chunks(5).enumerate() {
-        let row = look::row(w, list, 10.0);
-        for (i, name) in names.iter().enumerate() {
-            let at = r * 5 + i;
-            let tab = look::button(w, row, look::tr_text(name), move |w| w.set(section, at));
-            w.effect(move |w| {
-                let selected = w.get(section) == at;
-                w.semantics(tab, Semantics { role: Role::Tab, name: Some((*name).into()), selected: Some(selected), ..Default::default() });
-                w.set_visual(tab, if selected { Visual { fill: look::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
-            });
-        }
-    }
+    let row = look::wrap_row(w, col);
+    ask_button(w, row, st, "My retained disclosures", What::ListContacts, J::Null);
+    let s = st.clone();
+    look::button(w, row, "Clear private results", move |w| {
+        s.clear_scope(w);
+        s.say(w, "Private results cleared");
+    });
 }
 
 #[cfg(test)]

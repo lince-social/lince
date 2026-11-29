@@ -254,7 +254,7 @@ impl Panel {
     }
 
     fn cell(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::label(w, body, 16.0, look::INK, look::tr(Tr::LocalIdentity));
+        look::label(w, body, look::BODY, look::INK, look::tr(Tr::LocalIdentity));
         self.field(Field::Name).show(w, body, Tr::Name, 160);
         self.field(Field::Address)
             .show(w, body, Tr::DescriptiveAddress, 2048);
@@ -282,7 +282,7 @@ impl Panel {
     }
 
     fn discovery(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::DiscoveryHelp));
+        look::paragraph(w, body, look::BODY, look::INK, look::tr(Tr::DiscoveryHelp));
         self.button(w, body, look::tr(Tr::FindLan), |_, _| Ok(Request::FindLan));
         look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::LanDuration));
         let captions = [
@@ -480,7 +480,8 @@ impl Panel {
                 crate::parts::button(w, row, "Fiote appearance", false, move |w| w.set(sig, Page::Fiote));
             }
             let status = panel.status;
-            let n = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, look::INK), move |w| w.get(status));
+            // The status line, 12 px as before.
+            let n = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, look::INK), move |w| w.get(status));
             let body = w.node(frame, NodeKind::Scroll, look::column_layout().h(Sizing::Fill(1.0)).scroll_y().gap(8.0), Visual::NONE);
             w.semantics(n, lince_content::rows::Semantics { role: lince_content::rows::Role::Label, name: Some(look::tr(Tr::Configuration).into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
             let this = panel.clone();

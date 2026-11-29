@@ -79,11 +79,15 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         w.untrack(|w| {
             for (field, label, multiline) in [(head, "Name", false), (text_field, "System prompt", true)] {
                 look::label(w, host, LINE, look::INK, label);
-                let mut l = LayoutStyle::default().w(Sizing::Fill(1.)).pad(look::INPUT_PAD);
-                if multiline {
-                    l = l.h(Sizing::Fixed(SYSTEM_LINES * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD));
-                }
-                let f = w.field(host, l, look::field_visual(), look::input_text(), lince_content::world::FieldBinding::Cell { record, field }, multiline);
+                let l = LayoutStyle::default().w(Sizing::Fill(1.)).pad(look::INPUT_PAD);
+                // The prompt: five lines high in its frame, wrapping, scrolling past them.
+                let (parent, visual) = if multiline {
+                    let frame = w.node(host, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(SYSTEM_LINES * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD)).scroll_y(), look::field_visual());
+                    (frame, Visual::NONE)
+                } else {
+                    (host, look::field_visual())
+                };
+                let f = w.field(parent, l, visual, look::input_text(), lince_content::world::FieldBinding::Cell { record, field }, multiline);
                 w.semantics(f, Semantics { role: Role::TextInput, name: Some(label.into()), ..Default::default() });
             }
         });

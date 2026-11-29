@@ -14,7 +14,8 @@ impl Castle {
         Castle::button(w,parent,if open{"Hide Record changes"}else{"Record changes"},move|w|w.set(c.records_open,!open));
         if !open {return;}
         let record=self.draft.borrow().record.clone();
-        self.line_editor(w,parent,"Record UID or slug",13.,460.,&record,65_536,|c,v|c.draft.borrow_mut().record=v);
+        let line=Castle::row(w,parent);
+        self.line_editor(w,line,"Record UID or slug",13.,460.,&record,65_536,|c,v|c.draft.borrow_mut().record=v);
         self.buttons(w,parent,&[("Capture Record from base",Op::Capture),("Capture fresh current base",Op::Recapture)]);
         let Some(records)=scenario["proposal"]["records"].as_array() else{
             look::label(w,parent,crate::parts::CAPTION,look::INK,"Capture a base to try edits without saving them to your live Records.");

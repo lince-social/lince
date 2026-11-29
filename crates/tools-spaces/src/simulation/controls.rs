@@ -214,9 +214,9 @@ impl Castle {
         });
     }
     /// A captioned one-line editor of the Castle kept in step with the draft or the checks form:
-    /// the caption (`caption` px) beside an editor `width` wide, 22 px text as the old ones.
-    pub(super) fn line_editor(self:&Rc<Self>,w:&mut World,parent:NodeIdx,name:&str,caption:f32,width:f32,value:&str,max:usize,keep:impl Fn(&Rc<Self>,String)+'static)->NodeIdx {
-        let line=Self::row(w,parent);
+    /// the caption (`caption` px) beside an editor `width` wide, 22 px text as the old ones, both
+    /// in row `line` (the old editors flowed in their row, caption after editor after caption).
+    pub(super) fn line_editor(self:&Rc<Self>,w:&mut World,line:NodeIdx,name:&str,caption:f32,width:f32,value:&str,max:usize,keep:impl Fn(&Rc<Self>,String)+'static)->NodeIdx {
         look::label(w,line,caption,look::INK,name);
         let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(width)).pad_xy(LINE_PAD,0.),Self::editor_visual(),
             look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,false);

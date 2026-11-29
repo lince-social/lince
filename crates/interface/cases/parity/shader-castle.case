@@ -48,17 +48,17 @@ settle 2
 click group "Shader Castle"
 settle
 snapshot "07-clicked-centre"
-# 08: "Protein" (the old Castle feed's): the Protein Castle opens as the editor of the query of
-# the Castle's Area.
-click button "Protein" in "Shader Castle"
-wait for group "Protein Castle"
-settle
-snapshot "08-protein"
 # 09: the fixture's slug typed and "Open" pressed: the Record found on the small canvas and its
 # WGSL editor filling the body (the old Castle's filled body).
 click field "Record slug" in "Shader Castle"
 key Ctrl+A
 type "shader-subject"
 click button "Open" in "Shader Castle"
-settle 3
+settle 5
 snapshot "09-record-open"
+# 08: "Protein" (the old Castle feed's): the Protein Castle opens as the editor of the query of
+# the Castle's Area.
+click button "Protein" in "Shader Castle"
+wait for group "Protein Castle"
+settle
+snapshot "08-protein"

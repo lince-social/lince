@@ -20,3 +20,12 @@ Cell and no Demeter types, so it needs nothing from the engine.
 - The Demeter tests are beside the Program
   (`crates/interface/src/demeter/tests.rs`), which is where the behaviour is.
 - Compile-checked with `-p lince-tools-spaces --tests`; nothing run.
+
+## Simulation Castle, parity cleanup (29 November)
+
+The checks are the old `checks_ui` again (`simulation/sections.rs`: `CheckForm` kept on the Castle,
+its choices rebuild the section through `form_rev`); "Record UID or slug" lives in "Record
+changes" (closed at first, `records_open`) and "Saved set" in the checks form; the scenario is a
+scrolling 280 px frame held at its end for half a second after it is built
+(`scroll_stick_end`, then released). An open Record changes with a captured base still shows the
+rebuild's per-Record editors, not the old field buttons.

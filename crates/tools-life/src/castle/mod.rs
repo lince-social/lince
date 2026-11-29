@@ -1219,7 +1219,7 @@ fn motto_arc(w: &mut World, parent: NodeIdx) {
 }
 
 /// The radius the motto's letters lie on, around the skull.
-const MOTTO_RADIUS: f32 = 30.0;
+const MOTTO_RADIUS: f32 = 40.0;
 
 /// A 28 px skull outline (TC7): a round head, two eyes and the jaw's teeth.
 fn skull_strokes(colour: u32) -> Vec<lince_content::world::Stroke> {

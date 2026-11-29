@@ -93,13 +93,19 @@ impl Panel{
     }
     pub fn builder(self:&Rc<Self>,full_sync:bool)->Builder{
         let p=self.clone();Rc::new(move|w,_,root|{
-            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().pad(8.).gap(6.),Visual{fill:look::PANEL,..Visual::NONE});
+            // The old sharing Castles: padding 12, 8 between parts, scrolling as one column; the
+            // Sand-typed ones (Sync, Access Control, Organ) in the Sand's own frame, the others
+            // in the panel's colour, square.
+            let sand=matches!(w.peek(p.page),Some(Page::Directory|Page::Files|Page::Offers|Page::Plugins|Page::Workspace|Page::Access|Page::Organs));
+            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().pad(12.).gap(8.),if sand{look::sand_visual()}else{look::castle_visual()});
+            look::block_input(w,body);
             p.mount(w,body,full_sync);
         })
     }
     pub fn mount(self:&Rc<Self>,w:&mut W,body:Node,full_sync:bool){
         if full_sync{
-            let bar=look::row(w,body,4.);
+            look::label(w,body,22.,look::INK,"Sync");
+            let bar=look::wrap_row(w,body);
             for (name,page) in [("Directories",Page::Directory),("File copies",Page::Files),("Offers",Page::Offers),("Plugins",Page::Plugins),("Workspace sharing",Page::Workspace)] {
                 let sig=self.page;look::button(w,bar,name,move|w|w.set(sig,page));
             }
@@ -121,12 +127,12 @@ impl Panel{
         if full_sync && let Some(h)=w.ext::<lince_tool_hosts::SyncActivity>(){(h.0)(w,body);}
     }
 }
-pub fn title(w:&mut W,p:Node,s:&str){look::label(w,p,look::BODY,look::INK,s);}
-pub fn note(w:&mut W,p:Node,s:&str){look::paragraph(w,p,look::SMALL,look::MUTED,s);}
-pub fn field(w:&mut W,p:Node,name:&str,initial:&str,max:usize)->Node{
-    look::label(w,p,look::SMALL,look::MUTED,name);
-    look::input(w,p,LayoutStyle::default().w(Sizing::Fill(1.)),name,initial,max)
-}
+/// A Castle's or a section's title: the old panels' 20 px heading.
+pub fn title(w:&mut W,p:Node,s:&str){look::heading(w,p,s);}
+/// A note: the old 13 px Ink line.
+pub fn note(w:&mut W,p:Node,s:&str){look::paragraph(w,p,look::SMALL,look::INK,s);}
+/// A captioned one-line field (the old `sand_panel::field`).
+pub fn field(w:&mut W,p:Node,name:&str,initial:&str,max:usize)->Node{look::field(w,p,name,initial,max)}
 pub fn secret(w:&mut W,p:Node,name:&str)->Node{
     let n=field(w,p,name,"",4096);
     if let Some(f)=w.fields.get_mut(&n){f.field.secret=true;}
@@ -171,7 +177,7 @@ pub fn picker(w:&mut W,p:Node,label:&str,item:ItemId,mode:FileMode,scope:FileSco
     });
 }
 pub fn choice(w:&mut W,p:Node,options:Vec<(String,String)>,selected:Signal<String>){
-    w.effect(move|w|{let current=w.get(selected);let row=look::row(w,p,4.);
+    w.effect(move|w|{let current=w.get(selected);let row=look::wrap_row(w,p);
         for (key,title) in &options {let next=key.clone();button(w,row,&format!("{}{}",if &current==key{"✓ "}else{""},title),move|w|w.set(selected,next.clone()));}
     });
 }

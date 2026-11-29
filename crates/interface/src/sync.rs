@@ -8,8 +8,9 @@ use lince_scene::{Pid,SceneOp,Text,Value};
 use std::{collections::HashMap,path::Path,rc::Rc,sync::{Arc,LazyLock,Mutex,mpsc},time::{Duration,Instant}};
 use cell::owner_backup::{BackupRequest,Passphrase};
 pub const SYNC:Entry=entry("sync.castle","Sync Castle","Review directory sync, file copies, offers and plugins.");
-pub const ACCESS:Entry=entry("sync.access","Access Control","Manage users, Roles, permissions and standing.");
-pub const TRANSFERS:Entry=entry("sync.transfers","Transfer Castle","Prepare and review transfers, deliveries and receipts.");
+// The old sizes: Access Control a 520 × 540 panel, the Transfer Castle 1140 × 820.
+pub const ACCESS:Entry=Entry{size:[520.,540.],..entry("sync.access","Access Control","Manage users, Roles, permissions and standing.")};
+pub const TRANSFERS:Entry=Entry{size:[1140.,820.],..entry("sync.transfers","Transfer Castle","Prepare and review transfers, deliveries and receipts.")};
 pub const ORGAN:Entry=entry("sync.organs","Organ Castle","Manage nearby Organs, pairing, discovery and social activity.");
 pub const LOCATION:Entry=entry("sync.location","Location","Manage saved places, location sessions and invitations.");
 const fn entry(kind:&'static str,name:&'static str,description:&'static str)->Entry{

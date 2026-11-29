@@ -5,7 +5,7 @@ mod social;
 mod identity;
 pub enum Command{Identity{host:String},Share{host:String,record:String},Claims{subject:String,before:Option<String>},Act(Value),Nearby{node:String,name:String,pair:bool},ScanFile(String),ScanCamera(u32),Cameras,Qr(String)}
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
-    title(w,root,"Organ Castle");
+    title(w,root,"Organ");
     identity::mount(panel,w,root);
 }
 pub(super) fn local(panel:&Rc<Panel>,w:&mut W,root:Node){

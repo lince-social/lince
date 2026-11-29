@@ -63,7 +63,7 @@ impl Castle {
     }
     pub(super) fn multiline(w:&mut World,parent:NodeIdx,name:&str,text:&str,height:f32,max:usize)->NodeIdx {
         let e=w.field(parent,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(height)).pad(6.),Self::editor_visual(),
-            look::text(look::BODY,look::INK),FieldBinding::Local,true);
+            look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,true);
         w.semantics(e,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
         if let Some(field)=w.fields.get_mut(&e){field.field.max_chars=max;}
         w.set_field_text(e,text);
@@ -98,7 +98,7 @@ impl Castle {
                 let p=p.clone();
                 let c=p.clone();
                 let b=w.node(line,NodeKind::Box,LayoutStyle::row().w(Sizing::Fixed(420.)).pad(6.),Self::editor_visual());
-                w.bound_label(b,LayoutStyle::default(),look::text(look::BODY,look::INK),move|w|{
+                w.bound_label(b,LayoutStyle::default(),look::text(EDITOR_TEXT,look::INK),move|w|{
                     w.get(c.version);
                     let d=c.draft.borrow();
                     let folder=match pick{Pick::Source=>Some(&d.source),Pick::Output=>Some(&d.output),Pick::Run=>d.run.as_ref()};
@@ -182,7 +182,7 @@ impl Castle {
                 let line=Self::row(w,parent);
                 look::label(w,line,crate::parts::CAPTION,look::INK,name);
                 let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(420.)).pad(6.),Self::editor_visual(),
-                    look::text(look::BODY,look::INK),FieldBinding::Local,false);
+                    look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,false);
                 w.semantics(f,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
                 if let Some(field)=w.fields.get_mut(&f){field.field.max_chars=4096;}
                 if !value.is_empty(){w.set_field_text(f,value);}
@@ -285,3 +285,6 @@ impl Castle {
         data.to_string().into()
     }
 }
+
+/// The old multi-line editor's text size (`text_editor`), kept by its single-line uses here.
+const EDITOR_TEXT: f32 = 22.0;

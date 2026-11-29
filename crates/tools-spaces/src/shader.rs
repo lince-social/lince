@@ -333,7 +333,7 @@ impl Castle {
             // The Castle's frame: padding 8, 6 between its parts; the editor takes the rest.
             let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).gap(6.0).pad(8.0).clip(), look::castle_visual());
             // The header as it was: the title, the Record slug (220 wide), Open and the example.
-            let row = w.node(page, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0)
+            let row = w.node(page, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0)
                 .align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE);
             look::label(w, row, 18.0, look::INK, "Shader Castle");
             look::label(w, row, 14.0, look::INK, "Record slug");

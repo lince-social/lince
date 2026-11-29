@@ -483,8 +483,8 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     w.set_navigates(view, true);
     // Inspection (EM45, IN1): the Inspection tool's own toggles when the Program installed them
     // (`lince_tool_hosts`, EL-57) — what they choose is that tool's view state, per canvas —, else
-    // the panel's five over the Program's settings.
-    let row = look::row(w, page, 4.0);
+    // the panel's five over the Program's settings, in the old panels' wrapping row.
+    let row = look::wrap_row(w, page);
     match w.ext::<lince_tool_hosts::InspectionToggles>() {
         Some(build) => (build.0)(w, row, workspace),
         None => {

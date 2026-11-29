@@ -334,7 +334,10 @@ fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
     let (own, under) = (list_of(rig.w(), items.overview), list_of(rig.w(), bd));
     assert!(rig.d.wheel([640.0, 400.0], 120.0), "the list takes the wheel");
     rig.pump();
-    assert_eq!((rig.d.scroll_offset(items.overview, own), rig.d.scroll_offset(bd, under)), (Some(120.0), Some(120.0)));
+    // Both alike; 120 px, on whole device px (Content snaps boxes to the device grid).
+    let (a, b) = (rig.d.scroll_offset(items.overview, own), rig.d.scroll_offset(bd, under));
+    assert_eq!(a, b, "both lists alike");
+    assert!(a.is_some_and(|a| (a - 120.0).abs() < 1.0), "{a:?}");
     // Down to the last card's title: brought into view, both lists following.
     for _ in 0..4 {
         rig.press(keysym::DOWN);

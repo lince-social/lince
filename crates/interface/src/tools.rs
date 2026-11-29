@@ -54,7 +54,7 @@ pub fn protein_def_of<'a>(title: &str, setting: impl Fn(&str) -> Option<&'a Scen
 /// and each property gets an equal line, clipped (24 at least, the component's minimum).
 pub fn card_for(fields: &[String], size: [f32; 2]) -> CardDef {
     let n = fields.len().clamp(1, 32);
-    let line = ((size[1] - 24.0 - 4.0 * (n as f32 - 1.0)) / n as f32).max(24.0);
+    let line = ((size[1] - 24.0 - 8.0 * (n as f32 - 1.0)) / n as f32).max(24.0);
     let inner = (size[0] - 24.0).max(24.0);
     let properties = fields.iter().take(n).map(|f| Property { size: [inner, line], fit: Fit::Clip, ..Property::text(f) }).collect();
     CardDef { width: size[0].clamp(80.0, 8_000.0), properties, delete: false }

@@ -20,7 +20,7 @@ use crate::schema;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::list::ListDef;
 use lince_content::reactive::{Memo, RtExt, Signal};
-use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{layer, ItemId, PopupSide};
@@ -443,9 +443,9 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
         w.subscribe(sub, RecordQuery::Extensions { record }.to_query(), demand.clone());
     });
     let s3 = st.clone();
-    // The status keeps its line while empty: a line that goes as it empties moves what is under
-    // it while Content's hit map still has it where it was (reported).
-    kit::status(w, col, move |w| {
+    // The status takes no room while it has nothing to say, as the old line that was spawned only
+    // then.
+    kit::line_when_said(w, col, 12.0, kit::MUTED, "status", true, move |w| {
         // Tracked reads first: the message and the query's answers.
         let message = w.get(s3.message);
         let _ = w.sub_keys(sub);
@@ -629,19 +629,24 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
     kit::label(w, top, 14.0, kit::INK, "Choose a reusable schema. A Record can use several schemas.");
     kit::label(w, top, 13.0, kit::INK, "Find schema");
     let filter = kit::input(w, top, "Find schema", TEXT_MAX);
+    // The old "Search", across the editor: the list already narrows as the name is typed, so it
+    // changes nothing, as the old button did for this list.
+    let search = kit::boxed_button(w, top, "Search", |_| {});
+    w.set_layout(search, LayoutStyle::row().w(Sizing::Fill(1.0)).pad_xy(8.0, 5.0).min_h(30.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre));
     let matching: Memo<Vec<RecordId>> = w.memo(move |w| {
         let text = w.field_value(filter).map(|(t, _)| t.trim().to_lowercase()).unwrap_or_default();
         let keys = w.sub_keys(sub);
         let records: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
         records.into_iter().filter(|r| text.is_empty() || cells.name.is_some_and(|f| w.cell(*r, f).display().to_lowercase().contains(&text))).collect()
     });
-    let empty = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| {
+    // The old sentence when no schema matches, spawned only then: a line that takes no room
+    // while empty.
+    kit::line_when_said(w, parent, 14.0, kit::INK, "Schemas status", true, move |w| {
         // Tracked reads first: a computation hears only what it read.
         let none = w.read(matching).is_empty();
         let loaded = w.store.subs.get(&sub).is_some_and(|s| s.rev > 0);
         Arc::from(if loaded && none { "No saved schemas match. Create a schema to define your fields and choices." } else { "" })
     });
-    w.semantics(empty, Semantics { role: Role::Label, name: Some("Schemas status".into()), live: Some(Live::Polite), ..Default::default() });
     let s = st.clone();
     let rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
         let record = w.memo(move |w| {

@@ -36,41 +36,37 @@ impl Game{
     pub fn builder(self:&Rc<Self>)->Builder{
         let state=self.clone();
         Rc::new(move|w,item,root|{
-            let row=look::row(w,root,4.);let c=state.clone();
-            look::button(w,row,"Start / restart",move|w|{
+            // The Sand as it was: its title, the controls, the screen (the Sand's width, 1.6 to 1),
+            // the keys, the status and the licences.
+            let frame=crate::parts::sand_frame(w,root,"Freedoom");
+            let row=crate::parts::row(w,frame);let c=state.clone();
+            crate::parts::button(w,row,"Start / restart",false,move|w|{
                 c.release();c.player.take();c.paused.set(false);
                 match (c.start)(w,c.status){Ok(player)=>{c.player.replace(Some(player));w.set(c.status,"Starting Freedoom…".into());},Err(e)=>w.set(c.status,e.into())}
                 w.notify(c.changed.id);
             });
-            let c=state.clone();look::button(w,row,"Pause / resume",move|w|{
+            let c=state.clone();crate::parts::button(w,row,"Pause / resume",false,move|w|{
                 if c.player.borrow().is_none(){return}
                 c.release();let paused=!c.paused.get();c.paused.set(paused);
                 if let Some(player)=&*c.player.borrow(){player.pause(paused);}
                 w.set(c.status,if paused{"Paused"}else{"Playing"}.into());
             });
-            let open=w.signal(false);
-            look::button(w,row,"Credits",move|w|{let show=!w.peek(open).unwrap_or(false);w.set(open,show);});
-            let credits=state.credits;
-            w.effect(move|w|{
-                if !w.get(open){return}
-                let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().h(Sizing::Fixed(220.)).scroll_y(),Visual::NONE);
-                for &(title,authors,license) in credits{
-                    look::label(w,body,look::BODY,look::INK,title);
-                    for line in authors.lines().chain(license.lines()){
-                        look::label(w,body,look::SMALL,look::MUTED,line);
-                    }
-                }
-            });
-            let c=state.clone();look::button(w,row,"Stop",move|w|{
+            let c=state.clone();crate::parts::button(w,row,"Stop",false,move|w|{
                 c.release();c.player.take();w.set(c.status,"Stopped".into());w.notify(c.changed.id);
             });
+            let licences=crate::parts::credits_button(w,row);
+            let holder=w.node(frame,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)),Visual::NONE);
+            let root=holder;
             let c=state.clone();w.effect(move|w|{
                 w.get(c.changed);
-                let layout=LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.));
+                let padding=lince_controls::theme::number(w,lince_controls::theme::Token::Padding)*10./8.;
+                let width=(w.item_size(item)[0]-2.*padding).max(16.);
+                let layout=LayoutStyle::default().fixed(width,width/1.6);
                 let screen=if let Some(player)=&*c.player.borrow(){
                     w.media(root,layout,Visual::NONE,player.video(),ImageFit::Contain)
                 }else{w.node(root,NodeKind::Box,layout,Visual{fill:0xff000000,..Visual::NONE})};
                 w.semantics(screen,Semantics{role:Role::Image,name:Some("Freedoom game screen".into()),..Default::default()});
+                look::tip(w,screen,"Click the game to play. Escape opens its menu. Tab leaves the game.",false);
                 let h=w.rows.handlers.entry(screen).or_default();
                 h.focusable=true;h.click=Some(Action::Fn(Rc::new(|w,n|w.set_focus(Some(n)))));
                 let p=c.clone();h.key=Some(Rc::new(move|_,_,symbol,repeat|{
@@ -89,8 +85,11 @@ impl Game{
                 let p=c.clone();w.effect(move|w|{if w.focus_tracked()!=Some(screen){p.release();}});
                 let p=c.clone();w.on_cleanup(move|_|p.release());
             });
-            look::paragraph(w,root,look::SMALL,look::MUTED,"Click the game to play. Arrows or WASD move. Ctrl fires, Space uses, Shift runs. Escape opens the menu. Tab leaves the screen. No sound.");
-            let status=state.status;look::status(w,root,"Freedoom",move|w|w.get(status));
+            look::paragraph(w,frame,12.,look::INK,"Arrows / WASD: move · Ctrl: fire · Space: use · Shift: run\nEnter: choose · Escape: menu · Tab: release focus · No sound");
+            let status=state.status;
+            let n=w.bound_label(frame,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(12.,look::INK),move|w|w.get(status));
+            w.semantics(n,Semantics{role:Role::Label,name:Some("Freedoom".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
+            crate::parts::credits_area(w,frame,licences,state.credits);
         })
     }
 }

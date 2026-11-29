@@ -259,6 +259,8 @@ const EDITOR_PAD: f32 = 6.0;
 /// A displayed property's text (the old 18 px).
 const DISPLAY: f32 = 18.0;
 const TITLE_MIN_H: f32 = 32.0;
+/// The old text editor's line height.
+const EDITOR_LINE: f32 = 1.25;
 const FIELD_TEXT: f32 = 16.0;
 const FIELD_PAD: f32 = 4.0;
 const BODY: f32 = 14.0;
@@ -326,7 +328,10 @@ fn editor(w: &mut World, parent: NodeIdx, key: &str, record: RecordId, field: Fi
         "body" => (LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(BODY_H)).pad(EDITOR_PAD).scroll_y(), crate::look::field_visual(), BODY),
         _ => (LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(TITLE_MIN_H).pad(FIELD_PAD), crate::look::field_visual(), FIELD_TEXT),
     };
-    let f = w.field(parent, l, v, text(size, INK), FieldBinding::Cell { record, field }, multiline);
+    // The title on the old editor's line (1.25): its line of the accent comes 40 px under the
+    // card's padding, as the old.
+    let style = if key == "title" { TextStyle { line_height: EDITOR_LINE, ..text(size, INK) } } else { text(size, INK) };
+    let f = w.field(parent, l, v, style, FieldBinding::Cell { record, field }, multiline);
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = 65_536;
     }
@@ -512,8 +517,9 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
         let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(CARD_PAD).gap(CARD_GAP), card_visual());
         let section = |w: &mut World, dir: LayoutStyle| w.node(frame, NodeKind::Box, dir.w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
         let id = |w: &World, key: &str| w.schema.id(key);
-        // The title: its editor over a line of the accent (none while only the title shows).
-        let title = section(w, LayoutStyle::column());
+        // The title: its editor right over a line of the accent (none while only the title
+        // shows), as the old title section's border.
+        let title = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
         let head = id(w, "head");
         if let Some(f) = head {
             editor(w, title, "title", record, f, true);
@@ -592,8 +598,11 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
             w.set(show_filled, !v);
         });
         divider(w, bar);
+        // The accordion and the description share one row of the card, gap-free: only one of them
+        // shows at a time, and the old hid the closed accordion (it took no room nor gap).
+        let lower = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
         // The accordion: every property in four groups, while open.
-        let acc = section(w, LayoutStyle::column());
+        let acc = w.node(lower, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
         w.effect(move |w| {
             if !w.get(open) {
                 return;
@@ -627,24 +636,27 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
         // The description, while the card is closed and shows its properties.
         // The old description: "Raw" (its editor) and "Pretty" (its Markdown, the old card's
         // first mode), the mode's buttons over it.
-        let desc = section(w, LayoutStyle::column());
+        // The old description was a property, padded 4; an empty one rendered nothing in Pretty.
+        let desc = w.node(lower, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
         let raw = w.signal(false);
+        let written = w.memo(move |w| body.is_some_and(|f| !w.cell(record, f).display().trim().is_empty()));
         w.effect(move |w| {
             if w.get(open) || !w.get(show_filled) {
                 return;
             }
             let Some(f) = body else { return };
             let editing = w.get(raw);
+            let written = w.read(written);
             w.untrack(|w| {
-                let modes = w.node(desc, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+                let shown = w.node(desc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+                let modes = w.node(shown, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
                 for (name, to) in [("Raw", true), ("Pretty", false)] {
                     crate::parts::button(w, modes, name, move |w| w.set(raw, to));
                 }
                 if editing {
-                    let b = w.node(desc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
-                    editor(w, b, "body", record, f, true);
-                } else {
-                    description(w, desc, record);
+                    editor(w, shown, "body", record, f, true);
+                } else if written {
+                    description(w, shown, record);
                 }
             });
         });

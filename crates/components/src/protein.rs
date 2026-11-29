@@ -666,11 +666,17 @@ fn event_button(w: &mut World, parent: NodeIdx, label: &str, event: &'static str
 fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions) {
     // A Record card's actions are a wrapping row under the title "Record actions" (16 px); a
     // template card's are its row of buttons.
-    let row = w.node(root, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ACTION_GAP[0], ACTION_GAP[1]), Visual::NONE);
+    // The title on a line of its own, the buttons from the left under it (the old section's 6
+    // between lines).
+    let holder = if a.record_cards {
+        let h = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(ACTION_GAP[1]), Visual::NONE);
+        w.label(h, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(ACTIONS_TITLE, card::INK), "Record actions");
+        h
+    } else {
+        root
+    };
+    let row = w.node(holder, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ACTION_GAP[0], ACTION_GAP[1]), Visual::NONE);
     w.semantics(row, Semantics { role: Role::Group, name: Some("Record actions".into()), ..Default::default() });
-    if a.record_cards {
-        w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(ACTIONS_TITLE, card::INK), "Record actions");
-    }
     if a.record_cards {
         event_button(w, row, "Simulate", SIMULATE, record);
         if a.effects {

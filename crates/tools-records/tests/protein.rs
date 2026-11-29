@@ -193,10 +193,19 @@ fn a_source_resets_the_query_and_offers_its_own_parts() {
     assert!(d.find(Role::Label, "Sorting").is_some() && d.find(Role::Label, "Fields").is_some() && d.find(Role::Label, "Limit").is_some());
     d.click(Role::ComboBox, "Changing source resets query options").expect("the source");
     pump(&mut d);
-    d.click(Role::Button, "Timeline").expect("a source");
+    // The sources' list scrolls: the wheel over the popup brings "Timeline" into view.
+    let popup = d.items.iter().find(|(id, _)| **id != CASTLE).map(|(_, it)| [it.pos[0] + it.size[0] * 0.5, it.pos[1] + it.size[1] * 0.5]).expect("the sources' popup");
+    for _ in 0..30 {
+        if d.click(Role::Button, "Timeline").is_ok() {
+            break;
+        }
+        d.wheel(popup, 96.0);
+        pump(&mut d);
+    }
     pump(&mut d);
     let q = draft(&d, &r);
     assert_eq!((q["source"].clone(), q["limit"].clone()), (json!("timeline"), Value::Null));
     assert!(d.find(Role::Label, "Sorting").is_none() && d.find(Role::Label, "Fields").is_none() && d.find(Role::Label, "Limit").is_none());
     assert!(d.find(Role::Label, "Aggregate").is_some(), "a Timeline aggregates");
 }
+

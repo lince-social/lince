@@ -8,7 +8,7 @@ use super::*;
 fn fixture(directory: &std::path::Path, person: &str) -> (World, Entity) {
     let mut world = World::new();
     world.init_resource::<Assets<Font>>();
-    world.init_resource::<lince_interface::theme::Typography>();
+    world.init_resource::<lince_mobile_presentation::theme::Typography>();
     world.init_resource::<bevy::input_focus::InputFocus>();
     let mut mobile = Mobile::new(directory.into());
     mobile.ready = true;

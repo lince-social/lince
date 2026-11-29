@@ -21,7 +21,7 @@ use crate::{
 };
 use bevy::{prelude::*, text::EditableText, ui_widgets::Activate};
 use cell::{ClientMessage, ServerMessage};
-use lince_interface::{
+use lince_mobile_presentation::{
     controls,
     theme::{INK, PAPER, PURPLE, Typography},
 };
@@ -46,15 +46,15 @@ pub struct Mobile {
     pub record_pages: Vec<String>,
     pub sort: usize,
     pub negative_only: bool,
-    pub view: Option<lince_interface::queries::ProteinDraft>,
+    pub view: Option<lince_mobile_presentation::queries::ProteinDraft>,
     pub view_settings: bool,
     pub picker: Option<crate::picker::Picker>,
     pub attachments: BTreeMap<String, Vec<nucleus::message::MessagePart>>,
     pub thread_pages: BTreeMap<String, Vec<protein::MessageCursor>>,
     pub setup_required: bool,
     pub identity: crate::session::Identity,
-    pub karma: Option<lince_interface::karma::Draft>,
-    pub frequency: Option<lince_interface::frequency::Draft>,
+    pub karma: Option<lince_mobile_presentation::karma::Draft>,
+    pub frequency: Option<lince_mobile_presentation::frequency::Draft>,
     pub moving: Option<String>,
     pub kanban_column: usize,
     pub column_settings: bool,
@@ -269,7 +269,7 @@ pub enum Intent {
     CloseVisibility,
     ObserveLocation,
     EditKarma(Option<String>),
-    OpenKarmaDraft(lince_interface::karma::Draft),
+    OpenKarmaDraft(lince_mobile_presentation::karma::Draft),
     SaveKarma,
     EditFrequency(Option<String>),
     SaveFrequency,
@@ -373,7 +373,7 @@ fn connect(world: &mut World) {
     }
     let proxy = world.resource::<bevy::winit::EventLoopProxyWrapper>();
     let proxy = (**proxy).clone();
-    let wake = lince_interface::wake::WakeSignal::new(move || {
+    let wake = lince_mobile_presentation::wake::WakeSignal::new(move || {
         let _ = proxy.send_event(bevy::winit::WinitUserEvent::WakeUp);
     });
     world.insert_resource(wake.clone());
@@ -401,7 +401,10 @@ fn keyboard(keys: Res<ButtonInput<KeyCode>>, mut queue: ResMut<Intents>) {
 fn password_masks(inputs: Query<&EditableText>, mut masks: Query<(&PasswordMask, &mut Text)>) {
     for (mask, text) in &mut masks {
         if let Ok(input) = inputs.get(mask.0) {
-            lince_interface::controls::password_mask(text, input.value().chars().take(32).count());
+            lince_mobile_presentation::controls::password_mask(
+                text,
+                input.value().chars().take(32).count(),
+            );
         }
     }
 }
@@ -721,7 +724,7 @@ pub(crate) fn subscriptions(world: &mut World) -> Result<(), String> {
             }
             let saved = serde_json::from_value(serde_json::json!({"source":"record","where":[{"kind_eq":"protein"}],"fields":["uid","head","slug","extension"],"include":{"extension":{"namespace":"lince.protein"}},"limit":100,"order":[{"asc":"head"}]})).map_err(|error| format!("Saved views: {error}"))?;
             subscribe(world, "saved_views", saved)?;
-            let draft = lince_interface::queries::ProteinDraft::from_protein(
+            let draft = lince_mobile_presentation::queries::ProteinDraft::from_protein(
                 page.title().into(),
                 String::new(),
                 query,
@@ -832,7 +835,7 @@ fn receive(world: &mut World) {
     for event in events {
         match event {
             Event::LocationAuthenticated(id, result) => {
-                lince_interface::location::authentication_reply(world, &id, result);
+                lince_mobile_presentation::location::authentication_reply(world, &id, result);
             }
             Event::Stopped => {
                 let next = world.resource_mut::<Mobile>().next_profile.take();
@@ -1081,7 +1084,7 @@ fn receive_message(world: &mut World, message: ServerMessage) {
         ServerMessage::ActionOk { id, data, .. }
             if id.starts_with("location-ui_") || id.starts_with("saved-location-ui_") =>
         {
-            lince_interface::location::receive_ref(
+            lince_mobile_presentation::location::receive_ref(
                 world,
                 id,
                 Ok(data.as_ref().unwrap_or(&Value::Null)),
@@ -1091,7 +1094,7 @@ fn receive_message(world: &mut World, message: ServerMessage) {
         ServerMessage::Error { id, message, .. }
             if id.starts_with("location-ui_") || id.starts_with("saved-location-ui_") =>
         {
-            lince_interface::location::receive_ref(world, id, Err(message));
+            lince_mobile_presentation::location::receive_ref(world, id, Err(message));
             return;
         }
         _ => {}
@@ -1532,7 +1535,8 @@ fn apply_intent(world: &mut World, intent: Intent) -> Result<(), String> {
         }
         Intent::KanbanColumn(column) => {
             let mut state = world.resource_mut::<Mobile>();
-            state.kanban_column = column.min(lince_interface::records::KANBAN_COLUMNS.len());
+            state.kanban_column =
+                column.min(lince_mobile_presentation::records::KANBAN_COLUMNS.len());
             state.record_pages.clear();
             subscriptions(world)?;
         }
@@ -2298,7 +2302,7 @@ pub fn input(
     if scope == "login" && name == "password" {
         world
             .entity_mut(entity)
-            .remove::<lince_interface::style::TextToken>()
+            .remove::<lince_mobile_presentation::style::TextToken>()
             .insert(TextColor(Color::NONE));
         let font = world.resource::<Typography>().text(22.0);
         world.spawn((

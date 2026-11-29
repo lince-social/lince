@@ -4,7 +4,7 @@
 // - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input.
 //
 // Park is Lince's one interface as the desktop session: `lince --park` and `lince --park-nested`
-// start it (`lince_next::product`). The interface's own checks are the driver's
+// start it (`lince_interface::product`). The interface's own checks are the driver's
 // (`cargo xtask test-interface`, `lince drive`).
 
 use std::ffi::OsString;
@@ -32,7 +32,7 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
                     "check",
                     "--locked",
                     "-p",
-                    "lince-next",
+                    "lince-interface",
                     "--lib",
                     "--bins",
                     "--tests",

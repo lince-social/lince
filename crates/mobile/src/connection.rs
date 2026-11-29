@@ -10,7 +10,7 @@
 //   (206), stop: String (242).
 
 use cell::{ClientMessage, ServerMessage};
-use lince_interface::wake::WakeSignal;
+use lince_mobile_presentation::wake::WakeSignal;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, mpsc},
@@ -31,7 +31,7 @@ enum Request {
     Stop,
     Login(String, engine::private_password::PasswordInput),
     Logout,
-    LocationLogin(lince_interface::location::AuthenticationRequest),
+    LocationLogin(lince_mobile_presentation::location::AuthenticationRequest),
 }
 
 pub struct Connection {
@@ -229,7 +229,7 @@ impl Connection {
 
     pub fn authenticate_location(
         &self,
-        request: lince_interface::location::AuthenticationRequest,
+        request: lince_mobile_presentation::location::AuthenticationRequest,
     ) -> Result<(), String> {
         self.outgoing
             .try_send(Request::LocationLogin(request))

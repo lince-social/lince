@@ -41,7 +41,7 @@ async fn saved_views_page_beyond_five_thousand_with_bounded_results() {
             Action::SaveProtein {
                 head: "My tasks".into(),
                 slug: "mobile-tasks".into(),
-                ast: lince_interface::queries::ProteinDraft::from_protein(
+                ast: lince_mobile_presentation::queries::ProteinDraft::from_protein(
                     "My tasks".into(),
                     "mobile-tasks".into(),
                     query,
@@ -59,11 +59,13 @@ async fn saved_views_page_beyond_five_thousand_with_bounded_results() {
         .await
         .unwrap()
         .unwrap();
-    state.view = Some(lince_interface::queries::ProteinDraft::from_protein(
-        "My tasks".into(),
-        "mobile-tasks".into(),
-        serde_json::from_value(ast).unwrap(),
-    ));
+    state.view = Some(
+        lince_mobile_presentation::queries::ProteinDraft::from_protein(
+            "My tasks".into(),
+            "mobile-tasks".into(),
+            serde_json::from_value(ast).unwrap(),
+        ),
+    );
     state.search.clear();
     let mut seen = std::collections::HashSet::new();
     loop {

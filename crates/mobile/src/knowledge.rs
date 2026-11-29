@@ -455,7 +455,7 @@ pub fn render(world: &mut World, parent: Entity) {
                 Intent::Statement(None),
             );
         }
-        let (text, more) = lince_interface::text::reading_page(content, page, 8000);
+        let (text, more) = lince_mobile_presentation::text::reading_page(content, page, 8000);
         for paragraph in text.split_inclusive(['\n', '\u{2028}', '\u{2029}']) {
             let paragraph = paragraph.trim_end_matches(['\r', '\n', '\u{2028}', '\u{2029}']);
             label(
@@ -687,7 +687,7 @@ mod tests {
     fn narrow_mobile_page_keeps_touch_and_keyboard_controls_and_bounds_reader_text() {
         let mut world = World::new();
         world.init_resource::<Assets<Font>>();
-        world.init_resource::<lince_interface::theme::Typography>();
+        world.init_resource::<lince_mobile_presentation::theme::Typography>();
         world.insert_resource(Mobile::new("unused-test-directory".into()));
         world.resource_mut::<Mobile>().knowledge.item = json!({"title":"العربية 日本語","content":"café ".repeat(100000),"source":"test","revision":"1"});
         let parent = world

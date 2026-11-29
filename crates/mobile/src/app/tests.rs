@@ -106,14 +106,14 @@ fn cancel_stops_deferred_confirmation_and_failed_submission_keeps_review() {
 
 #[test]
 fn saved_address_replies_reach_the_record_panel_without_starting_live_location() {
-    use lince_interface::location as ui;
+    use lince_mobile_presentation::location as ui;
     let mut world = fixture();
     world.init_resource::<Messages<ui::Request>>();
     let parent = world.spawn_empty().id();
     let record = nucleus::new_uid("r");
     ui::mount(&mut world, parent, &record, None, None);
     let field = world
-        .query::<(Entity, &lince_interface::controls::Editor)>()
+        .query::<(Entity, &lince_mobile_presentation::controls::Editor)>()
         .iter(&world)
         .find(|(_, editor)| editor.title.starts_with("Address Record"))
         .unwrap()
@@ -253,7 +253,7 @@ fn safe_insets_arriving_before_location_and_visibility_mount_are_retained() {
     let mut window = Window::default();
     window.resolution.set_scale_factor_override(Some(2.0));
     world.spawn(window);
-    world.init_resource::<Messages<lince_interface::visibility::Request>>();
+    world.init_resource::<Messages<lince_mobile_presentation::visibility::Request>>();
     crate::safe_area::update(&mut world, [8, 60, 12, 40]);
     let record = nucleus::new_uid("r");
     crate::location::open(&mut world, &record, None);
@@ -271,7 +271,7 @@ fn safe_insets_update_open_modal_on_rotation_and_scale_without_resetting_scroll_
     let mut window = Window::default();
     window.resolution.set_scale_factor_override(Some(2.0));
     let window = world.spawn(window).id();
-    world.init_resource::<Messages<lince_interface::visibility::Request>>();
+    world.init_resource::<Messages<lince_mobile_presentation::visibility::Request>>();
     crate::visibility::open(
         &mut world,
         &nucleus::new_uid("r"),
@@ -317,7 +317,7 @@ fn person_drafts_are_separate_and_passwords_never_reach_disk() {
     world.insert_resource(Mobile::new(directory.path().into()));
     world.resource_mut::<Mobile>().identity =
         crate::session::Identity::Person("r_person_one".into());
-    world.resource_mut::<Mobile>().karma = Some(lince_interface::karma::Draft {
+    world.resource_mut::<Mobile>().karma = Some(lince_mobile_presentation::karma::Draft {
         name: "Private automation".into(),
         ..Default::default()
     });
@@ -357,7 +357,7 @@ fn expired_session_keeps_unsaved_drafts_private_until_the_same_person_returns() 
     let mut world = fixture();
     world.insert_resource(Mobile::new(directory.path().into()));
     let person = crate::session::Identity::Person("one".into());
-    let karma = lince_interface::karma::Draft {
+    let karma = lince_mobile_presentation::karma::Draft {
         name: "Unsaved private automation".into(),
         ..Default::default()
     };
@@ -653,10 +653,10 @@ fn configured_transfer_automation_opens_the_shared_mobile_karma_editor() {
     let mut world = fixture();
     let person = nucleus::new_uid("r");
     world.resource_mut::<Mobile>().identity = crate::session::Identity::Person(person);
-    let draft = lince_interface::karma::Draft {
+    let draft = lince_mobile_presentation::karma::Draft {
         name: "Weekly contribution".into(),
         fields: ["freq(@weekly)", "> 0", "@need: repeat(@me)"].map(|text| {
-            lince_interface::karma::FieldDraft {
+            lince_mobile_presentation::karma::FieldDraft {
                 text: text.into(),
                 linked: None,
             }

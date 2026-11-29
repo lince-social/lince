@@ -14,9 +14,9 @@ use serde_json::Value;
 fn fixture(directory: &std::path::Path) -> (World, Entity, Entity) {
     let mut world = World::new();
     world.init_resource::<Assets<Font>>();
-    world.init_resource::<lince_interface::theme::Typography>();
+    world.init_resource::<lince_mobile_presentation::theme::Typography>();
     world.init_resource::<bevy::input_focus::InputFocus>();
-    world.init_resource::<lince_interface::tokens::ThemeSettings>();
+    world.init_resource::<lince_mobile_presentation::tokens::ThemeSettings>();
     let mut mobile = Mobile::new(directory.into());
     mobile.ready = true;
     mobile.identity = crate::session::Identity::Person(nucleus::new_uid("r"));
@@ -57,8 +57,8 @@ fn actual_two_pointer_gesture_and_accessible_commands_share_one_view_and_old_act
             entity: viewport,
             pointer: Pointer::new(PointerId::Touch(id), position(window, x)),
             button: PointerButton::Primary,
-                hit: HitData::new(window, 0.0, None, None),
-                count: 1,
+            hit: HitData::new(window, 0.0, None, None),
+            count: 1,
         });
         world.flush();
     }
@@ -67,8 +67,8 @@ fn actual_two_pointer_gesture_and_accessible_commands_share_one_view_and_old_act
         entity: viewport,
         pointer: Pointer::new(PointerId::Touch(2), position(window, 100.0)),
         button: PointerButton::Primary,
-            distance: Vec2::new(50.0, 0.0),
-            delta: Vec2::new(50.0, 0.0),
+        distance: Vec2::new(50.0, 0.0),
+        delta: Vec2::new(50.0, 0.0),
     });
     world.flush();
     let after = world.resource::<State>().camera;
@@ -178,7 +178,7 @@ async fn packaged_overview_and_example_are_offline_and_received_invitation_start
         );
     }
     let (mut world, _, _) = fixture(temporary.path());
-    world.init_resource::<Messages<lince_interface::location::Request>>();
+    world.init_resource::<Messages<lince_mobile_presentation::location::Request>>();
     let person = crate::workflows::person(&world);
     let invitation = nucleus::location::Invitation {
         record_uid: nucleus::new_uid("r"),
@@ -194,7 +194,7 @@ async fn packaged_overview_and_example_are_offline_and_received_invitation_start
     crate::location::open_reference(&mut world, &invitation.reference().unwrap()).unwrap();
     assert!(
         world
-            .resource::<Messages<lince_interface::location::Request>>()
+            .resource::<Messages<lince_mobile_presentation::location::Request>>()
             .is_empty()
     );
     assert!(world.resource::<State>().invitation.is_none());
@@ -249,7 +249,7 @@ fn ordinary_zoom_needs_no_detail_form_and_persisted_offline_mode_is_respected() 
     );
     assert!(
         !world
-            .query::<&lince_interface::controls::Editor>()
+            .query::<&lince_mobile_presentation::controls::Editor>()
             .iter(&world)
             .any(|editor| editor.title.contains("Area detail"))
     );

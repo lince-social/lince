@@ -17,14 +17,14 @@ pub struct Saved {
     pub navigation: crate::navigation::Navigation,
     pub drafts: BTreeMap<String, String>,
     pub documents: BTreeMap<String, String>,
-    pub karma: Option<lince_interface::karma::Draft>,
-    pub frequency: Option<lince_interface::frequency::Draft>,
+    pub karma: Option<lince_mobile_presentation::karma::Draft>,
+    pub frequency: Option<lince_mobile_presentation::frequency::Draft>,
     pub search: String,
     pub sort: usize,
     #[serde(default)]
     pub negative_only: bool,
     #[serde(default)]
-    pub view: Option<lince_interface::queries::ProteinDraft>,
+    pub view: Option<lince_mobile_presentation::queries::ProteinDraft>,
     #[serde(default)]
     pub attachments: BTreeMap<String, Vec<nucleus::message::MessagePart>>,
     pub outbox: BTreeMap<String, crate::record::Prepared>,

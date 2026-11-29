@@ -23,7 +23,7 @@ enum Status {
 struct Job {
     scope: String,
     source: String,
-    receiver: Mutex<mpsc::Receiver<Result<lince_interface::images::Pixels, String>>>,
+    receiver: Mutex<mpsc::Receiver<Result<lince_mobile_presentation::images::Pixels, String>>>,
 }
 
 #[derive(Resource, Default)]
@@ -60,7 +60,7 @@ pub fn request(world: &mut World, source: String) -> Result<(), String> {
     let scope = images.scope.clone();
     let (sender, receiver) = mpsc::sync_channel(1);
     let wake = world
-        .get_resource::<lince_interface::wake::WakeSignal>()
+        .get_resource::<lince_mobile_presentation::wake::WakeSignal>()
         .cloned();
     let requested = source.clone();
     std::thread::Builder::new()
@@ -70,7 +70,9 @@ pub fn request(world: &mut World, source: String) -> Result<(), String> {
                 .enable_all()
                 .build()
                 .map_err(|error| error.to_string())
-                .and_then(|runtime| runtime.block_on(lince_interface::images::load(&requested)));
+                .and_then(|runtime| {
+                    runtime.block_on(lince_mobile_presentation::images::load(&requested))
+                });
             let _ = sender.send(result);
             if let Some(wake) = wake {
                 wake.ring();

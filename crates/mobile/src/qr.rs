@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 
 pub fn show(world: &mut World, parent: Entity, text: &str) {
-    let Ok((width, pixels)) = lince_interface::qr::pixels(text) else {
+    let Ok((width, pixels)) = lince_mobile_presentation::qr::pixels(text) else {
         crate::app::label(
             world,
             parent,

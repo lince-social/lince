@@ -22,7 +22,7 @@ use bevy::{
     prelude::*,
 };
 use engine::location::clock::Instant;
-use lince_interface::map_view::{
+use lince_mobile_presentation::map_view::{
     self,
     data::{
         self, Bounds, Camera, Coordinate, Settings, TileStore,
@@ -237,9 +237,9 @@ struct Canvas;
 pub struct MapPlugin;
 impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(lince_interface::map_navigation::NavigationPlugin);
+        app.add_plugins(lince_mobile_presentation::map_navigation::NavigationPlugin);
         app.init_resource::<State>()
-            .init_resource::<lince_interface::tokens::ThemeSettings>();
+            .init_resource::<lince_mobile_presentation::tokens::ThemeSettings>();
     }
 }
 
@@ -742,12 +742,13 @@ pub fn apply(world: &mut World, intent: Intent) -> Result<(), String> {
             world.resource_mut::<Mobile>().navigation.open(Page::Map);
         }
         Intent::Theme => {
-            let mut theme = world.resource_mut::<lince_interface::tokens::ThemeSettings>();
-            let index = lince_interface::tokens::ColorScheme::ALL
+            let mut theme =
+                world.resource_mut::<lince_mobile_presentation::tokens::ThemeSettings>();
+            let index = lince_mobile_presentation::tokens::ColorScheme::ALL
                 .iter()
                 .position(|scheme| *scheme == theme.scheme)
                 .unwrap_or_default();
-            theme.scheme = lince_interface::tokens::ColorScheme::ALL[(index + 1) % 4];
+            theme.scheme = lince_mobile_presentation::tokens::ColorScheme::ALL[(index + 1) % 4];
         }
         other => {
             let state = &mut *world.resource_mut::<State>();
@@ -975,7 +976,7 @@ fn start_import(world: &mut World) -> Result<(), String> {
 }
 
 fn palette(world: &World) -> Palette {
-    use lince_interface::tokens::{ThemeSettings, Token, TokenOverrides};
+    use lince_mobile_presentation::tokens::{ThemeSettings, Token, TokenOverrides};
     let default = ThemeSettings::default();
     let theme = world.get_resource::<ThemeSettings>().unwrap_or(&default);
     let color = |token| {
@@ -992,7 +993,7 @@ fn palette(world: &World) -> Palette {
 }
 
 fn apply_theme(world: &mut World, root: Entity) {
-    use lince_interface::tokens::{ThemeSettings, Token, TokenOverrides};
+    use lince_mobile_presentation::tokens::{ThemeSettings, Token, TokenOverrides};
     let theme = world
         .get_resource::<ThemeSettings>()
         .cloned()
@@ -1014,7 +1015,7 @@ fn apply_theme(world: &mut World, root: Entity) {
                 .insert(TextColor(resolve(Token::Ink)));
         }
         if let Some(token) = world
-            .get::<lince_interface::style::BackgroundToken>(entity)
+            .get::<lince_mobile_presentation::style::BackgroundToken>(entity)
             .map(|token| token.0)
         {
             world
@@ -1060,13 +1061,15 @@ pub fn render(world: &mut World, _parent: Entity) {
             inset_marker,
             node,
             GlobalZIndex(50),
-            lince_interface::style::background(lince_interface::tokens::Token::Surface),
+            lince_mobile_presentation::style::background(
+                lince_mobile_presentation::tokens::Token::Surface,
+            ),
         ))
         .id();
     if !compact {
         world.entity_mut(owner).insert(modal_marker);
     }
-    let controls = lince_interface::controls::row(world, owner);
+    let controls = lince_mobile_presentation::controls::row(world, owner);
     {
         let mut node = world.get_mut::<Node>(controls).expect("the row has a Node");
         if compact {
@@ -1100,7 +1103,7 @@ pub fn render(world: &mut World, _parent: Entity) {
     ] {
         map_button(world, controls, label, intent);
     }
-    lince_interface::map_navigation::mount(
+    lince_mobile_presentation::map_navigation::mount(
         world,
         controls,
         owner,
@@ -1222,7 +1225,7 @@ pub fn render(world: &mut World, _parent: Entity) {
         .observe(release)
         .observe(click)
         .id();
-    let overlay = lince_interface::controls::column(world, viewport);
+    let overlay = lince_mobile_presentation::controls::column(world, viewport);
     world.entity_mut(overlay).insert((
         Node {
             position_type: PositionType::Absolute,
@@ -1232,7 +1235,7 @@ pub fn render(world: &mut World, _parent: Entity) {
         },
         Pickable::IGNORE,
     ));
-    let controls = lince_interface::controls::row(world, owner);
+    let controls = lince_mobile_presentation::controls::row(world, owner);
     {
         let mut node = world.get_mut::<Node>(controls).expect("the row has a Node");
         if compact {
@@ -1345,8 +1348,9 @@ pub fn maintain(world: &mut World) {
     let scope = world.resource::<State>().scope.clone();
     let bounds = world.resource::<State>().selection;
     let store = world.resource::<State>().store.clone();
-    lince_interface::map_navigation::region(world, owner, bounds, store);
-    let (changed, place) = lince_interface::map_navigation::update(world, owner, point, &scope);
+    lince_mobile_presentation::map_navigation::region(world, owner, bounds, store);
+    let (changed, place) =
+        lince_mobile_presentation::map_navigation::update(world, owner, point, &scope);
     if changed {
         world.resource_mut::<State>().changed = true;
     }
@@ -1469,7 +1473,7 @@ pub fn maintain(world: &mut World) {
     });
     if changed && let Some(store) = store {
         let wake = world
-            .get_resource::<lince_interface::wake::WakeSignal>()
+            .get_resource::<lince_mobile_presentation::wake::WakeSignal>()
             .cloned()
             .map(|wake| Arc::new(move || wake.ring()) as Arc<dyn Fn() + Send + Sync>);
         match Scene::new(store, camera, size, palette, wake) {
@@ -1583,7 +1587,7 @@ fn expire_and_wake(world: &mut World) {
     if world.resource::<State>().next_wake <= Instant::now()
         && let Some(runtime) = runtime(world)
         && let Some(wake) = world
-            .get_resource::<lince_interface::wake::WakeSignal>()
+            .get_resource::<lince_mobile_presentation::wake::WakeSignal>()
             .cloned()
     {
         world.resource_mut::<State>().next_wake = Instant::now() + Duration::from_secs(1);
@@ -1827,8 +1831,8 @@ fn overlays(world: &mut World, owner: Entity) {
     let camera = state.camera;
     let selection = state.selection;
     let picked = state.picked;
-    lince_interface::controls::clear(world, overlay);
-    lince_interface::map_navigation::draw_route(world, owner, overlay, camera, size);
+    lince_mobile_presentation::controls::clear(world, overlay);
+    lince_mobile_presentation::map_navigation::draw_route(world, owner, overlay, camera, size);
     for marker in markers.into_iter().chain(picked.map(|point| Marker {
         record: String::new(),
         point,
@@ -1862,10 +1866,10 @@ fn overlays(world: &mut World, owner: Entity) {
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                lince_interface::style::background(if marker.layer == 2 {
-                    lince_interface::tokens::Token::Accent
+                lince_mobile_presentation::style::background(if marker.layer == 2 {
+                    lince_mobile_presentation::tokens::Token::Accent
                 } else {
-                    lince_interface::tokens::Token::Ink
+                    lince_mobile_presentation::tokens::Token::Ink
                 }),
                 Pickable::IGNORE,
             ))
@@ -1885,7 +1889,9 @@ fn overlays(world: &mut World, owner: Entity) {
                 border: UiRect::all(px(2)),
                 ..default()
             },
-            lince_interface::style::border(lince_interface::tokens::Token::Accent),
+            lince_mobile_presentation::style::border(
+                lince_mobile_presentation::tokens::Token::Accent,
+            ),
             Pickable::IGNORE,
         ));
     }

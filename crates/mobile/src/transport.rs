@@ -9,7 +9,7 @@ use crate::{
     navigation::Page,
 };
 use bevy::prelude::*;
-use lince_interface::{
+use lince_mobile_presentation::{
     controls,
     transfers::{
         self as model,
@@ -285,7 +285,9 @@ pub(crate) fn render(world: &mut World, parent: Entity) {
             ..default()
         },
         GlobalZIndex(60),
-        lince_interface::style::background(lince_interface::tokens::Token::Surface),
+        lince_mobile_presentation::style::background(
+            lince_mobile_presentation::tokens::Token::Surface,
+        ),
     ));
     let status = world.resource::<Mobile>().status.clone();
     let status = app::label(world, panel, &status, 14.0);
@@ -446,9 +448,9 @@ mod tests {
         let trip = nucleus::new_uid("r");
         let mut world = World::new();
         world.init_resource::<Assets<Font>>();
-        world.init_resource::<lince_interface::theme::Typography>();
+        world.init_resource::<lince_mobile_presentation::theme::Typography>();
         world.init_resource::<bevy::input_focus::InputFocus>();
-        world.init_resource::<lince_interface::tokens::ThemeSettings>();
+        world.init_resource::<lince_mobile_presentation::tokens::ThemeSettings>();
         let mut mobile = Mobile::new(directory.path().into());
         mobile.ready = true;
         mobile.identity = crate::session::Identity::Person(person.clone());

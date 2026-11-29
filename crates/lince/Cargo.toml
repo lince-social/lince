@@ -11,24 +11,21 @@ keywords = ["registry", "automation", "self-hosted"]
 
 [features]
 default = ["ui"]
-# Kept so builds that name it still resolve: it selected extras of the interface this program
-# no longer starts, and the interface it starts now has no counterpart.
-stuff = []
 # The handbook's backend (the import, the daily habit helper). The interface's Instinct tools
 # are always part of it.
 instinct = ["cell/instinct"]
-# The native window (Linux: the interface is `lince-next`'s library). Off for a headless server
+# The native window (Linux: the interface is `lince-interface`'s library). Off for a headless server
 # build: `cargo build -p lince --no-default-features`.
-ui = ["dep:lince-next"]
+ui = ["dep:lince-interface"]
 # Park: the same interface as the desktop session (`--park`) and that session inside the
 # running desktop (`--park-nested`). Linux only.
-park = ["dep:lince-next"]
+park = ["dep:lince-interface"]
 facade = ["dep:lince-facade"]
 
 # The interface: one for every mode. Its library opens no Cell of its own here: the product
-# lends it the one it opened (`lince_next::product`).
+# lends it the one it opened (`lince_interface::product`).
 [target.'cfg(target_os = "linux")'.dependencies]
-lince-next = { path = "../next", optional = true }
+lince-interface = { path = "../interface", optional = true }
 
 [dependencies]
 lingua = { workspace = true }

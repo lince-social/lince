@@ -119,7 +119,7 @@ async fn mobile_record_sorts_keep_equal_titles_in_stable_order() {
         query.filter.push(protein::Predicate::QuantityLt(
             nucleus::DecimalValue::parse_inferred("0").unwrap(),
         ));
-        let query = lince_interface::queries::ProteinDraft::from_protein(
+        let query = lince_mobile_presentation::queries::ProteinDraft::from_protein(
             label.into(),
             String::new(),
             query,

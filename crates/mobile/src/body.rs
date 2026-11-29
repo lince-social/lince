@@ -6,7 +6,7 @@
 //   42.
 
 use bevy::prelude::*;
-use lince_interface::theme::{INK, PURPLE, Typography};
+use lince_mobile_presentation::theme::{INK, PURPLE, Typography};
 
 #[derive(Resource)]
 struct Fonts {
@@ -46,7 +46,7 @@ pub fn render(world: &mut World, parent: Entity, source: &str) {
         .char_indices()
         .nth(32_000)
         .map_or(source.len(), |(index, _)| index);
-    let blocks = lince_interface::markup::parse(&source[..end]);
+    let blocks = lince_mobile_presentation::markup::parse(&source[..end]);
     let shortened = end < source.len() || blocks.len() > 256;
     for block in blocks.into_iter().take(256) {
         let links: Vec<_> = block

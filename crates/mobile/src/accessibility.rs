@@ -61,7 +61,8 @@ pub fn publish(world: &mut World) {
                     .unwrap_or_default()
             };
             ("edit", format!("{}: {value}", input.title), password)
-        } else if let Some(input) = world.get::<lince_interface::controls::Editor>(entity) {
+        } else if let Some(input) = world.get::<lince_mobile_presentation::controls::Editor>(entity)
+        {
             let value = if input.secret {
                 String::new()
             } else {
@@ -89,7 +90,7 @@ pub fn publish(world: &mut World) {
                     .get::<bevy::ui_widgets::Button>(parent.parent())
                     .is_some()
                     || world
-                        .get::<lince_interface::controls::Editor>(parent.parent())
+                        .get::<lince_mobile_presentation::controls::Editor>(parent.parent())
                         .is_some()
                     || world.get::<Input>(parent.parent()).is_some()
             }) {
@@ -168,7 +169,7 @@ pub fn activate(world: &mut World, token: u64, action: i32) {
     } else if world.get::<bevy::ui_widgets::Button>(entity).is_some() {
         world.trigger(bevy::ui_widgets::Activate { entity });
     } else if let (Some(editor), Some(text)) = (
-        world.get::<lince_interface::controls::Editor>(entity),
+        world.get::<lince_mobile_presentation::controls::Editor>(entity),
         world.get::<EditableText>(entity),
     ) {
         crate::android::open_shared_editor(

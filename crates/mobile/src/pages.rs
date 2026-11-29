@@ -16,7 +16,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use engine::actions::Action;
-use lince_interface::{
+use lince_mobile_presentation::{
     controls,
     records::{KANBAN_COLUMNS, display},
 };
@@ -40,7 +40,7 @@ pub fn render(world: &mut World, parent: Entity, page: Page) {
         Page::Karma => karma(world, parent),
         Page::Frequency => frequency(world, parent),
         Page::Credits => {
-            for credit in lince_interface::credits::ATTRIBUTIONS {
+            for credit in lince_mobile_presentation::credits::ATTRIBUTIONS {
                 label(world, parent, credit.name, 22.0);
                 label(world, parent, credit.author, 16.0);
                 label(world, parent, credit.license, 14.0);
@@ -773,7 +773,7 @@ fn karma(world: &mut World, parent: Entity) {
         button(world, parent, "Save Karma", Intent::SaveKarma);
     }
     for row in rows(world, "karma") {
-        let Ok(rule) = serde_json::from_value::<lince_interface::karma::Rule>(row) else {
+        let Ok(rule) = serde_json::from_value::<lince_mobile_presentation::karma::Rule>(row) else {
             continue;
         };
         let group = controls::column(world, parent);
@@ -800,7 +800,7 @@ fn karma(world: &mut World, parent: Entity) {
     }
 }
 
-fn karma_scope(draft: &lince_interface::karma::Draft) -> String {
+fn karma_scope(draft: &lince_mobile_presentation::karma::Draft) -> String {
     format!("karma/{}", draft.rule.as_deref().unwrap_or("new"))
 }
 
@@ -809,7 +809,7 @@ pub fn edit_karma(world: &mut World, uid: Option<String>) -> Result<(), String> 
         Some(uid) => {
             let row = app::row(world, "karma", &uid).ok_or("Karma is no longer available")?;
             let rule = serde_json::from_value(row).map_err(|error| error.to_string())?;
-            lince_interface::karma::Draft::from_rule(&rule)
+            lince_mobile_presentation::karma::Draft::from_rule(&rule)
         }
         None => default(),
     };
@@ -882,7 +882,7 @@ fn frequency(world: &mut World, parent: Entity) {
                 16.0,
             );
             let days = controls::row(world, parent);
-            for day in lince_interface::frequency::interval::WEEKDAYS {
+            for day in lince_mobile_presentation::frequency::interval::WEEKDAYS {
                 let title = format!(
                     "{} {}",
                     if draft.weekdays.contains(&day) {
@@ -890,7 +890,7 @@ fn frequency(world: &mut World, parent: Entity) {
                     } else {
                         ""
                     },
-                    lince_interface::frequency::interval::weekday_label(day)
+                    lince_mobile_presentation::frequency::interval::weekday_label(day)
                 );
                 button(world, days, &title, Intent::Weekday(day));
             }
@@ -898,7 +898,8 @@ fn frequency(world: &mut World, parent: Entity) {
         button(world, parent, "Save Frequency", Intent::SaveFrequency);
     }
     for row in rows(world, "frequency") {
-        let Ok(frequency) = serde_json::from_value::<lince_interface::frequency::Frequency>(row)
+        let Ok(frequency) =
+            serde_json::from_value::<lince_mobile_presentation::frequency::Frequency>(row)
         else {
             continue;
         };
@@ -907,7 +908,7 @@ fn frequency(world: &mut World, parent: Entity) {
         label(
             world,
             group,
-            &lince_interface::frequency::schedule(&frequency),
+            &lince_mobile_presentation::frequency::schedule(&frequency),
             16.0,
         );
         button(
@@ -927,7 +928,7 @@ fn frequency(world: &mut World, parent: Entity) {
     }
 }
 
-fn frequency_scope(draft: &lince_interface::frequency::Draft) -> String {
+fn frequency_scope(draft: &lince_mobile_presentation::frequency::Draft) -> String {
     format!("frequency/{}", draft.uid.as_deref().unwrap_or("new"))
 }
 
@@ -937,7 +938,7 @@ pub fn edit_frequency(world: &mut World, uid: Option<String>) -> Result<(), Stri
             let row =
                 app::row(world, "frequency", &uid).ok_or("Frequency is no longer available")?;
             let frequency = serde_json::from_value(row).map_err(|error| error.to_string())?;
-            lince_interface::frequency::Draft::edit(&frequency)
+            lince_mobile_presentation::frequency::Draft::edit(&frequency)
         }
         None => default(),
     };

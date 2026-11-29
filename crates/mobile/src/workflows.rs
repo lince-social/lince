@@ -16,7 +16,7 @@ use crate::{
     navigation::Page,
 };
 use bevy::prelude::*;
-use lince_interface::{
+use lince_mobile_presentation::{
     controls,
     transfers::{self as model, FieldKind, Form, array, text, title},
 };
@@ -65,7 +65,7 @@ pub enum Intent {
     RemovePromise(usize),
     Agreement(u8),
     RefreshAgreement,
-    Configure(lince_interface::karma::transfers::Automation),
+    Configure(lince_mobile_presentation::karma::transfers::Automation),
     PreviewSettlement,
     AcceptSettlement,
     Analyze,
@@ -627,7 +627,8 @@ pub fn apply(world: &mut World, intent: Intent) -> Result<(), String> {
         }
         Intent::Configure(mode) => {
             let row = current(world).ok_or("Select a Transfer")?;
-            let draft = lince_interface::karma::transfers::automation(&row, &person, mode)?;
+            let draft =
+                lince_mobile_presentation::karma::transfers::automation(&row, &person, mode)?;
             app::queue_intent(world, app::Intent::OpenKarmaDraft(draft));
         }
         Intent::RefreshAgreement => {
@@ -640,7 +641,7 @@ pub fn apply(world: &mut World, intent: Intent) -> Result<(), String> {
         }
         Intent::Agreement(level) => {
             let row = current(world).ok_or("Open a Transfer first")?;
-            let snapshot = lince_interface::karma::transfers::snapshot(&row)
+            let snapshot = lince_mobile_presentation::karma::transfers::snapshot(&row)
                 .or_else(|| {
                     serde_json::from_value(world.resource::<State>().karma["state"].clone()).ok()
                 })
@@ -1029,13 +1030,13 @@ pub fn render(world: &mut World, parent: Entity) {
                 world,
                 parent,
                 "Configure reopening Need",
-                Intent::Configure(lince_interface::karma::transfers::Automation::Reopen),
+                Intent::Configure(lince_mobile_presentation::karma::transfers::Automation::Reopen),
             );
             button(
                 world,
                 parent,
                 "Configure repeated Transfer",
-                Intent::Configure(lince_interface::karma::transfers::Automation::Repeat),
+                Intent::Configure(lince_mobile_presentation::karma::transfers::Automation::Repeat),
             );
             discovery::entry(world, parent, Some(&transfer));
             button(

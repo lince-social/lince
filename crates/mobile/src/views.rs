@@ -12,7 +12,7 @@
 
 use crate::app::{Intent, Mobile, button, input, label};
 use bevy::prelude::*;
-use lince_interface::queries::ProteinDraft;
+use lince_mobile_presentation::queries::ProteinDraft;
 
 pub const FIELDS: &[(&str, &str)] = &[
     ("quantity", "Quantity"),
@@ -55,7 +55,7 @@ pub fn query(state: &Mobile, kanban: bool) -> Result<protein::Protein, String> {
         query
             .filter
             .push(protein::Predicate::ConceptIn("task".into()));
-        let columns = &lince_interface::records::KANBAN_COLUMNS;
+        let columns = &lince_mobile_presentation::records::KANBAN_COLUMNS;
         let predicate = |quantity: i32| {
             protein::Predicate::QuantityEq(
                 nucleus::DecimalValue::parse_inferred(&quantity.to_string())

@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use engine::location::clock::Instant;
-use lince_interface::location::{self as ui, Request};
+use lince_mobile_presentation::location::{self as ui, Request};
 use nucleus::location::SourceKind;
 use std::sync::{
     Mutex,
@@ -97,7 +97,7 @@ fn open_panel(world: &mut World, record: &str, transfer: Option<&str>, observer:
             Overlay,
             modal,
             GlobalZIndex(100),
-            BackgroundColor(lince_interface::theme::PAPER),
+            BackgroundColor(lince_mobile_presentation::theme::PAPER),
         ))
         .id();
     crate::app::button(

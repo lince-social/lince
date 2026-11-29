@@ -1,0 +1,341 @@
+//! The tray icon, the window closed to the tray, and one running Lince per data directory.
+//!
+//! What the user gets:
+//!
+//! - **A tray icon** ("Show Lince", "Quit Lince"; a click on it shows Lince) in a run with a
+//!   window of its own inside another desktop. The icon is a `StatusNotifierItem` on the session
+//!   bus, served by a thread of its own that sleeps in D-Bus.
+//! - **Closing the window keeps Lince running** while the tray shows its icon: the window goes
+//!   away and "Show Lince" brings it back. Without a tray (none on this desktop, or its watcher
+//!   left) closing the window ends Lince, as it does for any program.
+//! - **A second launch on the same data directory shows the running one** and ends: the claim of
+//!   `utils::instance` (a lock file and a socket named after the directory, in the user's runtime
+//!   directory), which the product makes before it opens its Cell and hands to the window.
+//! - **The physical session's exit chord** (Ctrl+Alt+Backspace) and a lost window end the run:
+//!   the host's request reaches the Program here (`Stage::take_close_request`), where before it
+//!   only set a flag nothing read.
+//!
+//! Where each part runs: the decision ([`Window`]) lives on the Stage thread, inside the
+//! Program's extension, because hiding and showing are the host's (`Stage::set_host_shown`). The
+//! tray's thread and the instance's listener only send it a [`Message`] through the `Adder`;
+//! "Quit" and a close without a tray end the wait of the main thread, the way "Log out" does.
+//!
+//! How a window is hidden is the host's affair (stage DS-124). The nested host unmaps it only
+//! behind the gate of unvalidated GPU paths; in a normal start it asks the parent desktop to
+//! minimise it, which a desktop without minimised windows ignores: Lince then keeps running
+//! with its window where it was, and "Show Lince" asks for the user's attention.
+
+use std::sync::mpsc;
+use std::time::Duration;
+
+use lince_stage::host::{Host, Shown};
+use lince_stage::stage::Stage;
+
+use crate::adding::Adder;
+
+/// What reaches the window's decision on the Stage thread.
+#[derive(Debug)]
+pub enum Message {
+    /// The run's own facts, once the Stage runs: the sender that ends the main thread's wait, and
+    /// whether this run keeps a tray icon (a window of its own, not a measured or driven run).
+    Start { end: mpsc::Sender<()>, tray: bool },
+    /// The host asked the session to end: its window was closed, or the session's exit chord.
+    Close,
+    /// "Show Lince", a click on the icon, or a second launch; with the activation token the
+    /// desktop gave for the click, when it gave one.
+    Show(Option<String>),
+    /// "Quit Lince".
+    Quit,
+    /// The tray shows the icon, or no longer does.
+    Available(bool),
+}
+
+/// What a message asks of the Stage thread.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Step {
+    Nothing,
+    /// Take the window off the desktop.
+    Hide,
+    /// Bring the window to the user.
+    Show(Option<String>),
+    /// End the run.
+    End,
+}
+
+/// The window's state for closing to the tray, kept by the Program's Stage extension.
+#[derive(Debug, Default)]
+pub struct Window {
+    /// Ends the main thread's wait. `None` until [`Message::Start`]: a close is then ignored, as
+    /// it was before this existed.
+    end: Option<mpsc::Sender<()>>,
+    /// This run keeps a tray icon.
+    tray: bool,
+    /// The tray shows the icon now.
+    available: bool,
+    /// The window was closed to the tray and not shown since.
+    hidden: bool,
+}
+
+impl Window {
+    /// What `message` asks, with the state it leaves.
+    fn decide(&mut self, message: Message) -> Step {
+        match message {
+            Message::Start { end, tray } => {
+                self.end = Some(end);
+                self.tray = tray;
+                Step::Nothing
+            }
+            Message::Close if self.tray && self.available => {
+                self.hidden = true;
+                Step::Hide
+            }
+            Message::Close | Message::Quit => Step::End,
+            Message::Show(token) => {
+                self.hidden = false;
+                Step::Show(token)
+            }
+            Message::Available(available) => {
+                self.available = available;
+                // The icon left while the window is hidden: nothing but a second launch could
+                // show it, so it comes back. (The interface this replaces ended the program
+                // here; nothing is lost by showing it instead.)
+                if !available && self.hidden {
+                    self.hidden = false;
+                    Step::Show(None)
+                } else {
+                    Step::Nothing
+                }
+            }
+        }
+    }
+
+    /// Carries a message out on the Stage thread.
+    pub fn take<H: Host>(&mut self, stage: &mut Stage<H>, message: Message) {
+        match self.decide(message) {
+            Step::Nothing => {}
+            Step::Hide => {
+                // A host with no window to hide (the displays themselves, a window that is
+                // gone): the close ends the run.
+                if stage.set_host_shown(false, None) == Shown::Unsupported {
+                    self.hidden = false;
+                    self.end();
+                }
+            }
+            Step::Show(token) => {
+                let _ = stage.set_host_shown(true, token.as_deref());
+            }
+            Step::End => self.end(),
+        }
+    }
+
+    fn end(&self) {
+        if let Some(end) = &self.end {
+            let _ = end.send(());
+        }
+    }
+}
+
+// ── the tray icon ───────────────────────────────────────────────────────────────────────────
+
+/// The logo as the tray's 32 × 32 pixmap: ARGB32, network byte order.
+fn icon() -> Result<ksni::Icon, image::ImageError> {
+    let logo = image::load_from_memory(include_bytes!("../../../institute/assets/logo/black_in_white.png"))?;
+    let logo = logo.resize(32, 32, image::imageops::FilterType::Lanczos3).into_rgba8();
+    let data = logo.pixels().flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
+    Ok(ksni::Icon { width: logo.width() as i32, height: logo.height() as i32, data })
+}
+
+/// The `StatusNotifierItem`.
+struct Item {
+    adder: Adder,
+    icon: ksni::Icon,
+}
+
+impl Item {
+    /// Shows Lince, with the activation token of the click that asked when the tray gave one.
+    fn show(&self) {
+        let _ = self.adder.window(Message::Show(ksni::current_xdg_activation_token()));
+    }
+}
+
+impl ksni::Tray for Item {
+    fn id(&self) -> String {
+        "lince".into()
+    }
+
+    fn title(&self) -> String {
+        "Lince".into()
+    }
+
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        vec![self.icon.clone()]
+    }
+
+    fn activate(&mut self, _x: i32, _y: i32) {
+        self.show();
+    }
+
+    fn watcher_online(&self) {
+        let _ = self.adder.window(Message::Available(true));
+    }
+
+    fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+        let _ = self.adder.window(Message::Available(false));
+        // Keep the service: the watcher may come back (a restarted bar).
+        true
+    }
+
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        vec![
+            ksni::menu::StandardItem { label: "Show Lince".into(), activate: Box::new(|item: &mut Self| item.show()), ..Default::default() }.into(),
+            ksni::menu::StandardItem {
+                label: "Quit Lince".into(),
+                activate: Box::new(|item: &mut Self| {
+                    let _ = item.adder.window(Message::Quit);
+                }),
+                ..Default::default()
+            }
+            .into(),
+        ]
+    }
+}
+
+/// The tray's service while the run lasts; dropping it takes the icon away.
+#[derive(Debug)]
+pub struct Tray {
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Starts the tray icon on a thread of its own; `adder` reaches the window's decision. The
+/// decision hears [`Message::Available`] once the tray shows the icon, or that it never will.
+pub fn start(adder: Adder) -> Option<Tray> {
+    let unavailable = |adder: &Adder, why: &dyn std::fmt::Display| {
+        eprintln!("lince-interface: no tray icon, closing the window ends Lince: {why}");
+        let _ = adder.window(Message::Available(false));
+    };
+    let icon = match icon() {
+        Ok(icon) => icon,
+        Err(e) => {
+            unavailable(&adder, &e);
+            return None;
+        }
+    };
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let thread_adder = adder.clone();
+    let spawned = std::thread::Builder::new().name("tray".into()).stack_size(1 << 20).spawn(move || {
+        let adder = thread_adder;
+        // The bus connection's own runtime: one thread, asleep in the bus's socket.
+        let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(e) => return unavailable(&adder, &e),
+        };
+        runtime.block_on(async move {
+            use ksni::TrayMethods;
+            match (Item { adder: adder.clone(), icon }).spawn().await {
+                Ok(handle) => {
+                    let _ = adder.window(Message::Available(true));
+                    // Until the run ends (or the handle is dropped with it).
+                    let _ = stopped.await;
+                    let _ = tokio::time::timeout(Duration::from_secs(1), handle.shutdown()).await;
+                }
+                Err(e) => unavailable(&adder, &format_args!("{e:?}")),
+            }
+        });
+    });
+    match spawned {
+        Ok(join) => Some(Tray { stop: Some(stop), join: Some(join) }),
+        Err(e) => {
+            unavailable(&adder, &e);
+            None
+        }
+    }
+}
+
+impl Drop for Tray {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+// ── one running Lince per data directory ────────────────────────────────────────────────────
+
+/// What claiming the data directory found, for a run with a window of its own: this run owns it,
+/// or the Lince that owns it was asked to show its window. The mechanism is `utils::instance`,
+/// which the product and its window-less commands claim through too.
+pub use utils::instance::{Claim, Instance, claim};
+
+/// Gives a claim's listener the way to the Stage thread: a second launch shows this Lince. A
+/// request that came before goes now.
+pub fn attach(instance: &Instance, adder: Adder) {
+    instance.on_show(move || {
+        let _ = adder.window(Message::Show(None));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn started(tray: bool) -> (Window, mpsc::Receiver<()>) {
+        let (end, ended) = mpsc::channel();
+        let mut window = Window::default();
+        assert_eq!(window.decide(Message::Start { end, tray }), Step::Nothing);
+        (window, ended)
+    }
+
+    #[test]
+    fn a_close_hides_the_window_only_while_the_tray_shows_the_icon() {
+        // No tray in this run: a close ends it.
+        let (mut window, _ended) = started(false);
+        assert_eq!(window.decide(Message::Available(true)), Step::Nothing);
+        assert_eq!(window.decide(Message::Close), Step::End);
+        // A tray that never came: the same.
+        let (mut window, _ended) = started(true);
+        assert_eq!(window.decide(Message::Close), Step::End);
+        assert_eq!(window.decide(Message::Available(false)), Step::Nothing);
+        assert_eq!(window.decide(Message::Close), Step::End);
+        // With the icon shown, the window goes to the tray and comes back.
+        assert_eq!(window.decide(Message::Available(true)), Step::Nothing);
+        assert_eq!(window.decide(Message::Close), Step::Hide);
+        assert!(window.hidden);
+        assert_eq!(window.decide(Message::Show(Some("token".into()))), Step::Show(Some("token".into())));
+        assert!(!window.hidden);
+        assert_eq!(window.decide(Message::Quit), Step::End);
+    }
+
+    #[test]
+    fn a_tray_that_leaves_brings_a_hidden_window_back() {
+        let (mut window, _ended) = started(true);
+        window.decide(Message::Available(true));
+        assert_eq!(window.decide(Message::Close), Step::Hide);
+        assert_eq!(window.decide(Message::Available(false)), Step::Show(None));
+        // Shown again, and with no tray the next close ends the run.
+        assert_eq!(window.decide(Message::Available(false)), Step::Nothing);
+        assert_eq!(window.decide(Message::Close), Step::End);
+        // The tray came back: closing hides again.
+        window.decide(Message::Available(true));
+        assert_eq!(window.decide(Message::Close), Step::Hide);
+    }
+
+    #[test]
+    fn the_end_reaches_the_main_threads_wait_and_nothing_does_before_the_start() {
+        let window = Window::default();
+        window.end();
+        let (window, ended) = started(false);
+        window.end();
+        assert!(ended.try_recv().is_ok());
+    }
+
+    #[test]
+    fn the_logo_is_a_pixmap_of_at_most_32_by_32() {
+        let icon = icon().expect("the logo decodes");
+        assert!(icon.width > 0 && icon.width <= 32 && icon.height > 0 && icon.height <= 32);
+        assert_eq!(icon.data.len(), (icon.width * icon.height * 4) as usize);
+    }
+}

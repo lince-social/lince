@@ -14,7 +14,7 @@ members = [
     "crates/sensei",
     "crates/geist",
     "crates/practice",
-    "crates/interface",
+    "crates/mobile-presentation",
     "crates/host",
     "crates/instrumentation",
     "crates/wgsl",
@@ -43,7 +43,7 @@ members = [
     "crates/dynamics",
     "crates/dynamics/rooms",
     "crates/compositor",
-    "crates/next",
+    "crates/interface",
     "crates/journal",
     "crates/scene",
     "crates/components",
@@ -76,11 +76,11 @@ members = [
 ]
 
 # `cargo build` / `cargo run` operate on `default-members` (the lince binary),
-# which pulls the Cell runtime always and the interface (`lince-next`'s library)
+# which pulls the Cell runtime always and the interface (`lince-interface`'s library)
 # behind the default `ui` feature. The interface links Wayland/Vulkan system libs,
 # so a UI build wants `nix develop .#interface`; `cargo build -p lince
 # --no-default-features` is the headless server binary. Core crates are checked
-# with `-p`. `crates/interface` is the mobile app's presentation, not a desktop one.
+# with `-p`. `crates/mobile-presentation` is the mobile app's presentation.
 default-members = ["crates/lince"]
 
 [workspace.package]
@@ -97,7 +97,7 @@ tnil = "=0.1.3"
 utils = { version = "=0.8.0", path = "crates/utils", package = "lince-utils" }
 cell = { version = "=0.8.0", path = "crates/cell", package = "lince-cell" }
 simulation = { version = "=0.8.0", path = "crates/simulation", package = "lince-simulation" }
-lince-interface ={ version = "=0.8.0", path = "crates/interface", default-features = false }
+lince-mobile-presentation = { version = "=0.8.0", path = "crates/mobile-presentation", default-features = false }
 lince-host = { version = "=0.8.0", path = "crates/host" }
 lince-instrumentation = { version = "=0.8.0", path = "crates/instrumentation" }
 lince-wgsl = { version = "=0.8.0", path = "crates/wgsl", default-features = false }
@@ -280,10 +280,10 @@ opt-level = 2
 [profile.dev.package.sonora-aec3]
 opt-level = 2
 
-# The new interface core's physics and text shaping run on every frame, so development builds
-# optimise them too: at opt-level 0 a debug run of lince-next cannot step 1,000 cards at 120 Hz.
+# The interface core's physics and text shaping run on every frame, so development builds
+# optimise them too: at opt-level 0 a debug run of lince-interface cannot step 1,000 cards at 120 Hz.
 # The third-party crates compile once; the Program's measured builds raise all of these to 3
-# (crates/next/scripts/build-measure.sh).
+# (crates/interface/scripts/build-measure.sh).
 [profile.dev.package.lince-dynamics]
 opt-level = 2
 
@@ -320,7 +320,7 @@ opt-level = 2
 [profile.dev.package.zeno]
 opt-level = 2
 
-# Iteration profile for the new interface core: optimised, no link-time optimisation.
+# Iteration profile for the interface core: optimised, no link-time optimisation.
 [profile.fast]
 inherits = "release"
 lto = false

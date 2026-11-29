@@ -31,56 +31,6 @@ mod workspace;
 
 type Result<T> = std::result::Result<T, String>;
 
-#[cfg(target_os = "linux")]
-fn file_sha256(path: &std::path::Path) -> Result<String> {
-    use std::io::Read;
-
-    use sha2::{Digest, Sha256};
-    if fs::metadata(path).map_err(|error| error.to_string())?.len() >= 8 * 1024 * 1024 {
-        match Command::new(env::var_os("LINCE_SHA256SUM").unwrap_or_else(|| "sha256sum".into()))
-            .arg("--")
-            .arg(path)
-            .output()
-        {
-            Ok(output) => {
-                let hash = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
-                let hash = hash
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .trim_start_matches('\\');
-                if output.status.success()
-                    && hash.len() == 64
-                    && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-                {
-                    return Ok(hash.to_ascii_lowercase());
-                }
-                return Err(format!(
-                    "Cannot hash {}: {}",
-                    path.display(),
-                    String::from_utf8_lossy(&output.stderr)
-                ));
-            }
-            Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => {}
-            Err(failure) => return Err(failure.to_string()),
-        }
-    }
-    let mut file = fs::File::open(path).map_err(|error| error.to_string())?;
-    let mut hash = Sha256::new();
-    let mut buffer = [0; 65536];
-    loop {
-        let count = file.read(&mut buffer).map_err(|error| error.to_string())?;
-        if count == 0 {
-            return Ok(hash
-                .finalize()
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect());
-        }
-        hash.update(&buffer[..count]);
-    }
-}
-
 fn main() {
     if let Err(error) = dispatch() {
         eprintln!("{error}");
@@ -429,7 +379,7 @@ fn checked(command: &mut Command) -> Result<()> {
     }
 }
 
-/// The interface's cases, by the driver (`lince-next drive --suite`): the bundled cases of the
+/// The interface's cases, by the driver (`lince-interface drive --suite`): the bundled cases of the
 /// selection, the mandatory Protein case first, each in a process of its own on a temporary data
 /// directory and Cell, on the Stage's null host (no GPU, no window).
 fn test_interface(selection: &str) -> Result<()> {
@@ -437,7 +387,7 @@ fn test_interface(selection: &str) -> Result<()> {
         "run",
         "--locked",
         "-p",
-        "lince-next",
+        "lince-interface",
         "--",
         "drive",
         "--suite",
@@ -468,7 +418,7 @@ fn check_instinct() -> Result<()> {
             "test",
             "--locked",
             "--package",
-            "lince-interface",
+            "lince-mobile-presentation",
             "--no-default-features",
             "--test",
             "practice",

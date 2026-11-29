@@ -4,7 +4,7 @@
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 59.
 
 use bevy::prelude::*;
-use lince_interface::visibility as ui;
+use lince_mobile_presentation::visibility as ui;
 use nucleus::visibility::Data;
 
 pub struct VisibilityPlugin;
@@ -40,7 +40,7 @@ pub fn open(world: &mut World, record: &str, data: Data) {
             Overlay,
             modal,
             GlobalZIndex(100),
-            BackgroundColor(lince_interface::theme::PAPER),
+            BackgroundColor(lince_mobile_presentation::theme::PAPER),
         ))
         .id();
     crate::app::button(
@@ -116,7 +116,9 @@ mod tests {
     #[test]
     fn record_visibility_uses_shared_radius_rules_and_discards_closed_editor_replies() {
         let mut world = World::new();
-        world.insert_resource(lince_interface::theme::Typography(Handle::default()));
+        world.insert_resource(lince_mobile_presentation::theme::Typography(
+            Handle::default(),
+        ));
         world.init_resource::<Messages<ui::Request>>();
         let record = nucleus::new_uid("r");
         open(&mut world, &record, Data::Place);
@@ -143,7 +145,7 @@ mod tests {
         );
         activate(&mut world, "Add inclusion");
         let editor = world
-            .query::<(Entity, &lince_interface::controls::Editor)>()
+            .query::<(Entity, &lince_mobile_presentation::controls::Editor)>()
             .iter(&world)
             .find(|(_, editor)| editor.title.contains("radius"))
             .unwrap()
@@ -165,7 +167,7 @@ mod tests {
         assert!(close(&mut world));
         assert!(
             world
-                .get::<lince_interface::controls::Editor>(editor)
+                .get::<lince_mobile_presentation::controls::Editor>(editor)
                 .is_none()
         );
         let other = nucleus::new_uid("r");
@@ -187,7 +189,7 @@ mod tests {
         assert_eq!(selected.data, Data::LiveLocation);
         assert!(
             world
-                .query::<&lince_interface::controls::Editor>()
+                .query::<&lince_mobile_presentation::controls::Editor>()
                 .iter(&world)
                 .next()
                 .is_none()

@@ -1,48 +1,179 @@
 [package]
 name = "lince-interface"
-version = { workspace = true }
-edition = { workspace = true }
-rust-version = "1.95"
-license = { workspace = true }
-repository = { workspace = true }
-homepage = { workspace = true }
-description = "The Lince mobile app's presentation: Bevy UI primitives, theme and presentation models."
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Lince's interface: the Stage, Content, Dynamics and the backend in one process."
 
-# The features the mobile app (`crates/mobile`) uses. The desktop interface is `lince-next`.
-[features]
-default = ["ui"]
-ui = ["lince-host/ui", "lince-presentation-models/tokens-ui", "dep:bevy", "dep:fontique", "dep:tokio", "dep:nucleus", "dep:chrono", "dep:accesskit", "dep:parley", "bevy/bevy_picking"]
-models = ["lince-presentation-models/models"]
-map-presentation = ["ui", "models", "dep:lince-map", "bevy/bevy_render", "bevy/bevy_core_pipeline", "bevy/bevy_ui_render"]
-images = ["dep:image", "dep:reqwest", "dep:base64"]
+# The interface as a library: what the product (`crates/lince`) starts (`lince_interface::product`),
+# and the development program's whole run (`lince_interface::development`).
+[lib]
+name = "lince_interface"
+path = "src/lib.rs"
 
-[dependencies]
-lince-host = { workspace = true, features = ["layout"] }
-lince-presentation-models = { workspace = true, features = ["tokens"] }
-lince-i18n = { workspace = true }
-lince-ithkuil = { workspace = true }
-lince-practice = { workspace = true }
-accesskit = { version = "=0.24.1", optional = true }
-parley = { version = "=0.11.1", default-features = false, features = ["std", "accesskit"], optional = true }
-bevy = { version = "=0.20.1", default-features = false, features = ["std", "bevy_asset", "bevy_text", "bevy_ui", "bevy_ui_widgets", "bevy_input_focus"], optional = true }
-fontique = { version = "=0.11.1", default-features = false, optional = true }
-tokio = { optional = true, version = "1.53.1", default-features = false, features = ["rt", "time"] }
-serde = { workspace = true }
-serde_json = { workspace = true, features = ["float_roundtrip"] }
-nucleus = { workspace = true, optional = true }
-chrono = { workspace = true, optional = true }
-image = { optional = true, workspace = true }
-reqwest = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
-lince-map = { workspace = true, optional = true }
+# The development program: `main` alone, over the library.
+[[bin]]
+name = "lince-interface"
+path = "src/main.rs"
 
-[dev-dependencies]
-bevy = { version = "=0.20.1", default-features = false, features = ["bevy_clipboard"] }
-tempfile = "=3.27.0"
-tokio = { version = "1.53.1", features = ["macros", "net", "io-util", "rt-multi-thread"] }
+# Render's DR-79: the driver settings set in a one-threaded process and kept out of launched
+# programs; its own `main`, since `set_for_process` refuses while libtest's threads run.
+[[test]]
+name = "driver_env"
+path = "tests/driver_env.rs"
+harness = false
+
+# P-66 and P-67: a capability the session gives the program is never passed on, and launched
+# programs start at the process's base priority; its own `main`, one-threaded, since the kernel
+# refuses a user namespace (the test's stand-in for the NixOS wrapper) to a process with threads.
+[[test]]
+name = "children"
+path = "tests/children.rs"
+harness = false
 
 [build-dependencies]
-sensei = { workspace = true }
+cc = "1.2"
+
+[dependencies]
+# The saved scene and its journal.
+lince-scene = { path = "../scene" }
+lince-journal = { path = "../journal" }
+# The backend, in process (as today's program runs it).
+cell = { workspace = true }
+engine = { workspace = true }
+nucleus = { workspace = true }
+protein = { workspace = true }
+store = { workspace = true }
+# Karma's Simulation service for Life's preview runs (P-76): installed into the engine at start.
+simulation = { workspace = true }
+# The terminal's sessions are spawned by the adapter's terminal module (`terminal`).
+transport = { workspace = true, features = ["terminal"] }
+utils = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+serde_json = { workspace = true }
+serde.workspace = true
+toml.workspace = true
+# The core: the Stage, Content and the rings between them.
+lince-content = { path = "../content" }
+lince-stage = { path = "../stage" }
+lince-wire = { path = "../wire" }
+lince-dynamics = { path = "../dynamics" }
+# A spatial workspace's World from its saved records (P-47): the records' conversion and changes.
+lince-world = { path = "../world" }
+# The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
+lince-components = { path = "../components" }
+# The workspace's tools as ordinary elements; the default elements a workspace starts with.
+lince-tools-workspace = { path = "../tools-workspace" }
+# The boards, and the typed contract of their queries and actions the adapter answers.
+lince-tools-boards = { path = "../tools-boards" }
+# The shapes of tools hosted in other tools' views (P-74): the Program adapts the providers into
+# them and installs them with `World::set_ext`.
+lince-tool-hosts = { path = "../tool-hosts" }
+# The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
+# and actions the adapter answers.
+lince-tools-life = { path = "../tools-life" }
+# What reads Karma's rule language and the Frequency form for Life's adapter (`adapter/life/`): the
+# renderer-independent view models, used as they are.
+lince-presentation-models = { workspace = true, features = ["models"] }
+# The firmware project, serial ports and device setup behind the Karma Castle's Ailuros steps.
+lince-ailuros = { workspace = true }
+# The Trust Castle, and the typed contract of the runs the adapter answers.
+lince-tools-trust = { path = "../tools-trust" }
+# Instinct: the handbook reader, the handbook import and the daily habit helper.
+lince-tools-instinct = { path = "../tools-instinct" }
+# The tools that explain the running program (Information, Inspection, the influence report, the
+# Source view), and the typed contract of their queries and actions the adapter answers.
+lince-tools-insight = { path = "../tools-insight" }
+lince-tools-spaces = { path = "../tools-spaces" }
+lince-tools-sync = { path = "../tools-sync" }
+schemars.workspace = true
+lince-tools-fiote = { path = "../tools-fiote" }
+lince-hand-input = { path = "../hand-input" }
+lince-tools-media = { path = "../tools-media" }
+lince-map = { path = "../map", default-features = false, features = ["software"] }
+futures.workspace = true
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+lince-controls = { path = "../controls" }
+glam = "=0.30.10"
+gltf = { version = "=1.4.1", default-features = false, features = ["names", "utils"] }
+lince-av = { path = "../av", features = ["device"] }
+lince-media = { workspace = true, features = ["native"] }
+async-io = "=2.6.0"
+base64.workspace = true
+hound = "=3.5.1"
+tempfile = "=3.27.0"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
+lince-i18n.workspace = true
+lince-ithkuil.workspace = true
+# The Record tools (a Record's full view, the Extension Editor), and the typed contract of their
+# queries and actions the adapter answers.
+lince-tools-records = { path = "../tools-records" }
+# The file tools (the file explorer, the Operation Sand, the Command Castle, the document viewer),
+# and the typed contract of the runs the adapter carries out.
+lince-tools-files = { path = "../tools-files" }
+lince-tools-sands = { path = "../tools-sands" }
+lince-tools-ide = { path = "../tools-ide" }
+# The Park desktop's settings editors (focus, keyboard, pointer, Overview, gestures, touch and
+# tablets, external commands, session programs, displays), hosted by the Customization page.
+lince-tools-desktop = { path = "../tools-desktop" }
+# Folders as capabilities, listings, path search, changes of files and watching, for the file
+# tools' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
+lince-editor = { path = "../editor" }
+# PDF and EPUB pages for the document viewer's runs (`adapter/files.rs`), and their strips as PNG
+# pictures for Content.
+lince-document = { path = "../document" }
+# Media references as the backend holds them: read for a source's preview (`adapter/insight.rs`).
+lince-resources = { workspace = true }
+image = { workspace = true }
+# The tray icon (`tray`): a StatusNotifierItem on the session bus.
+ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
+# Other programs' windows: the Wayland server, run inside the Stage's loop.
+lince-compositor = { path = "../compositor" }
+# Each calibrated projector is an ordinary xdg-shell client with opaque shared-memory buffers.
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+# The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
+lince-host-drm = { path = "../host-drm" }
+# Thread priorities (P-28): nice values per thread, without unsafe code.
+rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event"] }
+# `SCHED_RESET_ON_FORK` on raised threads (P-67): `sched_setscheduler`, which rustix does not wrap.
+libc = "=0.2.191"
+# The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
+accesskit = "=0.24.1"
+accesskit_unix = "=0.22.1"
+# Rows as Content's store takes them.
+smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
+# Wait-free rings between the program's threads.
+rtrb = "=0.3.5"
+# The shortcut bindings file (`interface.lingua`): one Record and its Extension, read and written
+# as the product writes it.
+lingua = { workspace = true }
+# The cursor theme's arrow for hosts with a cursor plane (XCursor files and theme inheritance).
+xcursor = "=0.3.11"
+# The lesson engine (P-50): the handbook's practice declaration and the reviewed runner.
+lince-practice = { workspace = true }
+# The local date and the next local midnight for the boards' calendars (P-69), as the backend's
+# crates read local time.
+chrono = { workspace = true }
+# The memory audit's comparison (P-58): the Rust heap on jemalloc, which gives freed memory back by
+# itself after a decay, with a background purge (`--features jemalloc`; its statistics through the
+# sys crate's `mallctl`).
+tikv-jemallocator = { version = "=0.5.4", optional = true }
+tikv-jemalloc-sys = { version = "=0.5.4", optional = true, features = ["stats"] }
+# The memory audit (P-57): SQLite's own count of the heap it holds (the backend's databases), as
+# the store links it.
+libsqlite3-sys = { version = "=0.40.0", default-features = false }
+
+[features]
+# The memory audit's counting allocator (P-57): the live heap by the thread that allocated it, in
+# the run record's audits. An audit build only (a header per allocation).
+heap-audit = []
+# The Rust heap on jemalloc instead of glibc's allocator (P-58's comparison; not with heap-audit).
+jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
+
+[dev-dependencies]
+tempfile = "=3.27.0"
 
 [lints]
 workspace = true

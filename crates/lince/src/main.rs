@@ -22,14 +22,14 @@ use std::{env, io::Error, net::SocketAddr, path::PathBuf};
 use utils::desktop_setup::{read_staged_setup, remove_staged_setup};
 use utils::logging::{init, set_quiet};
 
-// The interface is one, for the window and for Park: `lince-next`'s library, Linux only. It works
-// on this program's data directory and on the Cell this program opens (`lince_next::product`).
+// The interface is one, for the window and for Park: `lince-interface`'s library, Linux only. It works
+// on this program's data directory and on the Cell this program opens (`lince_interface::product`).
 
 /// The Laboratory's driver: the interface's cases, each in a process of its own on a temporary
 /// data directory and Cell, never this program's. `arguments` are the driver's own.
 #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
 fn drive(arguments: Vec<String>) -> Result<(), Error> {
-    if lince_next::product::drive(arguments) == std::process::ExitCode::SUCCESS {
+    if lince_interface::product::drive(arguments) == std::process::ExitCode::SUCCESS {
         Ok(())
     } else {
         std::process::exit(1)
@@ -169,8 +169,8 @@ fn main() -> Result<(), Error> {
     // raised here.
     #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
     let backend_priority = if !server_mode && !admin::is_command(&args) {
-        lince_next::product::start_of_process();
-        Some(lince_next::product::backend_priority())
+        lince_interface::product::start_of_process();
+        Some(lince_interface::product::backend_priority())
     } else {
         None
     };
@@ -376,7 +376,7 @@ fn main() -> Result<(), Error> {
     // here, as it was opened here.
     #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
     {
-        use lince_next::product::{Interface, Mode};
+        use lince_interface::product::{Interface, Mode};
         let data_dir = utils::config::lince_data_dir()
             .expect("the data directory was resolved before opening the Cell");
         let number = |flag: &str| {
@@ -397,7 +397,7 @@ fn main() -> Result<(), Error> {
                 tray: !has_arg(&args, "--no-tray"),
             }
         };
-        let ended = lince_next::product::run(Interface {
+        let ended = lince_interface::product::run(Interface {
             data_dir: data_dir.clone(),
             runtime: runtime.handle().clone(),
             cell: cell.runtime().clone(),
@@ -441,12 +441,12 @@ fn main() -> Result<(), Error> {
             eprintln!("{message}");
             drop(journal);
             drop(instance);
-            return Err(lince_next::product::restart(&executable));
+            return Err(lince_interface::product::restart(&executable));
         }
         drop(instance);
         if information.ready_to_restart() {
             let executable = information.state.borrow().executable.clone();
-            return Err(lince_next::product::restart(&executable));
+            return Err(lince_interface::product::restart(&executable));
         }
     }
     Ok(())

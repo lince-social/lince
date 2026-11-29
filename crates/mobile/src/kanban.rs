@@ -24,7 +24,7 @@ pub fn changes(
     state: &crate::app::Mobile,
     column: usize,
 ) -> Result<engine::area_transition::RecordChanges, String> {
-    let (_, _, quantity) = lince_interface::records::KANBAN_COLUMNS
+    let (_, _, quantity) = lince_mobile_presentation::records::KANBAN_COLUMNS
         .get(column)
         .ok_or("Choose a column")?;
     let scope = format!("kanban/{column}");
@@ -53,7 +53,8 @@ pub fn changes(
 pub fn settings(world: &mut World, parent: Entity) {
     use crate::app::{Intent, Mobile, button, input, label};
     let column = world.resource::<Mobile>().kanban_column;
-    let Some((title, _, quantity)) = lince_interface::records::KANBAN_COLUMNS.get(column) else {
+    let Some((title, _, quantity)) = lince_mobile_presentation::records::KANBAN_COLUMNS.get(column)
+    else {
         return;
     };
     button(

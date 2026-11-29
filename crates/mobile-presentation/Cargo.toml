@@ -1,0 +1,48 @@
+[package]
+name = "lince-mobile-presentation"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = "1.95"
+license = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+description = "The Lince mobile app's presentation: Bevy UI primitives, theme and presentation models."
+
+# The features the mobile app (`crates/mobile`) uses. The desktop interface is `lince-interface`.
+[features]
+default = ["ui"]
+ui = ["lince-host/ui", "lince-presentation-models/tokens-ui", "dep:bevy", "dep:fontique", "dep:tokio", "dep:nucleus", "dep:chrono", "dep:accesskit", "dep:parley", "bevy/bevy_picking"]
+models = ["lince-presentation-models/models"]
+map-presentation = ["ui", "models", "dep:lince-map", "bevy/bevy_render", "bevy/bevy_core_pipeline", "bevy/bevy_ui_render"]
+images = ["dep:image", "dep:reqwest", "dep:base64"]
+
+[dependencies]
+lince-host = { workspace = true, features = ["layout"] }
+lince-presentation-models = { workspace = true, features = ["tokens"] }
+lince-i18n = { workspace = true }
+lince-ithkuil = { workspace = true }
+lince-practice = { workspace = true }
+accesskit = { version = "=0.24.1", optional = true }
+parley = { version = "=0.11.1", default-features = false, features = ["std", "accesskit"], optional = true }
+bevy = { version = "=0.20.1", default-features = false, features = ["std", "bevy_asset", "bevy_text", "bevy_ui", "bevy_ui_widgets", "bevy_input_focus"], optional = true }
+fontique = { version = "=0.11.1", default-features = false, optional = true }
+tokio = { optional = true, version = "1.53.1", default-features = false, features = ["rt", "time"] }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+nucleus = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+image = { optional = true, workspace = true }
+reqwest = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+lince-map = { workspace = true, optional = true }
+
+[dev-dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = ["bevy_clipboard"] }
+tempfile = "=3.27.0"
+tokio = { version = "1.53.1", features = ["macros", "net", "io-util", "rt-multi-thread"] }
+
+[build-dependencies]
+sensei = { workspace = true }
+
+[lints]
+workspace = true

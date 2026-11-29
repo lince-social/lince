@@ -7,7 +7,7 @@ use crate::app::{Intent, Mobile, button, input, label};
 use crate::navigation::Page;
 use bevy::prelude::*;
 use engine::actions::Action;
-use lince_interface::records::display;
+use lince_mobile_presentation::records::display;
 use serde_json::Value;
 
 fn rows(world: &World, topic: &str) -> Vec<Value> {
@@ -58,9 +58,30 @@ pub fn render(world: &mut World, parent: Entity) {
                 "Enrollment shares Records. Person Role grants stay local to each device. Assign an existing Role here to authorize a Person on this device.",
                 16.0,
             );
-            input(world, parent, "local-role", "person", "Person (@slug or Record ID)", "", false);
-            input(world, parent, "local-role", "role", "Existing local Role", "", false);
-            button(world, parent, "Review local Role assignment", Intent::AssignLocalRole);
+            input(
+                world,
+                parent,
+                "local-role",
+                "person",
+                "Person (@slug or Record ID)",
+                "",
+                false,
+            );
+            input(
+                world,
+                parent,
+                "local-role",
+                "role",
+                "Existing local Role",
+                "",
+                false,
+            );
+            button(
+                world,
+                parent,
+                "Review local Role assignment",
+                Intent::AssignLocalRole,
+            );
         }
         crate::session::Identity::Locked => {
             login(world, parent);
@@ -171,7 +192,7 @@ pub fn render(world: &mut World, parent: Entity) {
         label(
             world,
             parent,
-            &lince_interface::organ::delivery_label(cell),
+            &lince_mobile_presentation::organ::delivery_label(cell),
             16.0,
         );
         if let Some(checkpoint) = cell["delivery"]["covered_seq"].as_i64() {
@@ -199,7 +220,7 @@ pub fn render(world: &mut World, parent: Entity) {
     label(
         world,
         parent,
-        &lince_interface::organ::peer_network_label(&status["peer_network"]),
+        &lince_mobile_presentation::organ::peer_network_label(&status["peer_network"]),
         14.0,
     );
     label(

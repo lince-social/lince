@@ -77,15 +77,15 @@ pub fn run(directory: std::path::PathBuf) {
         })
         .add_plugins(plugins)
         .add_plugins((
-            lince_interface::theme::TypographyPlugin,
-            lince_interface::controls::editing::TextEditingPlugin,
+            lince_mobile_presentation::theme::TypographyPlugin,
+            lince_mobile_presentation::controls::editing::TextEditingPlugin,
             bevy::input_focus::tab_navigation::TabNavigationPlugin,
             app::MobilePlugin,
             location::LocationPlugin,
             visibility::VisibilityPlugin,
             scroll::ScrollPlugin,
             kanban::KanbanPlugin,
-            lince_interface::map_view::MapRendererPlugin,
+            lince_mobile_presentation::map_view::MapRendererPlugin,
             map::MapPlugin,
         ))
         .run();

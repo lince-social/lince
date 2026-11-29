@@ -30,7 +30,7 @@ use std::{
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static EDITOR: Mutex<Option<(u64, String, String)>> = Mutex::new(None);
 static EVENTS: Mutex<VecDeque<Event>> = Mutex::new(VecDeque::new());
-static WAKE: OnceLock<lince_interface::wake::WakeSignal> = OnceLock::new();
+static WAKE: OnceLock<lince_mobile_presentation::wake::WakeSignal> = OnceLock::new();
 static DECODING: AtomicBool = AtomicBool::new(false);
 static FILE_CHOICE: Mutex<Option<(u64, String, String)>> = Mutex::new(None);
 
@@ -483,7 +483,7 @@ fn initialize_tls() -> Result<(), String> {
     })
 }
 
-pub fn wake(signal: lince_interface::wake::WakeSignal) {
+pub fn wake(signal: lince_mobile_presentation::wake::WakeSignal) {
     let _ = WAKE.set(signal);
 }
 
@@ -555,7 +555,7 @@ pub fn edit(
     event: On<PointerClick>,
     inputs: Query<(
         Option<&crate::app::Input>,
-        Option<&lince_interface::controls::Editor>,
+        Option<&lince_mobile_presentation::controls::Editor>,
         &EditableText,
     )>,
     gesture: Res<crate::scroll::Gesture>,
@@ -576,7 +576,7 @@ pub fn edit(
 
 pub fn open_shared_editor(
     entity: Entity,
-    editor: &lince_interface::controls::Editor,
+    editor: &lince_mobile_presentation::controls::Editor,
     text: &EditableText,
     scope: &str,
 ) {
@@ -724,7 +724,7 @@ pub fn receive(world: &mut World) {
                     .map(Entity::from_bits)
                 {
                     if world
-                        .get::<lince_interface::controls::Editor>(entity)
+                        .get::<lince_mobile_presentation::controls::Editor>(entity)
                         .is_some()
                         && let Some(mut text) = world.get_mut::<EditableText>(entity)
                     {

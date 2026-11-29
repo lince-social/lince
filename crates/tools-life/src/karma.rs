@@ -525,7 +525,8 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
         form::part(w, sheet, 0.0, move |w| w.get(k4.question), { let k = k.clone(); move |w, slot, q| question_row(w, slot, &k, all, q) });
         table(w, sheet, &k, shown, all);
         // The rules' lines are owner nodes: when the new rule's line or a question opens or closes
-        // above them, they are placed again where they moved to.
+        // above them, they are placed again where they moved to (Content places an owner again
+        // only when it is itself marked).
         let k12 = k.clone();
         w.effect(move |w| {
             let _ = (w.get(k12.creating), w.get(k12.question));

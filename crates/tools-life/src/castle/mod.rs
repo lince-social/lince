@@ -1076,11 +1076,13 @@ fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
             w.semantics(l, Semantics { role: Role::Label, name: Some("time".into()), ..Default::default() });
         });
     });
-    // The upcoming list (TC49–TC53).
+    // The upcoming list (TC49–TC53), only while there is upcoming work (the old face: with none,
+    // the time and the memento mori sit together in the middle).
     let c = cx.clone();
+    let any = w.memo(move |w| !w.read(upcoming).is_empty());
     w.effect(move |w| {
         let (_, width, list, _, avail) = w.read(room);
-        if !list {
+        if !list || !w.read(any) {
             return;
         }
         let c = c.clone();
@@ -1141,13 +1143,15 @@ fn upcoming_list(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, upcoming: Memo<Rc<Ve
         w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
         row
     });
-    let h = (avail - 32.0 - 16.0 - 64.0).max(50.0);
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fixed(h)), Visual::NONE, lince_content::list::ListDef { count: 0, row_h: 50.0, estimate: None }, build);
+    // As tall as its rows, within the room left (the old face's list).
+    let room = (avail - 32.0 - 16.0 - 64.0).max(50.0);
+    let list = w.list(col, LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fixed(room)), Visual::NONE, lince_content::list::ListDef { count: 0, row_h: 50.0, estimate: None }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("upcoming".into()), ..Default::default() });
     let c = cx.clone();
     w.effect(move |w| {
         let n = w.read(upcoming).len() as u32;
         w.set_list_count(list, n);
+        w.set_layout(list, LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fixed((n as f32 * 50.0).clamp(50.0, room))));
         let a = w.untrack(|w| w.peek(c.k.active)).unwrap_or(0);
         if n > 0 && a >= n {
             w.set(c.k.active, n - 1);
@@ -1175,12 +1179,12 @@ fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto:
     if mode == Mode::Coiled {
         let b = w.node(col, NodeKind::Box, LayoutStyle::column().align(Align::Centre, Align::Centre).gap(2.0), Visual::NONE);
         if motto {
-            w.label(b, LayoutStyle::default(), look::text(11.0, MUTED), "memento mori");
             let skull = w.owner_node(b, NodeKind::Box, LayoutStyle::default().fixed(28.0, 28.0), Visual::NONE);
             w.effect(move |w| {
                 let colour = tint(w);
                 w.set_strokes(skull, Rc::from(skull_strokes(colour)));
             });
+            motto_arc(w, b);
         } else {
             dots(w, b);
         }
@@ -1193,6 +1197,29 @@ fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto:
         look::tip(w, b, "Clock controls", false);
     }
 }
+
+/// "memento mori" under the skull along an arc around it, as the old face wrote it: each letter
+/// placed on a circle of [`MOTTO_RADIUS`] centred on the skull, 11 px.
+fn motto_arc(w: &mut World, parent: NodeIdx) {
+    const TEXT: &str = "memento mori";
+    let n = TEXT.chars().count() as f32;
+    // About one letter's advance (6 px at 11 px) of arc per letter, centred under the skull.
+    let step = 6.0 / MOTTO_RADIUS;
+    let end = (n - 1.0) * 0.5 * step;
+    let (wd, ht) = (2.0 * MOTTO_RADIUS + 12.0, MOTTO_RADIUS * (1.0 - end.cos()) + 14.0);
+    let arc = w.node(parent, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.fixed(wd, ht), Visual::NONE);
+    for (i, ch) in TEXT.chars().enumerate() {
+        let a = (i as f32 - (n - 1.0) * 0.5) * step;
+        let (x, y) = (wd * 0.5 + MOTTO_RADIUS * a.sin(), MOTTO_RADIUS * (a.cos() - end.cos()));
+        if ch != ' ' {
+            w.label(arc, LayoutStyle { free_pos: [x - 3.0, y], ..LayoutStyle::default() }, look::text(11.0, MUTED), &ch.to_string());
+        }
+    }
+    w.semantics(arc, Semantics { role: Role::Label, name: Some(TEXT.into()), ..Default::default() });
+}
+
+/// The radius the motto's letters lie on, around the skull.
+const MOTTO_RADIUS: f32 = 30.0;
 
 /// A 28 px skull outline (TC7): a round head, two eyes and the jaw's teeth.
 fn skull_strokes(colour: u32) -> Vec<lince_content::world::Stroke> {

@@ -1,14 +1,41 @@
 use super::*;
 
+/// The foods of the plan and the catalogue, then the selected food: its bounds, acquisition,
+/// prices, pantry and composition.
 pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
-    let Some(id) = food_picker(view, state, true) else {
+    field(view, state, "search", "Search food preparations", &state.search);
+    view.row(|r| r.button("Search", Operation::Search));
+    view.label("Selected foods");
+    for food in &state.config.foods {
+        view.row(|r| {
+            r.choice(food_label(state, &food.food), Operation::Select(food.food.clone()),
+                state.selected_food.as_deref() == Some(food.food.as_str()));
+            r.button("Remove", Operation::Remove(food.food.clone()));
+        });
+    }
+    if let Some(items) = state.catalog["foods"].as_array() {
+        let query = state.search.to_lowercase();
+        for item in items
+            .iter()
+            .filter(|v| v["label"].as_str().unwrap_or_default().to_lowercase().contains(&query))
+            .take(30)
+        {
+            if let Some(uid) = item["uid"].as_str() {
+                view.row(|r| r.choice(item["label"].as_str().unwrap_or(uid), Operation::Select(uid.into()),
+                    state.selected_food.as_deref() == Some(uid)));
+            }
+        }
+        view.label("Showing up to 30 matches. Search to narrow the catalogue.");
+    }
+    let Some(id) = state.selected_food.as_deref() else {
+        view.label("Select a food to set its bounds, offers, and stock.");
         return;
     };
     let Some(food) = state.config.foods.iter().find(|f| f.food == id) else {
         return;
     };
-
-    view.button("Remove from plan", Operation::Remove(id.into()));
+    view.label(format!("Preparation: {}", food_label(state, id)));
+    view.row(|r| r.button("Food composition and source", Operation::Reference(id.into())));
     view.label("All amounts below are usable grams in this exact preparation. Maximum zero excludes a food; equal minimum and maximum fix its amount. Weekly bounds use seven-day blocks from the start date; a partial block is prorated.");
     for (period, name, caption) in [
         (Period::Day, "day", "Per day"),
@@ -37,93 +64,24 @@ pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
         "Measured volume (mL per usable g; optional)",
         number(food.volume_ml_per_g),
     );
+    view.row(|r| {
+        r.choice("Use supermarket", Operation::Acquire(Acquisition::Buy), food.acquisition == Acquisition::Buy);
+        r.choice("Plan growing", Operation::Acquire(Acquisition::Grow), food.acquisition == Acquisition::Grow);
+    });
+    view.label(format!("Acquisition: {:?}", food.acquisition));
     let excluded = food
         .bounds
         .iter()
         .any(|b| b.period == Period::Day && b.bounds.upper.is_some_and(|u| u.to_f64() == 0.0));
-
-    view.button(
-        if excluded {
-            "Allow this food"
-        } else {
-            "Exclude this food"
-        },
-        Operation::Exclude(!excluded),
-    );
-    field(view, state,
-        &format!("food:{id}:fixed"),
-        "Fixed daily amount (g)",
-        "",
-    );
-
-    view.button("Fix daily amount", Operation::Fixed);
+    view.row(|r| r.button(if excluded { "Allow this food" } else { "Exclude this food" }, Operation::Exclude(!excluded)));
+    field(view, state, &format!("food:{id}:fixed"), "Fixed daily amount (g)", "");
+    view.row(|r| r.button("Fix daily amount", Operation::Fixed));
+    prices(view, state, id);
+    pantry(view, state, id);
+    composition(view, state, id);
 }
 
-fn food_picker<'a>(
-    view: &mut Page,
-    state: &'a DemeterCastle,
-    catalogue: bool,
-) -> Option<&'a str> {
-    let selected = state.selected_food.as_deref();
-    if let Some(id) = selected {
-        view.label(format!("Preparation: {}", food_label(state, id)));
-
-        view.button(
-            if state.food_picker_open {
-                "Close food picker"
-            } else if catalogue {
-                "Choose or add food"
-            } else {
-                "Choose food"
-            },
-            Operation::ToggleFoodPicker,
-        );
-    }
-    if !state.food_picker_open && selected.is_some() {
-        return selected;
-    }
-    if !catalogue && state.config.foods.is_empty() {
-        view.label("Add foods on the Food limits page.");
-        return None;
-    }
-    field(view, state, "search", "Search food preparations", &state.search);
-
-    view.button("Search", Operation::Search);
-    let search = state.search.to_lowercase();
-    let matches = |id: &str| food_label(state, id).to_lowercase().contains(&search);
-    if catalogue {
-        view.label("Selected foods");
-    }
-    for food in state
-        .config
-        .foods
-        .iter()
-        .filter(|food| matches(&food.food))
-        .take(30)
-    {
-        view.choice(
-            food_label(state, &food.food), Operation::Select(food.food.clone()), state.selected_food.as_deref() == Some(food.food.as_str()));
-    }
-    if catalogue && let Some(items) = state.catalog["foods"].as_array() {
-        view.label("Add from food catalogue");
-        for id in items
-            .iter()
-            .filter_map(|item| item["uid"].as_str())
-            .filter(|id| matches(id) && !state.config.foods.iter().any(|food| &food.food == id))
-            .take(30)
-        {
-            view.choice(
-                food_label(state, id), Operation::Select(id.into()), state.selected_food.as_deref() == Some(id));
-        }
-        view.label("Narrow your search to see a specific preparation.");
-    }
-    None
-}
-
-pub(super) fn prices(view: &mut Page, state: &DemeterCastle) {
-    let Some(id) = food_picker(view, state, false) else {
-        return;
-    };
+fn prices(view: &mut Page, state: &DemeterCastle, id: &str) {
     view.label("Local offers — prices are personal assertions. A new observation keeps the old offer in history. Explicit zero prices are allowed.");
     if let Some(offers) = state.catalog["offers"].as_array() {
         for info in offers
@@ -170,7 +128,7 @@ pub(super) fn prices(view: &mut Page, state: &DemeterCastle) {
             );
 
             if info["valid"] != false || state.config.offers.iter().any(|v| v == uid) {
-                view.choice(&caption, Operation::UseOffer(uid.into()), state.config.offers.iter().any(|offer| offer == uid));
+                view.row(|r| r.choice(&caption, Operation::UseOffer(uid.into()), state.config.offers.iter().any(|offer| offer == uid)));
             } else {
                 view.label(caption);
             }
@@ -195,19 +153,16 @@ pub(super) fn prices(view: &mut Page, state: &DemeterCastle) {
     field(view, state, "offer:limit", "Maximum available packages (whole count; optional)", "");
     field(view, state, "offer:url", "Price source / receipt reference", "");
 
-    view.button("Save price assertion", Operation::SaveOffer);
+    view.row(|r| r.button("Save price assertion", Operation::SaveOffer));
 }
 
-pub(super) fn pantry(view: &mut Page, state: &DemeterCastle) {
-    let Some(id) = food_picker(view, state, false) else {
-        return;
-    };
+fn pantry(view: &mut Page, state: &DemeterCastle, id: &str) {
     view.label("Existing inventory has zero additional purchase cost. Count usable grams and keep availability and expiry separate.");
     field(view, state, "stock:grams", "Stock quantity (usable g)", "");
     field(view, state, "stock:from", "Stock available from", &state.config.start);
     field(view, state, "stock:until", "Stock expires on (optional)", "");
 
-    view.button("Add inventory lot", Operation::AddStock);
+    view.row(|r| r.button("Add inventory lot", Operation::AddStock));
     for stock in state.config.stock.iter().filter(|s| s.food == id) {
         view.label(
             format!(
@@ -218,14 +173,11 @@ pub(super) fn pantry(view: &mut Page, state: &DemeterCastle) {
             ),
         );
 
-        view.button("Remove inventory lot", Operation::RemoveStock(stock.id.clone()));
+        view.row(|r| r.button("Remove inventory lot", Operation::RemoveStock(stock.id.clone())));
     }
 }
 
-pub(super) fn composition(view: &mut Page, state: &DemeterCastle) {
-    let Some(id) = food_picker(view, state, false) else {
-        return;
-    };
+fn composition(view: &mut Page, state: &DemeterCastle, id: &str) {
     let Some(data) = &state.composition else {
         view.label("Loading food composition.");
         return;
@@ -249,7 +201,6 @@ pub(super) fn composition(view: &mut Page, state: &DemeterCastle) {
         view.label(source);
     }
 
-    view.button("Open source Record", Operation::Reference(id.into()));
     view.button(
         if state.composition_expanded {
             "Show key nutrients"

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn shopping(view: &mut Page, state: &DemeterCastle) {
+    view.label("Shopping");
     if !state.config.auto_shopping {
         view.label("Publish shopping Needs automatically after each successful solve.");
         view.button("Enable live shopping", Operation::AutoShopping(true));
@@ -31,8 +32,6 @@ pub(super) fn shopping(view: &mut Page, state: &DemeterCastle) {
     }
     if state.changed || state.stale {
         view.label("The list reflects the last published solve.");
-
-        view.button("Save and solve", Operation::Save(true));
     }
     let Some(shopping) = &state.shopping else {
         return;
@@ -52,16 +51,20 @@ pub(super) fn shopping(view: &mut Page, state: &DemeterCastle) {
         if let (Some(uid), Some(head)) = (item["uid"].as_str(), item["head"].as_str()) {
             let quantity = item["quantity"].as_str().unwrap_or_default();
             let date = item["extension"]["task"]["on"].as_str().unwrap_or_default();
-            view.label(format!("{head} — {} g   {date}", quantity.trim_start_matches('-')));
-            view.button("Bought", Operation::CompleteShopping(uid.into()));
+            view.row(|r| {
+                r.label(format!("{head} — {} g   {date}", quantity.trim_start_matches('-')));
+                r.button("Bought", Operation::CompleteShopping(uid.into()));
+            });
         }
     }
     if pages > 1 {
-        if page > 0 {
-            view.button("Previous items", Operation::TaskPage(-1));
-        }
-        if page + 1 < pages {
-            view.button("Next items", Operation::TaskPage(1));
-        }
+        view.row(|r| {
+            if page > 0 {
+                r.button("Previous items", Operation::TaskPage(-1));
+            }
+            if page + 1 < pages {
+                r.button("Next items", Operation::TaskPage(1));
+            }
+        });
     }
 }

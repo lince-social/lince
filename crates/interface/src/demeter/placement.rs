@@ -230,20 +230,22 @@ pub(crate) fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Tex
             return;
         }
         c.live.set(true);
-        let panel = |side| {
+        let part = |pick: fn(&Page) -> &Vec<Control<Operation>>| {
             let c = c.clone();
             Rc::new(move |w: &mut World| {
                 w.track_signal(c.changed.id);
-                c.page.borrow().controls.iter().filter(|control| match control {
-                    Control::Button { op: Operation::ToggleSidebar, .. } => false,
-                    Control::Button { op: Operation::Tab(_), .. } => side,
-                    _ => !side,
-                }).cloned().collect()
+                pick(&c.page.borrow()).clone()
             }) as ui::Controls<Operation>
+        };
+        let parts = ui::Parts {
+            pages: part(|p| &p.pages),
+            body: part(|p| &p.controls),
+            actions: pages::actions(),
+            credits: pages::CREDITS,
         };
         let press = c.clone();
         let edit = c.clone();
-        ui::panel(w, root, c.note, c.fields.clone(), Operation::ToggleSidebar, panel(true), panel(false),
+        ui::panel(w, root, c.note, c.fields.clone(), parts,
             Rc::new(move |w, op| press.apply(w, op)),
             Rc::new(move |w| { let _ = edit.capture(w, true); }));
         let cleanup = c.clone();

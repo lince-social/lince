@@ -1,44 +1,23 @@
 use super::*;
 
-pub(super) fn plan(view: &mut Page, state: &DemeterCastle) {
-    view.button("New plan", Operation::New);
-    if let Some(plans) = state.catalog["plans"].as_array() {
-        for p in plans {
-            if let (Some(id), Some(name)) = (p["uid"].as_str(), p["name"].as_str()) {
-                view.choice(name, Operation::Open(id.into()), state.plan.as_deref() == Some(id));
-            }
-        }
-    }
-
-    view.button("Refresh", Operation::Refresh);
-    view.button("Open source files", Operation::Sources);
-    credits(view, state);
+/// The plan, the adult profile and its Profile Record, then the nutrient targets.
+pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
     field(view, state, "name", "Plan name", &state.config.name);
     field(view, state, "start", "First meal date (YYYY-MM-DD)", &state.config.start);
     field(view, state, "days", "Food-planning days (1–31)", state.config.days);
     field(view, state, "currency", "Currency name or unit identity", &state.config.currency);
-
-    view.button("Create local price/currency units", Operation::Vocabulary);
-}
-
-pub(super) fn profile(view: &mut Page, state: &DemeterCastle) {
-    field(view, state, "profile-record", "Existing Profile or Ego Record ID / slug", state.config.profile_record.as_deref().unwrap_or_default());
-
-    view.button("Load profile from Record", Operation::ProfileRecord(false));
-    if let Some(record) = &state.config.profile_record {
-        view.button("Open linked Record", Operation::Reference(record.clone()));
-        view.button("Unlink", Operation::UnlinkProfile);
-    }
+    view.row(|r| r.button("Create local price/currency units", Operation::Vocabulary));
     view.label("Healthy-adult references exclude pregnancy and lactation. Example measurements must be edited before use. Manual targets remain available.");
-
-    view.choice(
-        "Adult reference profile", Operation::Profile(true), state.config.profile.is_some());
-    view.choice("Manual targets", Operation::Profile(false), state.config.profile.is_none());
+    view.row(|r| {
+        r.choice("Adult reference profile", Operation::Profile(true), state.config.profile.is_some());
+        r.choice("Manual targets", Operation::Profile(false), state.config.profile.is_none());
+        r.button("Reset personal overrides", Operation::ResetOverrides);
+    });
     if let Some(profile) = &state.config.profile {
-        view.choice(
-            "Male reference", Operation::Group(ReferenceGroup::Male), profile.group == ReferenceGroup::Male);
-        view.choice(
-            "Female reference", Operation::Group(ReferenceGroup::Female), profile.group == ReferenceGroup::Female);
+        view.row(|r| {
+            r.choice("Male reference", Operation::Group(ReferenceGroup::Male), profile.group == ReferenceGroup::Male);
+            r.choice("Female reference", Operation::Group(ReferenceGroup::Female), profile.group == ReferenceGroup::Female);
+        });
         view.label(format!("Selected reference: {:?}", profile.group));
         field(view, state, "age", "Age (years)", profile.age);
         field(view, state, "weight", "Body weight (kg)", profile.weight_kg);
@@ -54,16 +33,7 @@ pub(super) fn profile(view: &mut Page, state: &DemeterCastle) {
             );
         }
     }
-    if state.config.profile_record.is_some() {
-        view.label("Use Save measurements to Record to update the linked profile.");
-    }
-    if state.config.profile.is_some() {
-        view.button("Save measurements to Record", Operation::ProfileRecord(true));
-    }
-}
-
-pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
-    view.button("Reset personal overrides", Operation::ResetOverrides);
+    profile_record(view, state);
     view.label("Daily nutrient bounds: blank minimum omits it; blank maximum is unlimited. Missing and trace measurements contribute zero and remain visible in results.");
     match editor::requirements(state) {
         Ok(requirements) => {
@@ -93,7 +63,7 @@ pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
                     .find(catalog::Rows::NutrientReferences, &bound.nutrient)
                     .and_then(|r| r["uid"].as_str())
                 {
-                    view.button("Reference source", Operation::Reference(reference.into()));
+                    view.row(|r| r.button("Reference source", Operation::Reference(reference.into())));
                 }
                 view.label(
                     format!(
@@ -112,7 +82,7 @@ pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
                     ),
                 );
 
-                view.button("Omit this target", Operation::ToggleNutrient(bound.nutrient.clone()));
+                view.row(|r| r.button("Omit this target", Operation::ToggleNutrient(bound.nutrient.clone())));
             }
             for share in &requirements.energy_shares {
                 view.label(
@@ -150,4 +120,19 @@ pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
     view.button("Add personal target", Operation::AddNutrient);
     field(view, state, "volume", "Container capacity per day (mL; optional)", number(state.config.volume_ml_per_day));
     view.label("A volume limit requires measured mL per usable gram for every selected food.");
+}
+
+/// The adult profile's Profile or Ego Record: load the measurements from it, or save them to it.
+fn profile_record(view: &mut Page, state: &DemeterCastle) {
+    field(view, state, "profile-record", "Existing Profile or Ego Record ID / slug", state.config.profile_record.as_deref().unwrap_or_default());
+    view.row(|r| {
+        r.button("Load profile from Record", Operation::ProfileRecord(false));
+        if let Some(record) = &state.config.profile_record {
+            r.button("Open linked Record", Operation::Reference(record.clone()));
+            r.button("Unlink", Operation::UnlinkProfile);
+        }
+        if state.config.profile.is_some() {
+            r.button("Save measurements to Record", Operation::ProfileRecord(true));
+        }
+    });
 }

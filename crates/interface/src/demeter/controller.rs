@@ -17,8 +17,8 @@ pub(super) enum Effect {
 }
 
 pub(super) fn can_navigate_with_invalid_draft(op: &Operation) -> bool {
-    matches!(op, Operation::Tab(_) | Operation::ToggleSidebar | Operation::ToggleCredits
-        | Operation::ToggleFoodPicker | Operation::OpenShoppingRule(_) | Operation::New
+    matches!(op, Operation::Tab(_)
+        | Operation::OpenShoppingRule(_) | Operation::New
         | Operation::Refresh | Operation::Open(_) | Operation::Cancel | Operation::Sources
         | Operation::Reference(_))
 }
@@ -41,13 +41,15 @@ fn inspect(plan: String) -> Effect {
     Effect::Request(Command::Inspect { plan: plan.clone() }, Reply::Inspect(plan))
 }
 
+/// What the page reads from the Cell when it opens: the selected food's composition on Foods /
+/// prices, the plan's shopping list on Results.
 fn page(s: &DemeterCastle) -> Option<Effect> {
-    match s.tab {
-        Tab::Nutrition => {
+    match s.tab.page() {
+        Tab::Foods => {
             let food = s.selected_food.clone()?;
             Some(Effect::Request(Command::FoodComposition { food: food.clone() }, Reply::Composition(food)))
         }
-        Tab::Shopping => Some(Effect::Request(Command::Shopping { plan: s.plan.clone()? }, Reply::Shopping)),
+        Tab::Results => Some(Effect::Request(Command::Shopping { plan: s.plan.clone()? }, Reply::Shopping)),
         _ => None,
     }
 }
@@ -87,8 +89,6 @@ pub(super) fn act(s: &mut DemeterCastle, op: Operation) -> Result<Vec<Effect>, S
                 changed: false,
                 tab: s.tab,
                 catalog: s.catalog.clone(),
-                sidebar_collapsed: s.sidebar_collapsed,
-                credits_open: s.credits_open,
                 ready: s.ready,
                 search: s.search.clone(),
                 budget_ms: s.budget_ms,
@@ -97,12 +97,9 @@ pub(super) fn act(s: &mut DemeterCastle, op: Operation) -> Result<Vec<Effect>, S
             effects.push(inspect(plan));
         }
         Tab(tab) => {
-            s.tab = tab;
+            s.tab = tab.page();
             effects.extend(page(s));
         }
-        ToggleSidebar => s.sidebar_collapsed = !s.sidebar_collapsed,
-        ToggleCredits => s.credits_open = !s.credits_open,
-        ToggleFoodPicker => s.food_picker_open = !s.food_picker_open,
         OpenShoppingRule(rule) => effects.push(Effect::OpenShoppingRule(rule)),
         MealDay(step) => {
             let last_day = s.result.as_ref().map_or(0, |r| r.days.len().saturating_sub(1));
@@ -164,7 +161,6 @@ pub(super) fn act(s: &mut DemeterCastle, op: Operation) -> Result<Vec<Effect>, S
             s.selected_food = Some(food);
             s.composition = None;
             s.composition_expanded = false;
-            s.food_picker_open = false;
             effects.extend(page(s));
         }
         Remove(food) => {

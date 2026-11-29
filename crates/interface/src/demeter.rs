@@ -30,6 +30,8 @@ pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
     group: lince_tools_workspace::model::StoreGroup::Castles,
 };
 
+/// The page the Castle shows. The Castle has four (Requirements, Foods / prices, Results,
+/// Acquire / grow); the other names are parts of them, kept so a saved editor still opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tab {
     #[default]
@@ -46,20 +48,28 @@ pub enum Tab {
     Production,
 }
 
+impl Tab {
+    /// The page this one is part of.
+    fn page(self) -> Tab {
+        match self {
+            Tab::Plan | Tab::Profile | Tab::Requirements => Tab::Requirements,
+            Tab::Foods | Tab::Prices | Tab::Stock | Tab::Nutrition => Tab::Foods,
+            Tab::Results | Tab::Meals | Tab::Shopping => Tab::Results,
+            Tab::Production => Tab::Production,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct DemeterCastle {
     #[serde(skip)]
     ready: bool,
     #[serde(skip)]
     running: bool,
-    #[serde(skip)]
-    credits_open: bool,
     pub plan: Option<String>,
     pub revision: u64,
     pub config: Config,
     pub tab: Tab,
-    #[serde(default)]
-    pub sidebar_collapsed: bool,
     #[serde(skip)]
     composition: Option<Arc<Value>>,
     #[serde(skip)]
@@ -68,8 +78,6 @@ struct DemeterCastle {
     shopping: Option<Arc<Value>>,
     #[serde(skip)]
     meal_day: usize,
-    #[serde(skip)]
-    food_picker_open: bool,
     pub selected_food: Option<String>,
     pub search: String,
     pub drafts: BTreeMap<String, String>,
@@ -107,17 +115,14 @@ impl Default for DemeterCastle {
         Self {
             ready: false,
             running: false,
-            credits_open: false,
             plan: None,
             revision: 0,
             config,
-            tab: Tab::Plan,
-            sidebar_collapsed: false,
+            tab: Tab::Requirements,
             composition: None,
             composition_expanded: false,
             shopping: None,
             meal_day: 0,
-            food_picker_open: false,
             selected_food: None,
             search: String::new(),
             drafts: BTreeMap::new(),
@@ -168,9 +173,6 @@ enum Operation {
     Refresh,
     Open(String),
     Tab(Tab),
-    ToggleSidebar,
-    ToggleCredits,
-    ToggleFoodPicker,
     OpenShoppingRule(String),
     MealDay(i8),
     ExpandComposition,
@@ -233,13 +235,23 @@ enum Reply {
 }
 
 
+/// What the Castle shows: its four pages' buttons and the page.
 #[derive(Default)]
 struct Page {
+    pages: Vec<Control<Operation>>,
     controls: Vec<Control<Operation>>,
     bounds: Requirements,
 }
 
 impl Page {
+    /// Controls side by side, added by `f`.
+    fn row(&mut self, f: impl FnOnce(&mut Page)) {
+        let mut row = Page::default();
+        f(&mut row);
+        if !row.controls.is_empty() {
+            self.controls.push(Control::Row(row.controls));
+        }
+    }
     fn label(&mut self, text: impl Into<String>) {
         self.controls.push(Control::Label(text.into()));
     }

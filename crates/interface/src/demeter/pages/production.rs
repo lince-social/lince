@@ -4,10 +4,10 @@ use nucleus::demeter::production::Template;
 pub(super) fn production(view: &mut Page, state: &DemeterCastle) {
     field(view, state, "horizon", "Recurring demand projection (days; 365 is about 12 months)", state.config.horizon_days);
 
-    view.choice(
-        "Buy everything at supermarket", Operation::SupermarketAll(true), state.config.buy_all);
-    view.choice(
-        "Use individual acquisition choices", Operation::SupermarketAll(false), !state.config.buy_all);
+    view.row(|r| {
+        r.choice("Buy everything at supermarket", Operation::SupermarketAll(true), state.config.buy_all);
+        r.choice("Use individual acquisition choices", Operation::SupermarketAll(false), !state.config.buy_all);
+    });
     view.label(
         if state.config.buy_all {
             "Whole-plan supermarket override is enabled. Save and solve to replace pending work."
@@ -16,16 +16,18 @@ pub(super) fn production(view: &mut Page, state: &DemeterCastle) {
         },
     );
     for food in &state.config.foods {
-        view.choice(
-            food_label(state, &food.food), Operation::Select(food.food.clone()), state.selected_food.as_deref() == Some(food.food.as_str()));
+        view.row(|r| r.choice(
+            food_label(state, &food.food), Operation::Select(food.food.clone()), state.selected_food.as_deref() == Some(food.food.as_str())));
     }
     if let Some(food) = &state.selected_food {
         view.label(format!("Production for {}", food_label(state, food)));
 
         let acquisition = state.config.foods.iter().find(|f| &f.food == food).map(|f| f.acquisition);
-        for (label, mode) in [("Buy this item", Acquisition::Buy), ("Grow this item", Acquisition::Grow)] {
-            view.choice(label, Operation::Acquire(mode), acquisition == Some(mode));
-        }
+        view.row(|r| {
+            for (label, mode) in [("Buy this item", Acquisition::Buy), ("Grow this item", Acquisition::Grow)] {
+                r.choice(label, Operation::Acquire(mode), acquisition == Some(mode));
+            }
+        });
         let choice = state.config.production.iter().find(|c| &c.food == food);
         if let Some(templates) = state.catalog["templates"].as_array() {
             for item in templates.iter().filter(|item| {
@@ -36,8 +38,8 @@ pub(super) fn production(view: &mut Page, state: &DemeterCastle) {
                     })
             }) {
                 if let Some(id) = item["uid"].as_str() {
-                    view.choice(item["label"].as_str().unwrap_or(id), Operation::Template(id.into()),
-                        choice.is_some_and(|c| c.template == id));
+                    view.row(|r| r.choice(item["label"].as_str().unwrap_or(id), Operation::Template(id.into()),
+                        choice.is_some_and(|c| c.template == id)));
                 }
             }
         }
@@ -159,8 +161,10 @@ pub(super) fn production(view: &mut Page, state: &DemeterCastle) {
         }
     }
 
-    view.button("Preview dated tasks", Operation::Preview);
-    view.button("Accept reviewed tasks", Operation::Accept);
+    view.row(|r| {
+        r.button("Preview dated tasks", Operation::Preview);
+        r.button("Accept reviewed tasks", Operation::Accept);
+    });
     if let Some(projection) = &state.projection {
         for gap in &projection.gaps {
             view.label(gap);
@@ -194,8 +198,10 @@ pub(super) fn production(view: &mut Page, state: &DemeterCastle) {
             );
         }
 
-        view.button("Previous tasks", Operation::TaskPage(-1));
-        view.button("Next tasks", Operation::TaskPage(1));
+        view.row(|r| {
+            r.button("Previous tasks", Operation::TaskPage(-1));
+            r.button("Next tasks", Operation::TaskPage(1));
+        });
     }
     if !state.managed_tasks.is_empty() {
         let pages = state.managed_tasks.len().div_ceil(100).max(1);
@@ -213,8 +219,10 @@ pub(super) fn production(view: &mut Page, state: &DemeterCastle) {
         }
         view.label(format!("Accepted work — page {}/{pages}", page + 1));
         if state.projection.is_none() {
-            view.button("Previous tasks", Operation::TaskPage(-1));
-            view.button("Next tasks", Operation::TaskPage(1));
+            view.row(|r| {
+                r.button("Previous tasks", Operation::TaskPage(-1));
+                r.button("Next tasks", Operation::TaskPage(1));
+            });
         }
     }
 }

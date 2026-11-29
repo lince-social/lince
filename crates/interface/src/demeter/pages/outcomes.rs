@@ -3,14 +3,7 @@ use super::*;
 pub(super) fn results(view: &mut Page, state: &DemeterCastle) {
     field(view, state, "budget", "Solve budget (seconds, up to 30)", state.budget_ms / 1000);
 
-    if state.running {
-        view.button("Cancel solve", Operation::Cancel);
-    } else {
-        view.button("Save and solve", Operation::Save(true));
-    }
-    if state.changed || state.stale {
-        view.label("Solve the current inputs to update the results.");
-    }
+    view.row(|r| r.button("Cancel solve", Operation::Cancel));
     let Some(result) = &state.result else {
         view.label("Save and solve to see daily grams, nutrients, and shopping quantities.");
         return;
@@ -131,14 +124,15 @@ pub(super) fn results(view: &mut Page, state: &DemeterCastle) {
             ),
         );
     }
-
-    view.button("Previous missing measurements", Operation::MissingPage(-1));
-    view.button("Next missing measurements", Operation::MissingPage(1));
-
-    view.button("Preview acquisition tasks", Operation::Preview);
+    view.row(|r| {
+        r.button("Previous missing measurements", Operation::MissingPage(-1));
+        r.button("Next missing measurements", Operation::MissingPage(1));
+    });
+    view.row(|r| r.button("Preview acquire / grow tasks", Operation::Preview));
 }
 
 pub(super) fn meals(view: &mut Page, state: &DemeterCastle) {
+    view.label("Meal portions");
     let shares = state
         .config
         .meals
@@ -158,14 +152,15 @@ pub(super) fn meals(view: &mut Page, state: &DemeterCastle) {
     let Some(day) = result.days.get(state.meal_day) else {
         return;
     };
-
-    if state.meal_day > 0 {
-        view.button("Previous day", Operation::MealDay(-1));
-    }
-    view.label(&day.date);
-    if state.meal_day + 1 < result.days.len() {
-        view.button("Next day", Operation::MealDay(1));
-    }
+    view.row(|r| {
+        if state.meal_day > 0 {
+            r.button("Previous day", Operation::MealDay(-1));
+        }
+        r.label(&day.date);
+        if state.meal_day + 1 < result.days.len() {
+            r.button("Next day", Operation::MealDay(1));
+        }
+    });
     if state.config.meals.is_empty() {
         meal_portion(view, state, day, "Daily totals", 100);
     } else {

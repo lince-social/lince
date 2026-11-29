@@ -1,5 +1,5 @@
 //! Native Content presentation of the saved plan and its current Cell replies.
-use super::{DemeterCastle, Operation, Page, Tab, catalog, editor};
+use super::{Control, DemeterCastle, Operation, Page, Tab, catalog, editor};
 use nucleus::demeter::{self, Acquisition, Period, ReferenceGroup, Unit};
 use serde::Deserialize;
 use serde_json::Value;
@@ -16,46 +16,50 @@ pub(crate) const CREDITS: &[(&str, &str, &str)] = &[
     ("sprs", "Vincent Barrielle and contributors", include_str!("../../licenses/demeter/sprs-MIT.txt")),
 ];
 
+/// The plan's actions, under every page.
+pub(super) fn actions() -> Vec<Control<Operation>> {
+    [
+        ("Save", Operation::Save(false)),
+        ("Save and solve", Operation::Save(true)),
+        ("Refresh", Operation::Refresh),
+        ("Meal preparation sources", Operation::Sources),
+    ].into_iter().map(|(text, op)| Control::Button { text: text.into(), op, selected: false }).collect()
+}
+
 pub(super) fn page(state: &DemeterCastle) -> Page {
     let mut view = Page::default();
-    view.button("Pages", Operation::ToggleSidebar);
-    let tabs = [
-        (Tab::Plan, "Plan"),
-        (Tab::Profile, "Profile Record"),
-        (Tab::Requirements, "Nutrient targets"),
-        (Tab::Foods, "Food limits"),
-        (Tab::Prices, "Prices"),
-        (Tab::Stock, "Pantry"),
-        (Tab::Nutrition, "Food composition"),
-        (Tab::Results, "Optimization"),
-        (Tab::Meals, "Meal portions"),
-        (Tab::Shopping, "Shopping"),
-        (Tab::Production, "Production"),
-    ];
-    for (tab, title) in tabs {
-        if !state.sidebar_collapsed {
-            view.choice(title, Operation::Tab(tab), state.tab == tab);
+    for (tab, title) in [
+        (Tab::Requirements, "Requirements"),
+        (Tab::Foods, "Foods / prices"),
+        (Tab::Results, "Results"),
+        (Tab::Production, "Acquire / grow"),
+    ] {
+        view.pages.push(Control::Button { text: title.into(), op: Operation::Tab(tab), selected: state.tab.page() == tab });
+    }
+    view.row(|r| {
+        r.button("New plan", Operation::New);
+        if let Some(plans) = state.catalog["plans"].as_array() {
+            for p in plans {
+                if let (Some(id), Some(name)) = (p["uid"].as_str(), p["name"].as_str()) {
+                    r.choice(name, Operation::Open(id.into()), state.plan.as_deref() == Some(id));
+                }
+            }
         }
+    });
+    if state.changed {
+        view.label("Unsaved edits. Save and solve before accepting tasks.");
+    } else if state.stale {
+        view.label("The previous result is stale. Solve the current inputs.");
     }
-    if let Some((_, title)) = tabs.iter().find(|(tab, _)| *tab == state.tab) {
-        view.label(*title);
-    }
-    if matches!(state.tab, Tab::Plan | Tab::Profile | Tab::Requirements | Tab::Foods | Tab::Prices
-        | Tab::Stock | Tab::Meals | Tab::Production) {
-        view.button("Save plan", Operation::Save(false));
-    }
-    match state.tab {
-        Tab::Plan => planning::plan(&mut view, state),
-        Tab::Profile => planning::profile(&mut view, state),
-        Tab::Requirements => planning::requirements(&mut view, state),
+    match state.tab.page() {
         Tab::Foods => food::foods(&mut view, state),
-        Tab::Prices => food::prices(&mut view, state),
-        Tab::Stock => food::pantry(&mut view, state),
-        Tab::Nutrition => food::composition(&mut view, state),
-        Tab::Results => outcomes::results(&mut view, state),
-        Tab::Meals => outcomes::meals(&mut view, state),
-        Tab::Shopping => shopping::shopping(&mut view, state),
+        Tab::Results => {
+            outcomes::results(&mut view, state);
+            outcomes::meals(&mut view, state);
+            shopping::shopping(&mut view, state);
+        }
         Tab::Production => production::production(&mut view, state),
+        _ => planning::requirements(&mut view, state),
     }
     view
 }
@@ -64,18 +68,6 @@ fn field(view: &mut Page, state: &DemeterCastle, name: &str, caption: &str, init
     let key = editor::key(state, name);
     let text = state.drafts.get(&key).cloned().unwrap_or_else(|| initial.to_string());
     view.field(key, caption, text);
-}
-
-fn credits(view: &mut Page, state: &DemeterCastle) {
-    view.choice("Licenses", Operation::ToggleCredits, state.credits_open);
-    if state.credits_open {
-        for &(name, author, license) in CREDITS {
-            view.label(format!("{name} — {author}"));
-            for line in license.lines() {
-                view.label(line);
-            }
-        }
-    }
 }
 
 fn number(value: Option<nucleus::DecimalValue>) -> String {

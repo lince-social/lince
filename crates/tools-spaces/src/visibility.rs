@@ -298,8 +298,6 @@ impl Editor {
             look::paragraph(w, page, TEXT, look::INK,
                 "Any matching include allows access. Any matching exclusion denies it. Lower proximity means a closer Organ.",
             );
-            let status = this.status;
-            look::status(w, page, "Visibility status", move |w| w.get(status));
             if !this.requested.replace(true) {
                 this.load(w, this.target());
             }
@@ -452,19 +450,25 @@ impl Editor {
                 },
             );
         }
-        self.button(w, page, "Preview rules", |s, w| s.preview(w));
+        // As it was: the three actions in a row, the preview under its caption, then the status.
+        let row = crate::parts::row(w, page);
+        self.button(w, row, "Preview rules", |s, w| s.preview(w));
+        self.button(w, row, "Save visibility", |s, w| s.save(w));
+        self.button(w, row, "Reload saved rules", |s, w| s.load(w, s.target()));
+        look::paragraph(w, page, TEXT, look::INK, "Preview of these rules · existing roles and authentication also apply");
         let lines = self.preview_lines;
         look::value_label(
             w,
             page,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            look::SMALL,
+            TEXT,
             look::INK,
             "Visibility preview",
             move |w| w.get(lines),
         );
-        self.button(w, page, "Save visibility", |s, w| s.save(w));
-        self.button(w, page, "Reload saved rules", |s, w| s.load(w, s.target()));
+        let status = self.status;
+        let n = look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), TEXT, look::INK, "Visibility status", move |w| w.get(status));
+        w.semantics(n, lince_content::rows::Semantics { role: lince_content::rows::Role::Label, name: Some("Visibility status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
         self.button(w, page, "Credits and licenses", |s, w| {
             s.credits.set(!s.credits.get());
             w.notify(s.redraw.id);

@@ -34,9 +34,11 @@ use std::collections::HashMap;
 /// Device px a press may travel and still be a click (`02e` §10.2).
 pub const CLICK_PX: f64 = 4.0;
 
-/// The accent colour of the selection's outlines and of the live rectangle (`05al` §1): opaque
-/// blue, premultiplied RGBA8 as the wire writes it (R in the least significant byte).
-pub const OUTLINE_COLOUR: u32 = 0xFFFF_9A4C;
+/// The colour of the selection's outlines and of the live rectangle until the Program gives the
+/// theme's "Accent and focus" ([`crate::stage::Stage::set_outline_colour`]), as the old
+/// interface drew them: Lince Dark's accent, premultiplied RGBA8 as the wire writes it (R in the
+/// least significant byte).
+pub const OUTLINE_COLOUR: u32 = 0xFFF1_6663;
 
 /// The selected rows, in the order selected, with a bit per row.
 #[derive(Debug, Default)]

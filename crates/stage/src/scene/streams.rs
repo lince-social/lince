@@ -24,9 +24,15 @@ const _: () = assert!(OUTLINE_STYLE.0 < crate::scene::STAGE_STYLE_SLOTS && OUTLI
 /// capture root (`stage::capture`'s `ROW_CAPACITY`).
 pub const RECT_ROOT_BASE: u32 = ROW_CAPACITY + 1;
 
-/// [`OUTLINE_STYLE`]'s record: written once, when the Stage is made.
+/// [`OUTLINE_STYLE`]'s record: written when the Stage is made, in the default colour.
 pub fn outline_style() -> Style {
-    Style { border: [1.0; 4], colour2: crate::shell::select::OUTLINE_COLOUR, ..Default::default() }
+    outline_style_in(crate::shell::select::OUTLINE_COLOUR)
+}
+
+/// [`OUTLINE_STYLE`]'s record in `colour` (the theme's accent, `Stage::set_outline_colour`):
+/// only the colour differs from the record it replaces.
+pub fn outline_style_in(colour: u32) -> Style {
+    Style { border: [1.0; 4], colour2: colour, ..Default::default() }
 }
 
 /// The marks stream (`05al` §2, DS-49): one outline per selected row, through the row's root so it

@@ -2191,3 +2191,7 @@ three hunks in `stage/input.rs`).
 - **Left:** the scroll offset is not saved and no scrollbar is drawn (nothing shows that a
   Sand scrolls but its members moving); keys do not scroll a Sand; a spatial view's pick
   ignores the cut; an element standing turned is never cut.
+
+## From Elements, parity (29 November)
+
+- The selection's outlines and the live rectangle take the theme's Accent: `Stage::set_outline_colour` (`stage/mod.rs`) rewrites the marks' style record with only `colour2` changed and damages every workspace; the Program calls it at start and at every theme change (`interface/src/theme.rs` → `Adder::outline`). `shell::select::OUTLINE_COLOUR` is now Lince Dark's accent (the default until then). Still 1 device px (the old was 1 logical px).

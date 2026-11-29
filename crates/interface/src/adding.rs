@@ -208,6 +208,8 @@ enum Job {
     CaptureSource(ItemId,Option<u32>),
     /// The theme's canvas (`None`) or a workspace's own changed (P-89): shown at once.
     Canvas(Option<Pid>, crate::background::Canvas),
+    /// The theme's accent: the colour of the selection's outlines (`Stage::set_outline_colour`).
+    Outline(u32),
     /// Content's flag for the session lock (P-88): kept current with the Compositor's.
     Locked(Arc<std::sync::atomic::AtomicBool>),
     /// The opening rules in the user's order, for the glue (P-90).
@@ -443,6 +445,12 @@ impl Adder {
     /// Shows the theme's canvas background (`workspace` `None`) or a workspace's own (P-89).
     pub fn canvas(&self, workspace: Option<Pid>, canvas: crate::background::Canvas) -> bool {
         self.job(Job::Canvas(workspace, canvas))
+    }
+
+    /// Gives the Stage the theme's accent for the selection's outlines and the live rectangle,
+    /// as the old interface drew them (premultiplied RGBA8).
+    pub fn outline(&self, colour: u32) -> bool {
+        self.job(Job::Outline(colour))
     }
 
     /// Shows effects on items, or takes them away (F5).
@@ -1109,6 +1117,9 @@ impl Ext {
                 Job::Canvas(workspace, canvas) => {
                     self.canvas.put(workspace, canvas);
                     self.paint(stage, workspace);
+                }
+                Job::Outline(colour) => {
+                    stage.set_outline_colour(colour);
                 }
                 Job::Opening(catalog) => {
                     if let Some(p) = self.programs.as_mut() {

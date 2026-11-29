@@ -138,8 +138,10 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     if let Some(settings) = saved.settings {
         themes.restore(w, settings);
     }
-    // The canvas shows the theme's from the first frame after this turn.
+    // The canvas shows the theme's from the first frame after this turn, and the selection's
+    // outlines its accent.
     crate::background::set(w, None, theme_canvas(&themes));
+    outline(kept.adder.as_ref(), &themes);
     let page = customization::state(w);
     w.set(page.gap, saved.gap);
     if saved.gap_set {
@@ -161,6 +163,7 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
         let mut ops = Vec::new();
         if unsaved.theme {
             crate::background::set(w, None, theme_canvas(&themes));
+            outline(k.adder.as_ref(), &themes);
             if let Ok(json) = serde_json::to_string(&themes.settings_now()) {
                 ops.push(SceneOp::Setting { pid: Pid::NIL, key: Text::from(KEY), value: Some(Value::Text(Text::from(json.as_str()))) });
             }
@@ -229,6 +232,14 @@ fn theme_canvas(themes: &theme::Themes) -> crate::background::Canvas {
         TokenValue::Color(_) => None,
     };
     crate::background::Canvas { background: colour(Token::CanvasBackground), grid: colour(Token::CanvasGrid), spacing: number(Token::GridSpacing), thickness: number(Token::GridThickness), pattern: number(Token::CanvasPattern) }
+}
+
+/// Gives the Stage the theme's "Accent and focus" for the selection's outlines and the live
+/// rectangle (the old interface drew them in `Token::Accent`).
+fn outline(adder: Option<&Adder>, themes: &theme::Themes) {
+    if let (Some(adder), TokenValue::Color([r, g, b, a])) = (adder, themes.resolve(None, Token::Accent).0) {
+        adder.outline(lince_content::style::rgba(r, g, b, a));
+    }
 }
 
 /// Saved workspace `pid`'s own background and grid colours (its other choices stay).

@@ -14,8 +14,8 @@ use std::time::Duration;
 
 const W: u32 = 400;
 const H: u32 = 240;
-/// `shell::select::OUTLINE_COLOUR`: opaque (76, 154, 255).
-const ACCENT: [u8; 3] = [76, 154, 255];
+/// `shell::select::OUTLINE_COLOUR`: opaque (99, 102, 241), Lince Dark's accent.
+const ACCENT: [u8; 3] = [99, 102, 241];
 /// The card's own colour.
 const CARD: [u8; 3] = [32, 32, 32];
 

@@ -911,6 +911,21 @@ impl<H: Host> Stage<H> {
         true
     }
 
+    /// Sets the colour of the selection's outlines and of the live rectangle: the theme's "Accent
+    /// and focus", which the Program gives at start and at every change of theme, as the old
+    /// interface drew them (premultiplied RGBA8, R in the least significant byte). The marks'
+    /// style record is written again with only its colour changed (an aligned word: a frame
+    /// reading it sees the old colour or the new one), and every output is redrawn.
+    pub fn set_outline_colour(&mut self, colour: u32) -> bool {
+        if self.styles.write(crate::scene::streams::OUTLINE_STYLE.0, &crate::scene::streams::outline_style_in(colour)).is_err() {
+            return false;
+        }
+        for ws in 0..self.shell.workspaces.len() {
+            self.damage_workspace(ws as u8);
+        }
+        true
+    }
+
     pub fn counters(&self) -> &StageCounters {
         &self.counters
     }

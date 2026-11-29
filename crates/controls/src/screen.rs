@@ -44,14 +44,15 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
     let below = (bottom - (ay + ah + GAP)).max(0.0);
     let above = ((ay - GAP) - top).max(0.0);
     let go_below = match side {
-        PopupSide::Below => size[1] <= below || below >= above,
-        PopupSide::Above => !(size[1] <= above || above >= below),
+        PopupSide::Below | PopupSide::BelowCentred => size[1] <= below || below >= above,
+        PopupSide::Above | PopupSide::AboveCentred => !(size[1] <= above || above >= below),
     };
     let room = if go_below { below } else { above };
     let h = size[1].min(room.max(0.0)).min(bottom - top).max(0.0);
     let y = if go_below { ay + ah + GAP } else { ay - GAP - h };
     let w = size[0].max(aw.min(right - left)).min(right - left).max(0.0);
-    let x = ax.clamp(left, (right - w).max(left));
+    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) { ax + (aw - w) * 0.5 } else { ax };
+    let x = x.clamp(left, (right - w).max(left));
     [x, y.clamp(top, (bottom - h).max(top)), w, h]
 }
 

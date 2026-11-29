@@ -74,6 +74,10 @@ pub enum Visible {
 pub enum PopupSide {
     Below,
     Above,
+    /// Below, centred on the control (the item action bar under its subject).
+    BelowCentred,
+    /// Above, centred on the control (the item action bar over its subject, as the old one).
+    AboveCentred,
 }
 
 /// A camera action on an output's canvas (`ShellRequest::Camera`: the canvas corner controls,
@@ -300,6 +304,16 @@ pub mod command {
     /// `UiEvent::CommandRefused`.
     pub const TAB_GROUP: u32 = 0x0001_0550;
     pub const TAB_ADD: u32 = 0x0001_0551;
+    /// Item controls' placement flags (the old "World pin" and "Follow slope") for the first
+    /// selected element — with nothing selected, the element with the keyboard: fixed in the world
+    /// or not (`PlacementFlags::WORLD_PINNED`), resting on the terrain in 3D or not
+    /// (`FOLLOW_SLOPE`). One undo step each; with nothing to act on, `UiEvent::CommandRefused`.
+    pub const WORLD_PIN_TOGGLE: u32 = 0x0001_0560;
+    pub const FOLLOW_SLOPE_TOGGLE: u32 = 0x0001_0561;
+    /// The selection with its groups made whole keeps its date events inside it, or lets them
+    /// leave (the old item bar's last button; `PlacementFlags::EVENT_BOUNDARY` on every member:
+    /// set on all when none has it, else cleared on all). One undo step.
+    pub const EVENT_BOUNDARY_TOGGLE: u32 = 0x0001_0562;
     /// The first chord key that is a mouse button and no keysym (XKB's end at `0x1fff_ffff`).
     pub const POINTER_KEY: u32 = 0x2000_0000;
 
@@ -410,7 +424,8 @@ pub const POPUP_MARGIN: f32 = 8.0;
 /// Where a popup of `size` goes for a control whose box on screen is `anchor` (x, y, w, h),
 /// inside `area` (the output): on the preferred side with a gap of [`POPUP_GAP`]; on the other
 /// side when there is no room and the other side has more; shifted to stay [`POPUP_MARGIN`]
-/// inside; never taller or wider than the room (its content then scrolls). Chrome's
+/// inside; never taller or wider than the room (its content then scrolls). Its left edge is the
+/// control's, or, for a centred side, its centre the control's centre. Chrome's
 /// `overlay::place_popup`, mirrored: the Stage applies it while the control moves.
 pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: PopupSide) -> [f32; 4] {
     let [ax, ay, aw, ah] = anchor;
@@ -419,14 +434,15 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
     let below = (bottom - (ay + ah + POPUP_GAP)).max(0.0);
     let above = ((ay - POPUP_GAP) - top).max(0.0);
     let go_below = match side {
-        PopupSide::Below => size[1] <= below || below >= above,
-        PopupSide::Above => !(size[1] <= above || above >= below),
+        PopupSide::Below | PopupSide::BelowCentred => size[1] <= below || below >= above,
+        PopupSide::Above | PopupSide::AboveCentred => !(size[1] <= above || above >= below),
     };
     let room = if go_below { below } else { above };
     let h = size[1].min(room.max(0.0)).min(bottom - top).max(0.0);
     let y = if go_below { ay + ah + POPUP_GAP } else { ay - POPUP_GAP - h };
     let w = size[0].max(aw.min(right - left)).min(right - left).max(0.0);
-    let x = ax.clamp(left, (right - w).max(left));
+    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) { ax + (aw - w) * 0.5 } else { ax };
+    let x = x.clamp(left, (right - w).max(left));
     [x, y.clamp(top, (bottom - h).max(top)), w, h]
 }
 
@@ -472,6 +488,9 @@ mod tests {
         assert_eq!(r, [100.0, 314.0, 100.0, 278.0]);
         // Asked above with room above: above.
         assert_eq!(place_popup([100.0, 300.0, 200.0, 30.0], [200.0, 100.0], out, PopupSide::Above), [100.0, 196.0, 200.0, 100.0]);
+        // Centred: its centre over the control's, kept inside.
+        assert_eq!(place_popup([300.0, 300.0, 100.0, 30.0], [300.0, 40.0], out, PopupSide::AboveCentred), [200.0, 256.0, 300.0, 40.0]);
+        assert_eq!(place_popup([0.0, 300.0, 100.0, 30.0], [300.0, 40.0], out, PopupSide::BelowCentred), [8.0, 334.0, 300.0, 40.0]);
     }
 
     /// The Program's range names its table's entries and holds no shared command: the first

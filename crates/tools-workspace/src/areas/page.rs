@@ -119,7 +119,7 @@ fn create(w: &mut World, page: NodeIdx, areas: &Rc<Areas>) {
         icon::icon_button(w, adds, glyph, name, move |w| {
             // Named as the old ones were: "Square area 1", "Circle area 2", by how many there are.
             let spec = Spec { name: Arc::from(format!("{kind} area {}", a.count() + 1)), ..Spec::new(outline.clone()) };
-            a.create(w, NewArea { spec, at: [0.0, 0.0], size: [super::NEW_SIDE, super::NEW_SIDE] });
+            a.create_selected(w, NewArea { spec, at: [0.0, 0.0], size: [super::NEW_SIDE, super::NEW_SIDE] });
         });
     }
     let (a1, a2) = (areas.clone(), areas.clone());

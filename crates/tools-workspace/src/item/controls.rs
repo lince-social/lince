@@ -5,7 +5,9 @@
 //! is hidden, not removed, when nothing is selected, so its place, its page and whether it is
 //! minimised stay until Lince closes (EM86).
 //!
-//! Two pages: **Controls** — the subject's name and size, the size steps, pinning and stacking,
+//! Two pages: **Controls** — the old Item controls' rows first (follow slope, the W × H × D
+//! readout, depth, the size, depth, move and turn steps, material and attached light:
+//! [`super::spatial`]), then the subject's name, pinning and stacking,
 //! the compact group, scratch items, and a Sand's own settings when the Program installed them
 //! (`lince_tool_hosts::SandSettings`) — and **Record properties** ([`super::properties`]). What
 //! a button asks is a Stage command on the selection; the Stage answers a refusal with its
@@ -239,26 +241,18 @@ fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemTools>, target: Placed, page:
 
 fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
     let st = &t.controls;
-    // What is selected, and an element's size as the Stage holds it.
+    // The old Item controls' rows first: follow slope, the W × H × D readout, the depth, the
+    // steps, the material and the attached light (`spatial`).
+    if let Placed::Item(item) = target {
+        super::spatial::section(w, page, t, item);
+    }
+    // What is selected.
     let m = t.model.clone();
     look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, "Selected item", move |w| m.placed_name(w, target));
-    if let Placed::Item(item) = target {
-        look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, MUTED, "Item size", move |w| {
-            let [width, height] = w.item_size(item);
-            format!("{} × {}", width.round(), height.round()).into()
-        });
-    }
     // Why the Stage refused the newest group command, until the selection changes.
     let m = t.model.clone();
     let refused = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.get(m.refused).unwrap_or_else(|| Arc::from("")));
     w.semantics(refused, Semantics { role: Role::Label, name: Some("Refused command".into()), live: Some(Live::Assertive), ..Default::default() });
-    // Size steps (the Stage's resize step), the element's top-left corner staying put.
-    look::label(w, page, BODY, INK, "Size");
-    let size = look::row(w, page, 8.0);
-    command_button(w, size, "Width −", command::ITEM_WIDTH_SHRINK);
-    command_button(w, size, "Width +", command::ITEM_WIDTH_GROW);
-    command_button(w, size, "Height −", command::ITEM_HEIGHT_SHRINK);
-    command_button(w, size, "Height +", command::ITEM_HEIGHT_GROW);
     // Pinning and stacking.
     look::label(w, page, BODY, INK, "Placement");
     command_button(w, page, super::bar::PIN.1, command::PIN_TOGGLE);

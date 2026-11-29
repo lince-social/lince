@@ -602,3 +602,106 @@ pub type ForCreation = dyn Fn(&mut World, lince_content::vocab::ItemId, &str) ->
 /// a form creates what was typed.
 #[derive(Clone)]
 pub struct CreationDefaults(pub Rc<ForCreation>);
+
+/// What the saved scene holds of an element's placement in 3D and its look there, as Item controls
+/// show it (the old Item controls' readout, depth field, "Material and attached light").
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemFacts {
+    pub item: lince_content::vocab::ItemId,
+    /// The slab's depth, in units.
+    pub depth: f64,
+    pub material: Option<MaterialFacts>,
+    /// The light that follows the element (a light placement in its group), if any.
+    pub light: Option<LightFacts>,
+}
+
+/// A material's values (the scene's `MaterialSpec`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MaterialFacts {
+    pub lit: bool,
+    /// "Plain", "Grain", "Tiles", "Brushed" or "Asset".
+    pub texture: Arc<str>,
+    pub colour: [f32; 4],
+    pub repeat: f32,
+    pub roughness: f32,
+    pub metallic: f32,
+    pub emissive: f32,
+    pub cast_shadows: bool,
+    pub receive_shadows: bool,
+}
+
+/// An attached light's values (the scene's `LightSpec` and its place beside the element).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LightFacts {
+    pub enabled: bool,
+    /// From the element's centre, in units: x, y and height.
+    pub offset: [f64; 3],
+    pub colour: [f32; 3],
+    pub intensity: f32,
+    pub range: f32,
+    /// Its shadow map's side, if it casts one.
+    pub shadow: Option<u32>,
+}
+
+/// The fields of the old "Apply material and light fields": each applied to what the element has
+/// (its material, its attached light), all or nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AppearanceFields {
+    pub colour: [f32; 4],
+    pub repeat: f32,
+    pub roughness: f32,
+    pub metallic: f32,
+    pub emissive: f32,
+    pub light_offset: [f64; 3],
+    pub light_colour: [f32; 3],
+    pub light_intensity: f32,
+    pub light_range: f32,
+}
+
+/// A change to an element's placement in 3D or its look there, saved as one undo step.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlacementEdit {
+    /// The slab's depth set (1–100,000), stepped by this many units, or back to the default.
+    Depth(f64),
+    DepthStep(f64),
+    DepthReset,
+    /// The element and its group moved by x, y and height, in units.
+    Move([f64; 3]),
+    /// The element and its group turned about axis 0 (x), 1 (y) or 2 (the vertical) by radians,
+    /// around their middle.
+    Rotate(usize, f64),
+    EnableMaterial,
+    DisableMaterial,
+    ResetMaterial,
+    ToggleLit,
+    NextTexture,
+    ToggleCast,
+    ToggleReceive,
+    /// A light made beside the element in its group, or the one there enabled.
+    EnableLight,
+    DisableLight,
+    ResetLight,
+    NextShadow,
+    Fields(Box<AppearanceFields>),
+}
+
+/// Reads and changes an element's placement in 3D and its look there in the saved scene, hosted by
+/// the workspace tools' Item controls; the Program installs it with its scene worker
+/// (`crates/interface/src/canvas_host/item.rs`). An answer lands in `facts` (the newest read or
+/// edit's, for the element it names) and a refusal in `status`. With none installed Item controls
+/// show no depth, move, turn, material or light rows.
+#[derive(Clone)]
+pub struct ItemPlacement {
+    /// Reads `item`'s facts.
+    pub read: Rc<dyn Fn(&mut World, lince_content::vocab::ItemId)>,
+    /// Changes `item`, then reads it again.
+    pub edit: Rc<dyn Fn(&mut World, lince_content::vocab::ItemId, PlacementEdit)>,
+    pub facts: lince_content::reactive::Signal<Option<Arc<ItemFacts>>>,
+    pub status: lince_content::reactive::Signal<Arc<str>>,
+}
+
+/// Opens the floor editor of Stage workspace `ws` (the toolbar's "Edit floor topology": the
+/// Topology Castle's Floor editor, placed in that workspace when it has none). With none installed
+/// the toolbar has no floor button.
+#[derive(Clone)]
+pub struct FloorEditor(pub Rc<dyn Fn(&mut World, u8)>);

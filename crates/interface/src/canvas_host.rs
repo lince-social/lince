@@ -2,6 +2,7 @@
 //! live on a worker. The Stage only supplies view facts and replays accepted edits.
 mod apply;
 mod factories;
+mod item;
 pub(crate) mod physical;
 mod snapshot;
 pub(crate) mod balloon;
@@ -79,6 +80,7 @@ pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid
                     Input::Ui(topology::Job::Edit(job))=>topology::handle(&mut host,job),
                     Input::Ui(topology::Job::Physical(job))=>physical::handle(&mut host,job),
                     Input::Ui(topology::Job::Planar(job))=>kanban::gesture::handle(&mut host,job),
+                    Input::Ui(topology::Job::Item(job))=>item::handle(&mut host,job),
                     Input::Tick=>physical::tick(&mut host),
                     Input::Action(call) => {
                         let response = host.action(&call);

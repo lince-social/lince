@@ -1414,6 +1414,12 @@ impl<H: Host> Stage<H> {
             }
         }
         let ws = self.shell.placements.workspace[row as usize];
+        // A body fixed in the world or freed is a body of its new kind once looked at again
+        // (DS-130).
+        if changed & PlacementFlags::WORLD_PINNED != 0 && self.shell.area_bodies.is_body(row) {
+            self.area_body_leave(row);
+            self.shell.area_bodies.touch(ws);
+        }
         if changed & PlacementFlags::MINIMISED != 0 {
             if bits & PlacementFlags::MINIMISED != 0 {
                 // The keyboard does not stay on what is no longer shown: back to what had it.

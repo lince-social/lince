@@ -13,7 +13,7 @@
 //! refusal comes back with its reason: the group commands' on the panel's General page and in
 //! Item controls, the others' in the notice.
 
-use super::{controls, ItemTools};
+use super::{controls, ItemTools, Subject};
 use crate::areas::Areas;
 use crate::edit::Tab;
 use lince_content::reactive::RtExt;
@@ -106,7 +106,8 @@ fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
     match target {
         Placed::Item(subject) => {
             let root = w.items.get(&subject).map_or(NIL, |it| it.root);
-            if root != NIL && w.rows.is_live(root) && w.popup(item, root, SIZE, PopupSide::Above, layer::PANEL) {
+            // Centred over its subject, as the old bar (below it when there is no room above).
+            if root != NIL && w.rows.is_live(root) && w.popup(item, root, SIZE, PopupSide::AboveCentred, layer::PANEL) {
                 return true;
             }
             w.close_popup(item);
@@ -218,13 +219,15 @@ fn builder(t: Rc<ItemTools>) -> Builder {
         w.effect(move |w| {
             let target = w.get(t.target);
             let several = w.with(t.count, |c| *c > 1);
+            // The group buttons and the events boundary follow what the Stage holds.
+            let placement = w.get(t.placement);
             let Some(target) = target else { return };
-            w.untrack(|w| buttons(w, card, &t, target, several));
+            w.untrack(|w| buttons(w, card, &t, target, several, placement));
         });
     })
 }
 
-fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool) {
+fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool, placement: Option<Subject>) {
     let tools = t.clone();
     button(w, card, Icon::Grow, LAYOUT.1, move |w| controls::open_page(w, &tools, controls::Page::Controls));
     // An Area the user drew is configured on the edit panel's Areas tab, which follows the
@@ -246,11 +249,30 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, seve
         }
     }
     command_button(w, card, (look::tr(look::Tr::Delete), look::tr(look::Tr::Delete), DELETE.2));
-    if matches!(target, Placed::Item(_)) {
-        if several {
+    if let Placed::Item(item) = target {
+        // The old order and conditions: "Ungroup this component" and "Ungroup Sands" for a
+        // grouped selection, "Group selected Sands" for several not all in one group.
+        let s = placement.filter(|s| s.item == item);
+        let grouped = s.is_some_and(|s| s.grouped);
+        if grouped {
+            command_button(w, card, DETACH);
+        }
+        if several && !s.is_some_and(|s| s.one_group) {
             command_button(w, card, GROUP);
         }
-        command_button(w, card, UNGROUP);
-        command_button(w, card, DETACH);
+        if grouped {
+            command_button(w, card, UNGROUP);
+        }
+        // The last button: whether date events stay inside this group.
+        if !area {
+            let kept = s.is_some_and(|s| s.has(Subject::EVENT_BOUNDARY));
+            let (glyph, name) = if kept { (Icon::EventsLocal, EVENTS_KEPT) } else { (Icon::EventsShared, EVENTS_FREE) };
+            button(w, card, glyph, name, |w| w.stage_command(command::EVENT_BOUNDARY_TOGGLE));
+        }
     }
 }
+
+/// The events-boundary button's names while date events stay inside the group, and while they
+/// can leave it (the old item bar's).
+pub const EVENTS_KEPT: &str = "Date events stay in this group. Click to let them leave.";
+pub const EVENTS_FREE: &str = "Date events can leave this group. Click to keep them inside.";

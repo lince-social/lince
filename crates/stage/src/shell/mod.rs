@@ -18,6 +18,7 @@ pub mod holes;
 pub(crate) mod monitors;
 pub mod moves;
 pub mod placements;
+pub(crate) mod placing;
 pub(crate) mod preview_drag;
 pub(crate) mod previews;
 pub(crate) mod program_asks;
@@ -222,6 +223,8 @@ pub struct Shell {
     pub(crate) area_bodies: area_bodies::AreaBodies,
     /// The nodes the Stage eases to their places (DS-131).
     pub(crate) eases: ease::Eases,
+    /// The element whose placement Content follows, and what it was told of it.
+    pub(crate) subject: placing::Subject,
 }
 
 impl Shell {

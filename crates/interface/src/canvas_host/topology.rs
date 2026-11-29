@@ -8,12 +8,26 @@ use nucleus::terrain::{Preset,TopologyEffect};
 use std::rc::Rc;
 
 pub(crate) const ENTRY:crate::store::Entry=crate::store::Entry{kind:"spaces.topology",name:"Topology",description:"Rooms, object materials, lights, imports and the terrain of this workspace.",size:[720.,760.],group:lince_tools_workspace::model::StoreGroup::Castles};
-pub(crate) enum Job{Edit(Request),Physical(super::physical::Request),Planar(super::kanban::gesture::Request)}
+pub(crate) enum Job{Edit(Request),Physical(super::physical::Request),Planar(super::kanban::gesture::Request),Item(super::item::Request)}
 struct Service(tokio::sync::mpsc::Sender<Job>);
-pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::kanban::gesture::install(w,tx.clone());super::physical::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));}
+pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::kanban::gesture::install(w,tx.clone());super::physical::install(w,tx.clone());super::item::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));w.set_ext(Rc::new(lince_tool_hosts::FloorEditor(Rc::new(floor_editor))));}
+
+/// The toolbar's "Edit floor topology" for Stage workspace `ws`: its Topology Castle, whose Floor
+/// editor it holds, shown and given the keyboard, or placed at the view's centre when the
+/// workspace has none (the old button opened the floor editor in place of the edit panel).
+fn floor_editor(w:&mut World,ws:u8){
+    let space=crate::workspace::pid_of_stage(w,ws);
+    let topology=w.ext::<Declared>().and_then(|p|p.0.borrow().iter().find(|(item,at)|Some(*at)==space && w.items.contains_key(item)).map(|(item,_)|*item));
+    match topology{Some(item)=>w.activate(lince_wire::Placed::Item(item)),None=>{crate::store::add_item(w,ENTRY.kind);}}
+}
+/// The Topology Castles declared, with their workspaces.
+#[derive(Default)]
+struct Declared(std::cell::RefCell<Vec<(ItemId,Pid)>>);
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
     if !matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()==ENTRY.kind){return false;}
     let pid=n.placement.pid;
+    if w.ext::<Declared>().is_none(){w.set_ext(Rc::new(Declared::default()));}
+    if let Some(p)=w.ext::<Declared>(){p.0.borrow_mut().push((item,n.placement.workspace));}
     w.add_item(item,"Topology",Rc::new(move|w,item,parent|controls::panel(w,item,parent,pid)));
     true
 }

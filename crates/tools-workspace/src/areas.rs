@@ -548,6 +548,8 @@ pub struct Areas {
     shown: Cell<u8>,
     /// The target the Area had when its target tool was taken: Escape puts it back.
     target_before: Cell<Option<[f32; 2]>>,
+    /// The next Area declared is selected (the old "Add square" / "Add circle" selected theirs).
+    select_new: Cell<bool>,
     /// The Areas each element is inside, as the physics thread reported its settled crossings
     /// (an element it does not move is in none).
     inside: RefCell<rustc_hash::FxHashMap<ItemId, Vec<AreaId>>>,
@@ -583,6 +585,7 @@ impl Areas {
                 zooms: RefCell::new(Vec::new()),
                 shown: Cell::new(0),
                 target_before: Cell::new(None),
+                select_new: Cell::new(false),
                 inside: RefCell::default(),
                 scope,
             })
@@ -675,7 +678,21 @@ impl Areas {
         let e = w.within(self.scope, |w| Entry { item, workspace, spec: w.signal(spec), status: w.signal(Arc::from("")), standing: w.signal(changes::Standing::default()), bad_drafts: w.signal(0), hole_shows: w.signal(Arc::from("")) });
         self.entries.borrow_mut().push(e.clone());
         w.update_generation(self.generation);
+        if self.select_new.replace(false) {
+            w.select(vec![item]);
+        }
         e
+    }
+
+    /// [`Areas::create`], the Area selected once it is declared (the old "Add square" and "Add
+    /// circle").
+    pub fn create_selected(&self, w: &mut World, area: NewArea) -> bool {
+        self.select_new.set(true);
+        let made = self.create(w, area);
+        if !made {
+            self.select_new.set(false);
+        }
+        made
     }
 
     /// Items removed: their Areas go.

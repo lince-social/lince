@@ -17,6 +17,7 @@ pub mod bar;
 pub mod chooser;
 pub mod controls;
 pub mod properties;
+pub mod spatial;
 
 use crate::edit::PanelState;
 use crate::model::Model;
@@ -37,9 +38,33 @@ pub struct ItemTools {
     pub target: Signal<Option<Placed>>,
     /// How many elements and windows are selected, these tools' own elements aside.
     pub count: Signal<usize>,
+    /// What the Stage holds of the subject's placement (`ShellEvent::Subject`): its saved flags,
+    /// whether it or another selected element is grouped, whether all selected are in its group.
+    pub placement: Signal<Option<Subject>>,
     pub bar: bar::BarState,
     pub controls: controls::ControlsState,
     pub chooser: chooser::ChooserState,
+}
+
+/// What the Stage holds of the subject's placement (`ShellEvent::Subject`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Subject {
+    pub item: ItemId,
+    /// The saved flags (`lince_scene::PlacementFlags`: world pinned 1 << 7, events boundary
+    /// 1 << 10, follow slope 1 << 11).
+    pub flags: u32,
+    pub grouped: bool,
+    pub one_group: bool,
+}
+
+impl Subject {
+    pub const WORLD_PINNED: u32 = 1 << 7;
+    pub const EVENT_BOUNDARY: u32 = 1 << 10;
+    pub const FOLLOW_SLOPE: u32 = 1 << 11;
+
+    pub fn has(&self, flag: u32) -> bool {
+        self.flags & flag != 0
+    }
 }
 
 impl std::fmt::Debug for ItemTools {
@@ -71,6 +96,7 @@ pub fn install(w: &mut World, scope: ScopeId, model: &Rc<Model>, panel: &Rc<Pane
             tabs: tabs.clone(),
             target: w.signal(None),
             count: w.signal(0),
+            placement: w.signal(None),
             bar: bar::BarState::new(),
             controls: controls::ControlsState::new(w),
             chooser: chooser::ChooserState::new(w),
@@ -102,6 +128,14 @@ pub fn install(w: &mut World, scope: ScopeId, model: &Rc<Model>, panel: &Rc<Pane
                     *t.controls.scratch.borrow_mut() = items.clone();
                     controls::mark(w, t.controls.scratch_rev);
                 }
+                // The subject's flags and grouping, as the Stage holds them: the bar's group
+                // buttons and events boundary, Item controls' pin and slope rows follow.
+                &ShellEvent::Subject { item, flags, grouped, one_group } => {
+                    let s = Some(Subject { item, flags, grouped, one_group });
+                    if t.subject(w) == Some(Placed::Item(item)) && w.peek(t.placement) != Some(s) {
+                        w.set(t.placement, s);
+                    }
+                }
                 _ => {}
             }
         }));
@@ -132,6 +166,12 @@ pub fn sync(w: &mut World, t: &Rc<ItemTools>) {
     let count = items.iter().filter(|i| !t.is_own(**i)).count() + windows.len();
     if before != next {
         w.set(t.target, next);
+        // The Stage tells what it holds of the new subject's placement.
+        w.set(t.placement, None);
+        w.follow_subject(match next {
+            Some(Placed::Item(item)) => Some(item),
+            _ => None,
+        });
     }
     if w.peek(t.count) != Some(count) {
         w.set(t.count, count);

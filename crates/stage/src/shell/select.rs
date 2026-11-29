@@ -367,7 +367,7 @@ impl<H: Host> Stage<H> {
             // Focus / Unfocus (DS-113).
             command::FOCUS_TOGGLE => self.focus_toggle(),
             // Moving the selection to another workspace (DS-78) and the workspace commands (DS-54).
-            _ => return self.move_command(cmd) || self.workspace_command(cmd) || self.tiling_command(cmd) || self.stacking_command(cmd) || self.monitor_command(cmd) || self.tab_gather_command(cmd),
+            _ => return self.move_command(cmd) || self.workspace_command(cmd) || self.tiling_command(cmd) || self.stacking_command(cmd) || self.monitor_command(cmd) || self.tab_gather_command(cmd) || self.placing_command(cmd),
         }
         true
     }

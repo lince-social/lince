@@ -459,6 +459,7 @@ impl Content {
             UiEvent::Switcher(ev) => self.w.shell_event(&crate::world::ShellEvent::Switcher(ev)),
             // The scratch items, for the element that lists them (stage DS-88).
             UiEvent::Scratch { items } => self.w.shell_event(&crate::world::ShellEvent::Scratch { items }),
+            UiEvent::Subject { item, flags, grouped, one_group } => self.w.shell_event(&crate::world::ShellEvent::Subject { item, flags, grouped, one_group }),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }

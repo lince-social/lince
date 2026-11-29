@@ -1944,6 +1944,9 @@ impl<H: Host> Stage<H> {
         // The elements drawn Areas make bodies: looked at again where something changed, and
         // saved once their world rests (shell's DS-130; one branch while no drawn Area is on).
         any |= self.area_bodies_due();
+        // What Content follows of its subject: told again when it changed (one branch while it
+        // follows none).
+        self.subject_due();
         if any {
             self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
             self.arm_dirty(now_ns());
@@ -2079,6 +2082,8 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Paste { item, seq, mimes } => self.paste(false, item, seq, &mimes),
                 ShellRequest::PastePrimary { item, seq, mimes } => self.paste(true, item, seq, &mimes),
                 ShellRequest::ItemRecord { item, record } => self.set_item_record(item, record),
+                ShellRequest::Select { items } => self.select_items(&items),
+                ShellRequest::Subject { item } => self.set_subject(item),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

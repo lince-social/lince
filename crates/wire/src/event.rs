@@ -337,6 +337,10 @@ pub enum UiEvent {
     /// command, a chord, an undo, a load) and when a marked one goes. For the element that lists
     /// them ("Show a scratch item here"); scratch items work without one.
     Scratch { items: Vec<Placed> },
+    /// What the Stage holds of the placement of the element Content follows
+    /// (`ShellRequest::Subject`): its saved flags (`lince_scene::PlacementFlags`), whether it or
+    /// another selected element is in a group, and whether every selected element is in its group.
+    Subject { item: ItemId, flags: u32, grouped: bool, one_group: bool },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

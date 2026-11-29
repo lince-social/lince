@@ -1,6 +1,7 @@
 //! The workspace toolbar at the bottom left of each output and its corner mark (parity CC, EM1):
 //! the Edit mode toggle, always first, then, in a row that scrolls sideways when the toolbar is
-//! too narrow for it, Focus, Tiling, 2D / 3D, the camera controls and the zoom percentage, as the
+//! too narrow for it, Focus, Tiling, 2D / 3D, Edit floor topology, the camera controls and the
+//! zoom percentage, as the
 //! old interface ordered them (`canvas_controls::ordering`: Edit 0, Focus 1, Tiling 2, 2D / 3D 4,
 //! then the canvas controls). Each control is a box on the panel background ("Panel background")
 //! with the accent border, the control border thickness and the button roundness, its caption in
@@ -37,8 +38,8 @@ pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
 /// The corner mark's square.
 pub const CORNER: f32 = 22.0;
 /// The toolbar's default box when pinned: the row with its padding, the Edit toggle and every
-/// control of [`CONTROLS`] at its width with the gaps between them (4 + 40 + 457 + 4).
-pub const SIZE: [f32; 2] = [505.0, ROW_H];
+/// control of [`CONTROLS`] at its width with the gaps between them (4 + 40 + 503 + 4).
+pub const SIZE: [f32; 2] = [551.0, ROW_H];
 /// The zoom steps of the zoom buttons (CC16).
 pub const ZOOM_STEP: f64 = 1.2;
 
@@ -68,6 +69,8 @@ pub enum Control {
     Tiling,
     /// "2D / 3D": the workspace's view (`Op::SetSpatial`).
     View,
+    /// "Edit floor topology": the workspace's floor editor (`lince_tool_hosts::FloorEditor`).
+    Floor,
     Recenter,
     BringHere,
     ZoomOut,
@@ -80,7 +83,7 @@ pub enum Control {
 /// 76, 2D / 3D 58, the zoom percentage 57, the icon buttons 40). A longer caption (another
 /// language) widens its control. The notifications' bell is pinned after these widths
 /// (`boards::bell_pin`).
-pub const CONTROLS: [(Control, f32); 8] = [(Control::Focus, 58.0), (Control::Tiling, 76.0), (Control::View, 58.0), (Control::Recenter, 40.0), (Control::BringHere, 40.0), (Control::ZoomOut, 40.0), (Control::Percent, 57.0), (Control::ZoomIn, 40.0)];
+pub const CONTROLS: [(Control, f32); 9] = [(Control::Focus, 58.0), (Control::Tiling, 76.0), (Control::View, 58.0), (Control::Floor, 40.0), (Control::Recenter, 40.0), (Control::BringHere, 40.0), (Control::ZoomOut, 40.0), (Control::Percent, 57.0), (Control::ZoomIn, 40.0)];
 /// Between two controls of the row.
 pub const GAP: f32 = 6.0;
 /// A control's caption size; the 2D / 3D control's is a pixel smaller and its padding 6 px all
@@ -229,6 +232,16 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, min: f32, m: &Rc<Mod
             look::tip(w, b, look::tr(look::Tr::ShortcutUnfocus), true);
             b
         }
+        Control::Floor => {
+            // The old floor button: the Floor icon, opening the floor editor of this workspace.
+            let b = icon::icon_button(w, parent, Icon::Floor, FLOOR, move |w| {
+                if let Some(open) = w.ext::<lince_tool_hosts::FloorEditor>() {
+                    (open.0)(w, workspace);
+                }
+            });
+            look::tip(w, b, FLOOR, true);
+            b
+        }
         Control::Recenter | Control::BringHere | Control::ZoomOut | Control::ZoomIn => {
             // The old icon buttons.
             let (glyph, name, op) = match c {
@@ -264,6 +277,8 @@ pub const RESET_ZOOM: &str = "Reset zoom to 100%";
 /// The View control's caption and name, and its tooltip (the old topology control's).
 pub const VIEW: &str = "2D / 3D";
 pub const VIEW_TIP: &str = "Switch between the flat canvas and the 3D view.";
+/// The floor button's name and tooltip (the old one's).
+pub const FLOOR: &str = "Edit floor topology: hills, valleys, slopes and other ground-height effects.";
 
 /// The corner mark's builder: a small mark at the bottom-left corner, a button "Show controls"
 /// in the Tab order (CC1–CC3). Its colour and transparency are theme tokens.

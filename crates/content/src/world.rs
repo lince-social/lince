@@ -555,6 +555,10 @@ pub enum ShellEvent {
     /// The elements and program windows marked as scratch, in the order they are called,
     /// whenever the set changes (stage DS-88): for the element that lists them.
     Scratch { items: Vec<lince_wire::Placed> },
+    /// What the Stage holds of the placement [`World::follow_subject`] follows: its saved flags,
+    /// whether it or another selected element is grouped, whether every selected element is in
+    /// its group.
+    Subject { item: ItemId, flags: u32, grouped: bool, one_group: bool },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -1993,6 +1997,18 @@ impl World {
     /// switcher does (a tab, a switcher's row, a window list; stage DS-89).
     pub fn activate(&mut self, target: lince_wire::Placed) {
         self.shell.push(ShellRequest::Activate { target });
+    }
+
+    /// The selection becomes `items` (an element a tool just made, as the old Areas tab's "Add
+    /// square" selected its Area).
+    pub fn select(&mut self, items: Vec<ItemId>) {
+        self.shell.push(ShellRequest::Select { items });
+    }
+
+    /// Follows element `item`'s placement (`None`: none): tools hear `ShellEvent::Subject` at once
+    /// and whenever its flags or its group change (Item controls, the item action bar).
+    pub fn follow_subject(&mut self, item: Option<ItemId>) {
+        self.shell.push(ShellRequest::Subject { item });
     }
 
     /// Joins tiles into one compact group: each of `members` that is a tile of `into`'s

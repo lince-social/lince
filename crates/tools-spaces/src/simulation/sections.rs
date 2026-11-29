@@ -56,7 +56,7 @@ impl Castle {
         look::label(w,parent,16.,look::INK,"Checks · optional and private");
         let ctl=Castle::row(w,parent);
         let c=self.clone();let stop=s["checking"]["on_failure"]!="continue";
-        Castle::button(w,ctl,if stop{"On failure · stop"}else{"On failure · continue"},move|w|c.edit(w,|s|{
+        Castle::button(w,ctl,if stop{"On failure: Stop"}else{"On failure: Continue"},move|w|c.edit(w,|s|{
             s["checking"]["on_failure"]=json!(if stop{"continue"}else{"stop"});Ok(())
         }));
         for (name,kind) in [("Fact integrity","fact-chain"),("No duplicates","once-per-occurrence"),
@@ -71,12 +71,14 @@ impl Castle {
             let enabled=check["options"]["enabled"].as_bool().unwrap_or(true);
             let name=check["options"]["name"].as_str().filter(|s|!s.is_empty()).unwrap_or(&id);
             let c=self.clone();let key=id.clone();
-            Castle::button(w,row,&format!("{} · {name}",if enabled{"Enabled"}else{"Disabled"}),move|w|c.edit(w,|s|{
+            // As the old rows: Enabled / Disabled, the check's name, Remove.
+            Castle::button(w,row,if enabled{"Enabled"}else{"Disabled"},move|w|c.edit(w,|s|{
                 let ch=entry(s,"checks")?.iter_mut().find(|v|v["id"]==key).ok_or("Check no longer exists")?;
                 ch["options"]["enabled"]=json!(!enabled);Ok(())
             }));
+            look::label(w,row,look::BODY,look::INK,name);
+            let c=self.clone();Castle::button(w,row,"Remove",move|w|c.edit(w,|s|{entry(s,"checks")?.retain(|v|v["id"]!=id);Ok(())}));
             self.edit_check(w,parent,check);
-            let c=self.clone();Castle::button(w,row,"Remove check",move|w|c.edit(w,|s|{entry(s,"checks")?.retain(|v|v["id"]!=id);Ok(())}));
         }
         let cell=self.draft.borrow().selected_cell.clone();
         let fields=[("Check name",""),("Cell",&cell),("Record",""),("Comparison (less, at_most, equal, at_least, greater)","at_least"),("Amount","0"),("Unit UID",""),

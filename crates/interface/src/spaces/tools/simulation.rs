@@ -68,7 +68,8 @@ pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],
     let draft=saved.iter().find_map(|(k,v)|match v{
         Value::Text(t) if &**k=="simulation.castle" && t.len()<=3*1024*1024=>serde_json::from_str::<Draft>(t).ok(),
         _=>None
-    }).unwrap_or_else(||preset(0));
+    // A new Castle starts as before: the daily Karma scenario, Cell "a", run through 2030-01-03.
+    }).unwrap_or_else(||Draft{scenario:serde_json::to_string_pretty(&fixtures::daily()).unwrap_or_default(),..Default::default()});
     let kept=w.kept_scope(item);let state=w.within(kept,|w|Castle::new(w,item,draft,TYPES));
     let wanted=w.rt.event_name(sim::SIMULATION_LIMITS_WANTED);let reply=w.rt.event_name(sim::SIMULATION_LIMITS);
     let c=state.clone();w.within(kept,|w|w.listen(wanted,move|w,msg|{

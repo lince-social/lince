@@ -62,7 +62,7 @@ impl Castle {
         crate::parts::field(w,parent,name,initial,max)
     }
     pub(super) fn multiline(w:&mut World,parent:NodeIdx,name:&str,text:&str,height:f32,max:usize)->NodeIdx {
-        let e=w.field(parent,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(height)).pad(6.),Self::editor_visual(),
+        let e=w.field(parent,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(height)).pad(6.).clip(),Self::editor_visual(),
             look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,true);
         w.semantics(e,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
         if let Some(field)=w.fields.get_mut(&e){field.field.max_chars=max;}
@@ -92,12 +92,19 @@ impl Castle {
                     w.set(p.note,"Scenario prepared".into());
                 });
             }
-            for (pick,label) in [(Pick::Source,"Seed and case folder"),(Pick::Output,"Save runs in"),(Pick::Run,"Saved run")] {
+            // The old order: the seed folder, the Seed Cell, the two run folders, then the rest of
+            // the setup's fields.
+            let mut columns=Vec::new();
+            for slot in [Some((Pick::Source,"Seed and case folder")),None,Some((Pick::Output,"Save runs in")),Some((Pick::Run,"Saved run")),None] {
+                let Some((pick,label))=slot else {
+                    columns.push(w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),Visual::NONE));
+                    continue;
+                };
                 let line=Self::row(w,body);
                 look::label(w,line,crate::parts::CAPTION,look::INK,label);
                 let p=p.clone();
                 let c=p.clone();
-                let b=w.node(line,NodeKind::Box,LayoutStyle::row().w(Sizing::Fixed(420.)).pad(6.),Self::editor_visual());
+                let b=w.node(line,NodeKind::Box,LayoutStyle::row().w(Sizing::Fixed(420.)).pad_xy(LINE_PAD,0.),Self::editor_visual());
                 w.bound_label(b,LayoutStyle::default(),look::text(EDITOR_TEXT,look::INK),move|w|{
                     w.get(c.version);
                     let d=c.draft.borrow();
@@ -110,9 +117,9 @@ impl Castle {
                     w.pick_file(p.item,mode,FileScope::Folder,false);
                 });
             }
-            let fields=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),Visual::NONE);
+            let (cell,rest)=(columns[0],columns[1]);
             let c=p.clone();
-            w.effect(move|w|{w.get(form);w.untrack(|w|c.inputs(w,fields));});
+            w.effect(move|w|{w.get(form);w.untrack(|w|c.inputs(w,cell,rest));});
             let c=p.clone();
             w.on_shell(Rc::new(move|w,event|match event{
                 ShellEvent::FileGranted{item,grants} if *item==c.item => {
@@ -175,13 +182,13 @@ impl Castle {
         });
     }
     /// The setup's own fields, each a caption beside a 420 wide input.
-    fn inputs(self:&Rc<Self>,w:&mut World,parent:NodeIdx) {
+    fn inputs(self:&Rc<Self>,w:&mut World,cell:NodeIdx,rest:NodeIdx) {
         let d=self.draft.borrow().clone();
         let fields=[("Seed Cell",&d.selected_cell),("Search cases",&d.count),("Run through (UTC date, timestamp or milliseconds)",&d.through),
             ("Record UID or slug",&d.record),("Saved check set",&d.set_name)].map(|(name,value)|{
-                let line=Self::row(w,parent);
+                let line=Self::row(w,if name=="Seed Cell"{cell}else{rest});
                 look::label(w,line,crate::parts::CAPTION,look::INK,name);
-                let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(420.)).pad(6.),Self::editor_visual(),
+                let f=w.field(line,LayoutStyle::default().w(Sizing::Fixed(420.)).pad_xy(LINE_PAD,0.),Self::editor_visual(),
                     look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,false);
                 w.semantics(f,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
                 if let Some(field)=w.fields.get_mut(&f){field.field.max_chars=4096;}
@@ -288,3 +295,5 @@ impl Castle {
 
 /// The old multi-line editor's text size (`text_editor`), kept by its single-line uses here.
 const EDITOR_TEXT: f32 = 22.0;
+/// The old one-line editor's room beside its text: across only, its box the text's line.
+const LINE_PAD: f32 = 2.0;

@@ -2,7 +2,7 @@
 //! locations. A live marker expires locally even while another lookup is pending.
 use super::{castle::{Castle,Task,VIEW},*};
 use lince_map::{Bounds,Camera,Coordinate};
-use lince_content::{rows::NodeKind,style::Visual};
+use lince_content::{rows::{NodeKind,Role,Semantics},style::Visual};
 use std::time::{Duration,Instant};
 
 #[derive(Clone,PartialEq,Eq)]
@@ -57,27 +57,55 @@ impl Castle{
         self.navigation.clear_route(w);self.feed.auto.set(auto);self.feed.public.borrow_mut().clear();self.private_center.set(false);
         w.set(self.feed.cursor,None);w.set(self.feed.listing,0);w.set(self.feed.page,Arc::new(Page::default()));
         if let Some(id)=w.get(self.job){w.forget_run(id);w.set(self.job,None);}
-        w.set(self.selection,None);w.set(self.picked,None);self.anchor.take();w.set(self.camera,Camera::default());w.notify(self.feed.scope.id);
+        w.set(self.selection,None);w.set(self.picked,None);self.anchor.take();w.set(self.camera,Camera::default());w.set(self.settled,Camera::default());w.notify(self.feed.scope.id);
     }
-    pub(super) fn feed_controls(self:&Rc<Self>,w:&mut World,parent:NodeIdx){
-        let picker=w.signal(0u8);let row=look::row(w,parent,4.);
-        for (i,name) in [(1,"Protein source"),(2,"Shared location"),(3,"Choose Record")]{
-            look::button(w,row,name,move|w|{let old=w.get(picker);w.set(picker,if old==i{0}else{i});});
-        }
-        let p=self.clone();look::button(w,row,"Go to Record",move|w|{
+    /// The feed's buttons in the controls row; the signal says which picker is open (1: Protein
+    /// source, 2: shared location, 3: a Record).
+    pub(super) fn feed_buttons(self:&Rc<Self>,w:&mut World,row:NodeIdx)->Signal<u8>{
+        let picker=w.signal(0u8);
+        let p=self.clone();crate::parts::button(w,row,"Go to Record",false,move|w|{
             let page=w.get(p.feed.page);if let Some(m)=page.markers.iter().find(|m|m.until.is_none_or(|d|d>Instant::now())){p.center_marker(w,m);}
             else{w.set(p.status,"No permitted location for this Record".into());}
         });
+        for (i,name) in [(1,"Protein source"),(2,"Shared location"),(3,"Choose Record")]{
+            let b=crate::parts::button(w,row,name,false,move|w|{let old=w.get(picker);w.set(picker,if old==i{0}else{i});});
+            w.effect(move|w|{let on=w.get(picker)==i;w.untrack(|w|w.set_visual(b,crate::parts::visual(on)));});
+        }
+        picker
+    }
+    /// "Next locations", then the three layers, each a switch with its fixed name.
+    pub(super) fn feed_layers(self:&Rc<Self>,w:&mut World,row:NodeIdx){
+        let p=self.clone();crate::parts::button(w,row,"Next locations",false,move|w|{
+            let page=w.get(p.feed.page);
+            if let Some(next)=page.next.clone(){w.set(p.feed.listing,0);w.set(p.feed.cursor,Some(next));}
+            else{w.set(p.status,"No more locations".into());}
+        });
+        for (i,label) in ["Saved locations","Live locations","Public areas"].into_iter().enumerate(){
+            let p=self.clone();let b=crate::parts::button(w,row,label,false,move|w|{
+                let mut v=w.get(p.feed.layers);v[i]=!v[i];w.set(p.feed.layers,v);
+            });
+            let layers=self.feed.layers;
+            w.effect(move|w|{let on=w.get(layers)[i];w.untrack(|w|{
+                w.set_visual(b,crate::parts::visual(on));
+                w.semantics(b,Semantics{role:Role::CheckBox,name:Some(label.into()),checked:Some(on),..Default::default()});
+            });});
+        }
+    }
+    /// The open picker, in its own place under the controls.
+    pub(super) fn feed_pickers(self:&Rc<Self>,w:&mut World,body:NodeIdx,picker:Signal<u8>){
+        let parent=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),Visual::NONE);
         let p=self.clone();w.effect(move|w|match w.get(picker){
             1=>{for a in (p.feed.areas)(w,p.item,p.feed.workspace){
-                let c=p.clone();look::button(w,parent,&a.name,move|w|{
+                let c=p.clone();crate::parts::button(w,parent,&a.name,false,move|w|{
                     let mut s=c.saved.borrow_mut();s.area=Some(a.id.clone());s.records.clear();s.authority_node_id=None;s.person.clear();drop(s);
                     c.feed.invitation.take();c.reset_feed(w,true);w.set(picker,0);
                 });
             }},
             2|3=>{let reference=w.get(picker)==2;
-                let field=look::input(w,parent,LayoutStyle::default().w(Sizing::Fill(1.)),if reference{"Lince location reference"}else{"Record uid"},"",1024);
-                let c=p.clone();look::button(w,parent,"Open location",move|w|{
+                let name=if reference{"Lince location reference"}else{"Record uid"};
+                look::label(w,parent,crate::parts::CAPTION,look::INK,name);
+                let field=look::input(w,parent,LayoutStyle::default().w(Sizing::Fill(1.)),name,"",1024);
+                let c=p.clone();crate::parts::button(w,parent,"Open location",false,move|w|{
                     let value=look::field_text(w,field);
                     let target=if reference{(c.feed.parse)(&value)}else if !value.is_empty(){
                         Ok(lince_tool_hosts::MapTarget{records:vec![value],..Default::default()})
@@ -86,17 +114,13 @@ impl Castle{
                 });
             },_=>()
         });
+    }
+    /// The Records of the map: up to 180 high, scrolling, twelve at a time.
+    pub(super) fn feed_list(self:&Rc<Self>,w:&mut World,parent:NodeIdx){
+        let mut l=LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(8.);l.max[1]=180.;
+        let list=w.node(parent,NodeKind::Scroll,l,Visual::NONE);
         let p=self.clone();w.effect(move|w|{
-            let layers=w.get(p.feed.layers);let row=look::row(w,parent,4.);
-            for (i,label) in ["Saved locations","Live locations","Public areas"].into_iter().enumerate(){
-                let p=p.clone();look::button(w,row,&format!("{} {label}",if layers[i]{"✓"}else{"○"}),move|w|{
-                    let mut v=w.get(p.feed.layers);v[i]=!v[i];w.set(p.feed.layers,v);
-                });
-            }
-        });
-        let p=self.clone();w.effect(move|w|{
-            w.get(p.feed.scope);let camera=w.get(p.camera);let [width,height]=w.item_size(p.item);
-            let size=[(width-22.).clamp(80.,1536.) as f64,(height*0.53).clamp(100.,768.) as f64];
+            w.get(p.feed.scope);let camera=w.get(p.settled);let size=p.view_size(w).map(f64::from);
             let saved=p.saved.borrow();let cursor=w.get(p.feed.cursor);let [places,live,_]=w.get(p.feed.layers);
             let query=if let Some(key)=&saved.area{
                 let Some(area)=(p.feed.areas)(w,p.item,p.feed.workspace).into_iter().find(|a|&a.id==key)else{return;};
@@ -121,14 +145,13 @@ impl Castle{
             });
         });
         let p=self.clone();w.effect(move|w|{
-            let page=w.get(p.feed.page);let offset=w.get(p.feed.listing).min(page.names.len().saturating_sub(1)/12);let row=look::row(w,parent,4.);
-            if offset>0{let s=p.feed.listing;look::button(w,row,"Previous Records",move|w|w.set(s,offset-1));}
-            if (offset+1)*12<page.names.len(){let s=p.feed.listing;look::button(w,row,"More Records",move|w|w.set(s,offset+1));}
-            if let Some(next)=page.next.clone(){let p=p.clone();look::button(w,row,"Next locations",move|w|{w.set(p.feed.listing,0);w.set(p.feed.cursor,Some(next.clone()));});}
-            if w.get(p.feed.cursor).is_some(){let p=p.clone();look::button(w,row,"First locations",move|w|{w.set(p.feed.listing,0);w.set(p.feed.cursor,None);});}
+            let page=w.get(p.feed.page);let offset=w.get(p.feed.listing).min(page.names.len().saturating_sub(1)/12);let row=crate::parts::row(w,list);
+            if offset>0{let s=p.feed.listing;crate::parts::button(w,row,"Previous Records",false,move|w|w.set(s,offset-1));}
+            if (offset+1)*12<page.names.len(){let s=p.feed.listing;crate::parts::button(w,row,"More Records",false,move|w|w.set(s,offset+1));}
+                        if w.get(p.feed.cursor).is_some(){let p=p.clone();crate::parts::button(w,row,"First locations",false,move|w|{w.set(p.feed.listing,0);w.set(p.feed.cursor,None);});}
             for (id,title) in page.names.iter().skip(offset*12).take(12){
-                if let Some(marker)=page.markers.iter().find(|m|&m.record==id).cloned(){let c=p.clone();look::button(w,parent,title,move|w|c.center_marker(w,&marker));}
-                else{look::label(w,parent,look::SMALL,look::MUTED,title);}
+                if let Some(marker)=page.markers.iter().find(|m|&m.record==id).cloned(){let c=p.clone();crate::parts::button(w,list,title,false,move|w|c.center_marker(w,&marker));}
+                else{look::label(w,list,crate::parts::CAPTION,look::INK,title);}
             }
         });
     }

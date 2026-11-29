@@ -17,6 +17,17 @@ use std::{
 };
 
 pub const PREFIX: &str = "spaces.map.settings ";
+/// The libraries and data the map is made with.
+pub const CREDITS: crate::parts::Credits = &[
+    ("Galileo", "Maxim Gritsenko and contributors", include_str!("../../map/licenses/galileo-MIT.txt")),
+    ("Natural Earth", "Tom Patterson, Nathaniel Vaughn Kelso and contributors", include_str!("../../map/licenses/natural-earth.txt")),
+    ("PMTiles for Rust", "Luke Seelenbinder, Yuri Astrakhan and contributors", include_str!("../../map/licenses/pmtiles-MIT.txt")),
+    ("GeoZero", "Pirmin Kalberer and contributors", include_str!("../../map/licenses/geozero-MIT.txt")),
+    ("GeoJSON for Rust", "GeoRust contributors", include_str!("../../map/licenses/geojson-MIT.txt")),
+    ("OpenStreetMap", "OpenStreetMap contributors", include_str!("../../map/licenses/ODbL.txt")),
+    ("ESA WorldCover", "ESA WorldCover consortium", include_str!("../../map/licenses/ESA-WorldCover.txt")),
+    ("wgpu", "gfx-rs developers", include_str!("../../map/licenses/wgpu-MIT.txt")),
+];
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Source {
     Saved(usize),
@@ -190,23 +201,15 @@ impl Editor {
 
 pub fn settings(w: &mut World, parent: NodeIdx) {
     let item = w.rows.item[parent as usize];
-    look::label(w, parent, look::BODY, look::INK, "Map sources");
+    look::label(w, parent, 18., look::INK, "Map sources");
     let fields = [
         "Supporting HTTPS tile server with {z}/{x}/{y}",
-        "Dataset version",
+        "External dataset version",
         "Maximum data zoom",
         "Downloaded map storage limit (MiB)",
     ]
     .map(|name| {
-        look::label(w, parent, look::SMALL, look::MUTED, name);
-        look::input(
-            w,
-            parent,
-            LayoutStyle::default().w(Sizing::Fill(1.)),
-            name,
-            "",
-            2048,
-        )
+        crate::parts::field(w, parent, name, "", 2048)
     });
     let p = Rc::new(Editor {
         item,
@@ -247,13 +250,13 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         }
         _ => (),
     }));
-    let controls = look::row(w, parent, 4.);
+    let controls = crate::parts::row(w, parent);
     for (label, archive) in [
         ("Choose tile pack folder", false),
         ("Add PMTiles pack folder", true),
     ] {
         let panel = p.clone();
-        look::button(w, controls, label, move |w| panel.pick(w, archive));
+        crate::parts::button(w, controls, label, false, move |w| panel.pick(w, archive));
     }
     let panel = p.clone();
     w.effect(move |w| {
@@ -261,17 +264,18 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         if let Some(source) = panel.directory.borrow().as_ref() {
             look::label(w, parent, look::SMALL, look::INK, &panel.name(source));
             let p = panel.clone();
-            look::button(w, parent, "Remove tile folder", move |w| {
+            crate::parts::button(w, parent, "Remove tile folder", false, move |w| {
                 p.directory.take();
                 w.notify(p.changed.id);
             });
         }
         for (i, source) in panel.archives.borrow().iter().enumerate() {
             let p = panel.clone();
-            look::button(
+            crate::parts::button(
                 w,
                 parent,
                 &format!("Remove archive · {}", panel.name(source)),
+                false,
                 move |w| {
                     let mut a = p.archives.borrow_mut();
                     if i < a.len() {
@@ -283,30 +287,26 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
             );
         }
         let p = panel.clone();
-        look::button(
-            w,
-            parent,
-            if p.online.get() {
-                "External downloads on"
+        crate::parts::button(w, parent, if p.online.get() {
+                "External downloads: on"
             } else {
-                "External downloads off"
-            },
-            move |w| {
+                "External downloads: off"
+            }, false, move |w| {
                 p.online.set(!p.online.get());
                 w.notify(p.changed.id);
             },
         );
     });
     let panel = p.clone();
-    look::button(w, parent, "Use public VersaTiles source", move |w| {
+    crate::parts::button(w, parent, "Use public VersaTiles source", false, move |w| {
         if let Some(s) = panel.snapshot.borrow().as_ref() {
             w.set_field_text(panel.fields[0], &s.preset.0);
             w.set_field_text(panel.fields[1], &s.preset.1);
         }
     });
-    let row = look::row(w, parent, 4.);
+    let row = crate::parts::row(w, parent);
     let panel = p.clone();
-    look::button(w, row, "Save map sources", move |w| {
+    crate::parts::button(w, row, "Save", false, move |w| {
         let revision = panel.snapshot.borrow().as_ref().map(|s| s.revision);
         if let Some(revision) = revision {
             match panel.draft(w) {
@@ -316,15 +316,16 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         }
     });
     let panel = p.clone();
-    look::button(w, row, "Reload map sources", move |w| {
+    crate::parts::button(w, row, "Reload map sources", false, move |w| {
         panel.request(w, Request::Load)
     });
     let job = p.job;
-    look::button(w, row, "Cancel import", move |w| {
+    crate::parts::button(w, row, "Cancel import", false, move |w| {
         if let Some(id) = w.get(job) {
             w.stop(id);
         }
     });
+    look::paragraph(w, parent, crate::parts::CAPTION, look::INK, "Zooming downloads missing detail automatically when external downloads are on. Local tiles are used first. The overview always works offline.");
     let status = p.status;
     look::status(w, parent, "Map sources", move |w| {
         if let Some(state) = w.get(job).and_then(|id| w.run_state(id)) {

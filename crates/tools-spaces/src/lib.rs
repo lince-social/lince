@@ -2,6 +2,7 @@
 pub mod configuration;
 pub mod demeter;
 pub mod map;
+pub mod parts;
 pub mod freedoom;
 pub mod drawing;
 pub mod shader;

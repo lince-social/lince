@@ -1,6 +1,7 @@
 //! Provider requests and region preparation are independent of the map's tile fetches.
 use super::{castle::Castle,*};
 use lince_map::{Coordinate,navigation::{Mode,Place,Route,Settings},region::Definition};
+use lince_content::{rows::NodeKind,style::Visual};
 
 pub const PREFIX:&str="spaces.map.navigation ";
 #[derive(Serialize,Deserialize)]
@@ -50,54 +51,64 @@ impl Castle{
             };w.set(n.status,note);w.forget_run(id);
         });
     }
-    pub(super) fn navigation(self:&Rc<Self>,w:&mut World,parent:NodeIdx){
-        let open=self.navigation.open;look::button(w,parent,"Search / directions",move|w|{let value=!w.get(open);w.set(open,value);});
-        let c=self.clone();w.effect(move|w|{if w.get(open){c.navigation_panel(w,parent);}});
+    /// "Search / directions" in the controls row.
+    pub(super) fn navigation_button(self:&Rc<Self>,w:&mut World,row:NodeIdx)->Signal<bool>{
+        let open=self.navigation.open;
+        let b=crate::parts::button(w,row,"Search / directions",false,move|w|{let value=!w.get(open);w.set(open,value);});
+        w.effect(move|w|{let on=w.get(open);w.untrack(|w|w.set_visual(b,crate::parts::visual(on)));});
+        open
+    }
+    /// The search and directions panel, while open, in its own place under the controls.
+    pub(super) fn navigation_panel_in(self:&Rc<Self>,w:&mut World,body:NodeIdx,open:Signal<bool>){
+        let parent=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),Visual::NONE);
+        let c=self.clone();w.effect(move|w|{if w.get(open){w.untrack(|w|c.navigation_panel(w,parent));}});
     }
     fn navigation_panel(self:&Rc<Self>,w:&mut World,parent:NodeIdx){
         let n=&self.navigation;let field=|w:&mut World,parent,label:&str,text:&str|{
-            look::label(w,parent,look::SMALL,look::MUTED,label);look::input(w,parent,LayoutStyle::default().w(Sizing::Fill(1.)),label,text,4096)
+            crate::parts::field(w,parent,label,text,4096)
         };
-        let query=field(w,parent,"Place search","");let ctl=look::row(w,parent,4.);
-        let p=self.clone();look::button(w,ctl,"Search",move|w|{let text=look::field_text(w,query);p.nav_job(w,Command::Search(text),None);});
-        let p=self.clone();look::button(w,ctl,"Name map point",move|w|{let pt=p.map_point(w);p.nav_job(w,Command::Reverse(pt),None);});
-        for (i,label) in ["Use point as start","Use point as destination"].into_iter().enumerate(){let p=self.clone();look::button(w,ctl,label,move|w|{
+        let open=n.open;crate::parts::button(w,parent,"Close search / directions",false,move|w|w.set(open,false));
+        look::paragraph(w,parent,crate::parts::CAPTION,look::INK,"Search changes nothing until you choose and save a place. Route endpoints use the visible map point.");
+        let query=field(w,parent,"Place search","");let ctl=crate::parts::row(w,parent);
+        let p=self.clone();crate::parts::button(w,ctl,"Search",false,move|w|{let text=look::field_text(w,query);p.nav_job(w,Command::Search(text),None);});
+        let p=self.clone();crate::parts::button(w,ctl,"Name map point",false,move|w|{let pt=p.map_point(w);p.nav_job(w,Command::Reverse(pt),None);});
+        for (i,label) in ["Use point as start","Use point as destination"].into_iter().enumerate(){let p=self.clone();crate::parts::button(w,ctl,label,false,move|w|{
             let n=&p.navigation;n.cancel(w);let mut ends=n.endpoints.get();let pt=p.map_point(w);ends[i]=Some(pt);n.endpoints.set(ends);w.set(n.route,Arc::new(vec![]));w.set(n.status,format!("{label} · {:.5}, {:.5}",pt.latitude,pt.longitude).into());
         });}
-        let ctl=look::row(w,parent,4.);let mode=n.mode;
+        let ctl=crate::parts::row(w,parent);let mode=n.mode;
         let p=self.clone();
         w.effect(move |w| {
             let m = w.get(mode);
             let p = p.clone();
-            look::button(w,ctl,&format!("Travel mode · {m:?}"),move |w| {
+            crate::parts::button(w,ctl,&format!("Travel mode · {m:?}"),false,move |w| {
                 p.navigation.cancel(w);
                 w.set(p.navigation.route, Arc::new(vec![]));
                 w.set(mode,match m {Mode::Driving=>Mode::Cycling,Mode::Cycling=>Mode::Walking,Mode::Walking=>Mode::Driving});
             });
         });
-        let p=self.clone();look::button(w,ctl,"Get directions",move|w|{
+        let p=self.clone();crate::parts::button(w,ctl,"Find route",false,move|w|{
             if let [Some(start),Some(end)]=p.navigation.endpoints.get(){let mode=w.get(p.navigation.mode);p.nav_job(w,Command::Route{start,end,mode},None);}
             else{w.set(p.navigation.status,"Choose a start and a destination".into());}
         });
-        let p=self.clone();look::button(w,ctl,"Cancel search or route",move|w|p.navigation.clear_route(w));
-        let sig=n.settings;look::button(w,ctl,"Providers / regional packs",move|w|{let v=!w.get(sig);w.set(sig,v);});
+        let p=self.clone();crate::parts::button(w,ctl,"Cancel / clear",false,move|w|p.navigation.clear_route(w));
+        let sig=n.settings;crate::parts::button(w,ctl,"Providers / regional packs",false,move|w|{let v=!w.get(sig);w.set(sig,v);});
         let p=self.clone();w.effect(move|w|{
             if !w.get(sig){return;}
-            let fields=["Geocoding base URL (Nominatim)","Routing base URL (OSRM)","Provider/data credits","Allow provider requests (true/false)","Minimum request interval (milliseconds)"].map(|label|field(w,parent,label,""));
-            let row=look::row(w,parent,4.);
-            let p2=p.clone();look::button(w,row,"Choose local place index",move|w|{
+            let fields=["Geocoding base URL (Nominatim)","Routing base URL (OSRM)","Provider/data credits","Allow provider requests (true/false)","Minimum provider request interval (milliseconds)"].map(|label|field(w,parent,label,""));
+            let row=crate::parts::row(w,parent);
+            let p2=p.clone();crate::parts::button(w,row,"Choose local place index",false,move|w|{
                 p2.navigation.picker.set(Some(Pick::Index));w.pick_file(p2.item,FileMode::Read,FileScope::File,false);
             });
-            let p2=p.clone();look::button(w,row,"Clear local index",move|w|{p2.navigation.index.take();p2.navigation.clear.set(true);w.set(p2.navigation.status,"Local index will be removed on save".into());});
-            let p2=p.clone();look::button(w,row,"Save providers",move|w|{
+            let p2=p.clone();crate::parts::button(w,row,"Clear local index",false,move|w|{p2.navigation.index.take();p2.navigation.clear.set(true);w.set(p2.navigation.status,"Local index will be removed on save".into());});
+            let p2=p.clone();crate::parts::button(w,row,"Save providers",false,move|w|{
                 let n=&p2.navigation;let Some(revision)=n.snapshot.borrow().as_ref().map(|s|s.0)else{return;};
                 let [geocoder,router,credits,online,interval]=fields.map(|f|look::field_text(w,f));
                 let (Ok(online),Ok(interval))=(online.parse(),interval.parse())else{w.set(n.status,"Enter true/false and a whole interval in milliseconds".into());return;};
                 p2.nav_job(w,Command::Save{revision,geocoder,router,credits,online,interval,index:n.index.borrow().clone(),clear_index:n.clear.get()},Some(fields));
             });
-            let regional=[("Regional dataset name","my-region"),("Regional data date",""),("Regional original source",""),("Regional data licence",""),("Regional credits",""),("New pack directory name","my-region"),("Minimum zoom","0"),("Maximum zoom","14")].map(|(label,v)|field(w,parent,label,v));
-            let p2=p.clone();look::button(w,parent,"Choose output folder",move|w|{p2.navigation.picker.set(Some(Pick::Output));w.pick_file(p2.item,FileMode::ReadWrite,FileScope::Folder,false);});
-            let p2=p.clone();look::button(w,parent,"Prepare regional pack",move|w|{
+            let regional=[("Regional dataset name","my-region"),("Regional data date",""),("Regional original source",""),("Regional data license",""),("Regional credits",""),("New pack directory name","my-region"),("Regional minimum zoom","0"),("Regional maximum zoom","14")].map(|(label,v)|field(w,parent,label,v));
+            let p2=p.clone();crate::parts::button(w,parent,"Choose output folder",false,move|w|{p2.navigation.picker.set(Some(Pick::Output));w.pick_file(p2.item,FileMode::ReadWrite,FileScope::Folder,false);});
+            let p2=p.clone();crate::parts::button(w,parent,"Prepare selected region",false,move|w|{
                 let n=&p2.navigation;let Some(parent)=n.output.borrow().clone()else{w.set(n.status,"Choose an output folder".into());return;};
                 let Some(coverage)=w.get(p2.selection)else{w.set(n.status,"Draw the region on the map".into());return;};
                 let [dataset,date,source,license,credits,name,min,max]=regional.map(|f|look::field_text(w,f));
@@ -119,7 +130,7 @@ impl Castle{
         let p=self.clone();w.effect(move|w|{
             for place in w.get(p.navigation.results).iter(){
                 let p=p.clone();let pt=place.coordinate;
-                look::button(w,parent,&format!("{} · {}",place.name,place.credits),move|w|{
+                crate::parts::button(w,parent,&format!("{} · {}",place.name,place.credits),false,move|w|{
                     let mut c=w.get(p.camera);c.center=pt;c.zoom=c.zoom.max(11.);p.private_center.set(true);p.move_to(w,c);w.set(p.picked,Some(pt));
                 });
             }

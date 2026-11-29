@@ -66,3 +66,17 @@ choose combo "Theme" "Moss"
 click button "Done editing"
 settle 2
 snapshot "09-moss"
+# 10: Item controls' old rows at work (no old picture): World pin, Depth + and Enable material on
+# the selected Square — the readout says "World pinned", the depth and the status follow the scene.
+edit on
+click group "Square"
+settle
+click tab "Controls"
+settle
+click button "Enable material"
+settle 2
+click button "World pin"
+settle
+click button "Depth +"
+settle 2
+snapshot "10-item-controls-at-work"

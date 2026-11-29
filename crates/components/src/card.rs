@@ -96,7 +96,8 @@ pub struct CardDef {
 
 impl Default for CardDef {
     fn default() -> Self {
-        CardDef { width: 320.0, properties: vec![Property::text("head").square(), Property::text("quantity"), Property::text("body")], delete: false }
+        // The old Protein Area's: the title as a Square and the description.
+        CardDef { width: 320.0, properties: vec![Property::text("head").square(), Property::text("body")], delete: false }
     }
 }
 
@@ -122,59 +123,80 @@ fn card_visual() -> Visual {
 pub fn natural_size(def: &CardDef, delete_label: bool) -> [f32; 2] {
     let width = def.width.clamp(80.0, 8000.0);
     let mut rows = 0usize;
-    let mut h = 24.0f32;
+    let mut h = 2.0 * CARD_PAD;
     for p in def.properties.iter().take(32) {
         h += p.size[1].clamp(24.0, 4000.0);
         rows += 1;
     }
     if def.delete && delete_label {
         // "Delete this Record": one line of 13 px text.
-        h += 13.0 * 1.3;
+        h += 13.0 * 1.2;
         rows += 1;
     }
     if rows > 1 {
-        h += 4.0 * (rows - 1) as f32;
+        h += CARD_GAP * (rows - 1) as f32;
     }
     [width, h]
 }
 
 pub fn compile(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
+    compile_in(w, def, delete, true)
+}
+
+/// [`compile`] without the card's own frame: the properties only, in a column with the card's
+/// gaps, for a holder that is the frame (a Protein Area's card, whose actions are inside it).
+pub fn compile_bare(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
+    compile_in(w, def, delete, false)
+}
+
+/// The frame of a card whose holder draws it ([`compile_bare`]): its layout and its look.
+pub fn frame_style(width: Option<f32>) -> (LayoutStyle, Visual) {
+    let l = LayoutStyle::column().w(width.map_or(Sizing::Fill(1.0), Sizing::Fixed)).h(Sizing::Fit).pad(CARD_PAD).gap(CARD_GAP);
+    (l, card_visual())
+}
+
+fn compile_in(w: &mut World, def: &CardDef, delete: Option<u32>, framed: bool) -> u32 {
     let width = def.width.clamp(80.0, 8000.0);
     let ids: Vec<Option<FieldId>> = def.properties.iter().map(|p| w.schema.id(&p.field)).collect();
     let mut t = w.template("card");
-    let frame = t.node(None, LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fit).pad(12.0).gap(4.0).min_w(80.0), card_visual());
-    let inner = width - 24.0;
+    // The old Protein Area's card (`protein_area/rows.rs` at `51684cbe`): a Castle padded 12 with
+    // 8 between its properties; each property a box of its own size, padded 4, a Square one on
+    // the panel background; displayed text at 18 px, an editor at 22 px in the accent border.
+    let frame = if framed {
+        t.node(None, LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fit).pad(CARD_PAD).gap(CARD_GAP).min_w(80.0), card_visual())
+    } else {
+        t.node(None, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(CARD_GAP), Visual::NONE)
+    };
+    let inner = width - 2.0 * CARD_PAD;
     for (p, fid) in def.properties.iter().take(32).zip(ids) {
         let [pw, ph] = [p.size[0].clamp(24.0, 4000.0).min(inner), p.size[1].clamp(24.0, 4000.0)];
+        let fill = if p.show == Show::Square { Visual { fill: crate::look::PANEL, ..Visual::NONE } } else { Visual::NONE };
         let cell = match p.fit {
-            Fit::Clip => t.node(Some(frame), LayoutStyle::column().fixed(pw, ph).clip(), Visual::NONE),
-            Fit::ScrollDown => t.kind_node(Some(frame), NodeKind::Scroll, LayoutStyle::column().fixed(pw, ph).scroll_y(), Visual::NONE),
+            Fit::Clip => t.node(Some(frame), LayoutStyle::column().fixed(pw, ph).pad(PROPERTY_PAD).clip(), fill),
+            Fit::ScrollDown => t.kind_node(Some(frame), NodeKind::Scroll, LayoutStyle::column().fixed(pw, ph).pad(PROPERTY_PAD).scroll_y(), fill),
             Fit::ScrollRight => {
-                let mut l = LayoutStyle::row().fixed(pw, ph);
+                let mut l = LayoutStyle::row().fixed(pw, ph).pad(PROPERTY_PAD);
                 l.overflow = [Overflow::Scroll, Overflow::Clip];
-                t.kind_node(Some(frame), NodeKind::Scroll, l, Visual::NONE)
+                t.kind_node(Some(frame), NodeKind::Scroll, l, fill)
             }
             // Growing stops at the card's width.
-            Fit::GrowDown => t.node(Some(frame), LayoutStyle::column().w(Sizing::Fixed(pw)).h(Sizing::Fit), Visual::NONE),
-            Fit::GrowRight => t.node(Some(frame), LayoutStyle::row().w(Sizing::Fit).h(Sizing::Fixed(ph)).max_w(inner), Visual::NONE),
+            Fit::GrowDown => t.node(Some(frame), LayoutStyle::column().w(Sizing::Fixed(pw)).h(Sizing::Fit).min_h(ph).pad(PROPERTY_PAD), fill),
+            Fit::GrowRight => t.node(Some(frame), LayoutStyle::row().w(Sizing::Fit).min_w(pw).h(Sizing::Fixed(ph)).max_w(inner).pad(PROPERTY_PAD), fill),
         };
-        let size = if p.field.as_ref() == "head" { 16.0 } else { 13.0 };
         let wrap = matches!(p.fit, Fit::GrowRight | Fit::ScrollRight);
         let tl = if wrap { LayoutStyle::default() } else { LayoutStyle::default().w(Sizing::Fill(1.0)) };
         let local = p.local.clone().unwrap_or_else(|| Arc::from(""));
-        match (p.show, p.mode, fid) {
-            (_, _, None) => {
-                t.label(cell, tl, text(size, MUTED), &local);
+        match (p.mode, fid) {
+            (_, None) => {
+                t.label(cell, tl, text(DISPLAY, MUTED), &local);
             }
-            (Show::Square, _, Some(f)) => {
-                let sq = t.node(Some(cell), LayoutStyle::column().fixed(ph.min(pw), ph).pad(6.0).clip().align(Align::Centre, Align::Centre), Visual { fill: crate::look::SELECTED, radius: crate::look::RADIUS, ..Visual::NONE });
-                t.field_text_or(sq, LayoutStyle::default(), text(size, INK), f, &p.field, &local);
+            (Mode::Display, Some(f)) => {
+                t.field_text_or(cell, tl, text(DISPLAY, INK), f, &p.field, &local);
             }
-            (Show::Text, Mode::Display, Some(f)) => {
-                t.field_text_or(cell, tl, text(size, INK), f, &p.field, &local);
-            }
-            (Show::Text, Mode::Edit, Some(f)) => {
-                t.edit(cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), crate::look::field_visual(), text(size, INK), f, ph > 40.0, &p.field);
+            (Mode::Edit, Some(f)) => {
+                let mut l = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(EDITOR_PAD);
+                l.min[1] = (ph - 2.0 * PROPERTY_PAD).max(24.0);
+                t.edit(cell, l, crate::look::field_visual(), text(EDITOR, INK), f, ph > 40.0, &p.field);
             }
         }
     }
@@ -189,13 +211,62 @@ pub fn compile(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
 
 // ── the Record card ──────────────────────────────────────────────────────────────────────────
 
-/// The accordion's groups and their properties (`05y` §6).
+/// The accordion's groups and their properties, as the old Record card sorted them when it was
+/// open: the dates, the people assigned and the estimate in "Planning", the work logs and timer
+/// in "Work", the threads in "Discussion", and every other property in the first group.
 pub const GROUPS: [(&str, &[&str]); 4] = [
-    ("Identity and description", &["slug", "kind", "body", "concept", "unit"]),
-    ("Planning", &["start_date", "due_date", "quantity"]),
-    ("Work", &["organ", "place", "revision"]),
-    ("Discussion", &["links", "extension"]),
+    ("Identity and description", &["slug", "quantity", "body", "kind", "concept", "unit", "organ", "place", "revision", "links", "extension"]),
+    ("Planning", &["assignees", "start_date", "due_date", "estimate_min"]),
+    ("Work", &["work_logs", "work_timer", "spent_seconds"]),
+    ("Discussion", &["threads"]),
 ];
+
+/// The properties a closed card shows in its identity row whether or not they are filled.
+const IDENTITY: [&str; 2] = ["slug", "quantity"];
+/// The properties a closed card shows in its filled section when they are filled.
+const FILLED: [&str; 7] = ["assignees", "start_date", "due_date", "estimate_min", "work_logs", "work_timer", "spent_seconds"];
+
+/// A property's title, as the Record schema names it.
+fn title_of(key: &str) -> &str {
+    match key {
+        "head" => "Title",
+        "body" => "Description",
+        "slug" => "Slug",
+        "quantity" => "Quantity",
+        "assignees" => "Assignees",
+        "start_date" => "Start",
+        "due_date" => "Due",
+        "estimate_min" => "Estimate (minutes)",
+        "work_logs" => "Work logs",
+        "work_timer" => "Work timer",
+        "spent_seconds" => "Time spent",
+        "threads" => "Threads and messages",
+        other => other,
+    }
+}
+
+/// The old Record card's measures: its padding and gaps, a property's padding, its label's and
+/// its editor's type (the old text editor: 22 px, padded 6, the control border in the accent),
+/// the toolbar's least height and the arrow's size.
+const CARD_PAD: f32 = 12.0;
+pub(crate) const CARD_GAP: f32 = 8.0;
+const SECTION_GAP: f32 = 6.0;
+const PROPERTY_PAD: f32 = 4.0;
+const PROPERTY_MIN_W: f32 = 140.0;
+const LABEL: f32 = 13.0;
+const EDITOR: f32 = 22.0;
+const EDITOR_PAD: f32 = 6.0;
+/// A displayed property's text (the old 18 px).
+const DISPLAY: f32 = 18.0;
+const TITLE_MIN_H: f32 = 32.0;
+const FIELD_TEXT: f32 = 16.0;
+const FIELD_PAD: f32 = 4.0;
+const BODY: f32 = 14.0;
+const BODY_H: f32 = 280.0;
+const TOOLBAR_MIN_H: f32 = 28.0;
+const ARROW: f32 = 18.0;
+const TOOL: f32 = 14.0;
+const GROUP_TITLE: f32 = 16.0;
 
 /// View state kept apart from the rows, per Record (`05y` §6: "the accordion's state, per Record,
 /// ... saved, so it survives the card being released and rebuilt").
@@ -245,30 +316,57 @@ impl ViewStore {
     }
 }
 
-/// A property row: its name and its value, bound to the cell.
-fn property_row(w: &mut World, parent: NodeIdx, name: &'static str, record: RecordId, field: FieldId) {
-    let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-    w.label(row, LayoutStyle::default().w(Sizing::Fixed(90.0)), text(12.0, MUTED), name);
-    let v = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, INK), move |w| w.cell(record, field).display());
-    w.semantics(v, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+/// The old Record card's editor of a property: the Record's own cell through its text session,
+/// in the old text editor's look.
+/// The title is borderless at 22 px and wraps; the description is 14 px in a box 280 high; every
+/// other property is one line of 16 px, padded 4, in the accent border.
+fn editor(w: &mut World, parent: NodeIdx, key: &str, record: RecordId, field: FieldId, multiline: bool) -> NodeIdx {
+    let (l, v, size) = match key {
+        "title" => (LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(TITLE_MIN_H).pad(EDITOR_PAD), Visual::NONE, EDITOR),
+        "body" => (LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(BODY_H)).pad(EDITOR_PAD).scroll_y(), crate::look::field_visual(), BODY),
+        _ => (LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(TITLE_MIN_H).pad(FIELD_PAD), crate::look::field_visual(), FIELD_TEXT),
+    };
+    let f = w.field(parent, l, v, text(size, INK), FieldBinding::Cell { record, field }, multiline);
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = 65_536;
+    }
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some(key.to_string().into()), ..Default::default() });
+    f
 }
 
-/// A slot for one property that shows its row only while `want(filled)` holds: a row in the
-/// wrong place takes no space. Rebuilt only when "is it filled" flips, never as the value
-/// changes (the row's own label follows the value).
-fn property_slot(w: &mut World, parent: NodeIdx, name: &'static str, record: RecordId, field: FieldId, want_filled: bool, show_filled: Signal<bool>) {
-    let slot = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    let filled = w.memo(move |w| !matches!(w.cell(record, field), Value::None));
-    w.effect(move |w| {
-        let f = w.read(filled);
-        let shown_filled = w.get(show_filled);
-        // A filled property is in the filled section while "Show filled properties" is on, and
-        // in the accordion otherwise.
-        let here = if want_filled { f && shown_filled } else { !f || !shown_filled };
-        if here {
-            property_row(w, slot, name, record, field);
-        }
-    });
+/// A property as the old Record card showed it: its title over its editor, padded, at least
+/// 140 wide and growing to share its line.
+fn property_box(w: &mut World, parent: NodeIdx, key: &'static str, record: RecordId, field: FieldId) {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).min_w(PROPERTY_MIN_W).pad(PROPERTY_PAD), Visual::NONE);
+    let l = w.label(b, LayoutStyle::default(), text(LABEL, INK), title_of(key));
+    w.semantics(l, Semantics { role: Role::Label, name: Some(key.into()), ..Default::default() });
+    editor(w, b, key, record, field, false);
+}
+
+/// Whether a value counts as filled, as the old card counted it: a quantity of 0 does not.
+fn filled(key: &str, v: &Value) -> bool {
+    match v {
+        Value::None => false,
+        Value::Text(t) => !t.trim().is_empty() && !(key == "quantity" && t.trim() == "0"),
+        Value::Int(0) => key != "quantity" && key != "spent_seconds",
+        Value::Float(f) => *f != 0.0 || (key != "quantity" && key != "spent_seconds"),
+        _ => true,
+    }
+}
+
+/// A divider of the toolbar: a line of the accent, growing.
+fn divider(w: &mut World, parent: NodeIdx) {
+    w.node(parent, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: ACCENT, ..Visual::NONE });
+}
+
+/// A borderless button of the toolbar.
+fn tool_button(w: &mut World, parent: NodeIdx, name: &str, size: f32, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().min_h(TOOLBAR_MIN_H).align(Align::Start, Align::Centre), Visual::NONE);
+    w.bound_label(b, LayoutStyle::default(), text(size, INK), label);
+    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
+    w.rows.handlers.entry(b).or_default().focusable = true;
+    w.semantics(b, Semantics { role: Role::Button, name: Some(name.to_string().into()), ..Default::default() });
+    b
 }
 
 /// The Record card (`05y` §6 "A Record card has a fixed shape of its own").
@@ -401,74 +499,144 @@ pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
 
 /// The Record card's shape under `root`, for `record`: what [`record_card`] builds, and what a
 /// composition's Record part shows once its reference resolves.
-pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &Rc<ViewStore>) {
+/// Returns the card's frame: a holder adds the Record's actions at its end, as the old card had
+/// them.
+pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &Rc<ViewStore>) -> NodeIdx {
     {
+        // The old Record card (`protein_area/record_layout.rs` at `51684cbe`): the title; the
+        // identity row (slug, quantity); the assertions; the filled properties; the toolbar (the
+        // accordion's arrow and "Title only"); while open, every property in four groups; the
+        // description. "Title only" leaves the title, the dates and the toolbar.
         let (open, show_filled) = views.of(w, record);
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(12.0).gap(6.0), card_visual());
-        // Title, with an accent border on its left.
-        let title_row = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        w.node(title_row, NodeKind::Box, LayoutStyle::default().fixed(4.0, 22.0), Visual { fill: ACCENT, ..Visual::NONE });
-        let head = w.schema.id("head");
-        let t = w.bound_label(title_row, LayoutStyle::default().w(Sizing::Fill(1.0)), text(16.0, INK), move |w| head.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
-        w.semantics(t, Semantics { role: Role::Label, name: Some("title".into()), ..Default::default() });
-        // The title drags the card out into programs as its text (stage DS-43).
-        let body = w.schema.id("body");
-        w.drag_out(t, Rc::new(move |w: &mut World, _| Some(lince_content::drag::DragOffer::text(&card_text(w, record, head, body)))), None);
-        // Identity and assertions: wrapping rows.
-        let (slug, kind, asserts) = (w.schema.id("slug"), w.schema.id("kind"), w.schema.id("assertions"));
-        w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), move |w| {
-            let s = slug.map(|f| w.cell(record, f).display()).unwrap_or_default();
-            let k = kind.map(|f| w.cell(record, f).display()).unwrap_or_default();
-            format!("{s} · {k} · #{record}").into()
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(CARD_PAD).gap(CARD_GAP), card_visual());
+        let section = |w: &mut World, dir: LayoutStyle| w.node(frame, NodeKind::Box, dir.w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+        let id = |w: &World, key: &str| w.schema.id(key);
+        // The title: its editor over a line of the accent (none while only the title shows).
+        let title = section(w, LayoutStyle::column());
+        let head = id(w, "head");
+        if let Some(f) = head {
+            editor(w, title, "title", record, f, true);
+        }
+        let line = w.node(title, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: ACCENT, ..Visual::NONE });
+        w.effect(move |w| {
+            let minimal = !w.get(show_filled) && !w.get(open);
+            w.untrack(|w| w.set_layout(line, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(if minimal { 0.0 } else { 1.0 }))));
         });
-        // The assertions: the assertion editor where the Program installed it (Boards' editor,
-        // `lince_tool_hosts::AssertionEditor`, P-74), else their text.
-        match w.ext::<lince_tool_hosts::AssertionEditor>() {
-            Some(editor) => {
-                let slot = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-                (editor.0)(w, slot, record, true);
+        // The title drags the card out into programs as its text (stage DS-43).
+        let body = id(w, "body");
+        w.drag_out(title, Rc::new(move |w: &mut World, _| Some(lince_content::drag::DragOffer::text(&card_text(w, record, head, body)))), None);
+        // The identity row, the assertions and the filled properties, while the card is closed and
+        // shows them.
+        let closed = section(w, LayoutStyle::column());
+        let asserts = id(w, "assertions");
+        let fields: Vec<(&'static str, FieldId)> = FILLED.iter().filter_map(|k| Some((*k, id(w, k)?))).collect();
+        let identity: Vec<(&'static str, FieldId)> = IDENTITY.iter().filter_map(|k| Some((*k, id(w, k)?))).collect();
+        let shown_filled = w.memo(move |w| fields.iter().filter(|(k, f)| filled(k, &w.cell(record, *f))).copied().collect::<Vec<_>>());
+        w.effect(move |w| {
+            let (open, shown) = (w.get(open), w.get(show_filled));
+            let dated = w.read(shown_filled);
+            if open {
+                return;
             }
-            None => {
-                w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), move |w| asserts.map(|f| w.cell(record, f).display()).unwrap_or_default());
-            }
-        }
-        // Filled properties.
-        let filled = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-        for (_, props) in GROUPS {
-            for &p in props {
-                if let Some(f) = w.schema.id(p) {
-                    property_slot(w, filled, p, record, f, true, show_filled);
+            let identity = identity.clone();
+            w.untrack(move |w| {
+                if shown {
+                    let row = w.node(closed, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+                    for (k, f) in identity {
+                        property_box(w, row, k, record, f);
+                    }
+                    // The assertions: the assertion editor the Program installed (Boards' editor,
+                    // `lince_tool_hosts::AssertionEditor`, P-74), else their text.
+                    match w.ext::<lince_tool_hosts::AssertionEditor>() {
+                        Some(e) => {
+                            let slot = w.node(closed, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+                            (e.0)(w, slot, record, true);
+                        }
+                        None => {
+                            let l = w.bound_label(closed, LayoutStyle::default().w(Sizing::Fill(1.0)), text(LABEL, INK), move |w| asserts.map(|f| w.cell(record, f).display()).unwrap_or_default());
+                            w.semantics(l, Semantics { role: Role::Label, name: Some("assertions".into()), ..Default::default() });
+                        }
+                    }
                 }
+                // The filled properties; "Title only" keeps the dates.
+                let kept: Vec<_> = dated.iter().filter(|(k, _)| shown || matches!(*k, "start_date" | "due_date")).copied().collect();
+                if !kept.is_empty() {
+                    let row = w.node(closed, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+                    for (k, f) in kept {
+                        property_box(w, row, k, record, f);
+                    }
+                }
+            });
+        });
+        // The toolbar: the arrow (while a property is unfilled or only the title shows) and
+        // "Title only" / "Show filled properties", between two lines of the accent.
+        let bar = section(w, LayoutStyle::row().align(Align::Start, Align::Centre));
+        divider(w, bar);
+        let all: Vec<(&'static str, FieldId)> = GROUPS.iter().flat_map(|(_, p)| p.iter()).filter(|k| !IDENTITY.contains(k)).filter_map(|k| Some((*k, id(w, k)?))).collect();
+        let unfilled = w.memo(move |w| all.iter().any(|(k, f)| !filled(k, &w.cell(record, *f))));
+        let arrow = w.node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        w.effect(move |w| {
+            if !(w.read(unfilled) || !w.get(show_filled)) {
+                return;
             }
-        }
-        // Toolbar.
-        let bar = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
-        for (label, sig) in [("Show or hide properties", open), ("Show filled properties", show_filled)] {
-            let b = w.label(bar, LayoutStyle::default().pad(3.0), text(12.0, ACCENT), label);
-            w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| {
-                let v = w.peek(sig).unwrap_or(false);
-                w.set(sig, !v);
-            })));
-            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), ..Default::default() });
-        }
-        // The accordion: the unfilled properties, in four groups, while open.
-        let acc = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+            w.untrack(|w| {
+                tool_button(w, arrow, "Show or hide properties", ARROW, move |w| Arc::from(if w.get(open) { "⌃" } else { "⌄" }), move |w| {
+                    let v = w.peek(open).unwrap_or(false);
+                    w.set(open, !v);
+                });
+            });
+        });
+        tool_button(w, bar, "Move filled properties into or out of the accordion", TOOL, move |w| Arc::from(if w.get(show_filled) { "Title only" } else { "Show filled properties" }), move |w| {
+            let v = w.peek(show_filled).unwrap_or(true);
+            w.set(show_filled, !v);
+        });
+        divider(w, bar);
+        // The accordion: every property in four groups, while open.
+        let acc = section(w, LayoutStyle::column());
         w.effect(move |w| {
             if !w.get(open) {
                 return;
             }
-            for (group, props) in GROUPS {
-                let g = w.node(acc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-                let h = w.label(g, LayoutStyle::default(), text(12.0, INK), group);
-                w.semantics(h, Semantics { role: Role::Label, name: Some(group.into()), ..Default::default() });
-                for &p in props {
-                    if let Some(f) = w.schema.id(p) {
-                        property_slot(w, g, p, record, f, false, show_filled);
+            w.untrack(|w| {
+                for (group, props) in GROUPS {
+                    let g = w.node(acc, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+                    let h = w.label(g, LayoutStyle::default().w(Sizing::Fill(1.0)), text(GROUP_TITLE, INK), group);
+                    w.semantics(h, Semantics { role: Role::Label, name: Some(group.into()), ..Default::default() });
+                    for &p in props {
+                        if p == "body" {
+                            continue;
+                        }
+                        if let Some(f) = w.schema.id(p) {
+                            property_box(w, g, p, record, f);
+                        }
+                    }
+                    if group == GROUPS[0].0 {
+                        if let Some(e) = w.ext::<lince_tool_hosts::AssertionEditor>() {
+                            let slot = w.node(g, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+                            (e.0)(w, slot, record, true);
+                        }
+                        if let Some(f) = body {
+                            let b = w.node(g, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
+                            editor(w, b, "body", record, f, true);
+                        }
                     }
                 }
+            });
+        });
+        // The description, while the card is closed and shows its properties.
+        let desc = section(w, LayoutStyle::column());
+        w.effect(move |w| {
+            if w.get(open) || !w.get(show_filled) {
+                return;
+            }
+            if let Some(f) = body {
+                w.untrack(|w| {
+                    let b = w.node(desc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
+                    editor(w, b, "body", record, f, true);
+                });
             }
         });
-        let _ = FieldBinding::Local;
+        frame
     }
 }
 
@@ -477,17 +645,18 @@ mod tests {
     use super::*;
 
     /// The Program's relation card (`card_for(["head", "quantity", "kind"], [280, 112])`): three
-    /// clipped lines of 80 / 3 px in a 280 px card are 280 × 112.
+    /// clipped lines of 72 / 3 px, the old card's padding of 12 and gaps of 8, in a 280 px card
+    /// are 280 × 112.
     #[test]
     fn a_card_knows_its_natural_size_without_its_data() {
-        let line = 80.0 / 3.0;
+        let line = 72.0 / 3.0;
         let def = CardDef { width: 280.0, properties: ["head", "quantity", "kind"].iter().map(|f| Property { size: [256.0, line], fit: Fit::Clip, ..Property::text(f) }).collect(), delete: false };
         let [w, h] = natural_size(&def, false);
         assert_eq!(w, 280.0);
         assert!((h - 112.0).abs() < 1e-3, "{h}");
         // The delete label adds its line and a gap, when it is built.
         let del = CardDef { delete: true, ..def };
-        assert!((natural_size(&del, true)[1] - (112.0 + 13.0 * 1.3 + 4.0)).abs() < 1e-3);
+        assert!((natural_size(&del, true)[1] - (112.0 + 13.0 * 1.2 + 8.0)).abs() < 1e-3);
         assert!((natural_size(&del, false)[1] - 112.0).abs() < 1e-3);
     }
 }

@@ -1407,7 +1407,9 @@ fn record_part(w: &mut World, b: NodeIdx, item: ItemId, sub: SubId, uid: &Arc<st
         let keys = w.sub_keys(sub);
         let record = keys.first().and_then(|k| w.sub_record(sub, *k));
         match (record, mode, &views) {
-            (Some(r), RecordMode::Full, Some(v)) => card::record_card_body(w, b, r, v),
+            (Some(r), RecordMode::Full, Some(v)) => {
+                card::record_card_body(w, b, r, v);
+            }
             (Some(r), RecordMode::Full, None) | (Some(r), RecordMode::Description, _) => card::description(w, b, r),
             (Some(r), RecordMode::Call, _) => card::call_placeholder(w, b, r),
             (None, _, _) => {

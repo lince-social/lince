@@ -425,7 +425,9 @@ fn preview_card(w: &mut World, parent: NodeIdx, record: u64, p: &Presentation) {
     w.semantics(holder, Semantics { role: Role::Group, name: Some("Preview".into()), ..Default::default() });
     let views = if p.record_cards { Areas::of(w).views.borrow().clone() } else { None };
     match views {
-        Some(views) => card::record_card_body(w, holder, record, &views),
+        Some(views) => {
+            card::record_card_body(w, holder, record, &views);
+        }
         None => {
             let template = card::compile(w, &p.card, None);
             w.instantiate(template, holder, record);

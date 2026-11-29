@@ -23,7 +23,7 @@ use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::place::{Arrangement, SpawnMode, SpawnRow};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{AreaRules, GraphLayout, ItemId, RecordSet};
 use lince_content::view_state::PerItem;
 use lince_content::world::{Builder, World};
@@ -97,8 +97,14 @@ pub const MADE: &str = "protein-area-made";
 pub const REMOVED: &str = "protein-area-removed";
 /// The query a new Protein Area starts with: every Record, at most 100.
 pub const DEFAULT_QUERY: &str = r#"{"source":"record","where":[{"all":[]}],"limit":100}"#;
-/// The row of actions under a card is this tall.
-pub const ACTIONS_H: f32 = 24.0;
+/// A card's action button is at least this tall (the old buttons' 30).
+pub const ACTIONS_H: f32 = 30.0;
+/// The old buttons' padding, caption, the actions' gaps (8 on a line, the old section's 6 between
+/// lines) and the "Record actions" title.
+const ACTION_PAD: [f32; 2] = [8.0, 5.0];
+const ACTION_TEXT: f32 = 14.0;
+const ACTION_GAP: [f32; 2] = [8.0, 6.0];
+const ACTIONS_TITLE: f32 = 16.0;
 /// A Record card is spawned at this height: its own is known once it is built.
 pub const RECORD_CARD_H: f32 = 220.0;
 /// The ranges of an Area's numbers: the card's width, the columns, the gap, a property's side.
@@ -599,9 +605,11 @@ struct CardActions {
     dates: [bool; 2],
 }
 
-/// A button of a card's actions.
+/// A button of a card's actions: the old card's buttons, a 14 px caption in the accent border,
+/// padded 8 × 5, at least 30 high.
 fn action_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.label(parent, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), label);
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad_xy(ACTION_PAD[0], ACTION_PAD[1]).min_h(ACTIONS_H).align(Align::Start, Align::Centre), crate::look::button_visual());
+    w.label(b, LayoutStyle::default(), card::text(ACTION_TEXT, card::INK), label);
     w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
     w.rows.handlers.entry(b).or_default().focusable = true;
     w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), ..Default::default() });
@@ -621,8 +629,13 @@ fn event_button(w: &mut World, parent: NodeIdx, label: &str, event: &'static str
 /// date field the card edits (Boards' picker, when the Program installed it); "Delete this
 /// Record" when the Area offers it.
 fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions) {
-    let row = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ACTIONS_H)).gap(10.0).clip(), Visual::NONE);
+    // A Record card's actions are a wrapping row under the title "Record actions" (16 px); a
+    // template card's are its row of buttons.
+    let row = w.node(root, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ACTION_GAP[0], ACTION_GAP[1]), Visual::NONE);
     w.semantics(row, Semantics { role: Role::Group, name: Some("Record actions".into()), ..Default::default() });
+    if a.record_cards {
+        w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(ACTIONS_TITLE, card::INK), "Record actions");
+    }
     if a.record_cards {
         event_button(w, row, "Simulate", SIMULATE, record);
         if a.effects {
@@ -701,7 +714,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             w.hold_query(item, sub, format!("record {record}").into(), demand.clone());
         });
     }
-    let tpl = if views.is_none() { Some(card::compile(w, &def.card, None)) } else { None };
+    let tpl = if views.is_none() { Some(card::compile_bare(w, &def.card, None)) } else { None };
     let fit_height = def.view != View::Relation;
     let tinted = def.arrows || def.view == View::Relation;
     let columns = lince_content::columns::Columns::of(w, item);
@@ -717,13 +730,18 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
         }
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
-            let inst = match (&card_views, tpl) {
-                (Some(views), _) => {
-                    card::record_card_body(w, root, r, views);
-                    None
+            // The card's actions are inside its frame, after its properties, as the old card's.
+            let (frame, inst) = match (&card_views, tpl) {
+                (Some(views), _) => (card::record_card_body(w, root, r, views), None),
+                (None, Some(tpl)) => {
+                    let (mut l, v) = card::frame_style(None);
+                    if !fit_height {
+                        l.size[1] = Sizing::Fill(1.0);
+                    }
+                    let frame = w.node(root, NodeKind::Box, l, v);
+                    (frame, Some(w.instantiate(tpl, frame, r)))
                 }
-                (None, Some(tpl)) => Some(w.instantiate(tpl, root, r)),
-                (None, None) => None,
+                (None, None) => (root, None),
             };
             // Colours another tool gives this Area's cards (the relation colour rules): the
             // card's own come back when its Record is no longer named.
@@ -739,7 +757,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                 });
             }
             // What the card offers on its Record.
-            card_actions(w, root, r, &actions);
+            card_actions(w, frame, r, &actions);
             // Columns another tool adds to this Area's cards (Records' extension columns): one
             // cell per binding under the card, filled by the tool that owns them. A relation
             // view's card, which otherwise keeps its size, grows to hold them.
@@ -774,7 +792,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
         [def.card.width.clamp(WIDTH.0, WIDTH.1), RECORD_CARD_H]
     } else {
         let [width, height] = card::natural_size(&def.card, false);
-        [width, height + ACTIONS_H]
+        [width, height + card::CARD_GAP + ACTIONS_H]
     };
     w.effect(move |w| {
         let keys = w.sub_keys(sub);

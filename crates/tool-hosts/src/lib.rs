@@ -296,6 +296,17 @@ pub struct RecordSourceCard(pub Rc<ForRecord>);
 #[derive(Clone)]
 pub struct SyncActivity(pub Rc<ForPage>);
 
+/// Insight's "Sources" section (SV5, SV37–SV55), hosted by the Sync Castle after its folder
+/// syncs, where the old Castle had it: `(world, parent)` builds it under `parent`.
+#[derive(Clone)]
+pub struct SyncSources(pub Rc<ForPage>);
+
+impl std::fmt::Debug for SyncSources {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SyncSources")
+    }
+}
+
 impl std::fmt::Debug for RecordSourceCard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("RecordSourceCard")

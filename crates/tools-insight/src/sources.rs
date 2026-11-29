@@ -30,6 +30,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub const HEADING: &str = "Sources";
+/// The old section heading's size (the Sync Castle's sections are 18 px).
+const SECTION: f32 = 18.0;
 pub const FOLDER: &str = "Export or ZIP extraction folder";
 pub const PREVIEW_FIRST: &str = "Preview the source before adding it to the Cell.";
 pub const KARMA_FIRST: &str = "Add the reviewed source before enabling its Karma.";
@@ -600,12 +602,13 @@ pub fn section(w: &mut World, handed: &Handed, parent: NodeIdx) {
     let item = w.rows.item[parent as usize];
     let scope = w.current_scope();
     let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-    look::heading(w, col, HEADING);
+    // The old exchange panel: the 18 px "Sources", the captioned address over the Castle's width,
+    // "Open source" on its own row under it.
+    look::label(w, col, SECTION, INK, HEADING);
     look::label(w, col, SMALL, MUTED, source::CAPTION);
-    let bar = look::row(w, col, 6.0);
     let first = handed.take();
-    let field = look::input(w, bar, LayoutStyle::default().w(Sizing::Fill(1.0)), source::CAPTION, first.as_deref().unwrap_or(""), source::MAX_ADDRESS_CHARS);
-    let open_slot = w.node(bar, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+    let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), source::CAPTION, first.as_deref().unwrap_or(""), source::MAX_ADDRESS_CHARS);
+    let open_slot = look::wrap_row(w, col);
     let status_slot = look::column(w, col, 0.0);
     let controls_slot = look::column(w, col, 4.0);
     let head_slot = look::column(w, col, 4.0);
@@ -616,7 +619,7 @@ pub fn section(w: &mut World, handed: &Handed, parent: NodeIdx) {
     let karma_slot = look::column(w, col, 0.0);
     look::label(w, col, SMALL, MUTED, FOLDER);
     let folder = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), FOLDER, "", source::MAX_ADDRESS_CHARS);
-    let actions = look::row(w, col, 8.0);
+    let actions = look::wrap_row(w, col);
     let k = Rc::new(Kept {
         item,
         scope,

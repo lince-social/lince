@@ -115,7 +115,8 @@ impl Panel{
             for page in [Page::Directory,Page::Files,Page::Offers,Page::Plugins,Page::Workspace]{
                 let part=look::stack(w,body);
                 match page{
-                    Page::Directory=>directory::mount(self,w,part),
+                    // The old order: the folders, then "Sources" (Insight's, hosted), then the rest.
+                    Page::Directory=>{directory::mount(self,w,part);if let Some(h)=w.ext::<lince_tool_hosts::SyncSources>(){let sources=look::stack(w,body);(h.0)(w,sources);}}
                     Page::Files=>blobs::mount(self,w,part),
                     Page::Offers=>offers::mount(self,w,part),
                     Page::Plugins=>plugins::mount(self,w,part),

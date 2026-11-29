@@ -85,15 +85,12 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     w.set_ext(Rc::new(lince_tool_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
     w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
     // Parts other tools host: a Record's source card (the Record card and the full view look it
-    // up) and, for the end of the Sync Castle, its "Sources" section (SV5: previews, importing,
-    // the folder actions) followed by "Sync activity" — one place the Castle hosts, both built
-    // there.
+    // up) and, for the Sync Castle, its "Sources" section (SV5: previews, importing, the folder
+    // actions) after its folder syncs, as the old one, and "Sync activity" at its end.
     let (card, sync, sources, hand) = (insight.clone(), insight.clone(), insight.clone(), insight.clone());
     w.set_ext(Rc::new(lince_tool_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
-    w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| {
-        sources.sources_section(w, parent);
-        sync.sync_activity(w, parent);
-    }))));
+    w.set_ext(Rc::new(lince_tool_hosts::SyncSources(Rc::new(move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent)))));
+    w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
     // A media reference's preview, for the tools that name one (a video's poster, an embedded card).
     w.set_ext(Rc::new(lince_tool_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
         lince_tools_insight::preview::resource_preview(w, parent, resource);

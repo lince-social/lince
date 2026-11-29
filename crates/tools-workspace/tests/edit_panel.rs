@@ -251,7 +251,8 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
     rig.click(Role::Button, "Remove Todo 3");
     assert!(rig.shown(items.dialog));
     rig.click(Role::Button, "Delete");
-    assert_eq!(program(&mut rig, &ws), [Op::DeleteItems(vec![103])]);
+    // The store asked for its gallery when it first showed.
+    assert_eq!(program(&mut rig, &ws), [Op::OpenGallery, Op::DeleteItems(vec![103])]);
 }
 
 #[test]
@@ -322,9 +323,23 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
     assert!(!rig.has(Role::Button, "Square"));
     // An entry pressed places it; the store stays open with its filter cleared (the old store's).
     rig.click(Role::Button, "Todo");
-    assert_eq!(program(&mut rig, &ws), [Op::AddItem { kind: "todo".into() }]);
+    // The store asked once for its gallery (the miniatures), the first time it showed.
+    assert_eq!(program(&mut rig, &ws), [Op::OpenGallery, Op::AddItem { kind: "todo".into() }]);
     assert_eq!(rig.value(Role::TextInput, "Filter Sand store"), "");
     assert!(rig.has(Role::Button, "Square"));
+    // Once the Program made it, each row with a copy there shows it live in its 68 × 60
+    // miniature, keyed by the kind's place in the catalogue; a kind without one shows none.
+    assert!(rig.previews.is_empty());
+    let gallery = lince_tools_workspace::model::Gallery { workspace: 7, parts: vec![("square".into(), [-124.0, -92.0, 248.0, 184.0]), ("todo".into(), [15_740.0, -270.0, 520.0, 540.0])] };
+    rig.w().set(m.gallery, Some(gallery));
+    rig.pump();
+    let shown: Vec<(u32, [f32; 2], u8)> = rig.previews.iter().map(|(&(_, key), &(_, rect, _, ws))| (key, [rect[2], rect[3]], ws)).collect();
+    assert_eq!(shown, [(0, [68.0, 60.0], 7), (1, [68.0, 60.0], 7)]);
+    assert!(m.take_ops().is_empty(), "the gallery is asked for once");
+    // Filtered: the rows that went take their previews with them.
+    rig.set_value(Role::TextInput, "Filter Sand store", "Todo");
+    rig.pump();
+    assert_eq!(rig.previews.keys().map(|k| k.1).collect::<Vec<_>>(), [1]);
     assert_eq!(edit::cut("A very long store item name", edit::NAME_CHARS), "A very long store item…");
 }
 

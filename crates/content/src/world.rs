@@ -364,6 +364,8 @@ pub struct World {
     /// Items declared with Live demand already given: Content queues their builds.
     pub wants_build: Vec<ItemId>,
     /// Named user operations: reported by tools, asked for or forbidden by the tutorial.
+    /// Inert copies shown only as pictures ([`World::set_inert`]).
+    pub(crate) inert: rustc_hash::FxHashSet<ItemId>,
     pub ops: Operations,
     /// Per item, the scope of what lives as long as the item and not only its rows (C-50).
     kept: FxHashMap<ItemId, ScopeId>,
@@ -757,6 +759,7 @@ impl World {
             ops: Operations::default(),
             kept: FxHashMap::default(),
             scroll_sticks: FxHashMap::default(),
+            inert: Default::default(),
             area_status: FxHashMap::default(),
             area_sig: None,
             stage_focus: None,
@@ -825,6 +828,7 @@ impl World {
         if let Some(e) = self.early.remove(&id) {
             if let Some((serial, size, ppl)) = e.config {
                 it.size = size;
+        it.presentational = self.is_inert(id);
                 it.size_serial = serial;
                 it.px_per_logical = ppl;
                 it.serial_dirty = true;
@@ -947,6 +951,23 @@ impl World {
         if let Some(&s) = self.kept.get(&item)
             && self.rt.scope_alive(s)
         {
+    /// Makes item `item` an inert copy, shown only as a picture (the store's gallery: a live
+    /// miniature of each component, `World::preview_part`): left out of the accessibility tree,
+    /// never given Content's focus, and its tool told so ([`World::is_inert`]) so that it starts
+    /// nothing — no session, device, network or saving — and needs no more than its empty look.
+    /// Pointer input never reaches it: it lives in a workspace no canvas shows, and previews are
+    /// never hit. Mark it before declaring it.
+    pub fn set_inert(&mut self, item: ItemId) {
+        self.inert.insert(item);
+        self.set_presentational(item, true);
+    }
+
+    /// Whether item `item` is an inert copy ([`World::set_inert`]): a tool's builder starts
+    /// nothing for it.
+    pub fn is_inert(&self, item: ItemId) -> bool {
+        !self.inert.is_empty() && self.inert.contains(&item)
+    }
+
             return s;
         }
         let root = self.rt.root();
@@ -997,6 +1018,7 @@ impl World {
     /// the removal itself as one undo group (stage DS-36): nothing else is sent or saved here.
     pub fn remove(&mut self, items: &[ItemId]) {
         if items.is_empty() {
+        self.inert.remove(&id);
             return;
         }
         for &i in items {
@@ -1720,6 +1742,10 @@ impl World {
                 self.focus_by_keyboard = by_keyboard;
                 self.repaint_focus_ring(new.map(|f| f.1));
             }
+            return;
+        }
+        // An inert copy (the store's gallery) never takes the focus.
+        if to.is_some_and(|n| self.rows.is_live(n) && self.is_inert(self.rows.item[n as usize])) {
             return;
         }
         // The ring leaves the old control and, by keyboard, comes to the new one.

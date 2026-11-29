@@ -50,6 +50,8 @@ pub const MAX_FILTER: usize = 200;
 pub const NAME_CHARS: usize = 22;
 /// A store entry's miniature, and the sizes of its name and description (the old entry's).
 pub const PREVIEW: [f32; 2] = [72.0, 64.0];
+/// The miniature's room inside that box: 2 px free each side (the old `preview::fit`).
+pub const MINIATURE: [f32; 2] = [68.0, 60.0];
 pub const ENTRY_TITLE: f32 = 16.0;
 pub const ENTRY_TEXT: f32 = 13.0;
 /// Between two tab buttons (the old tab row's gaps), and the height the row keeps while closed:
@@ -732,6 +734,8 @@ pub fn cut(s: &str, n: usize) -> String {
 }
 
 fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
+    // The gallery the miniatures show, made by the Program the first time the store shows.
+    m.ask_gallery();
     look::label(w, page, BODY, INK, look::tr(look::Tr::Filter));
     let start = st.filter.borrow().clone();
     let f = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(6.0), look::tr(look::Tr::FilterSandStore), &start, MAX_FILTER);
@@ -753,18 +757,26 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
             let hit = |texts: &[&str]| q.is_empty() || texts.iter().any(|t| t.to_lowercase().contains(&q));
             match group {
                 Some(g) => {
-                    let kinds: Vec<_> = w.with(m1.store, |v| v.iter().filter(|k| k.group == g && hit(&[&k.name, &k.description])).cloned().collect());
+                    // Each with its place in the catalogue: its miniature's preview key.
+                    let kinds: Vec<_> = w.with(m1.store, |v| v.iter().enumerate().filter(|(_, k)| k.group == g && hit(&[&k.name, &k.description])).map(|(i, k)| (i as u32, k.clone())).collect());
                     if kinds.is_empty() {
                         return;
                     }
                     look::label(w, section, GROUP_HEADING, INK, title);
-                    for k in kinds {
+                    let gallery = w.get(m1.gallery);
+                    for (key, k) in kinds {
                         // The old store entry: a row with 10 px of padding and between its parts,
                         // the accent border; the component's 72 × 64 miniature, then its name in
                         // bold 16 px, its description in 13 px and its size in 12 px.
                         let card = w.node(section, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(10.0).gap(10.0).align(Align::Start, Align::Start), Visual { fill: 0, border: look::EDGE, border_colour: ACCENT, radius: look::RADIUS, shadow: None });
-                        let square = k.kind.ends_with(".square");
-                        w.node(card, NodeKind::Box, LayoutStyle::default().fixed(PREVIEW[0], PREVIEW[1]), if square { Visual { fill: look::token(lince_controls::theme::Token::SandBackground), border: 1.0, border_colour: look::token(lince_controls::theme::Token::SandBorder), radius: 0.0, shadow: None } } else { Visual::NONE });
+                        // The miniature: the kind's copy in the store's gallery, live, scaled
+                        // into the box with 2 px free each side, centred and never enlarged (the
+                        // old `sand_store::preview::fit`); empty until the gallery is made.
+                        let mini = w.node(card, NodeKind::Box, LayoutStyle::row().fixed(PREVIEW[0], PREVIEW[1]).align(Align::Centre, Align::Centre), Visual::NONE);
+                        if let Some((ws, part)) = gallery.as_ref().and_then(|g| g.parts.iter().find(|(kind, _)| *kind == k.kind).map(|(_, p)| (g.workspace, *p))) {
+                            let view = w.node(mini, NodeKind::Box, LayoutStyle::default().fixed(MINIATURE[0], MINIATURE[1]), Visual::NONE);
+                            w.preview_part(view, key, ws, part);
+                        }
                         let meta = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
                         let name = cut(&k.name, NAME_CHARS);
                         let title = w.label(meta, LayoutStyle::default(), look::text(ENTRY_TITLE, INK), &name);

@@ -79,6 +79,7 @@ mod fields;
 mod files;
 mod fixtures;
 mod folders;
+mod gallery;
 mod grants;
 mod headless;
 mod heap_audit;

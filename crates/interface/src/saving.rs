@@ -93,6 +93,10 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
 /// reader's keys are picked out). Watching it again replaces the earlier reader.
 pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], read: Reader) {
     let Some(saver) = w.ext::<Saver>() else { return };
+    // The store's gallery copies are never saved (`gallery`).
+    if w.is_inert(item) {
+        return;
+    }
     let now = read(w, item);
     let saved: Settings = now.iter().filter_map(|(k, _)| saved.iter().find(|(s, _)| s == k).cloned()).collect();
     let mut watched = saver.watched.borrow_mut();

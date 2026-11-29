@@ -463,6 +463,12 @@ pub enum ShellRequest {
     /// removed element's previews go. Refused for a workspace the Stage does not have or a screen
     /// workspace (stage DS-76).
     Preview { item: ItemId, key: u32, slot: u32, rect: [f32; 4], clip: u32, workspace: Option<u8> },
+    /// Preview `key` of element `item` (`Preview`, sent before it) shows only `part` of its
+    /// workspace (x, y, w, h in world units): fitted to it with no margin and never enlarged past
+    /// zoom 1, and the rows it shows are built (asked of Content Live, whatever their scale), so
+    /// it draws them as a canvas would (the store's miniatures of a gallery workspace's items).
+    /// Ignored for a preview not asked for. Kept until the preview goes.
+    PreviewPart { item: ItemId, key: u32, part: [f32; 4] },
     /// A workspace hole (render's DR-110; the old `topology/holes.rs`): the part `part` of
     /// element `item`'s box (x, y, w, h as fractions of the box, each 0 to 1) shows canvas
     /// workspace `workspace` behind the workspace the element is on — its background and its

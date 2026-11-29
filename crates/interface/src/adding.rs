@@ -122,6 +122,9 @@ enum Job {
     /// A request, and where its items' offsets start from when not the centre of its view (a
     /// drop's point in the canvas's world).
     Add(Request, Option<[f64; 2]>),
+    /// The store's gallery (`gallery`): its items placed in a new Stage workspace no canvas
+    /// shows, never saved; `done` runs on Content's thread with the workspace and the items.
+    Gallery { items: Vec<NewItem>, poster: Poster, done: crate::gallery::Done },
     /// A tool opens another placement in its own currently shown workspace.
     AddFrom { request: Request, owner: ItemId, workspace: Pid, beside: bool },
     /// The persistent ids of these items' placements (`None`: not saved), handed to the closure on
@@ -263,6 +266,12 @@ impl Adder {
     /// answer per item. False when the Stage has stopped.
     pub fn standing(&self, items: Vec<ItemId>, then: Standings) -> bool {
         self.job(Job::Standing { items, then })
+    }
+
+    /// Places the store's gallery on the Stage thread (`gallery::place`), then runs `done` through
+    /// `poster`; false when the Stage has stopped.
+    pub(crate) fn gallery(&self, items: Vec<NewItem>, poster: Poster, done: crate::gallery::Done) -> bool {
+        self.job(Job::Gallery { items, poster, done })
     }
 
     /// Hands `request` to the Stage thread; false when the Stage has stopped.
@@ -835,6 +844,10 @@ impl Ext {
                         .collect());
                 }
                 Job::Add(request, at) => self.carry_out(stage, request, at),
+                Job::Gallery { items, poster, done } => {
+                    let (ws, ids) = crate::gallery::place(stage, &items);
+                    poster.post(move |w: &mut World| done(w, ws, ids));
+                }
                 Job::AddFrom { request, owner, workspace, beside } => {
                     let shown = stage.shown_workspace(0);
                     let row = stage.item_row(owner).filter(|&row| !stage.shell().placements.hidden(row) && shown.is_some()

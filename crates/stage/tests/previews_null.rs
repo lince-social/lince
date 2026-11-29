@@ -291,3 +291,56 @@ fn what_is_stacked_above_the_previews_element_is_drawn_above_its_previews() {
     }
     stage.stop().expect("clean stop");
 }
+
+/// What Content heard of `card`'s demand until `level` came, failing after [`PATIENCE`]; the
+/// other demands heard meanwhile are returned.
+fn demand_until(stage: &mut StageHandle, content: &mut ContentEnds, card: ItemId, level: Lod) -> Vec<(ItemId, Lod)> {
+    let deadline = Instant::now() + PATIENCE;
+    let mut heard = Vec::new();
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Demand { item, level: l, .. } = e {
+                heard.push((item, l));
+                if item == card && l == level {
+                    return heard;
+                }
+            }
+        }
+        assert!(Instant::now() < deadline, "card {card} asked for {level:?}: heard {heard:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_parts_preview_shows_one_item_fitted_and_builds_only_it() {
+    // The store's miniatures (`ShellRequest::PreviewPart`): B's middle card, 200 × 100 units
+    // around the origin, in a 68 × 60 rectangle of the element.
+    let (mut stage, mut content, overview, cards, b) = start();
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Pin { item: overview, pin: Some(ScreenPin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 1.0 }) });
+        t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [50.0, 50.0, 68.0, 60.0], clip: 0, workspace: Some(b) });
+        t.shell.push(ShellRequest::PreviewPart { item: overview, key: 1, part: [-100.0, -50.0, 200.0, 100.0] });
+    });
+    until(&mut stage, "the preview shows its rectangle", |p| shows_at(p, b, IRect::new(150, 90, 218, 150)));
+    // Fitted to the card with no margin: min(68 / 200, 60 / 100) = 0.34, centred on it.
+    let deadline = Instant::now() + PATIENCE;
+    let probe = loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let p = stage.probe(PREVIEW_VIEW).expect("probe");
+        if (p.zoom - 0.34).abs() < 1e-9 {
+            break p;
+        }
+        assert!(Instant::now() < deadline, "fitted to the part: zoom {}", p.zoom);
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    assert_eq!(probe.centre, [0.0, 0.0]);
+    // What it shows is built: Content hears Live demand for that card, and none for the others,
+    // far outside the rectangle.
+    let heard = demand_until(&mut stage, &mut content, cards[2], Lod::Live);
+    assert!(!heard.iter().any(|&(i, l)| i != cards[2] && cards.contains(&i) && l != Lod::Hidden), "only the card shown is asked for: {heard:?}");
+    // The preview goes: what it asked for is asked for no more.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [0.0; 4], clip: 0, workspace: None }));
+    demand_until(&mut stage, &mut content, cards[2], Lod::Hidden);
+    stage.stop().expect("clean stop");
+}

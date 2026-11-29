@@ -53,6 +53,19 @@ pub struct StoreKind {
     pub group: StoreGroup,
 }
 
+/// The store's gallery, as the Program made it ([`Op::OpenGallery`]): a Stage workspace no canvas
+/// shows and nothing saves, holding one inert copy of each kind the store offers in its default
+/// size and state (`World::set_inert`). Each store row shows its kind's part of it live in its
+/// miniature (`World::preview_part`), as the old store showed a scaled copy of each component.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gallery {
+    /// Its Stage workspace.
+    pub workspace: u8,
+    /// Each kind's place in it (x, y, w, h in world units), by the kind's id; a kind not listed
+    /// has no copy there.
+    pub parts: Vec<(Arc<str>, [f32; 4])>,
+}
+
 /// An item of the open workspace, as the store's "In this workspace" lists it (EM71).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedItem {
@@ -179,6 +192,9 @@ pub enum Op {
     RestoreWorkspace(u32),
     /// Add an item of the store's kind at the centre of the view, in the open workspace.
     AddItem { kind: Arc<str> },
+    /// The store was shown for the first time: the Program makes its gallery once and sets
+    /// [`Model::gallery`].
+    OpenGallery,
     /// Remove an item (through the deletion confirmation).
     RemoveItem(ItemId),
     /// Remove these canvas items, as one undo step, if the workspace they were gathered in is
@@ -232,6 +248,10 @@ pub struct Model {
     /// the selection changes.
     pub refused: Signal<Option<Arc<str>>>,
     pub store: Signal<Vec<StoreKind>>,
+    /// The store's gallery once the Program made it: what the store's miniatures show.
+    pub gallery: Signal<Option<Gallery>>,
+    /// Whether [`Op::OpenGallery`] was asked for.
+    gallery_asked: std::cell::Cell<bool>,
     pub placed: Signal<Vec<PlacedItem>>,
     pub licences: Signal<Vec<Licence>>,
     /// The zoom of the canvas each Stage workspace shows (`ShellEvent::CanvasZoom`), for the
@@ -296,6 +316,8 @@ impl Model {
             not_responding: w.signal(Vec::new()),
             refused: w.signal(None),
             store: w.signal(Vec::new()),
+            gallery: w.signal(None),
+            gallery_asked: std::cell::Cell::new(false),
             placed: w.signal(Vec::new()),
             licences: w.signal(Vec::new()),
             zooms: w.signal(rustc_hash::FxHashMap::default()),
@@ -317,6 +339,13 @@ impl Model {
     /// Queues an operation for the Program.
     pub fn push(&self, op: Op) {
         self.ops.borrow_mut().push(op);
+    }
+
+    /// Asks the Program for the store's gallery ([`Op::OpenGallery`]), once.
+    pub fn ask_gallery(&self) {
+        if !self.gallery_asked.replace(true) {
+            self.push(Op::OpenGallery);
+        }
     }
 
     /// The operations queued since the last call, oldest first.

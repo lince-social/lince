@@ -774,3 +774,25 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
   stay out of the accessibility tree, so a component's builder could run, scaled by a static
   `World::ease`, inside the row (builders also start sessions — the Terminal's — so a preview flag
   would be needed per component).
+
+## Parity: the store's miniatures (29 November, store miniatures · `elements`)
+
+- **The gallery** (`crates/interface/src/gallery.rs`): the first time the store shows, the page
+  asks once (`Model::ask_gallery`, `Op::OpenGallery`); the Program places one copy of each store
+  kind (default size, starting settings) in a new Stage workspace that no canvas shows, nothing
+  saves (no persistent ids, no scene ops) and the user's order leaves out (`Job::Gallery` on the
+  Stage thread), 16,000 units apart, then declares each copy through the store's own path,
+  inert (`World::set_inert`: out of the accessibility tree, never focused, `saving::watch`
+  ignores it, no Sand of a workspace) and sets `Model::gallery` (workspace, each kind's part).
+  The Kanban and the Relation Castle are left out (the store places them as Areas of influence,
+  which would act on the gallery's workspace): their rows keep an empty box.
+- **The rows** (`edit.rs` `store`): the old 72 × 64 box holds a 68 × 60 node centred (2 px free
+  each side, the old `preview::fit`) over which the Stage draws the kind's part live
+  (`World::preview_part`, `ShellRequest::PreviewPart`, key = the kind's place in the catalogue).
+- **The Stage** (`shell/previews.rs`, `shell/view.rs`): a part's preview is fitted to the part
+  with no margin and never past zoom 1 (`fit_part`), and its view `builds`: it asks Content for
+  the rows it shows, Live whatever their scale, so only rows in view are built (at most
+  `MAX_SHOWN` = 8 previews an output); a preview view taken off withdraws its demand (Content
+  releases the copy 2 s later). Test `a_parts_preview_shows_one_item_fitted_and_builds_only_it`.
+- Capture: `.agents/parity/capture-new.sh store` photographs the store filtered to each component
+  (`cases/parity/store.case`, states named after the components' folders).

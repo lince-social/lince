@@ -21,8 +21,12 @@ struct Rec {
     /// The node's version when it was named: a freed and reused row is another node.
     ver: u32,
     workspace: u8,
+    /// The part of the workspace it shows, built ([`World::preview_part`]); `None`: all of it.
+    part: Option<[f32; 4]>,
     /// The slot, box and clip last sent; `None` until the node was first laid out.
     sent: Option<(u32, [f32; 4], u32)>,
+    /// Sent for an earlier node of the same key and not taken away: the Stage still holds it.
+    held: bool,
 }
 
 /// The previews tools asked for, by element and key.
@@ -51,6 +55,20 @@ impl World {
     /// its rows as they are. The node is sent once it is laid out, and again whenever its box,
     /// slot or clip changes; when it goes, the preview goes with it (C-113).
     pub fn preview(&mut self, n: NodeIdx, key: u32, workspace: Option<u8>) {
+        self.preview_of(n, key, workspace, None);
+    }
+
+    /// [`World::preview`] of only `part` of canvas workspace `workspace` (x, y, w, h in its world
+    /// units): the Stage fits the part into the node's box with no margin, never enlarged past
+    /// zoom 1, and builds the rows it shows (`ShellRequest::PreviewPart`) — a live miniature of
+    /// an item of a workspace no canvas shows (the store's gallery). The Stage keeps at most
+    /// `stage::shell::previews::MAX_SHOWN` previews on an output; one scrolled out of its clip is
+    /// taken off and what it built is released.
+    pub fn preview_part(&mut self, n: NodeIdx, key: u32, workspace: u8, part: [f32; 4]) {
+        self.preview_of(n, key, Some(workspace), Some(part));
+    }
+
+    fn preview_of(&mut self, n: NodeIdx, key: u32, workspace: Option<u8>, part: Option<[f32; 4]>) {
         if !self.rows.is_live(n) {
             return;
         }
@@ -58,16 +76,18 @@ impl World {
         match workspace {
             Some(ws) => {
                 let ver = self.rows.ver[n as usize];
-                let fresh = Rec { node: n, ver, workspace: ws, sent: None };
+                let fresh = Rec { node: n, ver, workspace: ws, part, sent: None, held: false };
                 let rec = self.previews.list.entry((item, key)).or_insert(fresh);
-                if (rec.node, rec.ver, rec.workspace) != (n, ver, ws) {
+                if (rec.node, rec.ver, rec.workspace, rec.part) != (n, ver, ws, part) {
                     // Another node or another workspace: sent afresh at publication (the Stage
-                    // fits another workspace anew).
-                    *rec = fresh;
+                    // fits another workspace anew). The Stage may still hold what was sent for
+                    // the key: if this node goes before it is sent, that is taken away.
+                    let held = rec.held || rec.sent.is_some();
+                    *rec = Rec { held, ..fresh };
                 }
             }
             None => {
-                if self.previews.list.remove(&(item, key)).is_some_and(|r| r.sent.is_some()) {
+                if self.previews.list.remove(&(item, key)).is_some_and(|r| r.sent.is_some() || r.held) {
                     self.shell.push(ShellRequest::Preview { item, key, slot: 0, rect: [0.0; 4], clip: 0, workspace: None });
                 }
             }
@@ -87,7 +107,7 @@ impl World {
             return;
         }
         let mut gone: Vec<(ItemId, u32)> = Vec::new();
-        let mut send: Vec<(ItemId, u32, u32, [f32; 4], u32, u8)> = Vec::new();
+        let mut send: Vec<(ItemId, u32, u32, [f32; 4], u32, u8, Option<[f32; 4]>)> = Vec::new();
         for (&(item, key), rec) in &self.previews.list {
             let n = rec.node;
             if !self.rows.is_live(n) || self.rows.ver[n as usize] != rec.ver || self.rows.item[n as usize] != item {
@@ -100,19 +120,23 @@ impl World {
             };
             let clip = self.clip_around(n);
             if rec.sent != Some((slot, rect, clip)) {
-                send.push((item, key, slot, rect, clip, rec.workspace));
+                send.push((item, key, slot, rect, clip, rec.workspace, rec.part));
             }
         }
         for k in gone {
-            if self.previews.list.remove(&k).is_some_and(|r| r.sent.is_some()) {
+            if self.previews.list.remove(&k).is_some_and(|r| r.sent.is_some() || r.held) {
                 self.shell.push(ShellRequest::Preview { item: k.0, key: k.1, slot: 0, rect: [0.0; 4], clip: 0, workspace: None });
             }
         }
-        for (item, key, slot, rect, clip, ws) in send {
+        for (item, key, slot, rect, clip, ws, part) in send {
             if let Some(r) = self.previews.list.get_mut(&(item, key)) {
                 r.sent = Some((slot, rect, clip));
             }
             self.shell.push(ShellRequest::Preview { item, key, slot, rect, clip, workspace: Some(ws) });
+            // Narrowed to its part each time, so a preview the Stage made afresh has it too.
+            if let Some(part) = part {
+                self.shell.push(ShellRequest::PreviewPart { item, key, part });
+            }
         }
     }
 

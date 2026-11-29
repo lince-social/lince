@@ -445,7 +445,11 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             } else {
                 false
             };
-            if declared && let Some(entry) = KINDS.iter().find(|e| e.kind == &**kind) {
+            if declared && w.is_inert(item) {
+                // A copy in the store's gallery (`gallery`): no Sand of a workspace, only its
+                // Sand type's theme values.
+                crate::theme::declared(w, item, n.placement.pid, kind, &n.settings);
+            } else if declared && let Some(entry) = KINDS.iter().find(|e| e.kind == &**kind) {
                 p.sands.borrow_mut().push(Sand { ws: at, item, entry: *entry, size: n.placement.natural });
                 // Its Sand type's theme values, and its own as its placement saved them (`theme`).
                 crate::theme::declared(w, item, n.placement.pid, kind, &n.settings);

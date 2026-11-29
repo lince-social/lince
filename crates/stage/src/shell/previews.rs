@@ -55,6 +55,9 @@ pub(crate) struct PreviewRec {
     pub view: Option<(u32, usize)>,
     /// The camera fitted for the whole rectangle (device px), and that rectangle's size.
     pub fitted: Option<(FlatCamera, [i32; 2])>,
+    /// The part of the workspace it shows (`ShellRequest::PreviewPart`: x, y, w, h in world
+    /// units), built; `None`: the whole content, as it is.
+    pub part: Option<[f32; 4]>,
 }
 
 /// The previews and the views kept for them.
@@ -112,6 +115,17 @@ pub(crate) fn fit(content: Option<DRect>, size: [i32; 2], px_per_logical: f32) -
     FlatCamera { centre: [(c.x0 + c.x1) * 0.5, (c.y0 + c.y1) * 0.5], zoom, rot: 0.0 }
 }
 
+/// The camera that fits world rectangle `part` (x, y, w, h) into a rectangle of `size` device px
+/// on an output of `px_per_logical` with no margin, never enlarged past zoom 1 (the old store's
+/// miniatures: a component scaled down into its box, centred).
+pub(crate) fn fit_part(part: [f32; 4], size: [i32; 2], px_per_logical: f32) -> FlatCamera {
+    let ppl = f64::from(px_per_logical.max(1e-3));
+    let (w, h) = (f64::from(size[0].max(1)) / ppl, f64::from(size[1].max(1)) / ppl);
+    let (pw, ph) = (f64::from(part[2]).max(1e-3), f64::from(part[3]).max(1e-3));
+    let zoom = (w / pw).min(h / ph).min(1.0).clamp(crate::input::camera::ZOOM_MIN, crate::input::camera::ZOOM_MAX);
+    FlatCamera { centre: [f64::from(part[0]) + pw * 0.5, f64::from(part[1]) + ph * 0.5], zoom, rot: 0.0 }
+}
+
 /// The camera that shows, in `target` (part of the whole rectangle `full`, device px), what
 /// `camera` shows there in `full`: the same mapping, its centre moved to the target's.
 fn camera_for_part(camera: FlatCamera, full: IRect, target: IRect, px_per_logical: f32) -> FlatCamera {
@@ -154,8 +168,30 @@ impl<H: Host> Stage<H> {
                 let p = &mut self.shell.previews.list[k];
                 (p.slot, p.rect, p.clip) = (slot, rect, clip);
             }
-            None => self.shell.previews.list.push(PreviewRec { item, key, slot, rect, clip, workspace: ws, view: None, fitted: None }),
+            None => self.shell.previews.list.push(PreviewRec { item, key, slot, rect, clip, workspace: ws, view: None, fitted: None, part: None }),
         }
+    }
+
+    /// `ShellRequest::PreviewPart`: preview `key` of element `item` shows only `part` of its
+    /// workspace (world units), fitted to it with no margin and never enlarged past zoom 1, and
+    /// its view asks Content for the rows it shows, Live (the store's miniatures). Ignored for a
+    /// preview not asked for, or a part that is not a finite rectangle.
+    pub fn set_preview_part(&mut self, item: ItemId, key: u32, part: [f32; 4]) {
+        let Some(k) = self.shell.previews.list.iter().position(|p| p.item == item && p.key == key) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        if !part.iter().all(|v| v.is_finite()) || part[2] <= 0.0 || part[3] <= 0.0 {
+            self.counters.requests_ignored += 1;
+            return;
+        }
+        let p = &mut self.shell.previews.list[k];
+        if p.part == Some(part) {
+            return;
+        }
+        // Fitted to the part, and its view set to build, when it is next aimed.
+        p.part = Some(part);
+        p.fitted = None;
     }
 
     /// Every preview of element `item` goes (it was removed).
@@ -336,13 +372,21 @@ impl<H: Host> Stage<H> {
         let fitted = match p.fitted {
             Some((cam, s)) if s == size => cam,
             _ => {
-                let cam = fit(self.workspace_content(p.workspace), size, ppl);
+                let cam = match p.part {
+                    Some(r) => fit_part(r, size, ppl),
+                    None => fit(self.workspace_content(p.workspace), size, ppl),
+                };
                 self.shell.previews.list[k].fitted = Some((cam, size));
                 cam
             }
         };
         let camera = camera_for_part(fitted, full, target, ppl);
         let view = &mut self.shell.views[v as usize];
+        let builds = p.part.is_some();
+        if view.builds != builds {
+            view.builds = builds;
+            view.placements_changed = true;
+        }
         if view.target != target || view.camera != camera {
             view.target = target;
             view.camera = camera;
@@ -414,7 +458,12 @@ impl<H: Host> Stage<H> {
             w.shown_by.retain(|&x| x != v);
         }
         self.note_unshown(ws);
-        let _ = self.shell.views[v as usize].reset();
+        // What a part's preview asked Content for is asked no more than the views still showing
+        // its rows ask (other previews ask for nothing).
+        let view = &mut self.shell.views[v as usize];
+        view.builds = false;
+        let asked = view.reset();
+        self.withdraw_demand(&asked);
         let pack = std::mem::replace(&mut self.packs[v as usize], lince_wire::ArenaRange::EMPTY);
         if !pack.is_empty() {
             self.retire_stage_range(pack);
@@ -453,6 +502,19 @@ mod tests {
         assert!((fit(Some(DRect { x0: -1000.0, y0: 0.0, x1: 1000.0, y1: 1000.0 }), [400, 400], 2.0).zoom - 0.09).abs() < 1e-9);
         // An empty workspace: the origin at zoom 1.
         assert_eq!(fit(None, [400, 400], 1.0), FlatCamera::default());
+    }
+
+    #[test]
+    fn a_part_is_fitted_without_margin_and_never_enlarged() {
+        // 520 × 540 units into 68 × 60 px: 60 / 540 a unit, the height filling the box.
+        let cam = fit_part([-260.0, -270.0, 520.0, 540.0], [68, 60], 1.0);
+        assert_eq!(cam.centre, [0.0, 0.0]);
+        assert!((cam.zoom - 60.0 / 540.0).abs() < 1e-9, "{}", cam.zoom);
+        // At scale 2 the box has twice the px for the same logical size: the same zoom.
+        assert!((fit_part([-260.0, -270.0, 520.0, 540.0], [136, 120], 2.0).zoom - 60.0 / 540.0).abs() < 1e-9);
+        // A part smaller than the box stays at zoom 1, centred.
+        let small = fit_part([10.0, 20.0, 30.0, 40.0], [68, 60], 1.0);
+        assert_eq!((small.centre, small.zoom), ([25.0, 40.0], 1.0));
     }
 
     #[test]

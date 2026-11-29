@@ -224,6 +224,10 @@ pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])
                     crate::store::add_item(w, &kind);
                     continue;
                 }
+                Op::OpenGallery => {
+                    crate::gallery::open(w);
+                    continue;
+                }
                 op => {
                     if let Some(rest) = &rest {
                         rest(w, op);

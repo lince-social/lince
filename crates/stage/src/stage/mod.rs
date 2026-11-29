@@ -2070,6 +2070,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Gate { allow } => self.set_gate(allow),
                 ShellRequest::PinToWindow { item, window, anchor, offset } => self.pin_to_window(item, window, anchor, offset),
                 ShellRequest::Preview { item, key, slot, rect, clip, workspace } => self.set_preview(item, key, slot, rect, clip, workspace),
+                ShellRequest::PreviewPart { item, key, part } => self.set_preview_part(item, key, part),
                 ShellRequest::Hole { item, workspace, part } => self.set_hole(item, workspace, part),
                 ShellRequest::PreviewDrag { item, node, carry, follower } => self.preview_drag(item, node, carry, follower),
                 ShellRequest::TabStrip { item, group, height } => self.set_tab_strip(item, group, height),

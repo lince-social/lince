@@ -1879,6 +1879,42 @@ fn previews_follow_their_nodes_and_go_with_them() {
     assert_eq!(d.w().preview_sent(1, 1), None);
 }
 
+/// A part's preview (the store's miniatures) is narrowed after each `Preview` sent for it; a key
+/// whose node was replaced by one that went before it was sent is still taken away, since the
+/// Stage holds what was sent for the earlier node (a filter typed twice in one turn).
+#[test]
+fn a_parts_preview_is_narrowed_and_a_replaced_key_is_still_taken_away() {
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    // The filter: 0 and 1 show the row (each run a new node for key 4), 2 hides it.
+    let filter: Rc<Cell<Option<lince_content::reactive::Signal<u32>>>> = Rc::default();
+    let f = filter.clone();
+    d.w().add_item(1, "Store", Rc::new(move |w: &mut World, _, root| {
+        let sig = w.signal(0u32);
+        f.set(Some(sig));
+        w.effect(move |w| {
+            if w.get(sig) < 2 {
+                let p = w.node(root, NodeKind::Box, LayoutStyle::default().fixed(68.0, 60.0), Visual::NONE);
+                w.preview_part(p, 4, 9, [-260.0, -270.0, 520.0, 540.0]);
+            }
+        });
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 300.0], Lod::Live);
+    d.pump();
+    let asked: Vec<&ShellRequest> = d.shell.iter().filter(|r| matches!(r, ShellRequest::Preview { item: 1, .. } | ShellRequest::PreviewPart { item: 1, .. })).collect();
+    assert!(matches!(asked.as_slice(), [ShellRequest::Preview { key: 4, workspace: Some(9), .. }, ShellRequest::PreviewPart { key: 4, part, .. }] if *part == [-260.0, -270.0, 520.0, 540.0]), "{asked:?}");
+    // Typed twice in one turn: the row built again (its key on a new node, not yet sent), then
+    // gone. The Stage still holds the first node's preview: it is taken away.
+    d.shell.clear();
+    let sig = filter.get().expect("built");
+    d.w().set(sig, 1);
+    d.w().flush();
+    d.w().set(sig, 2);
+    d.pump();
+    let taken: Vec<&ShellRequest> = d.shell.iter().filter(|r| matches!(r, ShellRequest::Preview { item: 1, .. })).collect();
+    assert!(matches!(taken.as_slice(), [ShellRequest::Preview { key: 4, workspace: None, .. }]), "{taken:?}");
+}
+
 /// Two elements' lists in one scroll group scroll as one: the wheel over either comes to Content,
 /// which sends both the same offset in the same transaction; the end clamps both alike, and
 /// scrolling a row of one into view moves the other with it (C-113).

@@ -2,9 +2,11 @@
 //!
 //! GPU code that has never run under the validation layers can hang the machine it runs on. The
 //! paths listed in [`PATHS`] were written on 28 November under the owner's order to write code
-//! only, with nothing compiled or run, so every one of them is off unless the process was started
-//! with `LINCE_UNVALIDATED_GPU=1`. With the gate off each feature shows its plain fallback: what
-//! was drawn before the path existed.
+//! only, with nothing compiled or run. Those in [`VALIDATED`] have since passed (the same night:
+//! `crates/stage/tests/gated_gpu.rs` and the effect tests, on lavapipe with validation and
+//! GPU-assisted validation, then on the Intel Iris Xe under the hang watcher) and are always on;
+//! every other one is off unless the process was started with `LINCE_UNVALIDATED_GPU=1`. With
+//! its gate off a feature shows its plain fallback: what was drawn before the path existed.
 //!
 //! The gate is read once, the first time anything asks, and never changes afterwards: every
 //! thread sees the same answer for the whole run. It lives in this crate because both sides of a
@@ -13,7 +15,7 @@
 //!
 //! **Before a path leaves the gate** it is run on lavapipe with validation and GPU-assisted
 //! validation, then on the real GPU under the hang watcher (`crates/stage/HANDOFF.md`, "Gated GPU
-//! paths"). Then its name is removed from [`PATHS`] and its `on()` test from the code.
+//! paths"). Then its name is added to [`VALIDATED`].
 
 use std::sync::OnceLock;
 
@@ -85,15 +87,31 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::EFFECT_READBACK, "effect views of at most 256 px a side that no frame shows, and a slice of their own that copies a finished image into a host-readable buffer (two layout transitions and one copy), read by the CPU once the slice has completed"),
 ];
 
+/// The paths of [`PATHS`] that passed validation and run in every process, gate or not.
+pub const VALIDATED: &[&str] = &[
+    path::GRADIENT,
+    path::APPEARANCE_FADE,
+    path::OVER_EFFECT,
+    path::VOLUME_EFFECT,
+    path::EMBEDDED_EFFECT,
+    path::OVERLAY,
+    path::MESH_EFFECT,
+    path::PLACEMENT_CLIP,
+    path::BACKDROP_BLUR,
+    path::EFFECT_INPUTS,
+    path::EFFECT_READBACK,
+];
+
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
 pub fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os(ENV).is_some_and(|v| v == "1"))
 }
 
-/// Whether gated path `name` may run: the gate is open and the path is one of [`PATHS`].
+/// Whether gated path `name` may run: the path is one of [`PATHS`], and it is [`VALIDATED`] or the
+/// gate is open.
 pub fn allows(name: &str) -> bool {
-    on() && PATHS.iter().any(|(p, _)| *p == name)
+    PATHS.iter().any(|(p, _)| *p == name) && (VALIDATED.contains(&name) || on())
 }
 
 #[cfg(test)]
@@ -106,5 +124,11 @@ mod tests {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
         assert_eq!(PATHS.len(), 13);
+        for name in VALIDATED {
+            assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
+            assert!(allows(name), "{name} runs without the gate");
+        }
+        assert_eq!(VALIDATED.len(), 11);
+        assert_eq!(allows(path::WINDOW_UNMAP), on(), "window-unmap waits for the gate");
     }
 }

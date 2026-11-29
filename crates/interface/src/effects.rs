@@ -600,12 +600,18 @@ mod tests {
         assert_eq!(choose("{not json", None, i), None);
         let missing = extension(&[("low", low)], "surface");
         assert_eq!(choose(&missing, Some("5"), i), None, "the fallback names no program");
-        // A mesh effect goes to the material its item's placement names; a volume effect waits.
+        // A mesh effect goes to the material its item's placement names; a volume effect is
+        // marked for the Stage's volume mode where it runs, and waits where it does not.
         let mesh = extension(&[("low", low), ("high", high)], "mesh");
         assert_eq!(choose(&mesh, None, i).map(|c| c.placing), Some(Placing::Material));
         let volume = extension(&[("low", low), ("high", high)], "volume").replace(r#""kind":"volume""#, r#""kind":"volume","density":4.0"#);
         assert!(serde_json::from_str::<nucleus::shader_effect::Extension>(&volume).is_ok(), "{volume}");
-        assert_eq!(choose(&volume, None, i), None, "a volume effect waits for the Stage's volume mode");
+        let chosen = choose(&volume, None, i);
+        if volume::shown() {
+            assert_eq!(chosen.and_then(|c| volume::steps_of(&c.program)), Some(32), "a volume effect is marked for the Stage's volume mode");
+        } else {
+            assert_eq!(chosen, None, "a volume effect waits for the Stage's volume mode");
+        }
     }
 
     #[test]

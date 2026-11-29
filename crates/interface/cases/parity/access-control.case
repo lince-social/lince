@@ -46,3 +46,7 @@ settle 2
 click group "Access Control"
 settle
 snapshot "07-clicked-centre"
+# 08: the "Roles" tab and its new Role form.
+click button "Roles"
+settle
+snapshot "08-roles"

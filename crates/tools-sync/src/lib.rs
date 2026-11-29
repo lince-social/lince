@@ -97,7 +97,12 @@ impl Panel{
             // Sand-typed ones (Sync, Access Control, Organ) in the Sand's own frame, the others
             // in the panel's colour, square.
             let sand=matches!(w.peek(p.page),Some(Page::Directory|Page::Files|Page::Offers|Page::Plugins|Page::Workspace|Page::Access|Page::Organs));
-            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().pad(12.).gap(8.),if sand{look::sand_visual()}else{look::castle_visual()});
+            // The frame's fill on a box around the scrolling column (a Scroll draws its contents
+            // over no fill of its own); its children as wide as it, as the old columns'.
+            let frame=w.node(root,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).clip(),if sand{look::sand_visual()}else{look::castle_visual()});
+            // The Transfer Castle had padding 14 and 10 between its parts.
+            let (pad,gap)=if matches!(w.peek(p.page),Some(Page::Transfers)){(14.,10.)}else{(12.,8.)};
+            let body=w.node(frame,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().pad(pad).gap(gap),Visual::NONE);
             look::block_input(w,body);
             p.mount(w,body,full_sync);
         })
@@ -107,7 +112,6 @@ impl Panel{
             // The old Sync Castle: one scrolling column, "Sync" over its sections in order (each
             // section in a column of its own, so what arrives later stays in its place).
             look::label(w,body,22.,look::INK,"Sync");
-            let status=self.status;look::status(w,body,"Status",move|w|w.get(status));
             for page in [Page::Directory,Page::Files,Page::Offers,Page::Plugins,Page::Workspace]{
                 let part=look::stack(w,body);
                 match page{
@@ -119,9 +123,13 @@ impl Panel{
                 }
             }
             if let Some(h)=w.ext::<lince_tool_hosts::SyncActivity>(){(h.0)(w,body);}
+            // How the last request went, after the sections (the old Castle had no line under
+            // its title).
+            let status=self.status;look::status(w,body,"Status",move|w|w.get(status));
             return;
         }
-        let status=self.status;look::status(w,body,"Status",move|w|w.get(status));
+        // Access Control says how it stands under its tabs, as the old one.
+        if !matches!(w.peek(self.page),Some(Page::Access|Page::Transfers)){let status=self.status;look::status(w,body,"Status",move|w|w.get(status));}
         let p=self.clone();w.effect(move|w|{
             let page=w.get(p.page);w.untrack(|w|match page{
                 Page::Directory=>directory::mount(&p,w,body),

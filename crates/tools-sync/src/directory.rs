@@ -8,6 +8,15 @@ pub enum Command{
     Binding{uid:String,create:bool,name:String,folder:Option<String>,protein:Option<String>,format:String,enabled:bool},
     SetEnabled{uid:String,enabled:bool}, Remove(String),
 }
+/// The old Personal folder's buttons (`information::action_button`): "Panel background", a 1 px
+/// accent line, padding 10 × 7, a 15 px label; the column's width.
+fn action(w:&mut W,p:Node,label:&str,f:impl Fn(&mut W)+'static)->Node{
+    let n=w.label(p,LayoutStyle::default().pad_xy(10.,7.),look::text(15.,look::INK),label);
+    w.set_visual(n,Visual{fill:look::SURFACE,border:look::LINE,border_colour:look::ACCENT,..Visual::NONE});
+    look::make_button(w,n,Some(label.into()),f);
+    n
+}
+
 pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
     section(w,body,"Personal folder");
     if w.cell_source(p.item).is_some(){
@@ -20,18 +29,20 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
     }
     let edit=w.signal(None::<(bool,String)>);
     let snap=Rc::new(RefCell::new(Value::Null));
-    let target=snap.clone();let panel=p.clone();
-    p.watch(w,Page::Directory,move|w,data|{
+    let generation=w.signal(0u32);
+    let target=snap.clone();let panel=p.clone();let watcher=p.clone();
+    w.effect(move|w|{w.get(generation);let panel=panel.clone();let target=target.clone();w.untrack(|w|watcher.watch(w,Page::Directory,move|w,data|{
         target.replace(data.clone());let cfg=&data["config"];let enabled=cfg["enabled"]==true;
         let current=string(cfg,"path");
         // The old switch "File sync: on / off", the directory's settings while on, the status;
         // then "Folder syncs".
         let panel2=panel.clone();
-        button(w,body,if enabled{"File sync: on"}else{"File sync: off"},move|w|{
+        action(w,body,if enabled{"File sync: on"}else{"File sync: off"},move|w|{
             if enabled&&!w.operation_allowed("stop a folder sync"){return;}
             let item=panel2.item;panel2.call(w,Request::Directory(Command::Enable(!enabled)),move|w,_|if enabled{w.report_operation(item,"stop a folder sync");});
         });
         if enabled{button(w,body,"Configure directory",move|w|w.set(edit,Some((false,String::new()))));}
+        action(w,body,"Reload settings",move|w|{let n=w.peek(generation).unwrap_or(0);w.set(generation,n.wrapping_add(1));});
         look::label(w,body,look::BODY,look::INK,&if current.is_empty(){(if enabled{"Running"}else{"Stopped"}).to_owned()}else{format!("{} · {current}",if enabled{"Running"}else{"Stopped"})});
         section(w,body,"Folder syncs");
         button(w,body,"Add folder sync",move|w|w.set(edit,Some((true,String::new()))));
@@ -51,7 +62,7 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
                 button(w,bar,"Keep folder sync",move|w|w.set(confirmation,false));
             });
         }
-    });
+    }));});
     let panel=p.clone();w.effect(move|w|{
         let Some((binding,uid))=w.get(edit) else{return};let data=snap.borrow();let create=binding&&uid.is_empty();
         let s=if binding{rows(&data,"directories").iter().map(|e|&e["settings"]).find(|s|s["uid"]==uid).unwrap_or(&Value::Null)}else{&data["config"]};

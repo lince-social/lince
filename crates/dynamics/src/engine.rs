@@ -44,6 +44,10 @@ const LOCAL_FRAME: bool = cfg!(feature = "f32");
 const OBSTACLE_DOMINANCE: i8 = 100;
 /// The friction of cards and static colliders (rapier averages a pair's two).
 pub const FRICTION: f64 = 0.3;
+/// The friction between two cards of a flat workspace (the planar engine's): the old canvas's,
+/// avian's default of 0.5 (DECISIONS.md D-59), so pebbles pressed together by an Area slide past
+/// each other as the old ones did.
+pub const FLAT_FRICTION: f64 = 0.5;
 /// A body's mark (in its user data, beside its row) while it sleeps on its own (D-49).
 const LONE_ASLEEP: u128 = 1 << 64;
 /// A stand-in's mark: its user data holds this and the raw handle of the body it stands for.
@@ -855,6 +859,7 @@ impl Engine {
         if s.planar() {
             let mut plane = Plane::new(DT, s.damping, s.sleep_speed);
             plane.set_iterations(s.iterations);
+            plane.set_friction(s.friction);
             return Engine::Planar(Box::new(Planar { plane, rows: Vec::new() }));
         }
         let params = IntegrationParameters {

@@ -42,7 +42,6 @@ pub enum Kind {
 const ITERATIONS: usize = 4;
 /// Time a body must stay slow before it may sleep, seconds.
 const TIME_TO_SLEEP: f64 = 0.5;
-const FRICTION: f64 = 0.3;
 /// Overlap is recovered at most this fast, units per second (as rapier's corrective velocity at
 /// `length_unit` 100): an overlap that a command created does not throw the cards apart.
 const MAX_RECOVERY_SPEED: f64 = 300.0;
@@ -65,6 +64,8 @@ pub struct Plane {
     dt: f64,
     damping: f64,
     sleep_speed: f64,
+    /// Coulomb friction between two bodies in contact.
+    friction: f64,
     iterations: usize,
     x: Vec<[f64; 2]>,
     v: Vec<[f64; 2]>,
@@ -189,6 +190,7 @@ impl Plane {
             dt,
             damping,
             sleep_speed,
+            friction: crate::engine::FLAT_FRICTION,
             iterations: ITERATIONS,
             x: Vec::new(),
             v: Vec::new(),
@@ -236,6 +238,10 @@ impl Plane {
 
     pub fn set_sleep_speed(&mut self, speed: f64) {
         self.sleep_speed = speed;
+    }
+
+    pub fn set_friction(&mut self, friction: f64) {
+        self.friction = friction;
     }
 
     /// Parts (substeps) per step.
@@ -760,7 +766,7 @@ impl Plane {
                 self.v[a][k] -= ct.sign * dj * wa;
                 self.v[b][k] += ct.sign * dj * wb;
                 let vt = self.v[b][t] - self.v[a][t];
-                let limit = FRICTION * jn;
+                let limit = self.friction * jn;
                 let jt = (ct.tangent - vt * ct.mass).clamp(-limit, limit);
                 let djt = jt - ct.tangent;
                 self.v[a][t] -= djt * wa;

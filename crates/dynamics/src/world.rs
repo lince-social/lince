@@ -87,6 +87,8 @@ pub struct Tuning {
     pub prelayout_coarse_work: f64,
     /// Spatial worlds: the friction of cards and static colliders (D-49).
     pub spatial_friction: f64,
+    /// Flat worlds: the friction between two cards in contact (the planar engine's).
+    pub flat_friction: f64,
     /// Spatial worlds: a card at rest sleeps on its own (D-49); off, whole islands only.
     pub lone_sleep: bool,
     /// Spatial worlds with lone sleep: how fast a card must move to wake the sleepers within its
@@ -130,6 +132,7 @@ impl Default for Tuning {
             prelayout_heat: PRELAYOUT_HEAT,
             prelayout_coarse_work: crate::prelayout::COARSE_WORK,
             spatial_friction: crate::engine::FRICTION,
+            flat_friction: crate::engine::FLAT_FRICTION,
             lone_sleep: true,
             lone_wake_speed: crate::engine::LONE_WAKE_SPEED,
             grid_tolerance: crate::engine::GRID_TOLERANCE,
@@ -607,7 +610,7 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         sleep_speed: s.sleep_speed,
         iterations: s.solver_iterations,
         gravity: s.gravity,
-        friction: if s.spatial { t.spatial_friction } else { crate::engine::FRICTION },
+        friction: if s.spatial { t.spatial_friction } else { t.flat_friction },
         lone_sleep: s.spatial && t.lone_sleep,
         wake_speed: t.lone_wake_speed,
         grid_tolerance: t.grid_tolerance,

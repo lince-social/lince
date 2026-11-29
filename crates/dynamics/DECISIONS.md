@@ -506,6 +506,22 @@ something that stands in until a later step.
   but a thrown card would cross walls: kept). Flat worlds keep rapier's 30 Hz; the planar engine
   is unchanged.
 
+- **D-59 — Flat worlds take the old canvas's friction, 0.5** (parity: the Showoff workspace, the
+  owner's order of 29 November to bring back how its pebbles behave). The old interface ran every
+  Sand under an Area on avian3d with avian's default friction (0.5 static and dynamic, averaged),
+  damping 4, mass 1, a sleep speed of 0.5 units/s for half a second, and the same simple pull
+  (`strength × min(d / r, 1)`). The planar engine had friction 0.3 as a constant; it is now
+  `Tuning::flat_friction` (`engine::FLAT_FRICTION` = 0.5), spatial worlds keep 0.3. The
+  playground's three pebbles (`tests/showoff.rs`) settle at (552, 318), (696, 318), (605, 414)
+  against the old capture's (548, 318), (690, 326), (599, 421), and rest within 10 s. A pebble
+  dropped under the others slides along them toward the centre as the old one did; with 0.3 it
+  slid about 20 units further before resting. The old frames of that drop show the same path at
+  about a fifth of the speed: the old stepping took at most 8 steps a frame, and the old capture
+  drew on lavapipe at a few frames a second, so its simulated time ran slow (the old notes' 20 s
+  is about 4 s of the old physics). The sleep speed stays 2 units/s (D-11, D-12): with the old
+  0.5 the same drop rests at about 40 s instead of 19 s, after creeping its last 5–15 units below
+  2 units/s.
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

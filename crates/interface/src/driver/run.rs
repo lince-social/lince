@@ -191,6 +191,41 @@ impl Run<'_> {
         Ok(Some(json!({ "at": [p[0], p[1]] })))
     }
 
+    /// `drag`: the left button pressed at `from` (the control's centre by default), the pointer
+    /// moved through `path` about every 8 device px, a frame's time apart, then released at the
+    /// last point. Points are logical px from the control's top-left corner.
+    fn drag(&mut self, t: &Target, from: Option<[f32; 2]>, path: &[[f32; 2]]) -> Told {
+        let (seen, centre) = self.point_at(t)?;
+        if seen.found.disabled {
+            return Err(format!("{t} is disabled"));
+        }
+        let b = seen.at.unwrap_or([0.0; 4]);
+        let scale = f64::from(self.r.output.1);
+        let at = |p: [f32; 2]| [f64::from(b[0] + p[0]) * scale, f64::from(b[1] + p[1]) * scale];
+        let start = from.map_or(centre, at);
+        let button = lince_wire::button::LEFT;
+        let frame = Duration::from_millis(16);
+        self.pointer(start, PointerCtl::Motion);
+        thread::sleep(frame);
+        self.pointer(start, PointerCtl::Press { button });
+        thread::sleep(frame);
+        let mut last = start;
+        for p in path {
+            let end = at(*p);
+            let steps = ((end[0] - last[0]).hypot(end[1] - last[1]) / 8.0).ceil().clamp(1.0, 256.0) as usize;
+            for i in 1..=steps {
+                let f = i as f64 / steps as f64;
+                self.pointer([last[0] + (end[0] - last[0]) * f, last[1] + (end[1] - last[1]) * f], PointerCtl::Motion);
+                thread::sleep(frame);
+            }
+            // A few frames at each point, so that a component sampling once a frame takes it.
+            thread::sleep(frame * 4);
+            last = end;
+        }
+        self.pointer(last, PointerCtl::Release { button });
+        Ok(Some(json!({ "from": [start[0], start[1]], "to": [last[0], last[1]] })))
+    }
+
     fn key(&mut self, chord: &str) -> Told {
         let key = input::chord(chord)?;
         for pressed in [true, false] {
@@ -518,6 +553,21 @@ impl Run<'_> {
         match step {
             Step::Click(t, right) => self.click(t, *right),
             Step::Hover(t) => self.point_at(t).map(|(_, p)| Some(json!({ "at": [p[0], p[1]] }))),
+            Step::Drag(t, from, path) => self.drag(t, *from, path),
+            Step::Wheel(t, point, steps) => {
+                let (seen, centre) = self.point_at(t)?;
+                let b = seen.at.unwrap_or([0.0; 4]);
+                let scale = f64::from(self.r.output.1);
+                let p = point.map_or(centre, |q| [f64::from(b[0] + q[0]) * scale, f64::from(b[1] + q[1]) * scale]);
+                self.pointer(p, PointerCtl::Motion);
+                // One notch at a time, as a wheel turns.
+                let (n, notch) = (steps.abs().ceil() as usize, steps.signum());
+                for _ in 0..n {
+                    self.pointer(p, PointerCtl::Wheel { steps: [0.0, notch] });
+                    thread::sleep(Duration::from_millis(8));
+                }
+                Ok(Some(json!({ "at": [p[0], p[1]], "steps": steps })))
+            }
             Step::Key(chord) => self.key(chord),
             Step::Type(text) => self.type_text(text),
             Step::Choose(t, choice) => {

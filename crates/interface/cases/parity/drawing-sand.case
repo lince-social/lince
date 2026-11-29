@@ -46,3 +46,9 @@ settle 2
 click group "Drawing Sand"
 settle
 snapshot "07-clicked-centre"
+# 08: strokes drawn by a drag on the white surface (the old capture's fixture: one stroke through
+# four points, in the default ink). Undo first takes back the dot 07's press left.
+click button "Undo"
+drag group "Drawing surface" from 68 80 to 128 130 to 368 220 to 568 100
+settle
+snapshot "08-with-strokes"

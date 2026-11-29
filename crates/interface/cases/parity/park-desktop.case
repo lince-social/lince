@@ -1,0 +1,51 @@
+# Parity capture (.agents/parity-plan.md): the Park desktop's settings on the Customization page.
+# The old interface had them in a "Park desktop" accordion under "Workspace, canvas and
+# interface" (old/showoff/10-customization-panel.png; the groups and sections from the old
+# source, customization/sections.rs). No old pictures of the open groups exist.
+# The wheel turns in the gap between the sliders and their value boxes (a wheel over a slider
+# moves the slider), to the page's end.
+# Run: .agents/parity/capture-new.sh park-desktop     -> .agents/parity/new/park-desktop/<state>.png
+case park-desktop
+tags parity
+output 1920x1080
+timeout 10
+continue
+
+# 01: the Customization page at its end: "Park desktop" closed, as before.
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for combo "Theme"
+wheel group "Edit panel" at 319 600 300
+settle
+snapshot "01-park-closed"
+# 02: "Park desktop" open: its groups, each closed.
+click button "Park desktop"
+settle
+wheel group "Edit panel" at 319 600 300
+settle
+snapshot "02-park-open"
+# 03: "Displays and magnification" open.
+click button "Displays and magnification"
+settle
+wheel group "Edit panel" at 319 600 300
+settle
+snapshot "03-displays"
+# 04: "Focus and application opening" open, its focus editor shown.
+click button "Displays and magnification"
+click button "Focus and application opening"
+settle
+wheel group "Edit panel" at 319 600 300
+settle
+click button "Edit focus settings"
+settle
+wheel group "Edit panel" at 319 600 300
+settle
+snapshot "04-focus"
+# 05: "Session programs" open.
+click button "Focus and application opening"
+click button "Session programs"
+settle
+wheel group "Edit panel" at 319 600 300
+settle
+snapshot "05-session-programs"

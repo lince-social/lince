@@ -149,6 +149,13 @@ pub enum Step {
     Click(Target, bool),
     /// `hover T`: the pointer over the control.
     Hover(Target),
+    /// `drag T [from X Y] to X Y [to X Y …]`: the left button pressed on the control (at its
+    /// centre, or `from` X Y), the pointer moved through every `to` point in small steps, then
+    /// released. Points are logical px from the control's top-left corner.
+    Drag(Target, Option<[f32; 2]>, Vec<[f32; 2]>),
+    /// `wheel T [at X Y] STEPS`: the pointer over the control (its centre, or X Y logical px from
+    /// its top-left corner), then the wheel turned STEPS notches (positive: down the page).
+    Wheel(Target, Option<[f32; 2]>, f32),
     /// `key CHORD`: a key with its modifiers (`Tab`, `Enter`, `Escape`, `Ctrl+Z`, `Shift+Tab`).
     Key(String),
     /// `type "text"`: typed into whatever has the keyboard.
@@ -453,6 +460,27 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "click" => Some(Step::Click(r.target().map_err(at)?, false)),
             "right-click" => Some(Step::Click(r.target().map_err(at)?, true)),
             "hover" => Some(Step::Hover(r.target().map_err(at)?)),
+            "drag" => {
+                let target = r.target().map_err(at)?;
+                let from = if r.word("from") { Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?]) } else { None };
+                let mut path = Vec::new();
+                while r.word("to") {
+                    path.push([r.number("x").map_err(at)?, r.number("y").map_err(at)?]);
+                }
+                if path.is_empty() {
+                    return Err(at("drag: give at least one point, to X Y".into()));
+                }
+                Some(Step::Drag(target, from, path))
+            }
+            "wheel" => {
+                let target = r.target().map_err(at)?;
+                let point = if r.word("at") { Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?]) } else { None };
+                let steps: f32 = r.number("the wheel's steps").map_err(at)?;
+                if !steps.is_finite() || steps.abs() > 1_000.0 {
+                    return Err(at("wheel: between -1000 and 1000 steps".into()));
+                }
+                Some(Step::Wheel(target, point, steps))
+            }
             "key" => Some(Step::Key(r.bare("a key, such as Tab or Ctrl+Z").map_err(at)?)),
             "type" => Some(Step::Type(r.text("the text to type").map_err(at)?)),
             "choose" => Some(Step::Choose(r.target().map_err(at)?, r.text("the choice").map_err(at)?)),
@@ -591,6 +619,12 @@ mod tests {
         assert_eq!(measured.steps[0].step, Step::Expect(group("Edit panel"), State::Measure(2, 420.0, 0.1)));
         let moved = parse("o.case", "wait for label \"Assistant request status\" in \"Fiotes\" other \"\"\n").expect("another text");
         assert_eq!(moved.steps[0].step, Step::Expect(Target { role: Some(Role::Label), name: "Assistant request status".into(), nth: None, within: Some("Fiotes".into()) }, State::Other(String::new())));
+        let dragged = parse("d.case", "drag group \"Drawing surface\" from 68 80 to 128 130 to 568 100\n").expect("a drag");
+        assert_eq!(dragged.steps[0].step, Step::Drag(group("Drawing surface"), Some([68.0, 80.0]), vec![[128.0, 130.0], [568.0, 100.0]]));
+        assert!(parse("d.case", "drag group \"Drawing surface\"\n").is_err(), "a drag goes somewhere");
+        let wheeled = parse("w.case", "wheel group \"Edit panel\" 12\nwheel group \"Edit panel\" at 410 600 -3\n").expect("a wheel");
+        assert_eq!(wheeled.steps[0].step, Step::Wheel(group("Edit panel"), None, 12.0));
+        assert_eq!(wheeled.steps[1].step, Step::Wheel(group("Edit panel"), Some([410.0, 600.0]), -3.0));
     }
 
     #[test]

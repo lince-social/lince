@@ -61,16 +61,17 @@ impl Registry{
             w.semantics(n,Semantics{role:Role::Image,name:Some(name.as_str().into()),..Default::default()});
         });
     }
-    pub(super) fn destinations(self:&Rc<Self>,w:&mut World,parent:NodeIdx,c:Rc<Canvas>){
-        let show=w.signal(false);look::button(w,parent,"Choose description…",move|w|{let open=w.get(show);w.set(show,!open);});
+    /// "Choose description…" in `row`; the open descriptions to choose from in `parent`.
+    pub(super) fn destinations(self:&Rc<Self>,w:&mut World,row:NodeIdx,parent:NodeIdx,c:Rc<Canvas>){
+        let show=w.signal(false);Canvas::button(w,row,"Choose description…",move|w|{let open=w.get(show);w.set(show,!open);});
         let p=self.clone();
         w.effect(move|w|{if !w.get(show){return}w.get(p.changed);
             let source=w.cell_source(c.item);let destinations=p.open.borrow().values()
                 .filter(|(item,_)|w.cell_source(*item)==source).filter_map(|(item,r)|Some((*r,w.items.get(item)?.title.clone())))
                 .collect::<BTreeMap<_,_>>();
-            if destinations.is_empty(){look::label(w,parent,look::SMALL,look::MUTED,"Open an editable description in this Cell");}
+            if destinations.is_empty(){look::label(w,parent,14.,look::INK,"Open an editable Record description first.");}
             for (r,name) in destinations{
-                let c=c.clone();look::button(w,parent,&name,move|w|{c.target.set(Some(r));c.replace.take();w.set(show,false);w.set(c.status,"Description selected".into());});
+                let c=c.clone();Canvas::button(w,parent,&format!("Use {name}"),move|w|{c.target.set(Some(r));c.replace.take();w.set(show,false);w.set(c.status,"Description selected".into());});
             }
         });
     }

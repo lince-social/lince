@@ -21,8 +21,8 @@ pub struct Canvas{
 impl Canvas{
     pub fn new(w:&mut World,item:ItemId,drawing:Drawing,target:Option<(RecordId,Option<String>)>,place:Place)->Rc<Self>{
         let (target,replace)=target.map_or((None,None),|(id,r)|(Some(id),r));
-        Rc::new(Self{item,drawing:RefCell::new(Arc::new(drawing)),redo:Default::default(),colour:Cell::new([0,0,0,255]),
-            width:Cell::new(4.),active:Cell::new(false),stamp:Cell::new(0),paint:Cell::new(None),cache:Default::default(),picture:w.signal(None),
+        Rc::new(Self{item,drawing:RefCell::new(Arc::new(drawing)),redo:Default::default(),colour:Cell::new([24,24,24,255]),
+            width:Cell::new(5.),active:Cell::new(false),stamp:Cell::new(0),paint:Cell::new(None),cache:Default::default(),picture:w.signal(None),
             status:w.signal("".into()),target:Cell::new(target),replace:RefCell::new(replace),saving:Cell::new(false),export:Cell::new(None),place})
     }
     pub fn data(&self)->Arc<Drawing>{self.drawing.borrow().clone()}
@@ -56,31 +56,45 @@ impl Canvas{
         });
         self.paint.set(Some(job));
     }
+    /// The Sand as it was: its title, the stroke controls, the white surface (the Sand's width,
+    /// the drawing's proportions), the outputs and the status.
     pub fn builder(self:&Rc<Self>)->Builder{
         let state=self.clone();
         Rc::new(move|w,_,root|{
             let p=&state;
-            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().gap(5.).pad(8.),Visual::NONE);
-            let row=look::row(w,body,4.);
-            for (label,colour) in [("Black",[0,0,0,255]),("Red",[220,30,40,255]),("Blue",[35,90,220,255])]{
-                let c=p.clone();look::button(w,row,label,move|_|c.colour.set(colour));
-            }
-            for (label,width) in [("Thin",2.),("Medium",5.),("Thick",12.)]{
-                let c=p.clone();look::button(w,row,label,move|_|c.width.set(width));
-            }
-            let c=p.clone();look::button(w,row,"Undo",move|w|{
+            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().gap(8.).pad(12.),
+                Visual{fill:look::PANEL,..Visual::NONE});
+            look::label(w,body,22.,look::INK,"Drawing Sand");
+            let row=Self::row(w,body);
+            let c=p.clone();Self::button(w,row,"Undo",move|w|{
                 let stroke=Arc::make_mut(&mut *c.drawing.borrow_mut()).strokes.pop();
                 if let Some(s)=stroke{c.redo.borrow_mut().push(s);c.dirty(w);}
             });
-            let c=p.clone();look::button(w,row,"Redo",move|w|{
+            let c=p.clone();Self::button(w,row,"Redo",move|w|{
                 if let Some(s)=c.redo.borrow_mut().pop(){Arc::make_mut(&mut *c.drawing.borrow_mut()).strokes.push(s);c.dirty(w);}
             });
-            let c=p.clone();look::button(w,row,"Clear",move|w|{
+            let c=p.clone();Self::button(w,row,"Clear",move|w|{
                 Arc::make_mut(&mut *c.drawing.borrow_mut()).strokes.clear();c.redo.borrow_mut().clear();c.dirty(w);
+            });
+            // The strokes' own colours, part of the drawing (not the theme's).
+            for (label,colour) in [("Black",[24,24,24,255]),("Red",[200,35,55,255]),("Blue",[30,100,210,255])]{
+                let c=p.clone();Self::button(w,row,label,move|_|c.colour.set(colour));
+            }
+            for (label,width) in [("Thin",2.),("Medium",5.),("Thick",12.)]{
+                let c=p.clone();Self::button(w,row,label,move|_|c.width.set(width));
+            }
+            let c=p.clone();Self::button(w,row,"Paste native",move|w|{
+                let p=c.clone();w.paste_as(body,&["text/plain;charset=utf-8","text/plain"],move|w,_,b|{
+                    let result=(||{if b.len()>4*1024*1024{return Err("Drawing exceeds 4 MiB".into())}
+                        let raw=std::str::from_utf8(&b).ok().and_then(|s|s.strip_prefix("lince-drawing:")).ok_or("Clipboard contains no native drawing")?;
+                        let d:Drawing=serde_json::from_str(raw).map_err(|e|e.to_string())?;d.validate()?;Ok::<_,String>(d)})();
+                    match result{Ok(d)=>{p.drawing.replace(Arc::new(d));p.redo.borrow_mut().clear();p.dirty(w);},Err(e)=>w.set(p.status,e.into())}
+                });
             });
             let c=p.clone();let canvas=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)),Visual{fill:0xffffffff,..Visual::NONE});
             w.effect(move|w|{
-                let width=w.item_size(c.item)[0].max(32.)-16.;
+                let padding=lince_controls::theme::number(w,lince_controls::theme::Token::Padding)*12./8.;
+                let width=(w.item_size(c.item)[0]-2.*padding).max(16.);
                 let drawing=c.data();let h=width*drawing.height as f32/drawing.width as f32;
                 w.set_layout(canvas,LayoutStyle::column().fixed(width,h));
                 if let Some(img)=w.get(c.picture){w.image(canvas,LayoutStyle::default().fixed(width,h),Visual::NONE,img,ImageFit::Fill);}
@@ -104,39 +118,43 @@ impl Canvas{
             })));
             w.hit_dirty.insert(p.item);
             p.outputs(w,body);p.render(w);
-            let status=p.status;look::status(w,body,"Drawing",move|w|w.get(status));
+            let status=p.status;
+            let n=w.bound_label(body,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(crate::parts::CAPTION,look::INK),move|w|{
+                let s=w.get(status);if s.is_empty(){"Draw on the white surface. Native copies keep editable strokes.".into()}else{s}
+            });
+            w.semantics(n,Semantics{role:Role::Label,name:Some("Drawing".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
             let c=p.clone();w.on_cleanup(move|w|{c.active.set(false);c.export.take();if let Some(id)=c.paint.take(){w.cancel_job(id);}});
         })
     }
+    /// A wrapping row of the Sand: 4 between its buttons and its lines.
+    fn row(w:&mut World,parent:NodeIdx)->NodeIdx{
+        w.node(parent,NodeKind::Box,LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(4.,4.).align(lince_content::style::Align::Start,lince_content::style::Align::Centre),Visual::NONE)
+    }
+    /// A button of the Sand: the panels' button, 7 × 5 padding.
+    pub(crate) fn button(w:&mut World,parent:NodeIdx,label:&str,f:impl Fn(&mut World)+'static)->NodeIdx{
+        crate::parts::styled_button(w,parent,label,false,14.,[7.,5.],30.,f)
+    }
     fn outputs(self:&Rc<Self>,w:&mut World,body:NodeIdx){
-        if let Some(reg)=w.ext::<Registry>(){reg.destinations(w,body,self.clone());}
-        let row=look::row(w,body,4.);
-        let p=self.clone();look::button(w,row,"Copy native",move|w|{
+        let row=Self::row(w,body);
+        let p=self.clone();Self::button(w,row,"Copy native",move|w|{
             if let Ok(raw)=serde_json::to_string(&*p.data()){w.copy_text(&format!("lince-drawing:{raw}"));w.set(p.status,"Native drawing copied".into());}
         });
-        let p=self.clone();look::button(w,row,"Paste native",move|w|{
-            let p=p.clone();w.paste_as(body,&["text/plain;charset=utf-8","text/plain"],move|w,_,b|{
-                let result=(||{if b.len()>4*1024*1024{return Err("Drawing exceeds 4 MiB".into())}
-                    let raw=std::str::from_utf8(&b).ok().and_then(|s|s.strip_prefix("lince-drawing:")).ok_or("Clipboard contains no native drawing")?;
-                    let d:Drawing=serde_json::from_str(raw).map_err(|e|e.to_string())?;d.validate()?;Ok::<_,String>(d)})();
-                match result{Ok(d)=>{p.drawing.replace(Arc::new(d));p.redo.borrow_mut().clear();p.dirty(w);},Err(e)=>w.set(p.status,e.into())}
-            });
-        });
-        let p=self.clone();look::button(w,row,"Copy to canvas",move|w|(p.place)(w,(*p.data()).clone(),None));
-        let p=self.clone();look::button(w,row,"Copy PNG",move|w|{
+        let p=self.clone();Self::button(w,row,"Copy to canvas",move|w|(p.place)(w,(*p.data()).clone(),None));
+        let p=self.clone();Self::button(w,row,"Copy image",move|w|{
             let d=p.data();let s=p.status;w.job(move||raster::encode(&d,Format::Png),move|w,png|match png{
                 Ok(data)=>{w.copy_bytes("image/png",data.into());w.set(s,"PNG copied".into());},Err(e)=>w.set(s,e.into())
             });
         });
-        let row=look::row(w,body,4.);
-        for (name,kind) in [("Native",Format::Drawing),("PNG",Format::Png),("WebP",Format::Webp)]{
-            let p=self.clone();look::button(w,row,&format!("Insert {name}"),move|w|p.insert(w,kind));
-            let p=self.clone();look::button(w,row,&format!("Export {name}…"),move|w|{
+        for (name,kind) in [("PNG",Format::Png),("WebP",Format::Webp)]{
+            let p=self.clone();Self::button(w,row,&format!("Export {name}"),move|w|{
                 p.export.set(Some(kind));w.pick_file(p.item,FileMode::Create,FileScope::File,false);
             });
         }
-        let registry=w.ext::<Registry>();let p=self.clone();
-        if let Some(registry)=registry{registry.destinations(w,body,p);}
+        let picker=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),Visual::NONE);
+        if let Some(reg)=w.ext::<Registry>(){reg.destinations(w,row,picker,self.clone());}
+        for (name,kind) in [("native",Format::Drawing),("PNG",Format::Png),("WebP",Format::Webp)]{
+            let p=self.clone();Self::button(w,row,&format!("Insert {name}"),move|w|p.insert(w,kind));
+        }
         let c=self.clone();w.on_shell(Rc::new(move|w,event|match event{
             ShellEvent::FileGranted{item,grants} if *item==c.item=>{
                 let (Some(kind),Some(g))=(c.export.take(),grants.first())else{return};

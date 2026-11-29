@@ -30,6 +30,9 @@ pub use readings::{current as current_readings, READINGS, Readings};
 
 pub const LOOKUP: &str = "spaces.shader.lookup ";
 pub const PUBLISH: &str = "spaces.shader.publish ";
+/// Emitted by "Protein": the Program opens the Protein Castle as the editor of the query of this
+/// Castle's Area (its first Record is the one edited). Payload: the Castle's `ItemId`.
+pub const EDIT_QUERY: &str = "edit-query";
 const MAX_CATALOG: usize = 196_608;
 const MAX_SOURCE: usize = 65_536;
 
@@ -82,7 +85,18 @@ struct Saved {
     #[serde(default)]
     organ: String,
     slug: String,
+    /// The Area's Protein as JSON text: the Record by its slug, or what the Protein Castle ran.
+    #[serde(default)]
+    query: String,
     drafts: VecDeque<Draft>,
+}
+
+/// The query of the Area that finds the Record (as the old Castle's): one Record by its UID or
+/// its slug. An empty slug finds none, and "Protein" still edits it.
+fn record_query(slug: &str) -> String {
+    let uid = slug.len() == 28 && slug.starts_with("r_") && slug[2..].chars().all(|c| c.is_ascii_alphanumeric());
+    let predicate = if uid { serde_json::json!({ "uid_eq": slug }) } else { serde_json::json!({ "slug_eq": slug }) };
+    serde_json::json!({ "source": "record", "where": [{ "all": [predicate] }], "order": [], "limit": 1 }).to_string()
 }
 
 struct Document {
@@ -109,6 +123,12 @@ pub struct Host {
 pub struct Castle {
     host: Host,
     item: ItemId,
+    /// The Area's subscription: its Protein finds the Record.
+    area: SubId,
+    /// The Area's query was set again ("Open").
+    query: Signal<()>,
+    /// The UID of the Record the Area found.
+    target: Signal<Arc<str>>,
     sub: SubId,
     slug: Signal<Arc<str>>,
     display: Signal<()>,
@@ -145,9 +165,15 @@ impl Castle {
         saved.drafts.truncate(8);
         saved.organ=saved.organ.chars().take(256).collect();
         saved.slug = saved.slug.chars().take(256).collect();
+        if saved.query.is_empty() || saved.query.len() > MAX_SOURCE || serde_json::from_str::<Value>(&saved.query).ok().filter(Value::is_object).is_none() {
+            saved.query = record_query(&saved.slug);
+        }
         Rc::new(Self {
             host,
             item,
+            area: w.own_sub(),
+            query: w.signal(()),
+            target: w.signal(Arc::from("")),
             sub: w.own_sub(),
             slug: w.signal(saved.slug.as_str().into()),
             display: w.signal(()),
@@ -237,8 +263,12 @@ impl Castle {
         {
             let mut saved=self.saved.borrow_mut();
             saved.slug=slug.into();saved.organ=organ.to_owned();
+            // "Open" gives the Area the query of this slug again, as the old Castle did.
+            saved.query = record_query(slug);
         }
         self.changed();
+        w.set(self.target, Arc::from(""));
+        w.set_always(self.query, ());
         w.set_always(self.slug, slug.into());
         w.set(
             self.status,
@@ -330,22 +360,24 @@ impl Castle {
             let release = this.host.release;
             let c=this.clone();
             w.on_cleanup(move |w| { c.previewing.set(false); release(w,item); });
-            // The Castle's frame: padding 8, 6 between its parts; the editor takes the rest.
-            let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).gap(6.0).pad(8.0).clip(), look::castle_visual());
-            // The header as it was: the title, the Record slug (220 wide), Open and the example.
-            let row = w.node(page, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0)
+            // The Castle's frame as the old Castle feed's: padding 8, 6 between its parts.
+            let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).gap(look::CASTLE_GAP).pad(look::CASTLE_PAD).clip(), look::castle_visual());
+            // The header as it was: the title (18 px), "Protein", the Record slug (220 wide),
+            // Open and the example; the newer Organ choice after them.
+            let row = w.node(page, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(look::CASTLE_GAP, look::CASTLE_GAP)
                 .align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE);
             look::label(w, row, 18.0, look::INK, "Shader Castle");
-            look::label(w, row, 14.0, look::INK, "Record slug");
+            let (from, edit_query) = (w.current_scope(), w.rt.event_name(EDIT_QUERY));
+            crate::parts::castle_button(w, row, "Protein", move |w| w.emit(from, edit_query, Rc::new(item)));
+            look::label(w, row, look::BODY, look::INK, "Record slug");
             let editor = Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None };
             let slug = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(220.0)).pad(6.0), "Record slug", &this.saved.borrow().slug, 256);
             w.set_visual(slug, editor);
-            let organ = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(220.0)).pad(6.0), "Source Organ UID (blank for this Cell)", &this.saved.borrow().organ, 256);
-            w.set_visual(organ, editor);
-            let c = this.clone();
+            let organ_cell = Rc::new(Cell::new(None::<NodeIdx>));
+            let (c, organ_field) = (this.clone(), organ_cell.clone());
             crate::parts::castle_button(w, row, "Open", move |w| {
                 let text = w.field_text(slug).unwrap_or("").to_owned();
-                let organ=w.field_text(organ).unwrap_or("").to_owned();
+                let organ = organ_field.get().and_then(|f| w.field_text(f)).unwrap_or("").to_owned();
                 c.set_slug(w, &organ,&text);
             });
             let c = this.clone();
@@ -355,36 +387,94 @@ impl Castle {
             let status = this.status;
             let n = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, look::INK), move |w| w.get(status));
             w.semantics(n, Semantics { role: Role::Label, name: Some("Shader status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-            let place = w.node(page, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y().gap(6.0), Visual::NONE);
+            // The body: a small canvas (the canvas's background) holding the Area whose Protein
+            // finds the Record; the Record's editor fills it once found.
+            let place = w.node(page, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).clip(), Visual { fill: look::token(lince_controls::theme::Token::CanvasBackground), ..Visual::NONE });
+            w.semantics(place, Semantics { role: Role::Group, name: Some("Shader canvas".into()), ..Default::default() });
+            // The newer choice of the Organ that holds the Record, under the canvas.
+            let source = w.node(page, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(look::CASTLE_GAP, look::CASTLE_GAP)
+                .align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE);
+            look::label(w, source, 12.0, look::INK, "Source Organ UID (blank for this Cell)");
+            let organ = look::input(w, source, LayoutStyle::default().w(Sizing::Fixed(220.0)).pad(6.0), "Source Organ UID (blank for this Cell)", &this.saved.borrow().organ, 256);
+            w.set_visual(organ, editor);
+            organ_cell.set(Some(organ));
             look::paragraph(w, page, 12.0, look::INK, "Edit the Record's WGSL extension below. Save / Apply publishes a validated effect. The Record description is unchanged; drafts are kept separately for up to eight selected Records.");
+            // A Record on another Organ is found there by its slug.
             let c = this.clone();
             w.effect(move |w| {
                 let slug = w.get(c.slug);
-                if slug.is_empty() {
+                let organ = c.saved.borrow().organ.clone();
+                if !slug.is_empty() && !organ.is_empty() {
+                    c.remote_lookup(w, &organ, &slug);
+                }
+            });
+            // The Area: its Protein (the slug's, or what the Protein Castle ran) runs while the
+            // Castle shows.
+            let c = this.clone();
+            w.effect(move |w| {
+                w.get(c.query);
+                let (query, organ) = { let s = c.saved.borrow(); (s.query.clone(), s.organ.clone()) };
+                if query.is_empty() || !organ.is_empty() {
                     return;
                 }
-                let organ=c.saved.borrow().organ.clone();
-                if !organ.is_empty(){ c.remote_lookup(w,&organ,&slug);return; }
+                let fields = ["uid", "head"].iter().filter_map(|k| w.schema.id(k)).collect();
+                w.open_query(item, c.area, query.into(), SubDemand { live: true, window: 0..1, fields, keys_only: false });
+                let area = c.area;
+                w.on_cleanup(move |w| w.unsubscribe(area));
+            });
+            // The Area's first Record is the one edited; a query the Protein Castle ran is kept.
+            let c = this.clone();
+            w.effect(move |w| {
+                w.get(c.query);
+                if !c.saved.borrow().organ.is_empty() {
+                    return;
+                }
+                let keys = w.sub_keys(c.area);
+                if let Some(id) = keys.first().and_then(|key| w.sub_record(c.area, *key)) {
+                    let uid = w.schema.id("uid").map(|f| w.cell(id, f).display()).unwrap_or_default();
+                    if !uid.is_empty() {
+                        w.set(c.target, Arc::from(uid.as_ref()));
+                    }
+                } else if let Some(sub) = w.store.subs.get(&c.area)
+                    && (sub.rev > 0 || sub.closed.is_some())
+                {
+                    // An empty slug's query finds nothing and says nothing.
+                    let blank = *sub.query == *record_query("");
+                    let closed = sub.closed.is_some();
+                    let why = sub.closed.clone().unwrap_or_else(|| "No Record with that slug".into());
+                    w.set(c.target, Arc::from(""));
+                    if closed || !blank {
+                        w.untrack(|w| c.unavailable(w, why));
+                    }
+                }
+                let ran = w.store.subs.get(&c.area).map(|s| s.query.clone());
+                if let Some(ran) = ran {
+                    let mut saved = c.saved.borrow_mut();
+                    if !ran.is_empty() && *saved.query != *ran && ran.len() <= MAX_SOURCE {
+                        saved.query = ran.to_string();
+                        drop(saved);
+                        c.changed();
+                    }
+                }
+            });
+            // The Record's extension, quantity and identity.
+            let c = this.clone();
+            w.effect(move |w| {
+                let uid = w.get(c.target);
+                if uid.is_empty() || !c.saved.borrow().organ.is_empty() {
+                    return;
+                }
                 let keys = ["head", "quantity", "extension", "shader_uid"];
                 let fields = keys.iter().filter_map(|k| w.schema.id(k)).collect();
-                w.open_query(
-                    item,
-                    c.sub,
-                    format!("{LOOKUP}{slug}").into(),
-                    SubDemand {
-                        live: true,
-                        window: 0..1,
-                        fields,
-                        keys_only: false,
-                    },
-                );
+                w.open_query(item, c.sub, format!("{LOOKUP}{uid}").into(), SubDemand { live: true, window: 0..1, fields, keys_only: false });
                 let sub = c.sub;
                 w.on_cleanup(move |w| w.unsubscribe(sub));
             });
             let c = this.clone();
             w.effect(move |w| {
-                w.get(c.slug);
-                if !c.saved.borrow().organ.is_empty(){return}
+                if w.get(c.target).is_empty() || !c.saved.borrow().organ.is_empty() {
+                    return;
+                }
                 let keys = w.sub_keys(c.sub);
                 if let Some(id) = keys.first().and_then(|key| w.sub_record(c.sub, *key)) {
                     let mut field = |name| {
@@ -407,7 +497,7 @@ impl Castle {
                         .closed
                         .clone()
                         .unwrap_or_else(|| "No Record with that slug".into());
-                    c.unavailable(w,why);
+                    w.untrack(|w| c.unavailable(w,why));
                 }
             });
             let c = this.clone();
@@ -598,6 +688,37 @@ impl Castle {
         };
         let saved = self.saved.borrow();
         let Some(d) = saved.drafts.back() else { return };
+        // The Record's editor over the small canvas, as the old one embedded there: the panel
+        // colour, padding 12, 6 between its parts, scrolling; its 20 px title, then the column
+        // of its commands.
+        let panel = w.node(page, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).clip(), Visual { fill: look::SURFACE, ..Visual::NONE });
+        let page = w.node(panel, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y().gap(look::CASTLE_GAP).pad(12.0), Visual::NONE);
+        look::heading(w, page, "Record WGSL extension");
+        let commands = look::stack(w, page);
+        let c = self.clone();
+        look::button(w, commands, "Save / Apply", move |w| c.publish(w, false));
+        let c = self.clone();
+        look::button(w, commands, "Reload working", move |w| {
+            let latest = c
+                .live
+                .borrow()
+                .as_ref()
+                .map(|(_, uid, catalog, _)| (uid.clone(), catalog.clone()));
+            if let Some((uid, catalog)) = latest {
+                c.edit(w, |d| {
+                    *d = Draft::new(d.organ.clone(), uid, catalog)?;
+                    Ok(())
+                });
+            }
+        });
+        let c = self.clone();
+        look::button(w, commands, "Follow Record quantity", move |w| {
+            c.edit(w, |d| {
+                d.quantity = None;
+                Ok(())
+            });
+            c.preview(w);
+        });
         look::label(
             w,
             page,
@@ -684,14 +805,6 @@ impl Castle {
                 });
                 c.preview(w);
             });
-            let c = self.clone();
-            crate::parts::castle_button(w, row, "Use Record quantity", move |w| {
-                c.edit(w, |d| {
-                    d.quantity = None;
-                    Ok(())
-                });
-                c.preview(w);
-            });
         }
         if d.json.is_none() {
             self.preview_pane(w, page);
@@ -709,21 +822,5 @@ impl Castle {
             );
             editor::editor(doc, w.mono_face, 14.0)(w, self.item, body);
         }
-        let c = self.clone();
-        crate::parts::castle_button(w, page, "Save / Apply", move |w| c.publish(w, false));
-        let c = self.clone();
-        crate::parts::castle_button(w, page, "Reload saved extension", move |w| {
-            let latest = c
-                .live
-                .borrow()
-                .as_ref()
-                .map(|(_, uid, catalog, _)| (uid.clone(), catalog.clone()));
-            if let Some((uid, catalog)) = latest {
-                c.edit(w, |d| {
-                    *d = Draft::new(d.organ.clone(), uid, catalog)?;
-                    Ok(())
-                });
-            }
-        });
     }
 }

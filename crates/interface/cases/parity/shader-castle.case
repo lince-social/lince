@@ -46,3 +46,9 @@ settle 2
 click group "Shader Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: "Protein" (the old Castle feed's): the Protein Castle opens as the editor of the query of
+# the Castle's Area.
+click button "Protein" in "Shader Castle"
+wait for group "Protein Castle"
+settle
+snapshot "08-protein"

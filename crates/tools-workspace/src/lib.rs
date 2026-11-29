@@ -423,6 +423,16 @@ impl Workspace {
                 ws.open_overview(w, o);
             }
         }));
+        // The named event anything may send to open Overview (the Overview Sand's button).
+        let ws = self.clone();
+        let (root, opened) = (w.rt.root(), w.rt.event_name(overview::OPEN_EVENT));
+        w.within(root, |w| {
+            w.listen(opened, move |w, _| {
+                if let Some(o) = ws.first(|k| matches!(k, Kind::Overview { .. })) {
+                    ws.open_overview(w, o);
+                }
+            });
+        });
         // Four fingers up, or the command bound to it (stage DS-56): Overview closes — the one
         // named, else every one open.
         let ws = self.clone();

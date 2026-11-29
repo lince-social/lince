@@ -42,6 +42,9 @@ pub const HELP: &str = "Arrow keys: choose · Enter: open · Escape: back";
 /// Overview's padding around its column: a card is as wide as the output less twice this, at most
 /// [`CARD_W`].
 pub const PAD: f32 = 24.0;
+/// The named event that opens Overview, from anything (the Overview Sand's button sends it from
+/// the root, with no payload).
+pub const OPEN_EVENT: &str = "open-overview";
 /// The help line's text size (the old Overview's).
 pub const OVERVIEW_HELP: f32 = 13.0;
 /// The backdrop's stored title.

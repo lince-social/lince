@@ -48,8 +48,10 @@ pub const NAME_CHARS: usize = 22;
 pub const PREVIEW: [f32; 2] = [72.0, 64.0];
 pub const ENTRY_TITLE: f32 = 16.0;
 pub const ENTRY_TEXT: f32 = 13.0;
-/// Between two tab buttons (the old tab row's gaps).
+/// Between two tab buttons (the old tab row's gaps), and the height the row keeps while closed:
+/// one row of the old icon buttons.
 pub const TAB_GAP: f32 = 8.0;
+pub const TAB_ROW: f32 = 40.0;
 /// A page's heading, a group's heading within it ("Sands", "Castles") and a field's caption.
 pub const PAGE_HEADING: f32 = 22.0;
 pub const GROUP_HEADING: f32 = 18.0;
@@ -234,6 +236,21 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             });
             tabs.push((t, b));
         }
+        // The old tab row showed one row (Areas and Licenses waiting on the second) and opened
+        // while a tab was pointed at or had the keyboard (`EditTabs`, `max_height: 40`).
+        let pointed: Signal<u32> = w.signal(0);
+        for &(_, b) in &tabs {
+            w.on_hover(b, move |w, _n, on| {
+                let n = w.peek(pointed).unwrap_or(0);
+                w.set(pointed, if on { n + 1 } else { n.saturating_sub(1) });
+            });
+        }
+        let buttons: Vec<NodeIdx> = tabs.iter().map(|&(_, b)| b).collect();
+        w.effect(move |w| {
+            let open = w.get(pointed) > 0 || w.focus_tracked().is_some_and(|f| buttons.contains(&f));
+            let l = LayoutStyle { max: [f32::INFINITY, if open { f32::INFINITY } else { TAB_ROW }], ..LayoutStyle::wrap().w(Sizing::Fill(1.0)).gap(TAB_GAP).align(Align::Start, Align::Centre).clip() };
+            w.untrack(|w| w.set_layout(strip, l));
+        });
         *st.tabs.borrow_mut() = tabs;
         // "Close edit mode" at the right of the first row, as the old Close tab sat there.
         let close = icon::icon_button(w, tabs_row, Icon::Close, look::tr(look::Tr::CloseEditMode), |w| w.set_edit_mode(false));
@@ -730,7 +747,14 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                         w.label(meta, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(ENTRY_TEXT, INK), &k.description);
                         w.label(meta, LayoutStyle::default(), look::text(SMALL, INK), &format!("{} × {}", k.size[0], k.size[1]));
                         let (m, kind) = (m1.clone(), k.kind.clone());
-                        look::make_button(w, card, Some(k.name.clone()), move |_w| m.push(Op::AddItem { kind: kind.clone() }));
+                        // Placed at the canvas's centre; the store stays open with its filter
+                        // cleared, as the old one did.
+                        look::make_button(w, card, Some(k.name.clone()), move |w| {
+                            m.push(Op::AddItem { kind: kind.clone() });
+                            if w.rows.is_live(f) {
+                                w.set_field_text(f, "");
+                            }
+                        });
                     }
                 }
                 None => {

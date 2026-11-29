@@ -315,12 +315,16 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
     rig.set_value(Role::TextInput, "Filter Sand store", "  TASK ");
     assert!(rig.has(Role::Button, "Todo") && !rig.has(Role::Button, "Square"));
     assert!(!rig.has(Role::Label, "Castles"), "a group with no match hides its heading");
-    rig.click(Role::Button, "Todo");
-    assert_eq!(program(&mut rig, &ws), [Op::AddItem { kind: "todo".into() }]);
+    // What is typed stays when another tab is shown and this one again.
     rig.click(Role::Button, "General");
     rig.click(Role::Button, "Sand store");
     assert_eq!(rig.value(Role::TextInput, "Filter Sand store"), "  TASK ");
     assert!(!rig.has(Role::Button, "Square"));
+    // An entry pressed places it; the store stays open with its filter cleared (the old store's).
+    rig.click(Role::Button, "Todo");
+    assert_eq!(program(&mut rig, &ws), [Op::AddItem { kind: "todo".into() }]);
+    assert_eq!(rig.value(Role::TextInput, "Filter Sand store"), "");
+    assert!(rig.has(Role::Button, "Square"));
     assert_eq!(edit::cut("A very long store item name", edit::NAME_CHARS), "A very long store item…");
 }
 
@@ -494,7 +498,7 @@ fn cc_on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     // The toolbar's box is kept inside the usable rectangle (a 400 px output): the Edit toggle
     // stays, the controls after it are one row that scrolls sideways (the old toolbar's), so every
     // control is there, the last ones past the output's edge until the row scrolls.
-    let (mut rig, _ws, _) = start([400.0, 700.0], 1.0);
+    let (rig, _ws, _) = start([400.0, 700.0], 1.0);
     for name in [toolbar::EDIT_OFF, toolbar::FOCUS, "Tiling off", toolbar::VIEW, "Recenter", "Zoom out", toolbar::RESET_ZOOM, "Zoom in"] {
         assert!(rig.has(Role::Button, name), "{name}");
     }

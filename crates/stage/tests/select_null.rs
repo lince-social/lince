@@ -188,12 +188,15 @@ fn in_edit_mode_a_press_selects_an_element_and_delete_asks_to_remove_it() {
     // `Delete`: the selection goes to the delete dialog.
     key(&mut stage, KEY_DELETE);
     assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items, .. } = e { Some(items.clone()) } else { None }), vec![a]);
-    // B's button is a control: it takes its press and the selection stays.
+    // B's button, a control of a canvas element: in edit mode the press selects B, as the old
+    // interface did, and the button hears nothing.
     click(&mut stage, button::LEFT, [470.0, 240.0]);
-    let mut heard = until(&mut content, "B's press", |e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == b));
+    let mut heard = until(&mut content, "B selected", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [b]));
     heard.extend(barrier(&mut stage, &mut content));
-    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "{heard:?}");
-    // B's body selects B; a click on the background clears.
+    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == b)), "{heard:?}");
+    // A's body selects A, B's body B again; a click on the background clears.
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
     click(&mut stage, button::LEFT, [550.0, 270.0]);
     assert_eq!(selection(&mut content), vec![b]);
     click(&mut stage, button::LEFT, [400.0, 400.0]);
@@ -423,6 +426,51 @@ fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only()
     click(&mut stage, button::LEFT, [355.0, 300.0]);
     let heard = until(&mut content, "the button's press", |e| matches!(e, UiEvent::Pointer { item, node: NodeRef(11), kind: PointerKind::Press { .. }, .. } if *item == bar));
     assert!(!heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "{heard:?}");
+    stage.stop().expect("clean stop");
+}
+
+/// The old interface's edit mode: a press anywhere on a canvas element selects it, even on a
+/// control of its content (a list, a field, a button), while outside edit mode the control takes
+/// it. An element with an edit-mode body of its own keeps its controls' presses (the test above).
+#[test]
+fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    // A card of 200 × 100 at the origin (device 300–500 × 190–290), a button over all of it.
+    let (mut stage, _grants, card) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card")
+    })
+    .expect("stage");
+    send(&mut content, 1, |t| {
+        let map = HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(7), 1, hit_flags::CLICK | hit_flags::FOCUSABLE, CursorShape::Pointer)]);
+        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+    });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 1) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the map reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    drain(&mut content);
+    let pressed = |e: &UiEvent| matches!(e, UiEvent::Pointer { item, node: NodeRef(7), kind: PointerKind::Press { .. }, .. } if *item == card);
+    // Outside edit mode the button takes the press.
+    click(&mut stage, button::LEFT, [400.0, 240.0]);
+    until(&mut content, "the button's press", pressed);
+    // In edit mode the same press selects the card; the button hears nothing.
+    stage.send(StageCtl::EditMode { on: true });
+    drain(&mut content);
+    click(&mut stage, button::LEFT, [400.0, 240.0]);
+    let mut heard = until(&mut content, "the card selected", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]));
+    heard.extend(barrier(&mut stage, &mut content));
+    assert!(!heard.iter().any(pressed), "{heard:?}");
     stage.stop().expect("clean stop");
 }
 

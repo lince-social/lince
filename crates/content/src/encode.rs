@@ -1182,6 +1182,9 @@ impl<'a> ColourRuns<'a> {
 /// Publishes everything that changed into `txn`: per item, chunk swaps, props, the hit map, the
 /// size serial and the natural size (`05e` §1 steps 6–7).
 pub fn publish(w: &mut World, txn: &mut Txn) {
+    // Items removed this turn: what the Stage holds of them first, before an id declared again
+    // sends its new chunks.
+    txn.items.append(&mut w.gone);
     // Gathered with repeats, then sorted and made unique (a turn that builds a thousand items
     // must not compare each with every other).
     let mut items: Vec<ItemId> = Vec::new();

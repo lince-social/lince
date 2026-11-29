@@ -320,6 +320,9 @@ pub struct World {
     pub sem_dirty: FxHashSet<NodeIdx>,
     /// Owners whose position inside their parent may have changed.
     pub moved_owners: FxHashSet<NodeIdx>,
+    /// What the Stage still holds of items removed this turn ([`World::remove_item`]), to go in
+    /// the turn's transaction before any other update.
+    pub(crate) gone: Vec<lince_wire::ItemUpdate>,
     pub(crate) layout_resized: FxHashSet<NodeIdx>,
     /// Plain scroll areas whose content size may have changed (a direct child moved, was resized
     /// or went, or the area's own width changed): measured again when their item is published.
@@ -733,6 +736,7 @@ impl World {
             hit_dirty: FxHashSet::default(),
             sem_dirty: FxHashSet::default(),
             moved_owners: FxHashSet::default(),
+            gone: Vec::new(),
             layout_resized: FxHashSet::default(),
             scroll_extents: FxHashSet::default(),
             building: None,
@@ -999,6 +1003,17 @@ impl World {
         }
         // The runs it started: stopped if under way, and forgotten (C-122).
         self.runs_owner_removed(id);
+        // What the Stage holds of it goes in this turn's transaction: its Live chunks, and the
+        // inner nodes and clips its rows gave back above. An element closed with no Stage removal
+        // (a popup) keeps its placement there, and its id declared again would find the closed
+        // element's chunks drawing over the new ones, with styles and pictures that went since.
+        if let Some(it) = self.items.get_mut(&id)
+            && (!it.chunks.is_empty() || !it.props.is_empty())
+        {
+            let chunks = (0..it.chunks.len() as u32).rev().map(|slot| lince_wire::ChunkPatch::Remove { slot }).collect();
+            let hit = (!it.chunks.is_empty()).then(|| std::sync::Arc::new(lince_wire::HitMap::empty()));
+            self.gone.push(lince_wire::ItemUpdate { item: id, chunks, props: std::mem::take(&mut it.props), hit, ..Default::default() });
+        }
         self.store.cell_sources.remove(&id);
         self.items.remove(&id);
         self.items_gen += 1;

@@ -696,6 +696,8 @@ impl Styles {
                     self.visual_gpu[i] = self.visual_gpu_styles(&r);
                     self.gpu_release(old.0);
                     self.gpu_release(old.1);
+                    // A border takes room in its box: a new width lays the box out again.
+                    change.layout |= r.border != self.visual[i].border;
                     self.visual[i] = r;
                     change.paint = true;
                 }

@@ -321,6 +321,9 @@ pub struct World {
     /// Owners whose position inside their parent may have changed.
     pub moved_owners: FxHashSet<NodeIdx>,
     pub(crate) layout_resized: FxHashSet<NodeIdx>,
+    /// Plain scroll areas whose content size may have changed (a direct child moved, was resized
+    /// or went, or the area's own width changed): measured again when their item is published.
+    pub(crate) scroll_extents: FxHashSet<NodeIdx>,
     /// The item whose presentation is being built.
     pub building: Option<ItemId>,
     pub ime_dirty: bool,
@@ -683,7 +686,9 @@ impl Host for World {
         if self.pressed.is_some_and(|p| p.1 == n) {
             self.pressed = None;
         }
+        self.scroll_extents.remove(&n);
         if parent != NIL && self.rows.is_live(parent) {
+            self.scroll_extent_changed(parent);
             self.rows.mark(parent, dirty::STRUCT | dirty::MEASURE);
             self.paint_dirty.insert(self.rows.content_boundary(parent));
             self.layout_dirty.insert(item);
@@ -723,6 +728,7 @@ impl World {
             sem_dirty: FxHashSet::default(),
             moved_owners: FxHashSet::default(),
             layout_resized: FxHashSet::default(),
+            scroll_extents: FxHashSet::default(),
             building: None,
             ime_dirty: false,
             selections: FxHashMap::default(),
@@ -1260,7 +1266,7 @@ impl World {
         }
         let wrap = td.layout.as_ref()?.wrap;
         let (text, style, faces) = (td.text.clone(), *self.styles.t(td.style), td.faces.clone());
-        let l = *self.styles.l(self.rows.lstyle[n as usize]);
+        let l = self.layout_of(n);
         self.text.byte_at(&text, &style, wrap, faces.as_deref().unwrap_or(&[]), [point[0] - l.padding[0], point[1] - l.padding[1]])
     }
 
@@ -1393,14 +1399,35 @@ impl World {
         self.sem_dirty.insert(n);
     }
 
-    /// New look for a node: re-encoded, never laid out (a colour rule, `05e` §4).
+    /// New look for a node: re-encoded, laid out again only when its border's width changed (a
+    /// border takes room in its box; a colour rule, `05e` §4, is never laid out).
     pub fn set_visual(&mut self, n: NodeIdx, v: Visual) {
         let vid = self.styles.intern_visual_in(self.styles.scope_of(self.rows.item[n as usize]), v);
-        if self.rows.vstyle[n as usize] == vid {
+        let old = self.rows.vstyle[n as usize];
+        if old == vid {
             return;
         }
         self.rows.vstyle[n as usize] = vid;
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        if self.styles.v(old).border != self.styles.v(vid).border {
+            self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+            self.layout_dirty.insert(self.rows.item[n as usize]);
+        }
+    }
+
+    /// Node `n`'s layout style as layout and drawing use it: its padding inset by its border's
+    /// width, which takes room inside its box (the box model the old interface's values were
+    /// authored for: a 16 px field on a 20 px line, padding 4 and a 1 px border is 30 px tall).
+    #[inline]
+    pub fn layout_of(&self, n: NodeIdx) -> crate::style::LayoutStyle {
+        let mut l = *self.styles.l(self.rows.lstyle[n as usize]);
+        let b = self.styles.v(self.rows.vstyle[n as usize]).border;
+        if b > 0.0 {
+            for p in &mut l.padding {
+                *p += b;
+            }
+        }
+        l
     }
 
     /// New layout style for a node: laid out again this turn. An item root that is `Fit` on an
@@ -1576,7 +1603,20 @@ impl World {
     pub(crate) fn moved(&mut self, c: NodeIdx) {
         if self.owners.contains_key(&c) {
             self.moved_owners.insert(c);
+        } else if self.rows.first[c as usize] != NIL {
+            // The owners drawn below a moved box keep their place inside their parents, but not in
+            // the space they are placed in: each nearest one is placed again (the box's own rows
+            // are drawn again with its chunk anyway).
+            let mut stack: smallvec::SmallVec<[NodeIdx; 16]> = self.rows.children(c).collect();
+            while let Some(n) = stack.pop() {
+                if self.owners.contains_key(&n) {
+                    self.moved_owners.insert(n);
+                } else {
+                    stack.extend(self.rows.children(n));
+                }
+            }
         }
+        self.scroll_extent_changed(self.rows.parent[c as usize]);
         // A node drawn by its own chunk (a paint boundary) draws in its own space: a move is a
         // new transform, nothing to encode again. Any other node is drawn again where it is.
         let b = self.rows.boundary[c as usize];
@@ -1591,6 +1631,9 @@ impl World {
     /// Layout changed the size of node `n`.
     pub(crate) fn resized(&mut self, n: NodeIdx) {
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        // A scroll area is at least as wide as itself; its content reaches as far as its children.
+        self.scroll_extent_changed(n);
+        self.scroll_extent_changed(self.rows.parent[n as usize]);
         // A picture shown at another size may want another version.
         if !self.images.nodes.is_empty() && self.images.nodes.contains_key(&n) {
             self.images.ask = true;
@@ -1601,6 +1644,14 @@ impl World {
         }
         if self.may_hit(n) {
             self.hit_dirty.insert(self.rows.item[n as usize]);
+        }
+    }
+
+    /// `n`, if it is a plain scroll area, measures its content again when next published.
+    #[inline]
+    fn scroll_extent_changed(&mut self, n: NodeIdx) {
+        if n != NIL && self.rows.kind[n as usize] == NodeKind::Scroll {
+            self.scroll_extents.insert(n);
         }
     }
 

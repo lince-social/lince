@@ -45,7 +45,7 @@ fn kids(w: &World, n: NodeIdx) -> Kids {
 
 #[inline]
 fn style(w: &World, n: NodeIdx) -> LayoutStyle {
-    *w.styles.l(w.rows.lstyle[n as usize])
+    w.layout_of(n)
 }
 
 #[inline]

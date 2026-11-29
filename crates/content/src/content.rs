@@ -779,7 +779,7 @@ impl Content {
                     h(&mut self.w, n, p, clicks, mods);
                 }
                 if self.w.fields.contains_key(&n) {
-                    let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
+                    let l = self.w.layout_of(n);
                     let p = self.w.node_local(n, local);
                     let (x, y) = (p[0] - l.padding[0], p[1] - l.padding[1]);
                     let shift = mods.has(Mods::SHIFT);
@@ -901,7 +901,7 @@ impl Content {
         let Some((item, n)) = self.w.focus else {
             return Some(None);
         };
-        let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
+        let l = self.w.layout_of(n);
         let World { fields, text, rows, .. } = &mut self.w;
         let Some(fs) = fields.get_mut(&n) else {
             return Some(None);

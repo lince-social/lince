@@ -231,7 +231,7 @@ impl Access {
         } else if role == Some((Role::TextInput, false)) && w.fields.contains_key(&n) {
             let root = w.rows.root_of(n);
             let p = w.pos_in(n, root);
-            let l = *w.styles.l(w.rows.lstyle[n as usize]);
+            let l = w.layout_of(n);
             let origin = [p[0] + l.padding[0], p[1] + l.padding[1]];
             let mut update = TreeUpdate { nodes: Vec::new(), tree: None, tree_id: TreeId::ROOT, focus: ROOT };
             let World { fields, text, .. } = w;
@@ -269,7 +269,7 @@ impl Access {
         let (text, style, faces, mono) = (td.text.clone(), *w.styles.t(td.style), td.faces.clone(), td.mono);
         let root = w.rows.root_of(n);
         let p = w.pos_in(n, root);
-        let l = *w.styles.l(w.rows.lstyle[n as usize]);
+        let l = w.layout_of(n);
         let origin = [p[0] + l.padding[0], p[1] + l.padding[1]];
         let mut update = TreeUpdate { nodes: Vec::new(), tree: None, tree_id: TreeId::ROOT, focus: ROOT };
         let mut k = 0u64;

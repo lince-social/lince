@@ -408,7 +408,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
     }
     // A picture over the box: its placeholder, then the picture fitted in (`image`).
     if own_box && w.images.nodes.contains_key(&n) {
-        let l = *w.styles.l(w.rows.lstyle[i]);
+        let l = w.layout_of(n);
         let inner = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
         let size = [(b.w - l.padding[0] - l.padding[2]).max(0.0), (b.h - l.padding[1] - l.padding[3]).max(0.0)];
         for p in w.image_prims(n, inner, size, slot, clip) {
@@ -417,7 +417,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
     }
     // A stream over the box: its backdrop, then the picture the Stage latches (`media`).
     if own_box && !w.media.nodes.is_empty() && w.media.nodes.contains_key(&n) {
-        let l = *w.styles.l(w.rows.lstyle[i]);
+        let l = w.layout_of(n);
         let inner = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
         let size = [(b.w - l.padding[0] - l.padding[2]).max(0.0), (b.h - l.padding[1] - l.padding[3]).max(0.0)];
         for p in w.media_prims(n, inner, size, slot, clip) {
@@ -443,7 +443,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
         let rr = Rect::from_xywh(pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g);
         out.push(Prim::rect(Kind::Rect, [pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g], 0, 0, ring_style, slot, clip), rr);
     }
-    let l = *w.styles.l(w.rows.lstyle[i]);
+    let l = w.layout_of(n);
     match w.rows.kind[i] {
         NodeKind::Text => {
             let Some(ts) = w.rows.text_style(n) else {
@@ -778,7 +778,12 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     if scroll {
         // The viewport, in the parent node's space; content prims are clipped by it.
         let viewport = [pos[0], pos[1], b.w, b.h];
-        let content = crate::list::content_size(w, owner);
+        // Measured again only when a direct child's box or the area's width changed (a list
+        // knows its total at once).
+        let content = match o.scroll {
+            Some((_, c)) if !w.lists.contains_key(&owner) && !w.scroll_extents.remove(&owner) => c,
+            _ => crate::list::content_size(w, owner),
+        };
         if o.scroll != Some((viewport, content)) {
             props.push(PropPatch::Scroll { slot: o.slot, viewport, content });
             o2.scroll = Some((viewport, content));
@@ -1068,7 +1073,7 @@ fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wi
     if let Some(th) = spec.thumb.filter(|th| w.rows.is_live(*th) && w.owners.contains_key(th)) {
         let space = w.space_of(th);
         let track = w.pos_in(n, space);
-        let l = *w.styles.l(w.rows.lstyle[n as usize]);
+        let l = w.layout_of(n);
         let (b, tb) = (w.rows.lbox[n as usize], w.rows.lbox[th as usize]);
         let now = w.pos_in(th, space);
         t.thumb = w.rows.inner[th as usize];

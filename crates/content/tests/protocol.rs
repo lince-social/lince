@@ -2545,3 +2545,48 @@ fn a_rows_going_leaves_its_scroll_areas_clip_in_place() {
     let n = d.find(Role::Button, "Run").unwrap();
     assert_eq!(d.readable(n).verdict, Ok(()), "and it is drawn inside the area's own clip");
 }
+
+/// A row with its own chunk inside a plain box is placed again when the box moves, though its own
+/// place inside the box stays: a row opening above the box moves its owners' regions and drawing
+/// with it (found by Life: Karma's lines kept their old regions under a question row that opened
+/// above them, covering "Pause").
+#[test]
+fn owners_inside_a_box_that_moves_are_placed_again() {
+    let mut d = double();
+    let open = d.w().signal(false);
+    let hits = Rc::new(Cell::new(0));
+    let h = hits.clone();
+    let line: Rc<Cell<NodeIdx>> = Rc::default();
+    let l2 = line.clone();
+    d.w().add_item(1, "Lines", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        w.set_visual(root, panel());
+        let above = w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)), Visual::NONE);
+        w.effect(move |w| {
+            let h = if w.get(open) { 60.0 } else { 0.0 };
+            w.untrack(|w| w.set_layout(above, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(h))));
+        });
+        let lines = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        let row = w.owner_node(lines, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+        l2.set(row);
+        let b = w.label(row, LayoutStyle::default().pad(4.0), ink(14.0), "Pause");
+        let h = h.clone();
+        w.on_click(b, Action::Fn(Rc::new(move |_, _| h.set(h.get() + 1))));
+        w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+        // Below the lines, something to press where the line used to be.
+        let below = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Below");
+        w.on_click(below, Action::Fn(Rc::new(|_, _| {})));
+        w.semantics(below, Semantics { role: Role::Button, ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.w().set(open, true);
+    d.pump();
+    d.attach();
+    let row = line.get();
+    let slot = d.c.w.rows.inner[row as usize];
+    assert_eq!(d.node_origin(1, slot), [0.0, 60.0], "the line's node moved down with its box");
+    d.click(Role::Button, "Pause").unwrap();
+    d.click(Role::Button, "Below").unwrap();
+    assert_eq!(hits.get(), 1);
+}

@@ -177,7 +177,7 @@ impl World {
 /// their offsets, and its item. With it, the nearest scroll container (`NIL`: none) and where the
 /// field's content begins in that container's content.
 fn window(w: &World, n: NodeIdx) -> (f32, f32, NodeIdx, f32) {
-    let l = *w.styles.l(w.rows.lstyle[n as usize]);
+    let l = w.layout_of(n);
     let b = w.rows.lbox[n as usize];
     let (mut lo, mut hi) = (0.0f32, (b.h - l.padding[1] - l.padding[3]).max(0.0));
     // The content's top in the space of the node looked at.
@@ -213,7 +213,7 @@ fn window(w: &World, n: NodeIdx) -> (f32, f32, NodeIdx, f32) {
 /// Places the caret's node where the field's caret is (hidden: no size), a transform and nothing
 /// drawn while its size stays.
 fn place_caret(w: &mut World, n: NodeIdx) {
-    let l = *w.styles.l(w.rows.lstyle[n as usize]);
+    let l = w.layout_of(n);
     let World { fields, text, .. } = &mut *w;
     let Some(fs) = fields.get_mut(&n) else {
         return;
@@ -250,7 +250,7 @@ pub(crate) fn place(w: &mut World, n: NodeIdx) {
 
 /// Places the rows of field `n` at their paragraphs' tops, and its caret.
 fn place_rows(w: &mut World, n: NodeIdx) {
-    let l = *w.styles.l(w.rows.lstyle[n as usize]);
+    let l = w.layout_of(n);
     let inner_w = (w.rows.lbox[n as usize].w - l.padding[0] - l.padding[2]).max(0.0);
     let mut at: SmallVec<[(NodeIdx, f32, f32); 64]> = SmallVec::new();
     {
@@ -448,7 +448,7 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
     }
     // Rows entering: places without a row first (they stand between rows), then towards the
     // paragraphs in view, then the margin, below and above in turn.
-    let l = *w.styles.l(w.rows.lstyle[n as usize]);
+    let l = w.layout_of(n);
     let inner_w = (w.rows.lbox[n as usize].w - l.padding[0] - l.padding[2]).max(0.0);
     let mut built = false;
     let mut owed = false;

@@ -209,7 +209,7 @@ impl World {
         let (first, end) = c.mono.window;
         let cw = self.text.cell_width(st.face, st.size).max(1.0);
         let b = self.rows.lbox[view as usize];
-        let l = *self.styles.l(self.rows.lstyle[view as usize]);
+        let l = self.layout_of(view);
         let cols = (((b.w - l.padding[0] - l.padding[2]).max(cw)) / cw).floor().max(1.0) as u32;
         let margin = margin.min(cols / 3);
         let shown = if end == u32::MAX { cols } else { end.saturating_sub(first).saturating_sub(1).max(1) };

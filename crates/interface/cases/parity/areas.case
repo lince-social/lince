@@ -48,3 +48,12 @@ settle
 click combo "Selected Area"
 settle
 snapshot "07-area-list"
+# 09 (no old picture: the old section by its source): "Graph layout" opened and turned on, its
+# five settings and "Restore graph defaults".
+key Escape
+settle
+click button "Graph layout"
+settle
+click button "Graph layout: Off"
+settle 2
+snapshot "09-graph-layout"

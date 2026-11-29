@@ -743,3 +743,30 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
 - **Toolbar** (`toolbar.rs`): "Edit floor topology" (the Floor icon) after 2D / 3D, through `lince_tool_hosts::FloorEditor`: the workspace's Topology Castle shown and given the keyboard, or one placed. `SIZE` is 551 wide.
 - **Areas tab**: "Add square" / "Add circle" select the new Area once it is declared (`Areas::create_selected`, `World::select`).
 - Not brought back (no counterpart, up for review in the plan): "Next light driver", texture import, the rooms rows, the Area camera binding.
+
+## Parity, round 3b (29 November, Elements · `elements`; the store, Overview, the Areas' leftovers)
+
+- **The store's order** (`crates/interface/src/store.rs` `KINDS`): the old Sands, then the old
+  Castles group by group, each in the section the old store showed it in; new kinds after their
+  section. `store::COMPOSITION` is what the Organ library's Add places.
+- **Overview's previews** (`overview.rs`; the Program's `workspace.rs`): the Overview Sand's button
+  opens Overview by the named event `OPEN_EVENT`, which the Program did not hear, so it never asked
+  the Stage for the items and previews (empty cards). It listens to the event too now. The preview
+  box has no border at rest (the old had none; the drag target's 3 px outline stays); item buttons
+  take `look::SAND_EDGE` (the old `SandBorder`), the accent's 2 px when focused.
+- **Areas** (`areas.rs`, `areas/page.rs`): `Spec::graph: Option<GraphLayout>` with the old ranges
+  (`CENTRE_PULL` … `COOLING`, `graph_ok`) and the old "Graph layout" section after "Forces and
+  reach" (`page::GRAPH*`); the Program saves it as `area.graph` and hands it on in
+  `DrawnArea::graph` (wire), which the Stage puts into the Area's `AreaSpec::graph`. The strength
+  is the old slider (`page::STRENGTH_SLIDER`, 0–1000 by tenths), the force note its tooltip.
+- **Force arrows** (the Stage's `stage/area_watch.rs`; Dynamics' `DynCmd::Watch`,
+  `World::area_forces`, `PoseSnapshot::forces`): in edit mode the first selected element with a
+  drawn Area is watched; each snapshot carries that Area's own force per body in its reach, and the
+  overlay draws a 40 logical px accent line with its head from each body's centre (behind the
+  overlay's gate). `areas::view::lines` now draws the outline and the reach preview only.
+- **Not done:** the store's miniatures (only the Square's box). The old ones were scaled snapshots
+  of each component's first build. Two ways, neither available: the Stage capturing an element
+  into an image slot once per theme (new GPU path), or Content letting a subtree take no pointer and
+  stay out of the accessibility tree, so a component's builder could run, scaled by a static
+  `World::ease`, inside the row (builders also start sessions — the Terminal's — so a preview flag
+  would be needed per component).

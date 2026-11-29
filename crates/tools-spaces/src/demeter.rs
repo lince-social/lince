@@ -145,11 +145,13 @@ pub fn panel<A: Clone + PartialEq + 'static>(
     let body = w.node(frame, NodeKind::Scroll,
         LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().gap(8.), Visual::NONE);
     section(w, body, parts.body, fields.clone(), press.clone(), edited.clone());
-    let actions = parts::row(w, frame);
+    // The actions and, while open, the licences under them: closed, they take no room.
+    let foot = look::column(w, frame, 0.);
+    let actions = parts::row(w, foot);
     for c in &parts.actions {
         control(w, actions, c, &fields, &press, &edited);
     }
-    crate::parts::credits(w, actions, frame, parts.credits);
+    crate::parts::credits(w, actions, foot, parts.credits);
     let status = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(parts::CAPTION, look::INK), move |w| w.get(note));
     w.semantics(status, lince_content::rows::Semantics {
         role: lince_content::rows::Role::Label, name: Some("Demeter status".into()),

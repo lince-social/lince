@@ -88,9 +88,14 @@ pub fn credits_button(w: &mut World, controls: NodeIdx) -> Signal<bool> {
 pub fn credits_area(w: &mut World, parent: NodeIdx, open: Signal<bool>, entries: Credits) {
     let mut l = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(8.);
     l.max[1] = 240.;
-    let area = w.node(parent, NodeKind::Scroll, l, Visual::NONE);
+    let area = w.node(parent, NodeKind::Scroll, l.clone(), Visual::NONE);
     w.effect(move |w| {
-        if !w.get(open) {
+        // 8 above the credits while they show (a parent of no gap then takes no room for them).
+        let shown = w.get(open);
+        let mut now = l.clone();
+        now.padding[1] = if shown { 8. } else { 0. };
+        w.untrack(|w| w.set_layout(area, now));
+        if !shown {
             return;
         }
         w.untrack(|w| {

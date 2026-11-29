@@ -34,6 +34,11 @@ use lince_wire::screen::CoverRect;
 
 /// The share of the rectangle left free around the fitted content, each side.
 pub const PREVIEW_MARGIN: f64 = 0.05;
+/// Previews one output shows at once (Overview's cards in view); one more that would show waits
+/// off the output until one of them leaves. The output's frame draws this many views on top of
+/// its canvas, screen layer and the split's upper half (`stage::compose`'s views per output), so a
+/// preview never pushes the upper half — Overview itself — out of the frame.
+pub const MAX_SHOWN: usize = 8;
 
 /// A preview an element asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -193,6 +198,8 @@ impl<H: Host> Stage<H> {
                     self.shell.previews.list[k].view = Some((v, o2));
                     self.aim_preview(k, v, full, target);
                 }
+                // As many as an output's frame draws ([`MAX_SHOWN`]): the rest wait off it.
+                (None, Some((o, _, _))) if self.shell.previews.list.iter().filter(|q| q.view.is_some_and(|(_, out)| out == o)).count() >= MAX_SHOWN => {}
                 (None, Some((o, full, target))) => {
                     let v = self.preview_view(o, p.workspace);
                     self.shell.previews.list[k].view = Some((v, o));

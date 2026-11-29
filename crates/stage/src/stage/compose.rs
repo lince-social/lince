@@ -49,9 +49,11 @@ use std::sync::atomic::Ordering;
 /// their backdrop before the output pass, the blits that show it.
 mod backdrop;
 
-/// Views one output can show at once (main view, previews, HUD: a handful), not counting its
-/// workspace holes.
-const BASE_VIEWS_PER_OUTPUT: usize = 4;
+/// Views one output can show at once (main view, screen layer, the split's upper half, HUD, and
+/// the previews shown, `shell::previews::MAX_SHOWN`), not counting its workspace holes. With
+/// fewer the views past the limit were left out of the frame: Overview's upper half, listed after
+/// its previews, drew nothing once two previews showed.
+const BASE_VIEWS_PER_OUTPUT: usize = 4 + crate::shell::previews::MAX_SHOWN;
 /// The same with the workspace holes below its canvas (render's DR-110): each hole is one more
 /// view, and an output without holes draws as many views as before.
 const MAX_VIEWS_PER_OUTPUT: usize = BASE_VIEWS_PER_OUTPUT + crate::shell::holes::MAX_HOLES_PER_OUTPUT;

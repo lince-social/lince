@@ -167,8 +167,14 @@ fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
     let facts = host.facts;
     let mine = move |w: &mut World| w.get(facts).filter(|f| f.item == item);
     look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, INK, "Material and light status", move |w| status(mine(w).as_deref()).into());
-    let refused = host.status;
-    look::status(w, col, "Material and light refusal", move |w| w.get(refused));
+    // A refusal, taking no room while there is none (the old reported it as a notice).
+    let (refused, notice) = (host.status, look::column(w, col, GAP));
+    w.effect(move |w| {
+        let text = w.get(refused);
+        if !text.is_empty() {
+            w.untrack(|w| look::status(w, notice, "Material and light refusal", move |_| text.clone()));
+        }
+    });
     for (name, e) in [
         ("Enable material", PlacementEdit::EnableMaterial),
         ("Disable material", PlacementEdit::DisableMaterial),

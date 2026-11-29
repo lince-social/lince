@@ -37,6 +37,8 @@ pub const CAPTION: &str = "Source file, folder or URI";
 pub const HINT: &str = "Open a source or follow a Record reference.";
 pub const WORKING: &str = "Working…";
 pub const READY: &str = "Ready.";
+/// The outline's greatest height (the old view's bounded body).
+const BODY_MAX: f32 = 340.0;
 
 /// Emitted to open another source in a view of its own (SV29, SV75): the payload is its address
 /// (`Arc<str>`). The Program places a new Source view that opens it.
@@ -292,11 +294,16 @@ pub(crate) fn media_block(w: &mut World, row: NodeIdx, label: &str, resource: Ar
 pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let k = store.kept(w, item, &def);
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, ..Visual::NONE });
-        look::label(w, col, SMALL, MUTED, CAPTION);
-        let bar = look::row(w, col, 6.0);
+        // The old panel Castle (`sand_panel::frame`), spawned without a Sand type: its own panel
+        // background, square, 10 px inside, 8 px between its rows, its title "Source" (20 px);
+        // the address under its 13 px caption, then "Open source" on a row of its own.
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(8.0).clip(), look::castle_visual());
+        look::label(w, col, 20.0, INK, "Source");
+        let at = look::column(w, col, 0.0);
+        look::label(w, at, 13.0, INK, CAPTION);
         let typed = k.typed.borrow().clone();
-        let field = look::input(w, bar, LayoutStyle::default().w(Sizing::Fill(1.0)), CAPTION, &typed, MAX_ADDRESS_CHARS);
+        let field = look::input(w, at, LayoutStyle::default().w(Sizing::Fill(1.0)), CAPTION, &typed, MAX_ADDRESS_CHARS);
+        let bar = look::row(w, col, 8.0);
         k.field.set(field);
         let k1 = k.clone();
         let go = move |w: &mut World| {
@@ -314,7 +321,7 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
             k1.field.set(NIL);
         });
         let k1 = k.clone();
-        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| w.get(k1.status));
+        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, INK), move |w| w.get(k1.status));
         w.semantics(status, Semantics { role: Role::Label, name: Some("Source status".into()), live: Some(Live::Polite), ..Default::default() });
         // The controls (SV20), while the source has Records.
         let controls = look::row(w, col, 8.0);
@@ -363,7 +370,10 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
             });
             row
         });
-        let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: look::SURFACE, radius: 4.0, ..Visual::NONE }, ListDef { count: 0, row_h: 26.0, estimate: Some(&|_| 26.0) }, build);
+        // The old body: a scrolling column at most 340 px tall, on the Castle's own surface.
+        let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+        ll.max[1] = BODY_MAX;
+        let list = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: 26.0, estimate: Some(&|_| 26.0) }, build);
         w.semantics(list, Semantics { role: Role::List, name: Some("Source outline".into()), ..Default::default() });
         w.effect(move |w| {
             let n = w.read(lines).len() as u32;

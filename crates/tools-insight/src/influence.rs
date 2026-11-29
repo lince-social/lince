@@ -20,7 +20,7 @@ use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::vocab::{AreaId, Conflict, ItemId, PauseReason};
 use lince_content::world::World;
-use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use lince_controls::look::{self, BODY, INK, SMALL};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -445,7 +445,7 @@ pub fn report(w: &mut World, st: &Rc<State>, section: NodeIdx, workspace: u8) {
     });
     let st1 = st.clone();
     let text = look::column(w, section, 2.0);
-    look::keyed(w, text, move |w| lines(w, &st1, workspace), |w, parent, (line, small): &(Arc<str>, bool)| look::paragraph(w, parent, if *small { SMALL } else { BODY }, if *small { MUTED } else { INK }, line));
+    look::keyed(w, text, move |w| lines(w, &st1, workspace), |w, parent, (line, small): &(Arc<str>, bool)| look::paragraph(w, parent, if *small { SMALL } else { BODY }, INK, line));
     // The controls: a control keeps its row while its label changes (IR16). The pause and the
     // limits show once the Program gives the rules.
     let (st1, st2) = (st.clone(), st.clone());

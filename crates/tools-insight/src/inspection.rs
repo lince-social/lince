@@ -27,7 +27,7 @@ use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::rows::NodeKind;
 use lince_content::vocab::{ItemId, OverlayAt, OverlayShape};
 use lince_content::world::World;
-use lince_controls::look::{self, ACCENT, INK, MUTED, SMALL, WARNING};
+use lince_controls::look::{self, INK, MUTED, SMALL};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -165,8 +165,9 @@ fn wiring_marks(w: &World, item: ItemId, left: &mut usize, shapes: &mut Vec<Over
             same = 0;
             last = Some(wire.rect);
             let (from, to) = ([x + bw, y + 0.5 * bh], [x + bw + LEADER, y + 0.5 * bh]);
-            shapes.push(OverlayShape::Outline { item, rect: Some(wire.rect), colour: WARNING });
-            shapes.push(OverlayShape::Line { a: OverlayAt::point(item, from), b: OverlayAt::point(item, to), colour: WARNING, arrow: false });
+            // Every mark in "Edit mode connections", as the old inspection drew them.
+            shapes.push(OverlayShape::Outline { item, rect: Some(wire.rect), colour: look::CONNECTIONS });
+            shapes.push(OverlayShape::Line { a: OverlayAt::point(item, from), b: OverlayAt::point(item, to), colour: look::CONNECTIONS, arrow: false });
         }
         let at = OverlayAt::point(item, [x + bw + LEADER, y + 0.5 * bh]);
         shapes.push(OverlayShape::Label { at, offset: [3.0, -8.0 + 15.0 * same as f32], text: wire.text, colour: INK });
@@ -189,11 +190,11 @@ pub fn marks(w: &mut World, st: &State, workspace: u8) -> Vec<OverlayShape> {
     w.untrack(|w| {
         // "Groups": every element of the canvas outlined (IN11–IN13).
         if on[GROUPS] {
-            shapes.push(OverlayShape::Outlines { colour: MUTED, hidden: false });
+            shapes.push(OverlayShape::Outlines { colour: look::CONNECTIONS, hidden: false });
         }
         // "Hidden": the elements that do not show, outlined where they would be (IN25–IN28).
         if on[HIDDEN] {
-            shapes.push(OverlayShape::Outlines { colour: WARNING, hidden: true });
+            shapes.push(OverlayShape::Outlines { colour: look::CONNECTIONS, hidden: true });
         }
         // "Events": the wiring of every element (IN22–IN24); else the inspected one's (IN14–IN21).
         let mut left = MARKED;
@@ -211,7 +212,7 @@ pub fn marks(w: &mut World, st: &State, workspace: u8) -> Vec<OverlayShape> {
         }
         // The inspected element itself, over the rest.
         if let Some(item) = inspected {
-            shapes.push(OverlayShape::Outline { item, rect: None, colour: ACCENT });
+            shapes.push(OverlayShape::Outline { item, rect: None, colour: look::CONNECTIONS });
         }
     });
     shapes

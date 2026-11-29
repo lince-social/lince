@@ -185,13 +185,30 @@ fn update(w: &mut World, st: &Rc<State>, action: InsightAction) {
     });
 }
 
+/// The old page's action button (`information::action_button`): "Panel background" in an
+/// "Accent and focus" border at "Control border thickness", "Button roundness", 10 × 7 px inside,
+/// its label 15 px; named `name`, or by its text when none.
+fn action_button(w: &mut World, parent: NodeIdx, name: Option<&str>, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    use lince_content::style::Visual;
+    let b = w.bound_label(parent, LayoutStyle::default().pad_xy(10.0, 7.0), look::text(15.0, INK), label);
+    w.set_visual(b, Visual { fill: look::PANEL, border_colour: look::ACCENT, border: look::EDGE, radius: look::RADIUS, shadow: None });
+    look::make_button(w, b, name.map(Arc::from), f);
+    b
+}
+
+/// [`action_button`] with a fixed label, named by it.
+fn action(w: &mut World, parent: NodeIdx, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let label: Arc<str> = Arc::from(name);
+    action_button(w, parent, Some(name), move |_| label.clone(), f)
+}
+
 /// Builds the Information page's rows under `page` (below the panel's heading), then the sync
 /// section.
 pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
     rows::hold(w, st.sub, &st.holders, |_| InsightQuery::Information.to_query());
     let scope = w.current_scope();
     let laboratory = w.rt.event_name(OPEN_LABORATORY);
-    look::button(w, page, look::tr(look::Tr::Laboratory), move |w| {
+    action(w, page, look::tr(look::Tr::Laboratory), move |w| {
         w.emit(scope, laboratory, Rc::new(()));
         // The tutorial's name for it (`World::report_operation`).
         w.report_operation(0, "inspect the Laboratory");
@@ -247,8 +264,8 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
             n
         },
     );
-    // The actions (IF12–IF18).
-    let actions = look::row(w, page, 8.0);
+    // The actions (IF12–IF18): one under the other, as the old page's (its 10 px between rows).
+    let actions = look::column(w, page, 10.0);
     let (st1, st2) = (st.clone(), st.clone());
     look::keyed(
         w,
@@ -262,17 +279,17 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
             match control {
                 Control::Restart => {
                     let (scope, restart) = (w.current_scope(), w.rt.event_name(RESTART_FOR_UPDATE));
-                    look::button(w, parent, "Save and restart", move |w| w.emit(scope, restart, Rc::new(())))
+                    action(w, parent, "Save and restart", move |w| w.emit(scope, restart, Rc::new(())))
                 }
                 Control::ParkWaits => look::label(w, parent, BODY, MUTED, PARK_WAITS),
                 Control::ChecksDisabled => look::label(w, parent, BODY, MUTED, CHECKS_DISABLED),
-                Control::Download => look::button(w, parent, look::tr(look::Tr::DownloadRestart), move |w| update(w, &st, InsightAction::DownloadUpdate)),
-                Control::Check => look::button(w, parent, look::tr(look::Tr::CheckUpdates), move |w| update(w, &st, InsightAction::CheckUpdates)),
+                Control::Download => action(w, parent, look::tr(look::Tr::DownloadRestart), move |w| update(w, &st, InsightAction::DownloadUpdate)),
+                Control::Check => action(w, parent, look::tr(look::Tr::CheckUpdates), move |w| update(w, &st, InsightAction::CheckUpdates)),
                 Control::Automatic => {
                     let st1 = st.clone();
                     let shown = move |w: &mut World| w.get(st1.automatic).unwrap_or_else(|| w.read(info).is_some_and(|i| i.automatic));
                     let now = shown.clone();
-                    look::toggle(w, parent, move |w| Arc::from(if shown(w) { "Automatic updates: On" } else { "Automatic updates: Off" }), move |w| {
+                    action_button(w, parent, None, move |w| Arc::from(if shown(w) { "Automatic updates: On" } else { "Automatic updates: Off" }), move |w| {
                         let on = !w.untrack(|w| now(w));
                         w.set(st.automatic, Some(on));
                         update(w, &st, InsightAction::AutomaticUpdates { on });
@@ -385,9 +402,10 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
     let (st1, st2) = (st.clone(), st.clone());
     let stored = move |w: &mut World| w.get(st1.history).or_else(|| w.read(summary).map(|s| s.enabled));
     let now = stored.clone();
-    look::toggle(
+    action_button(
         w,
         parent,
+        None,
         move |w| match stored(w) {
             Some(true) => "Save sync history: on".into(),
             Some(false) => "Save sync history: off".into(),
@@ -407,16 +425,17 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
         |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, DANGER, line),
     );
     // The history's age limit, and clearing it (IF31, IF37).
-    let buttons = look::row(w, parent, 8.0);
+    // The old page's action buttons, one per line.
+    let buttons = look::column(w, parent, 8.0);
     for days in [1u32, 7, 30] {
         let st = st.clone();
-        look::button(w, buttons, &format!("Keep {days} day{}", if days == 1 { "" } else { "s" }), move |w| {
+        action(w, buttons, &format!("Keep {days} day{}", if days == 1 { "" } else { "s" }), move |w| {
             w.set(st.keep_days, Some(u64::from(days)));
             sync(w, &st, InsightAction::SyncKeep { days });
         });
     }
     let st1 = st.clone();
-    look::button(w, buttons, "Clear recent history", move |w| sync(w, &st1, InsightAction::SyncClear));
+    action(w, buttons, "Clear recent history", move |w| sync(w, &st1, InsightAction::SyncClear));
     // Queues, pending items and the history, one row each (IF32–IF35).
     let lists = look::column(w, parent, 2.0);
     look::keyed(
@@ -448,7 +467,7 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
         move |w| if w.read(summary).is_some_and(|s| s.more_history) { vec![()] } else { Vec::new() },
         move |w, parent, _: &()| {
             let st = st1.clone();
-            look::button(w, parent, "Show older activity", move |w| {
+            action(w, parent, "Show older activity", move |w| {
                 let pages = (w.untrack(|w| w.get(st.pages)) + 1).min(queries::MAX_PAGES);
                 w.set(st.pages, pages);
                 rows::open(w, st.sync_sub, InsightQuery::Sync { pages }.to_query());

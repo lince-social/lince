@@ -11,10 +11,17 @@ output 1920x1080
 timeout 10
 continue
 
-# 01: the Customization page at its end: "Park desktop" closed, as before.
+# 00: the Customization page as the old one opened (old/showoff/10): "Workspace, canvas and
+# interface" and "Park desktop", both closed.
 edit on
 wait for group "Edit panel"
 click button "Customization"
+wait for button "Park desktop"
+settle
+snapshot "00-customization-closed"
+# 01: "Workspace, canvas and interface" open (the theme in it), the page at its end:
+# "Park desktop" closed, as before.
+click button "Workspace, canvas and interface"
 wait for combo "Theme"
 wheel group "Edit panel" at 319 600 300
 settle

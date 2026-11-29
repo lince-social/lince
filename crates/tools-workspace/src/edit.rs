@@ -402,7 +402,10 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
         // The theme: schemes, tokens at every level, the canvas colours, the tiling gap
         // (`customization`).
         Tab::Customization => {
-            crate::customization::page(w, page, m, st.item.get(), workspace);
+            // The old page: the theme inside "Workspace, canvas and interface", closed at first
+            // (`customization::sections::render`), then the Park desktop's accordion.
+            let (m1, item) = (m.clone(), st.item.get());
+            crate::accordion::accordion(w, page, "interface", "Workspace, canvas and interface", move |w, body| crate::customization::page(w, body, &m1, item, workspace));
             // The Park desktop's settings sections (displays, keyboard, pointer, focus, gestures,
             // external and session programs), when the Program installed them (`lince_tool_hosts`).
             if let Some(build) = w.ext::<lince_tool_hosts::DesktopSettings>() {

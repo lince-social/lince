@@ -51,6 +51,8 @@ snapshot "07-clicked-centre"
 edit on
 wait for group "Edit panel"
 click button "Customization"
+# The theme lies in "Workspace, canvas and interface", closed at first as the old one.
+click button "Workspace, canvas and interface"
 wait for combo "Theme"
 choose combo "Theme" "Comfy Pink"
 click button "Done editing"

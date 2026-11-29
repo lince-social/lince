@@ -752,8 +752,12 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     let parent_slot = if space == NIL { NONE } else { w.rows.inner[space as usize] };
     let pos = if space == NIL { [0.0, 0.0] } else { w.pos_in(owner, space) };
     let b = w.rows.lbox[owner as usize];
-    // On whole device px, as the boxes drawn in it (`snap_box`).
-    let (pos, bw, bh) = snap_box(pos, b.w, b.h, snap_of(w, item));
+    // On whole device px, as the boxes drawn in it (`snap_box`); a node the Stage turns or eases
+    // stays exactly where the tool put it, with its pivot, so what goes round a point goes round
+    // that point.
+    let exact = pos;
+    let moving = w.owners.get(&owner).is_some_and(|o| o.spin.is_some() || o.ease.is_some());
+    let (pos, bw, bh) = if moving { (pos, b.w, b.h) } else { snap_box(pos, b.w, b.h, snap_of(w, item)) };
     let b = crate::rows::LayoutBox { w: bw, h: bh, ..b };
     let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
     let Some(o) = w.owners.get(&owner).cloned() else {
@@ -772,7 +776,7 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     // when the turn ends, the node rests at its own transform again.
     match o.spin {
         Some(s) if !o.added || moved || o.spin_sent != Some(s) => {
-            props.push(PropPatch::Spin { slot: o.slot, xf, pivot: [pos[0] + s.pivot[0], pos[1] + s.pivot[1]], rate: s.rate, epoch: s.epoch, radius: s.radius, upright: s.upright });
+            props.push(PropPatch::Spin { slot: o.slot, xf, pivot: [exact[0] + s.pivot[0], exact[1] + s.pivot[1]], rate: s.rate, epoch: s.epoch, radius: s.radius, upright: s.upright });
             o2.spin_sent = Some(s);
         }
         None if o.spin_sent.is_some() => {
@@ -844,7 +848,10 @@ fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
             if let Some(o) = w.owners.get(&n) {
                 return o.clip;
             }
-        } else if let Some(c) = w.enc.clips.get(&n) {
+        } else if let Some(c) = w.enc.clips.get(&n)
+            && w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip
+        {
+            // (Only while it clips: a box shown by dropping its `clip()` keeps its old record.)
             return c.slot;
         }
         n = w.rows.parent[n as usize];

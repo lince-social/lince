@@ -2710,3 +2710,50 @@ fn boxes_and_owners_land_on_whole_device_pixels() {
     let o = d.node_origin(1, slot);
     assert_eq!(o, [o[0].round(), o[1].round()], "the owner's node is on whole px");
 }
+
+/// A field inside boxes that clip (a Castle's frame, a scroll area, a panel built later) draws its
+/// border and its text: the clip it takes is the nearest box's that clips now — a box hidden at no
+/// height with `clip()` and shown by dropping it no longer clips (found by Records: the Record
+/// view's fields, in such a box, drew nothing).
+#[test]
+fn a_field_inside_clipping_boxes_draws_its_text_and_border() {
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let open = d.w().signal(false);
+    d.w().add_item(1, "Castle", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).clip());
+        w.set_visual(root, panel());
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).clip(), panel());
+        let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        let edge = Visual { fill: 0, border: 1.0, border_colour: rgba(20, 22, 28, 255), ..Visual::NONE };
+        let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), edge, ink(16.0), FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Title".into()), ..Default::default() });
+        w.set_field_text(f, "A title");
+        let panel_box = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
+        w.effect(move |w| {
+            if w.get(open) {
+                w.untrack(|w| w.set_layout(panel_box, LayoutStyle::column().w(Sizing::Fill(1.0))));
+                let g = w.field(panel_box, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), edge, ink(16.0), FieldBinding::Local, false);
+                w.semantics(g, Semantics { role: Role::TextInput, name: Some("Slug".into()), ..Default::default() });
+                w.set_field_text(g, "a-slug");
+            }
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.w().set(open, true);
+    d.pump();
+    d.attach();
+    for name in ["Title", "Slug"] {
+        let n = d.find(Role::TextInput, name).expect("named");
+        assert_eq!(d.readable(n).verdict, Ok(()), "{name}'s text");
+        // Its border: a Rect prim of its own chunk, under a clip the Stage has that covers it.
+        let slot = d.c.w.rows.inner[n as usize];
+        let it = &d.items[&1];
+        let border = d.prims(1).into_iter().find(|(p, _)| p.node == slot && p.kind_bits() == lince_wire::Kind::Rect as u32).expect("a border");
+        let r = d.node_rect(n).unwrap();
+        assert!(border.0.clip == 0 || it.clips.contains_key(&border.0.clip), "{name}'s clip is at the Stage");
+        let centre = [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
+        assert!(d.hit(centre).is_some_and(|h| h.1 .0 == n), "{name} takes a press where it is drawn");
+    }
+}

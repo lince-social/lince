@@ -79,7 +79,8 @@ pub fn choice_then(w: &mut World, parent: NodeIdx, st: &St, f: F, captions: &'st
 /// A part of the panel that exists only while `shown` says so: `build` makes its rows, which go
 /// when what `shown` gives changes (and are made again from the kept state).
 pub fn part<K: PartialEq + Clone + 'static>(w: &mut World, parent: NodeIdx, mut shown: impl FnMut(&mut World) -> Option<K> + 'static, build: impl Fn(&mut World, NodeIdx, K) + 'static) -> NodeIdx {
-    let slot = look::column(w, parent, 4.0);
+    // 8 between its rows, as the old panel's column.
+    let slot = look::column(w, parent, 8.0);
     let what = w.memo(move |w| shown(w));
     w.effect(move |w| {
         let Some(v) = w.read(what) else { return };
@@ -222,9 +223,15 @@ pub const CAPTION: f32 = look::SMALL;
 /// The question under way with its Stop, the identity choices, the reader and the two controls
 /// that concern every part.
 fn header(w: &mut World, col: NodeIdx, st: &St) {
+    // The question under way sits right above "Refresh identity choices", 8 apart while it
+    // shows and taking no room at all otherwise (an empty part would still take a gap).
+    let head = look::column(w, col, 0.0);
     let (s, s2) = (st.clone(), st.clone());
-    part(w, col, move |w| w.get(s.pending).map(|(_, long)| long), move |w, p, long| {
+    part(w, head, move |w| w.get(s.pending).map(|(_, long)| long), move |w, p, long| {
         let row = look::wrap_row(w, p);
+        let mut l = w.layout_of(row);
+        l.padding[3] += 8.0;
+        w.set_layout(row, l);
         let waiting = look::label(w, row, CAPTION, INK, if long { "Working on the Cell… this may take a while" } else { "Waiting for the Cell…" });
         w.semantics(waiting, Semantics { role: Role::Label, live: Some(lince_content::rows::Live::Polite), ..Default::default() });
         // 01: what can be stopped stops quickly. The state flips at once; the work ends at the
@@ -232,7 +239,7 @@ fn header(w: &mut World, col: NodeIdx, st: &St) {
         let s = s2.clone();
         look::button(w, row, look::tr(look::Tr::Stop), move |w| s.stop(w));
     });
-    ask_button(w, col, st, "Refresh identity choices", What::Context, J::Null);
+    ask_button(w, head, st, "Refresh identity choices", What::Context, J::Null);
     let (s, s2) = (st.clone(), st.clone());
     part(w, col, move |w| Some(w.get(s.context)), move |w, p, context| {
         let st = &s2;

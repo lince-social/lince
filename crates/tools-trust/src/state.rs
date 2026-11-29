@@ -639,8 +639,8 @@ impl State {
                 }
                 let organ: Arc<str> = result["organ"].as_str().unwrap_or("").into();
                 self.edit_lists(w, |l| l.organ = organ);
+                // As before, the identity choices leave the notice as it was.
                 w.set(self.context, Snapshot::from(result));
-                self.say(w, "Updated from the Cell");
                 if !self.person().is_empty() {
                     self.next_step(w);
                 }

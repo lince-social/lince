@@ -228,7 +228,7 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let n = all.len() as u32;
     for (i, text) in all.iter().enumerate() {
         let fill = if chosen == Some(i) { SELECTED } else { 0 };
-        let b = w.node(list, NodeKind::Box, LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre) }, Visual { fill, radius: 4.0, ..Visual::NONE });
+        let b = w.node(list, NodeKind::Box, LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre) }, Visual { fill, radius: crate::look::RADIUS, ..Visual::NONE });
         w.label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), text);
         let s = st.clone();
         look::make_button(w, b, Some(text.clone()), move |w| choose(w, &s, i));

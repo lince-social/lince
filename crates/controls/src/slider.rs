@@ -10,7 +10,7 @@
 //! once per turn), snaps it to the steps and shows it in the readout and the filled part of the
 //! line (tools-workspace DECISIONS.md EL-07).
 
-use crate::look::{self, ACCENT, BORDER, INK, SURFACE, TRACK};
+use crate::look::{self, INK, SURFACE, TRACK};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Handlers, NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
@@ -118,7 +118,8 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
         w.node(p, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(2.0)), Visual { fill: colour, ..Visual::NONE });
         p
     };
-    let filled = part(w, ACCENT);
+    // The old slider's line was one colour, "Canvas grid", on both sides of the thumb.
+    let filled = part(w, TRACK);
     let thumb = w.owner_node(line, NodeKind::Box, LayoutStyle::default().fixed(THUMB, THUMB), Visual { fill: INK, radius: THUMB * 0.5, ..Visual::NONE });
     // `part` appended the filled part before the thumb; the empty part goes after it.
     let empty = part(w, TRACK);
@@ -187,7 +188,7 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
     h.value = Some((ValueSpec { axes: [true, false], steps: [def.drag_steps(), 0], thumb: Some(thumb) }, dragged));
     w.hit_dirty.insert(w.rows.item[track as usize]);
     // The readout.
-    let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: look::EDGE, border_colour: BORDER, radius: look::RADIUS, ..Visual::NONE });
+    let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: look::LINE, border_colour: look::TRACK, ..Visual::NONE });
     let d = def.clone();
     look::value_label(w, rb, LayoutStyle::default(), 16.0, INK, &format!("{title} value"), move |w| d.format(w.get(value)).into());
     Some(track)

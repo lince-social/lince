@@ -2,9 +2,10 @@
 # (.agents/parity/old/themes.md), switched on the Customization page as the owner does.
 # Run: .agents/parity/capture-new.sh themes     -> .agents/parity/new/themes/<state>.png
 case themes
-tags parity themes
+tags parity
 output 1920x1080
 timeout 60
+continue
 record plain "Showoff record"
 
 camera -1000 -500
@@ -21,25 +22,24 @@ place "Record Castle"
 wait for group "Record Castle"
 camera 0 500
 place "Protein Castle"
-wait for group "Protein Castle"
 camera 1000 500
 place "Operation"
 wait for group "Operation"
 camera 0 0 zoom 0.5
-wait rest
+settle
 snapshot "theme-lince-dark"
 
 edit on
 wait for group "Edit panel"
 click button "Customization"
 wait for combo "Theme"
+settle
 snapshot "customization-lince-dark"
 choose combo "Theme" "Lince Light"
-wait rest
+settle
 snapshot "customization-lince-light"
 click button "Done editing"
-wait gone group "Edit panel"
-wait rest
+settle
 snapshot "theme-lince-light"
 
 edit on
@@ -47,11 +47,10 @@ wait for group "Edit panel"
 click button "Customization"
 wait for combo "Theme"
 choose combo "Theme" "Comfy Pink"
-wait rest
+settle
 snapshot "customization-comfy-pink"
 click button "Done editing"
-wait gone group "Edit panel"
-wait rest
+settle
 snapshot "theme-comfy-pink"
 
 edit on
@@ -59,9 +58,8 @@ wait for group "Edit panel"
 click button "Customization"
 wait for combo "Theme"
 choose combo "Theme" "Moss"
-wait rest
+settle
 snapshot "customization-moss"
 click button "Done editing"
-wait gone group "Edit panel"
-wait rest
+settle
 snapshot "theme-moss"

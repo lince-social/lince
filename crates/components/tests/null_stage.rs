@@ -192,11 +192,11 @@ fn a_click_and_the_wheel_on_a_todo_through_the_real_stage() {
     rig.subscribed(3);
     rig.snapshot(3, (1..=60u64).map(|r| row(r, &format!("Task {r}"), "task")).collect());
     rig.settle();
-    // Item-local (36, 185), in the old Todo's layout: the list starts about 162 px down (the
-    // frame's title, the Protein's caption and field, the buttons' row, the status line, 8 apart),
-    // an entry is 64.4 px and its "Done" button spans 6–36 px of it. Row 0's "Done" now; after the
-    // wheel's 72 px, the next entry's.
-    let done_at = [236.0, 195.0];
+    // Item-local (36, 215), in the old Todo's layout: the list starts about 200 px down (the
+    // frame's title, the Protein's caption and field, the buttons' row — two lines at this width
+    // —, the status line, 8 apart), an entry is 64.4 px and its "Done" button spans 6–36 px of it.
+    // Row 0's "Done" now; after the wheel's 72 px, the next entry's.
+    let done_at = [236.0, 225.0];
     rig.click(done_at);
     assert!(wait(|| rig.completed(1)), "a real click on row 0's Done completed Task 1 (quantity exactly 0)");
     rig.settle();

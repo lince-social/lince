@@ -347,7 +347,8 @@ fn property_box(w: &mut World, parent: NodeIdx, key: &'static str, record: Recor
 fn filled(key: &str, v: &Value) -> bool {
     match v {
         Value::None => false,
-        Value::Text(t) => !t.trim().is_empty() && !(key == "quantity" && t.trim() == "0"),
+        // An empty list or object (no people assigned, no work logs) is not filled.
+        Value::Text(t) => !matches!(t.trim(), "" | "[]" | "{}" | "null") && !(key == "quantity" && t.trim() == "0"),
         Value::Int(0) => key != "quantity" && key != "spent_seconds",
         Value::Float(f) => *f != 0.0 || (key != "quantity" && key != "spent_seconds"),
         _ => true,
@@ -550,7 +551,6 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
                     match w.ext::<lince_tool_hosts::AssertionEditor>() {
                         Some(e) => {
                             let slot = w.node(closed, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
-                            w.label(slot, LayoutStyle::default(), text(LABEL, INK), "Assertions");
                             (e.0)(w, slot, record, true);
                         }
                         None => {

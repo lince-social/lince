@@ -640,8 +640,11 @@ fn action_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut Wo
 /// A Record card with its Record's actions inside its frame, as the old Record Castle row (a
 /// Kanban column's card): the Record card's shape, then "Record actions".
 pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
-    let actions = CardActions { record_cards: true, effects: false, delete: false, dates: [true, true] };
+    // The dates are edited in the card's own properties, as the old card's.
+    let actions = CardActions { record_cards: true, effects: false, delete: false, dates: [false, false] };
     Rc::new(move |w: &mut World, item, root| {
+        // As tall as its content: the column's layout sizes its line by it.
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
         let Some(record) = w.items.get(&item).and_then(|i| i.record) else { return };
         let frame = card::record_card_body(w, root, record, &views);
         card_actions(w, frame, record, &actions);

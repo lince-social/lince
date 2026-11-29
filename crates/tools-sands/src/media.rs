@@ -168,9 +168,12 @@ fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
     frame
 }
 
-/// The size of a media Sand's title and of its picture's name.
+/// The size of a media Sand's title, of its picture's name and of its status line.
 const TITLE: f32 = 22.0;
 const NAME: f32 = 13.0;
+const STATUS: f32 = 12.0;
+/// What the Image Sand says until its picture is decoded (the old one's).
+pub const OPENING: &str = "Opening image…";
 
 /// The builder of an Image Sand: its picture as large as fits, or, without one, what it accepts
 /// and "Choose an image" (the interface's picker; the file is granted for reading).
@@ -195,8 +198,20 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                 // The old Image Sand: its title, the picture's name, then the picture as large as
                 // fits below them. Its summary shows the picture too.
                 look::label(w, col, NAME, INK, &name);
+                // Under the name, the old status line: "Opening image…" until the picture is
+                // decoded, then its own size, "W × H · Display only".
+                let size: Signal<Option<Signal<Option<[u32; 2]>>>> = w.signal(None);
+                let said = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(STATUS, INK), move |w| {
+                    match w.get(size).and_then(|s| w.get(s)) {
+                        Some([width, height]) => Arc::from(format!("{width} × {height} · Display only")),
+                        None => Arc::from(OPENING),
+                    }
+                });
+                w.semantics(said, Semantics { role: Role::Label, name: Some("Image Sand status".into()), live: Some(Live::Polite), ..Default::default() });
                 let alt: Arc<str> = if name.is_empty() { Arc::from(IMAGE_TITLE) } else { name };
                 let picture = w.image_source(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
+                let natural = w.image_natural(picture);
+                w.set(size, Some(natural));
                 w.semantics(picture, Semantics { role: Role::Image, name: Some(alt), ..Default::default() });
                 w.summary_picture(item, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
             });

@@ -300,6 +300,8 @@ pub struct Images {
     pub down_at: Option<u64>,
     /// The resident bytes Content keeps (256 MiB).
     pub budget: u64,
+    /// Picture nodes whose own size a tool follows ([`crate::world::World::image_natural`]).
+    sized: FxHashMap<NodeIdx, crate::reactive::Signal<Option<[u32; 2]>>>,
 }
 
 impl std::fmt::Debug for Images {
@@ -310,7 +312,7 @@ impl std::fmt::Debug for Images {
 
 impl Default for Images {
     fn default() -> Self {
-        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), summaries: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, down_at: None, budget: 256 << 20 }
+        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), summaries: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, down_at: None, budget: 256 << 20, sized: FxHashMap::default() }
     }
 }
 
@@ -609,12 +611,23 @@ impl crate::world::World {
 
     /// The node `n` went (its scope was disposed).
     pub(crate) fn image_node_released(&mut self, n: NodeIdx) {
+        self.images.sized.remove(&n);
         if let Some(im) = self.images.nodes.remove(&n) {
             self.images.ask = true;
             if let Some(e) = self.images.entries.get_mut(&im.key) {
                 e.users = e.users.saturating_sub(1);
             }
         }
+    }
+
+    /// The own size (after orientation) of the picture node `n` shows, as a signal of the
+    /// caller's scope: `None` until its bytes are decoded, then set as each decode lands (an
+    /// Image Sand's "W × H"). Costs a map entry per followed node, nothing per turn.
+    pub fn image_natural(&mut self, n: NodeIdx) -> crate::reactive::Signal<Option<[u32; 2]>> {
+        let now = self.images.nodes.get(&n).and_then(|im| self.images.entries.get(&im.key)).and_then(|e| e.natural);
+        let s = crate::reactive::RtExt::signal(self, now);
+        self.images.sized.insert(n, s);
+        s
     }
 
     /// Height over width of the picture a node shows, once known.
@@ -710,9 +723,15 @@ impl crate::world::World {
             }
             // Its nodes draw again (the picture, its placeholder, its aspect).
             let nodes: Vec<NodeIdx> = self.images.nodes.iter().filter(|(_, im)| im.key == d.key).map(|(n, _)| *n).collect();
+            let natural = self.images.entries.get(&d.key).and_then(|e| e.natural);
             for n in nodes {
                 if !self.rows.is_live(n) {
                     continue;
+                }
+                if let Some(&s) = self.images.sized.get(&n)
+                    && self.rt.signal_alive(s.id)
+                {
+                    crate::reactive::RtExt::set(self, s, natural);
                 }
                 self.paint_dirty.insert(self.rows.boundary[n as usize]);
                 if relayout {

@@ -14,7 +14,7 @@ use crate::runs::Ask;
 use lince_content::bus::{RecordId, SubId};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look::{self, INK, MUTED};
 use serde_json::{Value as J, json};
@@ -136,9 +136,9 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let (sub, item) = (k.ailuros.sub, cx.item);
     form::open_rows(w, item, sub, DEVICES, "");
     w.on_cleanup(move |w| form::close_rows(w, sub));
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
     let row = look::row(w, frame, 8.0);
-    look::heading(w, row, "Ailuros Signals");
+    crate::form::title(w, row, "Ailuros Signals");
     let k1 = k.clone();
     look::button(w, row, "Enroll device", move |w| {
         // K111: a new device's access ends 90 days from now.

@@ -199,6 +199,8 @@ pub fn names(text: &str) -> Vec<Arc<str>> {
 pub(super) fn attach(w: &mut World, cell: NodeIdx, label: NodeIdx, k: &Rc<Castle>, rule: RecordId, field: usize) {
     let k1 = k.clone();
     w.on_hover(cell, move |w, _, on| {
+        // The cell is part of its rule's line: the line's actions show while it is pointed at.
+        super::hovered(w, &k1, rule, on);
         if on {
             arm(w, &k1, cell, label, rule, field, false);
         } else {

@@ -305,8 +305,8 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k = cx.k.clone();
     let f = &k.firmware;
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
-    look::heading(w, frame, "Install and connect firmware");
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
+    crate::form::title(w, frame, "Install and connect firmware");
     form::note(w, frame, INTRO);
     let step = |w: &mut World, row: NodeIdx, label: &'static str, op: &'static str| {
         let c = cx.clone();

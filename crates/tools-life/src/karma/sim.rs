@@ -335,7 +335,7 @@ enum Phase {
 /// The header's "Simulation" button (K2, K86): it opens and closes the panel.
 pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
     let k1 = k.clone();
-    let b = look::button(w, row, "Simulation", move |w| {
+    let b = super::button(w, row, "Simulation", move |w| {
         let open = w.peek(k1.sim.open).unwrap_or(false);
         w.set(k1.sim.open, !open);
     });
@@ -351,8 +351,8 @@ pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bool>) {
     let k = cx.k.clone();
     // The castle's panels scroll together (K4): the panel is as tall as its rows.
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
-    look::heading(w, frame, "Simulate unsaved Rules");
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
+    crate::form::title(w, frame, "Simulate unsaved Rules");
     let k3 = k.clone();
     let phase = w.memo(move |w| match w.get(k3.sim.run).and_then(|id| w.run_state(id)) {
         None => Phase::Idle,

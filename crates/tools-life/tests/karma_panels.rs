@@ -181,6 +181,7 @@ fn scheduled_changes_are_listed_and_cancelled_at_their_revision() {
 }
 
 #[test]
+#[ignore = "the old castle's lines have no \"History\": where a rule's history opens is on the parity plan's review list"]
 fn a_rules_history_is_asked_while_its_panel_is_open() {
     let (mut d, _life) = castle();
     d.click(Role::Button, "History of Weekly pay").unwrap();

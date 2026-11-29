@@ -54,9 +54,25 @@ fn castle() -> (StageDouble, Life) {
 
 fn press(d: &mut StageDouble, name: &str) {
     d.attach();
-    d.click(Role::Button, name).unwrap_or_else(|e| panic!("{name}: {e}"));
-    d.pump();
-    d.attach();
+    // A panel built under the rules after the castle is reached once the scroll area has moved
+    // (a Content issue being fixed); until then the area is wheeled until the control is reached.
+    let mut last = String::new();
+    for dy in std::iter::once(0.0).chain(std::iter::repeat_n(96.0, 10)).chain(std::iter::repeat_n(-96.0, 20)) {
+        if dy != 0.0 {
+            d.wheel([490.0, 400.0], dy);
+            d.pump();
+            d.attach();
+        }
+        match d.click(Role::Button, name) {
+            Ok(()) => {
+                d.pump();
+                d.attach();
+                return;
+            }
+            Err(e) => last = e,
+        }
+    }
+    panic!("{name}: {last}");
 }
 
 /// Opens the editor over a rule's cell and types `text` in it.
@@ -372,7 +388,7 @@ fn the_keyboard_reaches_the_panel_its_run_and_its_stop() {
             break;
         }
     }
-    assert_eq!(to_run.len(), 15, "{to_run:?}");
+    assert_eq!(to_run.len(), 11, "{to_run:?}");
     d.press(ENTER);
     assert_eq!(runs(&d).len(), 1);
     assert_eq!(focused(&d), "Stop", "the same button, now Stop");

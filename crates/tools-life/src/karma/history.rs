@@ -60,8 +60,10 @@ pub fn lines(asked: Asked<'_>) -> Vec<String> {
     }
 }
 
-/// A row's "History" (K68 changed): the panel opens on `rule`; pressing it for the rule it shows
-/// closes it.
+/// Opens the panel on `rule`; asked again for the rule it shows, it closes. The old castle's
+/// lines had no "History" (only a lesson opened it), and the lines are the old ones again: whether
+/// a line should open it is for the owner to say (the parity plan's review list).
+#[allow(dead_code, reason = "no line opens a rule's history until the owner decides where it goes")]
 pub(super) fn open(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
     let shown = w.peek(k.history.rule).flatten();
     k.history.ask.clear(w);
@@ -71,10 +73,10 @@ pub(super) fn open(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
 /// The panel, built while a rule's history is open.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>, rule: RecordId) {
     let k = cx.k.clone();
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(4.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
     let label = w.untrack(|w| w.read(cx.all)).iter().find(|r| r.id == rule).map_or_else(|| "rule".into(), super::Rule::label);
     let row = look::row(w, frame, 8.0);
-    look::heading(w, row, &format!("Rule history · {label}"));
+    crate::form::title(w, row, &format!("Rule history · {label}"));
     let k1 = k.clone();
     look::button(w, row, "Close history", move |w| {
         k1.history.ask.clear(w);

@@ -199,7 +199,7 @@ pub fn boundary_line(b: &J) -> String {
 }
 
 fn frame(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None })
+    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME)
 }
 
 /// Sends a change of a schedule and says its refusal; `done` runs when it is accepted.
@@ -226,7 +226,7 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     w.on_cleanup(move |w| form::close_rows(w, sub));
     let frame = frame(w, parent);
     let row = look::row(w, frame, 8.0);
-    look::heading(w, row, "Scheduled changes");
+    crate::form::title(w, row, "Scheduled changes");
     let rows = {
         let k = k.clone();
         w.memo(move |w| Rc::new(form::rows(w, k.schedules.sub)))

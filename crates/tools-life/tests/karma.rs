@@ -50,6 +50,24 @@ fn has(d: &mut StageDouble, role: Role, name: &str) -> bool {
     d.find(role, name).is_some()
 }
 
+/// Points at the middle of the button named `name`: its rule's line shows its actions.
+fn point(d: &mut StageDouble, name: &str) {
+    d.attach();
+    let n = d.find(Role::Button, name).unwrap_or_else(|| panic!("{name}"));
+    let r = d.node_rect(n).expect("its box");
+    d.hover(Some([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]));
+    d.pump();
+    d.attach();
+}
+
+/// The first text inside a node.
+fn text_in(d: &StageDouble, n: lince_content::rows::NodeIdx) -> Option<lince_content::rows::NodeIdx> {
+    if d.c.w.rows.text.contains_key(&n) {
+        return Some(n);
+    }
+    d.c.w.rows.children(n).find_map(|c| text_in(d, c))
+}
+
 #[test]
 fn rules_come_from_the_live_query_and_the_filter_narrows_them() {
     let (mut d, _life) = castle();
@@ -59,8 +77,15 @@ fn rules_come_from_the_live_query_and_the_filter_narrows_them() {
     assert!(has(&mut d, Role::Button, "Select Rent"));
     assert!(has(&mut d, Role::Button, "Select #13"));
     assert!(has(&mut d, Role::Button, "Edit condition for Weekly pay"), "K31");
-    // A paused rule offers "Resume rule" (K19–K20).
-    assert!(has(&mut d, Role::Button, "Resume rule"));
+    // A paused rule offers "Resume rule" (K19–K20), at the left of its line while it is pointed
+    // at; "Delete" at the right.
+    assert!(!has(&mut d, Role::Button, "Resume rule") && !has(&mut d, Role::Button, "Delete Rent"), "the actions show only on their line");
+    point(&mut d, "Select Rent");
+    assert!(has(&mut d, Role::Button, "Resume rule") && has(&mut d, Role::Button, "Delete Rent"));
+    assert!(!has(&mut d, Role::Button, "Pause rule"), "another line's actions stay hidden");
+    d.hover(None);
+    d.pump();
+    assert!(!has(&mut d, Role::Button, "Resume rule"), "they go with the pointer");
     // K25: the filter keeps rules whose name, slug or fields contain the text.
     let f = d.find(Role::TextInput, "Filter rules").expect("the filter");
     d.w().set_field_text(f, "weekly");
@@ -133,6 +158,7 @@ fn several_rules_edited_save_at_once_and_a_refusal_keeps_its_draft() {
 fn pausing_and_deleting_ask_first_and_deletions_show_at_once() {
     let (mut d, _life) = castle();
     // K60, K64.
+    point(&mut d, "Select Weekly pay");
     d.click(Role::Button, "Pause rule").unwrap();
     d.pump();
     d.attach();
@@ -166,7 +192,7 @@ fn tokens_are_accented_and_typing_re_makes_no_cell() {
     let (mut d, _life) = castle();
     // K18: each "@name" token of a field is in the accent colour, as spans of the cell's one label.
     let cell = d.find(Role::Button, "Edit condition for Weekly pay").expect("the condition's cell");
-    let label = d.c.w.rows.children(cell).next().expect("the cell's text");
+    let label = text_in(&d, cell).expect("the cell's text");
     let spans = d.c.w.rows.text.get(&label).and_then(|t| t.spans.clone()).expect("colour spans");
     let text = "@balance * freq(@weekly)";
     let accented: Vec<&str> = spans.iter().map(|(r, _)| &text[r.clone()]).collect();
@@ -192,7 +218,7 @@ fn tokens_are_accented_and_typing_re_makes_no_cell() {
     d.pump();
     d.attach();
     let cell = d.find(Role::Button, "Edit condition for Weekly pay").expect("the condition's cell");
-    let label = d.c.w.rows.children(cell).next().expect("its text again");
+    let label = text_in(&d, cell).expect("its text again");
     assert_eq!(d.c.w.text_of(label).as_deref(), Some("@balance * 2"), "K32: the edited text");
 }
 

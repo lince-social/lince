@@ -33,8 +33,10 @@ use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
-use lince_controls::look::{self, ACCENT, INK, MUTED};
+use lince_content::world::{Builder, FieldBinding, World};
+use lince_controls::icon::{self, Icon};
+use lince_controls::look::{self, ACCENT, INK};
+use lince_controls::theme::Token;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -47,8 +49,23 @@ pub const MAX_FIELD_BYTES: usize = 16_384;
 /// The longest filter (K25).
 pub const MAX_FILTER_CHARS: usize = 256;
 const SLUG_REFUSAL: &str = "Use an optional lowercase slug with letters, numbers, hyphens or dots";
-/// Column widths (K15 changed: fixed, so a row never waits for the widest cell).
-const COLUMNS: [(&str, f32); 5] = [("Name", 150.0), ("Slug", 120.0), ("Condition", 200.0), ("Threshold", 90.0), ("Consequence", 160.0)];
+/// The table's columns (K15): each as wide as its widest cell, in every line.
+const COLUMNS: [&str; 5] = ["Name", "Slug", "Condition", "Threshold", "Consequence"];
+/// The selection cell's width, its grid line excluded, and the selection box's size.
+const SELECTION: f32 = 28.0;
+const CHECK: f32 = 16.0;
+/// The margin at each end of a line, where a rule's actions show, and the actions' size.
+const MARGIN: f32 = 22.0;
+const ACTION: f32 = 16.0;
+/// The info marks' size.
+const INFO: f32 = 14.0;
+/// The panels below the rules (the old castle's: plain columns in the scrolling area, no frame of
+/// their own, nothing between their parts).
+const PANEL_FRAME: Visual = Visual::NONE;
+/// The editors' text size (the old castle's filter).
+const EDITOR: f32 = 22.0;
+/// The table's grid lines ("Table grid").
+const GRID: u32 = look::token(Token::TableGrid);
 /// A named event that opens a Karma Castle with a prepared new rule (K133 changed): JSON text
 /// (`Arc<str>`) `{"name", "slug", "condition", "threshold", "consequence"}`. The Program opens it.
 pub const OPEN_RULE_DRAFT: &str = "open-rule-draft";
@@ -254,6 +271,20 @@ struct Kept {
     firmware: firmware::Kept,
     /// The rule to open for editing once it arrives (K132).
     focus_rule: std::cell::Cell<Option<RecordId>>,
+    /// What each line of the table needs, by column, and the columns' widths: the widest need.
+    lines: RefCell<Vec<(LineKey, [f32; 5])>>,
+    widths: Signal<[f32; 5]>,
+    /// The rule whose line the pointer is over; the rules' lines, by node.
+    hover: Signal<Option<RecordId>>,
+    line_nodes: RefCell<Vec<(NodeIdx, RecordId)>>,
+}
+
+/// A line of the table.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LineKey {
+    Head,
+    New,
+    Rule(RecordId),
 }
 
 /// The castles' kept state, by item.
@@ -296,6 +327,10 @@ impl Store {
             ailuros: ailuros::Kept::new(w),
             firmware: firmware::Kept::new(w),
             focus_rule: std::cell::Cell::new(def.focus_rule),
+            lines: RefCell::new(Vec::new()),
+            widths: w.signal([0.0; 5]),
+            hover: w.signal(None),
+            line_nodes: RefCell::new(Vec::new()),
         })
     }
 
@@ -453,12 +488,15 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
         // The Simulation follows the unsaved rules whether or not its panel is open.
         let sim = sim::Ctx::new(w, item, k.clone(), all);
         let earlier = sim::follow(w, &sim);
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
-        look::block_input(w, col);
+        // The castle's frame (the old castle's: the panel's colour, square corners, no edge), with
+        // the status line under the rest.
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
+        look::block_input(w, frame);
+        let col = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         header(w, col, &k, shown, all);
         // The execution line (K3, K8).
         let k8 = k.clone();
-        let exec = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), move |w| {
+        let exec = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, INK), move |w| {
             let row = form::rows(w, k8.exec_sub).into_iter().next();
             execution_line(row.as_ref().map(|r| &*r.data)).into()
         });
@@ -472,58 +510,66 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
             let k = k9.clone();
             w.untrack(|w| open_edit(w, &k, &r, 2));
         });
-        // The question (K60–K63).
-        let q = look::column(w, col, 4.0);
-        let k4 = k.clone();
-        w.effect(move |w| {
-            let Some(question) = w.get(k4.question) else { return };
-            let k = k4.clone();
-            w.untrack(|w| question_row(w, q, &k, all, question));
-        });
-        let k5 = k.clone();
-        let st = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
-            let msg = w.get(k5.status);
-            if let Some(reason) = w.store.subs.get(&sub).and_then(|s| s.closed.clone()) {
-                return format!("Could not read rules: {reason}").into();
-            }
-            msg
-        });
-        w.semantics(st, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
-        headings(w, col, &k, shown);
+        // One area that scrolls (K4): the table — the column headings, the new rule and the
+        // questions, the rules — then the panels — scheduled changes, the Simulation, a rule's history, commands,
+        // Ailuros — each built only while it is open (K144 changed), in its own place, so the
+        // order holds whichever opens first.
+        let scroll = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        let sheet = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).clip(), Visual::NONE);
+        headings(w, sheet, &k, shown);
         // The new-rule row (K27–K28).
-        let new_row = look::column(w, col, 4.0);
         let k6 = k.clone();
+        form::part(w, sheet, 0.0, move |w| w.get(k6.creating).then_some(()), { let k = k.clone(); move |w, slot, ()| creating_row(w, slot, &k) });
+        // The question (K60–K63).
+        let k4 = k.clone();
+        form::part(w, sheet, 0.0, move |w| w.get(k4.question), { let k = k.clone(); move |w, slot, q| question_row(w, slot, &k, all, q) });
+        table(w, sheet, &k, shown, all);
+        // The rules' lines are owner nodes: when the new rule's line or a question opens or closes
+        // above them, they are placed again where they moved to.
+        let k12 = k.clone();
         w.effect(move |w| {
-            if !w.get(k6.creating) {
-                return;
-            }
-            let k = k6.clone();
-            w.untrack(|w| creating_row(w, new_row, &k));
-        });
-        table(w, col, &k, shown);
-        // The panels, below the rules in one area that scrolls (K4): scheduled changes, the
-        // Simulation, a rule's history, commands, Ailuros. Each is built only while it is open
-        // (K144 changed), in its own place, so the order holds whichever opens first.
-        let panels = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).gap(8.0).scroll_y(), Visual::NONE);
-        let k10 = k.clone();
-        let any = w.memo(move |w| w.get(k10.sim.open) || w.get(k10.schedules.open) || w.get(k10.commands.open) || w.get(k10.ailuros.open) || w.get(k10.history.rule).is_some());
-        w.effect(move |w| {
-            let h = if w.read(any) { Sizing::Fill(1.4) } else { Sizing::Fixed(0.0) };
-            w.set_layout(panels, LayoutStyle::column().w(Sizing::Fill(1.0)).h(h).gap(8.0).scroll_y());
+            let _ = (w.get(k12.creating), w.get(k12.question));
+            w.untrack(|w| {
+                let lines: Vec<NodeIdx> = k12.line_nodes.borrow().iter().map(|(n, _)| *n).collect();
+                for n in lines {
+                    if !w.rows.is_live(n) {
+                        continue;
+                    }
+                    w.rows.mark(n, lince_content::rows::dirty::PLACE);
+                    if w.owners.contains_key(&n) {
+                        w.moved_owners.insert(n);
+                    }
+                }
+            });
         });
         let cx = Rc::new(Panels { item, k: k.clone(), all });
         let c = cx.clone();
-        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.schedules.open).then_some(()) }, move |w, slot, ()| schedules::panel(w, slot, &c));
+        form::part(w, scroll, 0.0, { let k = k.clone(); move |w| w.get(k.schedules.open).then_some(()) }, move |w, slot, ()| schedules::panel(w, slot, &c));
         let k7 = k.clone();
-        form::part(w, panels, 0.0, move |w| w.get(k7.sim.open).then_some(()), move |w, slot, ()| sim::panel(w, slot, &sim, earlier));
+        form::part(w, scroll, 0.0, move |w| w.get(k7.sim.open).then_some(()), move |w, slot, ()| sim::panel(w, slot, &sim, earlier));
         let c = cx.clone();
-        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.history.rule) }, move |w, slot, rule| history::panel(w, slot, &c, rule));
+        form::part(w, scroll, 0.0, { let k = k.clone(); move |w| w.get(k.history.rule) }, move |w, slot, rule| history::panel(w, slot, &c, rule));
         let c = cx.clone();
-        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.commands.open).then_some(()) }, move |w, slot, ()| commands::panel(w, slot, &c));
+        form::part(w, scroll, 0.0, { let k = k.clone(); move |w| w.get(k.commands.open).then_some(()) }, move |w, slot, ()| commands::panel(w, slot, &c));
         let c = cx.clone();
-        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.ailuros.open).then_some(()) }, move |w, slot, ()| {
+        form::part(w, scroll, 0.0, { let k = k.clone(); move |w| w.get(k.ailuros.open).then_some(()) }, move |w, slot, ()| {
             ailuros::panel(w, slot, &c);
             firmware::panel(w, slot, &c);
+        });
+        // The status line, announced politely: a refused query's reason first; it takes no room
+        // while it says nothing.
+        let k5 = k.clone();
+        let message = w.memo(move |w| {
+            let msg = w.get(k5.status);
+            match w.store.subs.get(&sub).and_then(|s| s.closed.clone()) {
+                Some(reason) => Arc::<str>::from(format!("Could not read rules: {reason}")),
+                None => msg,
+            }
+        });
+        form::part(w, frame, 0.0, move |w| Some(w.read(message)).filter(|m| !m.is_empty()), |w, slot, msg| {
+            let line = w.node(slot, NodeKind::Box, LayoutStyle { padding: [0.0, 8.0, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)) }, Visual::NONE);
+            let st = w.label(line, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, INK), &msg);
+            w.semantics(st, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
         });
     })
 }
@@ -536,9 +582,37 @@ struct Panels {
     all: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
 }
 
+/// A button of the castle (the old castle's: its title in the large body size, no frame).
+pub(crate) fn button(w: &mut World, parent: NodeIdx, title: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.label(parent, LayoutStyle::default(), look::text(16.0, INK), title);
+    look::make_button(w, b, Some(title.into()), f);
+    b
+}
+
+/// An icon button of the castle (the old castle's: `size` px square, no frame, the icon in Ink),
+/// named `name`, which is also its tooltip.
+fn icon(w: &mut World, parent: NodeIdx, which: Icon, size: f32, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().fixed(size, size).align(Align::Centre, Align::Centre), Visual::NONE);
+    icon::glyph(w, b, which, size, INK);
+    look::make_button(w, b, Some(name.into()), f);
+    look::tip(w, b, name, false);
+    b
+}
+
+/// A selection box (the old castle's: the square, check or minus icon, 16 px), its icon kept
+/// current by `which`.
+fn checkbox(w: &mut World, parent: NodeIdx, mut which: impl FnMut(&mut World) -> Icon + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().fixed(CHECK, CHECK), Visual::NONE);
+    w.effect(move |w| {
+        let i = which(w);
+        w.untrack(|w| icon::glyph(w, b, i, CHECK, INK));
+    });
+    b
+}
+
 /// A header button that opens and closes a panel (K2): it says whether its panel is open.
-fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open: Signal<bool>) {
-    let b = look::button(w, row, name, move |w| {
+pub(crate) fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open: Signal<bool>) {
+    let b = button(w, row, name, move |w| {
         let now = w.peek(open).unwrap_or(false);
         w.set(open, !now);
     });
@@ -548,57 +622,78 @@ fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open: Signal<bo
     });
 }
 
+/// The header (K2): the title, the creation and selection controls, the panels' buttons at the
+/// right, then the filter.
 fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>, shown_all: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
     let row = look::row(w, col, 8.0);
-    let title = w.label(row, LayoutStyle::default(), look::text(18.0, INK), "Karma");
+    let title = w.label(row, LayoutStyle::default(), look::text(22.0, INK), "Karma");
     w.semantics(title, Semantics { role: Role::Label, name: Some("Karma".into()), ..Default::default() });
-    let controls = look::row(w, row, 6.0);
+    let controls = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
     let k1 = k.clone();
     w.effect(move |w| {
         let creating = w.get(k1.creating);
         let editing = !w.get(k1.drafts).is_empty();
         let sel = w.get(k1.selected);
-        let visible: Vec<RecordId> = w.read(shown).iter().map(|r| r.id).filter(|id| sel.contains(id)).collect();
+        let visible: Vec<Rule> = w.read(shown).iter().filter(|r| sel.contains(&r.id)).cloned().collect();
         let k = k1.clone();
         w.untrack(|w| {
-            if creating {
+            if !visible.is_empty() && !creating && !editing {
+                // K24: on the selected rules the filter shows; "Pause selected" only while one of
+                // them runs.
+                let ids: Vec<RecordId> = visible.iter().map(|r| r.id).collect();
+                let can_pause = visible.iter().any(|r| !r.paused);
+                let (k3, v3) = (k.clone(), ids.clone());
+                let pause = button(w, controls, "Pause selected", move |w| {
+                    if can_pause {
+                        w.set(k3.question, Some(Question::Pause(v3.clone())));
+                    }
+                });
+                if !can_pause {
+                    w.semantics(pause, Semantics { role: Role::Button, name: Some("Pause selected".into()), disabled: true, ..Default::default() });
+                }
+                let (k4, v4) = (k.clone(), ids);
+                button(w, controls, "Delete selected", move |w| w.set(k4.question, Some(Question::Delete(v4.clone()))));
+            }
+            if creating || editing {
                 let k2 = k.clone();
-                look::button(w, controls, "Create", move |w| create(w, &k2));
+                if creating {
+                    button(w, controls, "Create", move |w| create(w, &k2));
+                } else {
+                    button(w, controls, look::tr(look::Tr::Save), move |w| save_all(w, &k2, shown_all));
+                }
                 let k3 = k.clone();
-                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| cancel(w, &k3));
-            } else if editing {
-                let k2 = k.clone();
-                look::button(w, controls, look::tr(look::Tr::Save), move |w| save_all(w, &k2, shown_all));
-                let k3 = k.clone();
-                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| cancel(w, &k3));
+                button(w, controls, look::tr(look::Tr::Cancel), move |w| cancel(w, &k3));
             } else {
                 let k2 = k.clone();
-                let plus = look::button(w, controls, "+", move |w| {
+                icon(w, controls, Icon::Plus, 22.0, "Create a rule", move |w| {
                     *k2.new_texts.borrow_mut() = Default::default();
                     *k2.new_links.borrow_mut() = Default::default();
                     w.set(k2.creating, true);
                     w.set(k2.question, None);
                 });
-                w.semantics(plus, Semantics { role: Role::Button, name: Some("Create a rule".into()), ..Default::default() });
-                if !visible.is_empty() {
-                    // K24: on the selected rules the filter shows.
-                    let (k3, v3) = (k.clone(), visible.clone());
-                    look::button(w, controls, "Pause selected", move |w| w.set(k3.question, Some(Question::Pause(v3.clone()))));
-                    let (k4, v4) = (k.clone(), visible.clone());
-                    look::button(w, controls, "Delete selected", move |w| w.set(k4.question, Some(Question::Delete(v4.clone()))));
-                }
             }
         });
     });
-    // The tool buttons (K2), then the filter (K25), saved with the castle (K26).
-    let spacer = w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
-    let _ = spacer;
-    panel_button(w, row, "Scheduled changes", k.schedules.open);
-    panel_button(w, row, "Commands", k.commands.open);
-    panel_button(w, row, "Ailuros", k.ailuros.open);
-    sim::button(w, row, k);
+    // The panels' buttons (K2), at the right, then the filter (K25), saved with the castle (K26).
+    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
+    let tools = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+    panel_button(w, tools, "Scheduled changes", k.schedules.open);
+    panel_button(w, tools, "Commands", k.commands.open);
+    panel_button(w, tools, "Ailuros", k.ailuros.open);
+    sim::button(w, tools, k);
+    let search = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+    icon::glyph(w, search, Icon::Search, 17.0, INK);
     let initial = k.filter_text.borrow().clone();
-    let filter = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(200.0)).pad(4.0), "Filter rules", &initial, MAX_FILTER_CHARS);
+    // The old castle's filter: the editor's frame, no padding, the editors' large text, at least
+    // 30 high.
+    let filter = w.field(search, LayoutStyle { min: [0.0, 30.0], ..LayoutStyle::default().w(Sizing::Fixed(200.0)) }, look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+    w.semantics(filter, Semantics { role: Role::TextInput, name: Some("Filter rules".into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&filter) {
+        fs.field.max_chars = MAX_FILTER_CHARS;
+    }
+    if !initial.is_empty() {
+        w.set_field_text(filter, &initial);
+    }
     let k2 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(filter).map(|(t, _)| t).unwrap_or_default();
@@ -607,64 +702,168 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
     });
 }
 
-fn headings(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
-    let row = look::row(w, col, 6.0);
+/// A line of the table (K15 changed back: the old table's): the selection cell, the five columns,
+/// each as wide as its widest cell in every line, a grid line after each cell and under the line,
+/// and a free margin at both ends where a rule's actions show. Returns the line, the five cells'
+/// contents (what is measured and widened), the selection cell's content and the two margins.
+#[derive(Clone, Copy)]
+struct Line {
+    line: NodeIdx,
+    cells: [NodeIdx; 5],
+    /// The node inside each cell that is widened to its column.
+    inner: [NodeIdx; 5],
+    selection: NodeIdx,
+    left: NodeIdx,
+    right: NodeIdx,
+}
+
+fn line(w: &mut World, parent: NodeIdx, owner: bool) -> Line {
+    let l = LayoutStyle::column();
+    let line = if owner { w.owner_node(parent, NodeKind::Box, l, Visual::NONE) } else { w.node(parent, NodeKind::Box, l, Visual::NONE) };
+    let row = w.node(line, NodeKind::Box, LayoutStyle::row().align(Align::Start, Align::Stretch), Visual::NONE);
+    let margin = LayoutStyle { padding: [2.0, 8.0, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fixed(MARGIN)) };
+    let left = w.node(row, NodeKind::Box, margin, Visual::NONE);
+    let cell = |w: &mut World, width: Sizing| {
+        let c = w.node(row, NodeKind::Box, LayoutStyle::row().align(Align::Start, Align::Stretch), Visual::NONE);
+        let content = w.node(c, NodeKind::Box, LayoutStyle::column().w(width).pad(6.0), Visual::NONE);
+        w.node(c, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(1.0)), Visual { fill: GRID, ..Visual::NONE });
+        (c, content)
+    };
+    let (_, selection) = cell(w, Sizing::Fixed(SELECTION));
+    let mut cells = [0; 5];
+    let mut inner = [0; 5];
+    for c in 0..5 {
+        let (n, content) = cell(w, Sizing::Fit);
+        cells[c] = n;
+        inner[c] = w.node(content, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
+    }
+    let right = w.node(row, NodeKind::Box, LayoutStyle { padding: [0.0, 8.0, 2.0, 0.0], ..LayoutStyle::column().w(Sizing::Fixed(MARGIN)).align(Align::End, Align::Start) }, Visual::NONE);
+    w.node(line, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: GRID, ..Visual::NONE });
+    Line { line, cells, inner, selection, left, right }
+}
+
+/// The natural width of each of a line's five columns: what its cell's content needs.
+fn measure(w: &mut World, inner: &[NodeIdx; 5]) -> [f32; 5] {
+    std::array::from_fn(|c| {
+        let kids: Vec<NodeIdx> = w.rows.children(inner[c]).collect();
+        kids.into_iter().map(|n| lince_content::layout::nat_w(w, n)).fold(0.0, f32::max)
+    })
+}
+
+/// Tells the table what line `key` needs; the columns widen or narrow to the widest line.
+fn report(w: &mut World, k: &Kept, key: LineKey, need: Option<[f32; 5]>) {
+    let widths = {
+        let mut lines = k.lines.borrow_mut();
+        lines.retain(|(x, _)| *x != key);
+        if let Some(need) = need {
+            lines.push((key, need));
+        }
+        lines.iter().fold([0.0f32; 5], |mut acc, (_, n)| {
+            for c in 0..5 {
+                acc[c] = acc[c].max(n[c]);
+            }
+            acc
+        })
+    };
+    if w.untrack(|w| w.peek(k.widths)) != Some(widths) {
+        w.untrack(|w| w.set(k.widths, widths));
+    }
+}
+
+/// Keeps a line's columns as wide as the table's, and tells the table what it needs once it is
+/// built and whenever `track` says its texts changed; it stops telling when the line goes.
+fn fit(w: &mut World, k: &Rc<Kept>, key: LineKey, inner: [NodeIdx; 5]) {
+    let k1 = k.clone();
+    w.effect(move |w| {
+        let widths = w.get(k1.widths);
+        for c in 0..5 {
+            w.set_layout(inner[c], LayoutStyle { min: [widths[c], 0.0], ..LayoutStyle::column() });
+        }
+    });
+    let k2 = k.clone();
+    w.on_cleanup(move |w| report(w, &k2, key, None));
+}
+
+fn headings(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
+    let l = line(w, parent, false);
     // "Select all rules" (K14, K22): every rule the filter shows, or none when all are selected.
     let k1 = k.clone();
-    let all = look::bound_button(w, row, "Select all rules", move |w| {
+    let all = checkbox(w, l.selection, move |w| {
         let sel = w.get(k1.selected);
         let ids: Vec<RecordId> = w.read(shown).iter().map(|r| r.id).collect();
         let n = ids.iter().filter(|i| sel.contains(i)).count();
-        if n == 0 { "☐".into() } else if n == ids.len() { "☑".into() } else { "−".into() }
-    }, {
-        let k = k.clone();
-        move |w| {
-            let ids: Vec<RecordId> = w.untrack(|w| w.read(shown)).iter().map(|r| r.id).collect();
-            let sel = w.peek(k.selected).unwrap_or_default();
-            let every = !ids.is_empty() && ids.iter().all(|i| sel.contains(i));
-            w.set(k.selected, Rc::new(if every { Vec::new() } else { ids }));
-        }
+        if n == 0 { Icon::Square } else if n == ids.len() { Icon::Check } else { Icon::Minus }
     });
-    w.set_layout(all, LayoutStyle::default().fixed(29.0, 24.0));
-    for (c, (name, width)) in COLUMNS.into_iter().enumerate() {
-        let cell = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(width)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
-        let l = w.label(cell, LayoutStyle::default(), look::text(look::SMALL, MUTED), name);
-        w.semantics(l, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+    let k2 = k.clone();
+    look::make_button(w, all, Some("Select all rules".into()), move |w| {
+        let ids: Vec<RecordId> = w.untrack(|w| w.read(shown)).iter().map(|r| r.id).collect();
+        let sel = w.peek(k2.selected).unwrap_or_default();
+        let every = !ids.is_empty() && ids.iter().all(|i| sel.contains(i));
+        w.set(k2.selected, Rc::new(if every { Vec::new() } else { ids }));
+    });
+    look::tip(w, all, "Select all rules", false);
+    for (c, name) in COLUMNS.into_iter().enumerate() {
+        let cell = w.node(l.inner[c], NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+        let label = w.label(cell, LayoutStyle::default(), look::text(look::BODY, INK), name);
+        w.semantics(label, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
         // K12–K13: the three field columns say what they are for.
         if c >= 2 {
-            let mark = w.label(cell, LayoutStyle::default().pad(1.0), look::text(10.0, MUTED), "ⓘ");
+            let mark = w.node(cell, NodeKind::Box, LayoutStyle::row().fixed(INFO, INFO), Visual::NONE);
+            icon::glyph(w, mark, Icon::Info, INFO, INK);
             look::make_button(w, mark, Some(format!("About {name}").into()), |_w| {});
             look::tip(w, mark, ABOUT[c - 2], false);
         }
     }
+    let need = measure(w, &l.inner);
+    report(w, k, LineKey::Head, Some(need));
+    fit(w, k, LineKey::Head, l.inner);
 }
 
+/// The new rule's line (K27–K28): an editor in each column, the name and the slug captioned.
 fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
-    let row = look::row(w, parent, 6.0);
-    let pad = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(29.0, 1.0), Visual::NONE);
-    let _ = pad;
+    let l = line(w, parent, false);
     let names = ["Name", "Slug", "Condition", "Threshold", "Consequence"];
     let texts = k.new_texts.borrow().clone();
-    for (i, (name, width)) in names.iter().zip(COLUMNS.iter().map(|c| c.1)).enumerate() {
+    for (i, name) in names.iter().enumerate() {
         let max = if i < 2 { MAX_NAME_BYTES } else { MAX_FIELD_BYTES };
-        let label = if i < 2 { format!("{name} (optional)") } else { name.to_string() };
-        let f = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(width)).pad(3.0), name, &texts[i], max);
-        look::tip(w, f, &label, false);
+        if i < 2 {
+            w.label(l.inner[i], LayoutStyle::default(), look::text(12.0, INK), &format!("{name} (optional)"));
+        }
+        let f = editor(w, l.inner[i], i, name, &texts[i], max);
         if i >= 2 {
             suggest::attach(w, k, f, i - 2, suggest::Target::New(i - 2));
         }
-        let k2 = k.clone();
+        let (k2, inner) = (k.clone(), l.inner);
         // Each field keeps its own text (five effects writing one signal in a turn would each
-        // start from the same stale draft).
+        // start from the same stale draft); the columns follow what is typed.
         w.effect(move |w| {
             let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
             if k2.new_texts.borrow()[i] != t {
                 k2.new_texts.borrow_mut()[i] = t;
                 let rev = w.untrack(|w| w.peek(k2.new_rev)).unwrap_or(0);
                 w.untrack(|w| w.set(k2.new_rev, rev.wrapping_add(1)));
+                let need = measure(w, &inner);
+                report(w, &k2, LineKey::New, Some(need));
             }
         });
     }
+    let need = measure(w, &l.inner);
+    report(w, k, LineKey::New, Some(need));
+    fit(w, k, LineKey::New, l.inner);
+}
+
+/// An editor in a table cell (the old castle's: no frame, the cell's own text size), named `name`.
+fn editor(w: &mut World, parent: NodeIdx, col: usize, name: &str, text: &str, max: usize) -> NodeIdx {
+    let size = if col < 2 { 16.0 } else { look::BODY };
+    let f = w.field(parent, LayoutStyle { min: [0.0, 20.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip() }, Visual::NONE, look::text(size, INK), FieldBinding::Local, false);
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = max;
+    }
+    if !text.is_empty() {
+        w.set_field_text(f, text);
+    }
+    f
 }
 
 /// "Create" (K51–K56 changed: shown at once, its receipt closes the row or brings the reason).
@@ -750,6 +949,7 @@ fn cancel(w: &mut World, k: &Kept) {
     say(w, k, "");
 }
 
+/// The question under the new rule's line (K60–K63): "Delete Pay?", "Pause 3 selected rules?".
 fn question_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>, q: Question) {
     let rules = w.untrack(|w| w.read(all));
     let label = |id: RecordId| rules.iter().find(|r| r.id == id).map_or_else(|| Arc::from("rule"), Rule::label);
@@ -764,9 +964,9 @@ fn question_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, all: lince_content
     let row = look::row(w, parent, 8.0);
     look::label(w, row, look::BODY, INK, &text);
     let (k1, q1, rules1) = (k.clone(), q.clone(), rules.clone());
-    look::button(w, row, verb, move |w| confirm(w, &k1, &q1, &rules1));
+    button(w, row, verb, move |w| confirm(w, &k1, &q1, &rules1));
     let k2 = k.clone();
-    look::button(w, row, look::tr(look::Tr::Cancel), move |w| w.set(k2.question, None));
+    button(w, row, look::tr(look::Tr::Cancel), move |w| w.set(k2.question, None));
 }
 
 /// Confirming (K64–K66 changed): every rule at once, each by its own receipt; a deleted or paused
@@ -821,69 +1021,108 @@ fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
     }
 }
 
-fn table(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
-    let k0 = k.clone();
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let k = k0.clone();
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).pad(2.0).align(Align::Start, Align::Centre), Visual::NONE);
-        let rule = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.read(shown).get(i).cloned()
-        });
-        let k1 = k.clone();
-        w.effect(move |w| {
-            let Some(r) = w.read(rule) else { return };
-            let k = k1.clone();
-            w.untrack(|w| rule_row(w, row, &k, r));
-        });
-        w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
-        row
-    });
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: look::SURFACE, radius: 4.0, ..Visual::NONE }, lince_content::list::ListDef { count: 0, row_h: 32.0, estimate: None }, build);
+/// The rules (K15–K19): a line each, kept by rule, so a change of one rule rebuilds its line only.
+fn table(w: &mut World, scroll: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
+    let list = look::column(w, scroll, 0.0);
     w.semantics(list, Semantics { role: Role::List, name: Some("rules".into()), ..Default::default() });
-    w.effect(move |w| {
-        let n = w.read(shown).len() as u32;
-        w.set_list_count(list, n);
-    });
-    let _ = k;
-}
-
-/// One rule's row (K16, K19, K31–K33).
-fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
-    let label = r.label();
-    let k1 = k.clone();
-    let id = r.id;
-    let boxed = look::bound_button(w, row, &format!("Select {label}"), move |w| if w.get(k1.selected).contains(&id) { "☑".into() } else { "☐".into() }, {
-        let k = k.clone();
-        move |w| {
-            let mut sel = (*w.peek(k.selected).unwrap_or_default()).clone();
-            if let Some(p) = sel.iter().position(|s| *s == id) {
-                sel.remove(p);
-            } else {
-                sel.push(id);
+    // The rule whose line holds the keyboard: its actions show, as for the pointer.
+    let k0 = k.clone();
+    let focused = w.memo(move |w| {
+        let mut n = w.focus_tracked()?;
+        let lines = k0.line_nodes.borrow();
+        loop {
+            if let Some((_, id)) = lines.iter().find(|(l, _)| *l == n) {
+                return Some(*id);
             }
-            w.set(k.selected, Rc::new(sel));
+            n = *w.rows.parent.get(n as usize)?;
+            if n == lince_content::rows::NIL {
+                return None;
+            }
         }
     });
-    w.set_layout(boxed, LayoutStyle::default().fixed(29.0, 24.0));
+    let k1 = k.clone();
+    look::keyed(w, list, move |w| w.read(shown).iter().map(|r| r.id).collect(), move |w, parent, id| rule_line(w, parent, &k1, *id, all, focused));
+}
+
+/// Makes region `n` count as rule `id`'s line for the pointer: its actions show while the
+/// pointer is over any part of the line.
+fn hovered(w: &mut World, k: &Kept, id: RecordId, on: bool) {
+    if on {
+        w.set(k.hover, Some(id));
+    } else if w.peek(k.hover).flatten() == Some(id) {
+        w.set(k.hover, None);
+    }
+}
+
+fn track(w: &mut World, k: &Rc<Kept>, n: NodeIdx, id: RecordId) {
+    let k = k.clone();
+    w.on_hover(n, move |w, _, on| hovered(w, &k, id, on));
+}
+
+/// One rule's line (K16, K19, K31–K33): its selection, its five cells — each a button that opens
+/// the cell's editor — and, while the pointer or the keyboard is on the line, "Pause rule" (or
+/// "Resume rule") in the left margin and "Delete" in the right one.
+fn rule_line(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: RecordId, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>, focused: lince_content::reactive::Memo<Option<RecordId>>) -> NodeIdx {
+    let l = line(w, parent, true);
+    w.semantics(l.line, Semantics { role: Role::ListItem, ..Default::default() });
+    k.line_nodes.borrow_mut().push((l.line, id));
+    let (k0, node) = (k.clone(), l.line);
+    w.on_cleanup(move |_| k0.line_nodes.borrow_mut().retain(|(n, _)| *n != node));
+    for n in [l.line, l.left, l.right] {
+        track(w, k, n, id);
+    }
+    let key = LineKey::Rule(id);
+    fit(w, k, key, l.inner);
+    let need = Rc::new(std::cell::Cell::new([0.0f32; 5]));
+    let rule = w.memo(move |w| w.read(all).iter().find(|r| r.id == id).cloned());
+    let k1 = k.clone();
+    let k8 = k.clone();
+    let actions = w.memo(move |w| w.get(k8.hover) == Some(id) || w.read(focused) == Some(id));
+    w.effect(move |w| {
+        let Some(r) = w.read(rule) else { return };
+        let (k, need) = (k1.clone(), need.clone());
+        w.untrack(|w| rule_cells(w, &l, &k, r, actions, &need));
+    });
+    node
+}
+
+fn rule_cells(w: &mut World, l: &Line, k: &Rc<Kept>, r: Rule, actions: lince_content::reactive::Memo<bool>, need: &Rc<std::cell::Cell<[f32; 5]>>) {
+    let label = r.label();
+    let id = r.id;
+    let k1 = k.clone();
+    let boxed = checkbox(w, l.selection, move |w| if w.get(k1.selected).contains(&id) { Icon::Check } else { Icon::Square });
+    let k2 = k.clone();
+    look::make_button(w, boxed, Some(format!("Select {label}").into()), move |w| {
+        let mut sel = (*w.peek(k2.selected).unwrap_or_default()).clone();
+        if let Some(p) = sel.iter().position(|s| *s == id) {
+            sel.remove(p);
+        } else {
+            sel.push(id);
+        }
+        w.set(k2.selected, Rc::new(sel));
+    });
+    let (k3, name) = (k.clone(), Arc::<str>::from(format!("Select {label}")));
+    w.effect(move |w| {
+        let on = w.get(k3.selected).contains(&id);
+        w.semantics(boxed, Semantics { role: Role::Button, name: Some(name.clone()), checked: Some(on), ..Default::default() });
+    });
+    track(w, k, boxed, id);
     let what = ["name", "slug", "condition", "threshold", "consequence"];
     // The rule's open edit, if it has one: its texts as typed. Typing in another rule's editor
     // changes nothing here.
     let k2 = k.clone();
     let draft = w.memo(move |w| w.with(k2.drafts, |d| d.iter().find(|(x, _)| *x == id).map(|(_, d)| d.texts.clone())));
-    let mut cells = [0 as NodeIdx; 5];
-    for (c, (_, width)) in COLUMNS.iter().enumerate() {
-        let cell = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(*width)).h(Sizing::Fixed(26.0)).align(Align::Start, Align::Centre), Visual::NONE);
-        cells[c] = cell;
+    for c in 0..5 {
+        let (cell, inner) = (l.cells[c], l.inner[c]);
         // A cell is re-made only when its editor opens or closes: while it is open the field
         // holds the text, so typing never rebuilds it (the caret and the keyboard stay).
         let k3 = k.clone();
         let editing = w.memo(move |w| w.get(k3.editing) == Some((id, c)));
-        let (k4, r4) = (k.clone(), r.clone());
+        let (k4, r4, need) = (k.clone(), r.clone(), need.clone());
         w.effect(move |w| {
             let on = w.read(editing);
-            let (k, r) = (k4.clone(), r4.clone());
-            w.untrack(|w| if on { cell_editor(w, cell, &k, &r, c) } else { cell_text(w, cell, &k, &r, c, draft) });
+            let (k, r, need) = (k4.clone(), r4.clone(), need.clone());
+            w.untrack(|w| if on { cell_editor(w, inner, &k, &r, c) } else { cell_text(w, cell, inner, &k, &r, c, draft, &need) });
         });
         let k5 = k.clone();
         let r5 = r.clone();
@@ -891,24 +1130,24 @@ fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
             hint::hide(w, &k5, None, None);
             open_edit(w, &k5, &r5, c);
         });
-    }
-    // An edited rule's cells are tinted (K32).
-    w.effect(move |w| {
-        let edited = w.read(draft).is_some();
-        for cell in cells {
-            w.set_visual(cell, if edited { Visual { fill: look::SELECTED, radius: 3.0, ..Visual::NONE } } else { Visual::NONE });
+        if c < 2 {
+            track(w, k, cell, id);
         }
+    }
+    // The actions, in the margins, while the line is pointed at or holds the keyboard.
+    let (k4, paused) = (k.clone(), r.paused);
+    form::part(w, l.left, 0.0, move |w| w.read(actions).then_some(()), move |w, slot, ()| {
+        let (name, glyph, q) = if paused { ("Resume rule", Icon::Play, Question::Resume(id)) } else { ("Pause rule", Icon::Stop, Question::Pause(vec![id])) };
+        let k = k4.clone();
+        let b = icon(w, slot, glyph, ACTION, name, move |w| w.set(k.question, Some(q.clone())));
+        track(w, &k4, b, id);
     });
-    let k4 = k.clone();
-    let (pause_name, q) = if r.paused { ("Resume rule", Question::Resume(id)) } else { ("Pause rule", Question::Pause(vec![id])) };
-    look::button(w, row, pause_name, move |w| w.set(k4.question, Some(q.clone())));
-    // K68 changed: each rule's row opens its history.
-    let k6 = k.clone();
-    let hist = look::button(w, row, "History", move |w| history::open(w, &k6, id));
-    w.semantics(hist, Semantics { role: Role::Button, name: Some(format!("History of {label}").into()), ..Default::default() });
     let k5 = k.clone();
-    let del = look::button(w, row, "×", move |w| w.set(k5.question, Some(Question::Delete(vec![id]))));
-    w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {label}").into()), ..Default::default() });
+    form::part(w, l.right, 0.0, move |w| w.read(actions).then_some(()), move |w, slot, ()| {
+        let k = k5.clone();
+        let b = icon(w, slot, Icon::Close, ACTION, &format!("Delete {label}"), move |w| w.set(k.question, Some(Question::Delete(vec![id]))));
+        track(w, &k5, b, id);
+    });
 }
 
 /// The "@name" tokens of a field outside quotes (K18), as byte ranges: "@" and the letters, digits,
@@ -940,17 +1179,30 @@ pub fn tokens(text: &str) -> Vec<std::ops::Range<usize>> {
     out
 }
 
-/// A cell's text (K16, K18): the rule's open edit as typed, else what is saved; the slug as
-/// "@slug"; in the three fields each "@name" token outside quotes in the accent colour.
-fn cell_text(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize, draft: lince_content::reactive::Memo<Option<[Arc<str>; 5]>>) {
+/// A cell's text (K16, K18): the rule's open edit as typed, else what is saved; the name and the
+/// slug ("@slug") in the large body size, the three fields in the body size with each "@name"
+/// token outside quotes in the accent colour. The column follows the text.
+#[allow(clippy::too_many_arguments)]
+fn cell_text(w: &mut World, cell: NodeIdx, inner: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize, draft: lince_content::reactive::Memo<Option<[Arc<str>; 5]>>, need: &Rc<std::cell::Cell<[f32; 5]>>) {
     let rule = r.clone();
-    let label = w.bound_rich_label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
+    let size = if c < 2 { 16.0 } else { look::BODY };
+    let label = w.rich_label(inner, LayoutStyle::default(), look::text(size, INK), Arc::from(""), None);
+    let (k1, need, key) = (k.clone(), need.clone(), LineKey::Rule(r.id));
+    w.effect(move |w| {
         let text = w.read(draft).map(|t| t[c].clone()).unwrap_or_else(|| rule.text(c));
-        if c == 1 {
-            return (if text.is_empty() { text } else { format!("@{text}").into() }, None);
-        }
-        let spans: Vec<(std::ops::Range<usize>, u32)> = if c >= 2 { tokens(&text).into_iter().map(|t| (t, ACCENT)).collect() } else { Vec::new() };
-        (text, (!spans.is_empty()).then(|| spans.into()))
+        let (text, spans) = if c == 1 {
+            (if text.is_empty() { text } else { format!("@{text}").into() }, None)
+        } else {
+            let spans: Vec<(std::ops::Range<usize>, u32)> = if c >= 2 { tokens(&text).into_iter().map(|t| (t, ACCENT)).collect() } else { Vec::new() };
+            (text, (!spans.is_empty()).then(|| spans.into()))
+        };
+        w.untrack(|w| {
+            w.set_rich_text(label, text, spans);
+            let mut n = need.get();
+            n[c] = lince_content::layout::nat_w(w, label);
+            need.set(n);
+            report(w, &k1, key, Some(n));
+        });
     });
     if c >= 2 {
         // Pointing at a field shows its readings (K45, K48); they stop with the cell's text.
@@ -960,12 +1212,13 @@ fn cell_text(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize, dra
     }
 }
 
-/// A cell's editor (K31–K33): it starts from the rule's open edit and writes what is typed there.
-fn cell_editor(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize) {
+/// A cell's editor (K31–K33): over the cell, as wide as its column, it starts from the rule's open
+/// edit and writes what is typed there.
+fn cell_editor(w: &mut World, inner: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize) {
     let id = r.id;
     let text = w.peek(k.drafts).and_then(|d| d.iter().find(|(x, _)| *x == id).map(|(_, d)| d.texts[c].clone())).unwrap_or_else(|| r.text(c));
     let max = if c < 2 { MAX_NAME_BYTES } else { MAX_FIELD_BYTES };
-    let f = look::input(w, cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(2.0), "Edit", &text, max);
+    let f = editor(w, inner, c, "Edit", &text, max);
     w.set_focus(Some(f));
     if c >= 2 {
         suggest::attach(w, k, f, c - 2, suggest::Target::Edit(id, c - 2));

@@ -272,7 +272,7 @@ mod tests {
         state.set_all(true);
         assert_eq!(docs(&lines(&data, &state)), ["Root", "Child", "apart"], "SV26: what the entry does not reach follows");
         state.toggle("file:///trails/root.lingua");
-        assert_eq!(docs(&lines(&data, &state)), ["Root", "apart", "Child"], "SV26: a toggle closes only that row");
+        assert_eq!(docs(&lines(&data, &state)), ["Root", "apart"], "SV26: a toggle closes only that row (Child is under it)");
         state.set_all(false);
         assert_eq!(docs(&lines(&data, &state)), ["Root"]);
     }

@@ -354,7 +354,7 @@ mod tests {
         });
         let r = rows(&data);
         assert_eq!(r[0], Row::Refresh, "SV66");
-        assert!(matches!(&r[1], Row::Resource { label, .. } if &**label == "on-sand.pdf · application/pdf"), "{:?}", r[1]);
+        assert!(matches!(&r[1], Row::Resource { label, .. } if &**label == "on sand.pdf · application/pdf"), "{:?}", r[1]);
         assert_eq!(r[2], Row::Offline(REFERENCED.into()), "SV68");
         assert_eq!(r[3], Row::Keep { label: KEEP.into(), representation: None }, "SV67");
         assert_eq!(r[4], Row::LocalCopy);

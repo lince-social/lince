@@ -359,19 +359,22 @@ pub fn calendar(w: &mut World, root: NodeIdx, def: &CalendarDef, st: Rc<State>, 
         });
     });
     let cal = Rc::new(Cal { st, env, sub, cells, date_selected: w.rt.event_name(DATE_SELECTED), open_record: w.rt.event_name(crate::assertions::view::OPEN_RECORD), scope: w.current_scope() });
-    // The product's calendar: on the panel background, 8 px padding, square; its rows 4 px apart.
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(4.0).clip(), Visual { fill: kit::BACKGROUND, ..Visual::NONE });
+    // The product's calendar: on the panel background, 8 px padding, square; its rows 4 px apart
+    // (each row after the first keeps its 4 px above it, so a row that is not there takes none).
+    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).clip(), Visual { fill: kit::BACKGROUND, ..Visual::NONE });
     header(w, col, &cal);
-    period_row(w, col, &cal);
+    let period = period_row(w, col, &cal);
+    w.set_layout(period, below(button_row_layout()));
     let c = cal.clone();
     // The error line only while there is one, as the product's.
     let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
     let error = w.memo(move |w| w.get(c.st.error));
     w.effect(move |w| {
-        if w.read(error).is_empty() {
-            return;
+        let shown = !w.read(error).is_empty();
+        w.untrack(|w| w.set_layout(slot, if shown { below(LayoutStyle::column().w(Sizing::Fill(1.0))) } else { LayoutStyle::column().w(Sizing::Fill(1.0)) }));
+        if shown {
+            kit::value_label(w, slot, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "error", move |w| w.read(error));
         }
-        kit::value_label(w, slot, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "error", move |w| w.read(error));
     });
     body(w, col, &cal);
 }
@@ -401,7 +404,16 @@ pub(crate) fn button_layout(l: LayoutStyle) -> LayoutStyle {
 
 /// A row of the calendar's buttons, 4 px apart, centred.
 pub(crate) fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(4.0, 0.0).align(Align::Start, Align::Centre), Visual::NONE)
+    w.node(parent, NodeKind::Box, button_row_layout(), Visual::NONE)
+}
+
+fn button_row_layout() -> LayoutStyle {
+    LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(4.0, 0.0).align(Align::Start, Align::Centre)
+}
+
+/// `l` 4 px below the row before it: the calendar's rows' gap, kept by the row that follows.
+fn below(l: LayoutStyle) -> LayoutStyle {
+    LayoutStyle { padding: [l.padding[0], l.padding[1] + 4.0, l.padding[2], l.padding[3]], ..l }
 }
 
 /// "‹ {year} › ‹ {month} › ×" (C2, C36, C37, C39, C40, C73).
@@ -439,7 +451,7 @@ fn toggle(w: &mut World, cal: &Cal, to: Chooser) {
 }
 
 /// "Start: …", "End: …", "×", "Protein", the zone (C4, C44–C46, C49, C54).
-fn period_row(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) {
+fn period_row(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) -> NodeIdx {
     let row = button_row(w, col);
     for (end, label, name) in [(false, "Start", "Select Start date"), (true, "End", "Select End date")] {
         let c = cal.clone();
@@ -470,6 +482,7 @@ fn period_row(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) {
     let c = cal.clone();
     let c2 = cal.clone();
     named_button(w, row, move |w| w.get(c.st.zone), "Choose the timezone for projected dates", move |w| toggle(w, &c2, Chooser::Zone));
+    row
 }
 
 /// A day click (C45, C47): sets the chosen end, refused when it would cross the other end; each
@@ -495,7 +508,7 @@ fn select_day(w: &mut World, cal: &Cal, d: i32) {
 
 /// The weekdays, the grid and the footer, or the open chooser in their place (C11).
 fn body(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) {
-    let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let slot = w.node(col, NodeKind::Box, below(LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0)), Visual::NONE);
     w.semantics(slot, Semantics { role: Role::Group, name: Some("Month".into()), ..Default::default() });
     // The wheel moves by months (C38): one step one month, fine steps add up, at most 12.
     let c = cal.clone();
@@ -602,6 +615,19 @@ fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
 /// "{state} · {N} Records · {zone}" with an Area linked (C9, C22, C23); "Protein Area
 /// unavailable" when the linked Area is gone (C10); nothing without an Area (C56).
 fn footer(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>) {
+    // The footer's line only while an Area is linked, as the product's (no empty line under the
+    // grid).
+    let c = cal.clone();
+    let linked = w.memo(move |w| w.get(c.st.area).is_some());
+    let cal = cal.clone();
+    w.effect(move |w| {
+        if w.read(linked) {
+            footer_line(w, slot, &cal);
+        }
+    });
+}
+
+fn footer_line(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>) {
     let c = cal.clone();
     kit::status(w, slot, move |w| {
         let Some(area) = w.get(c.st.area) else { return Arc::from("") };

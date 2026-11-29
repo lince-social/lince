@@ -86,7 +86,7 @@ fn a_month_of_42_cells_with_todays_mark_and_the_header() {
     assert_eq!(d.readable(today).verdict, Ok(()));
     // C56: no Area, no query, no footer.
     assert!(!d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: SUB, .. })));
-    d.wait(Wait::Value(Role::Label, "status".into(), String::new()), 3).unwrap();
+    d.wait(Wait::Absent(Role::Label, "status".into()), 3).unwrap();
     // C7 changed: the Program's day moving moves the mark.
     b.set_today(d.w(), nov(25));
     d.pump();
@@ -116,7 +116,8 @@ fn records_sit_on_their_days_and_a_date_change_moves_one_entry() {
     let call = d.find(Role::Button, "Call").unwrap();
     let eleventh = d.node_rect(d.find(Role::List, "Entries of 2026-11-11").unwrap()).unwrap();
     let r = d.node_rect(call).unwrap();
-    assert!(r[0] >= eleventh[0] && r[0] < eleventh[0] + eleventh[2] && r[1] >= eleventh[1], "Call is in the 11th's cell");
+    // Within a pixel: a row's box is at whole pixels, its cell's at fractions of the grid.
+    assert!(r[0] + 1.0 >= eleventh[0] && r[0] < eleventh[0] + eleventh[2] && r[1] + 1.0 >= eleventh[1], "Call is in the 11th's cell: {r:?} in {eleventh:?}");
     assert!(runs <= 10, "a date change ran {runs} computations: the day map, the two cells' entries, and their rows");
 }
 
@@ -241,7 +242,7 @@ fn a_refused_zone_returns_to_the_last_one_and_the_area_can_be_unlinked() {
     // C54, C56: "None" unlinks: no footer; choosing the Area links it again.
     d.click(Role::Button, "Choose a Protein Spawn Area").unwrap();
     d.click(Role::Button, "Disconnect Protein Area").unwrap();
-    d.wait(Wait::Value(Role::Label, "status".into(), String::new()), 3).unwrap();
+    d.wait(Wait::Absent(Role::Label, "status".into()), 3).unwrap();
     d.click(Role::Button, "Choose a Protein Spawn Area").unwrap();
     d.click(Role::Button, "Tasks").unwrap();
     d.wait(Wait::Value(Role::Label, "status".into(), "Connecting · 0 Records · UTC".into()), 3).unwrap();

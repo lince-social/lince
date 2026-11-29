@@ -1,0 +1,47 @@
+# Parity capture (.agents/parity-plan.md): the Space Castles' frames in the themes where a Sand's
+# frame and a Castle's differ (Comfy Pink and Moss): the panel Sands (Configuration, Visibility,
+# Freedoom) take the Sand's background, border and roundness; Demeter and the Drawing Sand keep
+# their own panel background, square.
+# Run: .agents/parity/capture-new.sh spaces-themes     -> .agents/parity/new/spaces-themes/<state>.png
+case spaces-themes
+tags parity
+output 1920x1080
+timeout 60
+continue
+
+camera 39400 39700
+place "Configuration"
+wait for group "Configuration"
+camera 40000 39700
+place "Visibility"
+wait for group "Visibility"
+camera 40600 39700
+place "Freedoom"
+wait for group "Freedoom"
+camera 39700 40400
+place "Demeter Castle"
+wait for group "Demeter Castle"
+camera 40400 40400
+place "Drawing Sand"
+wait for group "Drawing Sand"
+camera 40000 40000 zoom 0.5
+settle 3
+snapshot "01-lince-dark"
+
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for combo "Theme"
+choose combo "Theme" "Comfy Pink"
+click button "Done editing"
+settle 3
+snapshot "02-comfy-pink"
+
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for combo "Theme"
+choose combo "Theme" "Moss"
+click button "Done editing"
+settle 3
+snapshot "03-moss"

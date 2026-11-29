@@ -118,11 +118,6 @@ impl Canvas{
             })));
             w.hit_dirty.insert(p.item);
             p.outputs(w,body);p.render(w);
-            let status=p.status;
-            let n=w.bound_label(body,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(crate::parts::CAPTION,look::INK),move|w|{
-                let s=w.get(status);if s.is_empty(){"Draw on the white surface. Native copies keep editable strokes.".into()}else{s}
-            });
-            w.semantics(n,Semantics{role:Role::Label,name:Some("Drawing".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
             let c=p.clone();w.on_cleanup(move|w|{c.active.set(false);c.export.take();if let Some(id)=c.paint.take(){w.cancel_job(id);}});
         })
     }
@@ -150,6 +145,12 @@ impl Canvas{
                 p.export.set(Some(kind));w.pick_file(p.item,FileMode::Create,FileScope::File,false);
             });
         }
+        // The status, then the descriptions to choose from (they showed under it).
+        let status=self.status;
+        let n=w.bound_label(body,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(crate::parts::CAPTION,look::INK),move|w|{
+            let s=w.get(status);if s.is_empty(){"Draw on the white surface. Native copies keep editable strokes.".into()}else{s}
+        });
+        w.semantics(n,Semantics{role:Role::Label,name:Some("Drawing".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
         let picker=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),Visual::NONE);
         if let Some(reg)=w.ext::<Registry>(){reg.destinations(w,row,picker,self.clone());}
         for (name,kind) in [("native",Format::Drawing),("PNG",Format::Png),("WebP",Format::Webp)]{

@@ -93,6 +93,8 @@ pub(crate) const WINDOW_APP: &str = "window.app-id";
 pub(crate) const WINDOW_IDENTITY: &str = "window.identity";
 /// A Record view in its Fiote arrangement (the Fiote Castle, RV70).
 pub(crate) const FIOTE: &str = "record.fiote";
+/// The presentation a Record view shows (RV69), as `present::Presented::to_text` writes it.
+const PRESENTED: &str = "record.presentation";
 
 /// The installed Record tools, in Content's World.
 pub struct Installed {
@@ -738,7 +740,14 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
                 s.push((Text::from(WINDOW_IDENTITY), Value::Text(Text::from(&*d.identity))));
             }
         }
-        Kind::RecordView(d) if d.delete => s.push((Text::from(DELETE), Value::Bool(true))),
+        Kind::RecordView(d) if d.delete || d.presentation.is_some() => {
+            if d.delete {
+                s.push((Text::from(DELETE), Value::Bool(true)));
+            }
+            if let Some(p) = &d.presentation {
+                s.push((Text::from(PRESENTED), Value::Text(Text::from(p.to_text().as_str()))));
+            }
+        }
         // A castle whose form is the Command form (RC2).
         Kind::Castle(d) if d.mode == create::Mode::Command => s.push((Text::from(CASTLE_COMMAND), Value::Bool(true))),
         Kind::Extensions(ExtensionsDef { schema, scope, .. }) => {
@@ -793,7 +802,8 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         RECORD_VIEW => {
             let Some((record, _)) = record else { return false };
             let arrangement = if flag(settings, FIOTE) { view::Arrangement::Fiote } else { view::Arrangement::Full };
-            Kind::RecordView(ViewDef { delete: flag(settings, DELETE), arrangement, ..ViewDef::new(record, w.own_sub()) })
+            let presentation = text(settings, PRESENTED).and_then(|t| lince_tools_records::present::Presented::from_text(t));
+            Kind::RecordView(ViewDef { delete: flag(settings, DELETE), arrangement, presentation, ..ViewDef::new(record, w.own_sub()) })
         }
         EXTENSIONS | DROPDOWN => {
             // A Dropdown Sand is the editor narrowed to one choice field (RX69).

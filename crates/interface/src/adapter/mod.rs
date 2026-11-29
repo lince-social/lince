@@ -199,6 +199,20 @@ fn lock(m: &Mutex<Interner>) -> MutexGuard<'_, Interner> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The saved Protein `reference` names by its slug or uid, as JSON, as the Cell's
+/// `SubscribeSaved` loads it; `None` for a query that is a Protein's JSON (or empty).
+async fn saved_protein(engine: &engine::Engine, reference: &str) -> Option<Result<Arc<str>, String>> {
+    let reference = reference.trim();
+    if reference.is_empty() || reference.starts_with('{') {
+        return None;
+    }
+    Some(async {
+        let record = store::records::resolve(&engine.store.pool, reference).await.map_err(|e| e.to_string())?.ok_or_else(|| format!("no saved protein {reference}"))?;
+        let ast = store::records::get_extension(&engine.store.pool, &record.uid, "lince.protein").await.map_err(|e| e.to_string())?.ok_or_else(|| format!("{reference} has no protein AST"))?;
+        Ok(Arc::from(ast.to_string()))
+    }.await)
+}
+
 /// The program's end of the adapter.
 #[derive(Debug, Clone)]
 pub struct AdapterLink {
@@ -588,6 +602,17 @@ impl Adapter {
                 let query = files::catalogue(&query).unwrap_or(query);
                 // The Todo's focus queue: the old Todo's `protein::focus_queue("before")`.
                 let query = if &*query == lince_components::todo::FOCUS_QUEUE { serde_json::to_string(&protein::focus_queue("before")).map_or(query, Into::into) } else { query };
+                // A saved Protein named by its slug or uid (the old Todo's `SubscribeSaved`): a
+                // query that is not a Protein's JSON.
+                let query = match saved_protein(&self.runtime.engine, &query).await {
+                    Some(Ok(saved)) => saved,
+                    Some(Err(reason)) => {
+                        count(&self.stats.closed, 1);
+                        self.emit(Body::Closed { sub, reason: reason.into() });
+                        return;
+                    }
+                    None => query,
+                };
                 let (protein, arrange) = match translate::split_arrange(&query) {
                     Ok(p) => p,
                     Err(e) => {

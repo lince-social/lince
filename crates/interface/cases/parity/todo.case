@@ -46,3 +46,11 @@ settle 2
 click group "Todo"
 settle
 snapshot "07-clicked-centre"
+# 09: a saved Protein typed by its slug (the old `SubscribeSaved`): one the Cell does not have
+# is answered "no saved protein …", not "the query could not be read".
+click field "Saved Protein name, slug or uid (blank uses the focus queue)"
+type "groceries"
+click button "Use Protein"
+wait for label "status" value "no saved protein groceries"
+settle
+snapshot "09-saved-protein-unknown"

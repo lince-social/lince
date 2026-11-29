@@ -466,11 +466,20 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         let Some((text, caret)) = w.field_value(input) else { return };
         w.untrack(|w| follow(w, &s, &text, caret));
     });
-    // The suggestions, then the notice line (E8).
+    // The suggestions, then the notice line (E8), each there only while it shows something, as
+    // the product's (hidden, they took no room). They are the column's last rows.
     suggestions(w, col, st);
     let s = st.clone();
-    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| w.get(s.notice));
-    w.semantics(note, Semantics { role: Role::Label, name: Some("notice".into()), ..Default::default() });
+    let shown = w.memo(move |w| !w.get(s.notice).is_empty());
+    let s = st.clone();
+    w.effect(move |w| {
+        if !w.read(shown) {
+            return;
+        }
+        let s = s.clone();
+        let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| w.get(s.notice));
+        w.semantics(note, Semantics { role: Role::Label, name: Some("notice".into()), ..Default::default() });
+    });
 }
 
 /// One chip (E9, E13, E14), as the product's: its 16 px text and, for a confirmed assertion or a
@@ -862,18 +871,27 @@ fn completion_key(w: &mut World, st: &Rc<State>, _n: NodeIdx, ks: u32, mods: Mod
 /// least 28 px tall, 4 px padding, a 14 px label, the highlighted one on the accent; at most
 /// 220 px tall, scrolling. A click takes any.
 fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
-    let slot = w.node(col, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, Visual::NONE);
+    // The list exists while there are suggestions (it keeps its scroll while they change).
+    let s = st.clone();
+    let any = w.memo(move |w| !options(w, &s).is_empty());
     let s = st.clone();
     w.effect(move |w| {
-        let opts = options(w, &s);
-        let hl = w.get(s.highlight) as usize;
-        for (i, (label, _)) in opts.into_iter().enumerate() {
-            let s2 = s.clone();
-            let fill = if i == hl { kit::ACCENT } else { 0 };
-            let b = w.node(slot, NodeKind::Box, LayoutStyle { min: [0.0, 28.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0) }, Visual { fill, ..kit::button_visual() });
-            w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &label);
-            lince_controls::look::make_button(w, b, Some(label.clone()), move |w| take(w, &s2, i));
+        if !w.read(any) {
+            return;
         }
+        let slot = w.node(col, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, Visual::NONE);
+        let s = s.clone();
+        w.effect(move |w| {
+            let opts = options(w, &s);
+            let hl = w.get(s.highlight) as usize;
+            for (i, (label, _)) in opts.into_iter().enumerate() {
+                let s2 = s.clone();
+                let fill = if i == hl { kit::ACCENT } else { 0 };
+                let b = w.node(slot, NodeKind::Box, LayoutStyle { min: [0.0, 28.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0) }, Visual { fill, ..kit::button_visual() });
+                w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &label);
+                lince_controls::look::make_button(w, b, Some(label.clone()), move |w| take(w, &s2, i));
+            }
+        });
     });
 }
 

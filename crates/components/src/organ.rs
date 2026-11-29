@@ -206,8 +206,10 @@ pub fn asks_for(permissions: &str) -> String {
 /// A contact's packages: the catalogue, each with Show; the package shown, with what it asks for,
 /// its licences and credits, and Receive once that has been shown.
 fn packages(w: &mut World, item: ItemId, col: NodeIdx, organ: &Rc<Organ>) {
-    let heading = w.label(col, LayoutStyle::default(), text(15.0, INK), "A contact's packages");
+    // The old "Public Sands and Castles" section, first in the library.
+    let heading = w.label(col, LayoutStyle::default(), text(18.0, INK), "Public Sands and Castles");
     w.semantics(heading, Semantics { role: Role::Label, name: Some("packages".into()), ..Default::default() });
+    w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), "Choose an Organ contact to browse its published packages. Saved and received packages start private. Receiving preserves a package in your library; adding it to the canvas is a separate action.");
     let psub = w.own_sub();
     let fields: Vec<_> = PACKAGE_FIELDS.iter().filter_map(|f| w.schema.id(f)).collect();
     w.open_query(item, psub, Arc::from(PACKAGES), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
@@ -275,8 +277,12 @@ fn button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&m
     crate::parts::named_button(w, parent, label, name, f)
 }
 
-/// The library: the Organ's components, each with Inspect, Add to the canvas and Delete; what an
-/// inspected one is; what happened last.
+/// The library, in the old order (`custom_castle/library/ui.rs` and `packages.rs` at `51684cbe`):
+/// "Public Sands and Castles" (a contact's packages, each shown before it is received), then
+/// "Organ components" — "Library: Local Organ", what happened last, each component as an old
+/// panel button ("Selected: …" once chosen; choosing one inspects it), "No components in this
+/// Organ." while there is none, and the row "Add independent local copy", "Delete component" for
+/// the chosen one; what the chosen one is.
 pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let sub = def.sub;
@@ -285,57 +291,13 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         let (head, body) = (w.schema.id("head"), w.schema.id("body"));
         // The old panel Sand's frame: the Sand's look, padded 10, 8 between its parts.
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).gap(crate::parts::GAP).clip(), crate::look::card_visual());
-        let title = w.label(col, LayoutStyle::default(), text(16.0, INK), "Organ components");
-        w.semantics(title, Semantics { role: Role::Label, name: Some("Organ components".into()), ..Default::default() });
-        let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-        let o = organ.clone();
-        // Rows made again when the membership changes; names and bodies read from the cells.
-        w.effect(move |w| {
-            let keys = w.sub_keys(sub);
-            if keys.is_empty() {
-                w.label(list, LayoutStyle::default(), text(13.0, MUTED), "No components in this Organ yet.");
-                return;
-            }
-            let records: Vec<RecordId> = w.store.subs.get(&sub).map(|s| keys.iter().filter_map(|k| s.records.get(k).copied()).collect()).unwrap_or_default();
-            for record in records {
-                let r = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-                let name = head.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
-                let label = w.bound_label(r, LayoutStyle::default().w(Sizing::Fill(1.0)), text(13.0, INK), move |w| head.map(|f| w.cell(record, f).display()).unwrap_or_else(|| Arc::from("")));
-                w.semantics(label, Semantics { role: Role::Label, name: Some(name.clone()), ..Default::default() });
-                let o1 = o.clone();
-                button(w, r, "Inspect", &format!("Inspect {name}"), move |w| {
-                    let b = body.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
-                    o1.inspect(w, record, b);
-                });
-                let o2 = o.clone();
-                button(w, r, "Add to the canvas", &format!("Add {name}"), move |w| {
-                    let b = body.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
-                    let n = head.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
-                    o2.add(n.clone(), b);
-                    w.set(o2.status, Some(Arc::from(format!("Adding “{n}” to the canvas"))));
-                });
-                let o3 = o.clone();
-                button(w, r, crate::look::tr(crate::look::Tr::Delete), &format!("Delete {name}"), move |w| o3.delete(w, record));
-            }
-        });
-        // The inspected component.
-        let o = organ.clone();
-        let shown = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), move |w| {
-            Arc::from(match w.get(o.open) {
-                None => String::new(),
-                Some((_, Inspected::Checking)) => "Checking…".to_string(),
-                Some((_, Inspected::Ok { name, parts, origin, bytes })) => {
-                    let from = origin.map(|o| format!(", from {o}")).unwrap_or_default();
-                    format!("“{name}”: {parts} parts, {} KB{from}", bytes.div_ceil(1024))
-                }
-                Some((_, Inspected::Rejected(why))) => format!("This component cannot be shown: {why}"),
-            })
-        });
-        w.semantics(shown, Semantics { role: Role::Label, name: Some("inspected".into()), ..Default::default() });
         packages(w, item, col, &organ);
+        let title = w.label(col, LayoutStyle::default(), text(18.0, INK), "Organ components");
+        w.semantics(title, Semantics { role: Role::Label, name: Some("Organ components".into()), ..Default::default() });
+        w.label(col, LayoutStyle::default(), text(14.0, INK), "Library: Local Organ");
         // What happened last: the newest save or deletion to its receipt, else the status.
         let o = organ.clone();
-        let status = w.bound_label(col, LayoutStyle::default(), text(12.0, MUTED), move |w| {
+        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| {
             if let Some((id, done)) = w.get(o.pending) {
                 match w.receipt(id) {
                     Some(ReceiptState::Pending) | Some(ReceiptState::Journaled) => return Arc::from("Working…"),
@@ -347,6 +309,62 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
             w.get(o.status).unwrap_or_else(|| Arc::from(""))
         });
         w.semantics(status, Semantics { role: Role::Label, live: Some(Live::Polite), ..Default::default() });
+        let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(crate::parts::GAP), Visual::NONE);
+        let o = organ.clone();
+        // Buttons made again when the membership or the choice changes; names and bodies read
+        // from the cells.
+        w.effect(move |w| {
+            let keys = w.sub_keys(sub);
+            let chosen = w.get(o.open).map(|(r, _)| r);
+            if keys.is_empty() {
+                w.label(list, LayoutStyle::default(), text(14.0, INK), "No components in this Organ.");
+                return;
+            }
+            let records: Vec<RecordId> = w.store.subs.get(&sub).map(|s| keys.iter().filter_map(|k| s.records.get(k).copied()).collect()).unwrap_or_default();
+            for record in records {
+                let name = head.map(|f| w.store.peek(record, f).display()).filter(|n| !n.is_empty()).unwrap_or_else(|| Arc::from("Component"));
+                let caption = if chosen == Some(record) { format!("Selected: {name}") } else { name.to_string() };
+                let o1 = o.clone();
+                button(w, list, &caption, &format!("Select {name}"), move |w| {
+                    let b = body.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
+                    o1.inspect(w, record, b);
+                });
+            }
+        });
+        // The chosen component's controls.
+        let controls = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(crate::parts::ROW_GAP[0], crate::parts::ROW_GAP[1]), Visual::NONE);
+        let o = organ.clone();
+        button(w, controls, "Add independent local copy", "Add independent local copy", move |w| {
+            let Some((record, _)) = w.peek(o.open).flatten() else {
+                w.set(o.status, Some(Arc::from("Select a component first")));
+                return;
+            };
+            let b = body.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
+            let n = head.map(|f| w.store.peek(record, f).display()).unwrap_or_else(|| Arc::from(""));
+            o.add(n.clone(), b);
+            w.set(o.status, Some(Arc::from(format!("Adding “{n}” to the canvas"))));
+        });
+        let o = organ.clone();
+        button(w, controls, "Delete component", "Delete component", move |w| {
+            match w.peek(o.open).flatten() {
+                Some((record, _)) => o.delete(w, record),
+                None => w.set(o.status, Some(Arc::from("Select a component first"))),
+            }
+        });
+        // The chosen component.
+        let o = organ.clone();
+        let shown = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| {
+            Arc::from(match w.get(o.open) {
+                None => String::new(),
+                Some((_, Inspected::Checking)) => "Checking…".to_string(),
+                Some((_, Inspected::Ok { name, parts, origin, bytes })) => {
+                    let from = origin.map(|o| format!(", from {o}")).unwrap_or_default();
+                    format!("“{name}”: {parts} parts, {} KB{from}", bytes.div_ceil(1024))
+                }
+                Some((_, Inspected::Rejected(why))) => format!("This component cannot be shown: {why}"),
+            })
+        });
+        w.semantics(shown, Semantics { role: Role::Label, name: Some("inspected".into()), ..Default::default() });
     })
 }
 

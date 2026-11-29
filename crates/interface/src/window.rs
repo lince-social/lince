@@ -1627,6 +1627,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
                     let _ = plan.apply(crate::priority::Class::Lowered);
                 }
             });
+            c.w.set(tools.castles.directory, Some(Arc::from(castles_dir.join(crate::castles::DIR).display().to_string())));
             let worker = crate::castles::Worker::spawn(crate::castles::Library::new(&castles_dir), crate::castles::journal_reader(reader), adder.clone(), c.w.poster(), 0, Arc::new(crate::store::declare), lower).map_err(|e| e.to_string())?;
             let resolver = adder.clone();
             crate::castles::drain(&mut c.w, tools.castles.clone(), worker, std::rc::Rc::new(move |items: Vec<u32>, then: crate::adding::Pids| {

@@ -31,7 +31,7 @@ fn setup() -> (StageDouble, Tools) {
 fn the_library_lists_adds_deletes_and_saves_the_selection() {
     let (mut d, tools) = setup();
     assert_eq!(tools.castles.take_ops(), vec![CastleOp::Refresh], "the list is asked for once");
-    d.wait(lince_content::harness::Wait::Visible(Role::Label, "No Castles saved yet.".into()), 4).ok();
+    d.wait(lince_content::harness::Wait::Visible(Role::Label, "No custom Castles saved yet.".into()), 4).ok();
     // The Program's answer, posted from its own thread.
     let poster = d.c.w.poster();
     std::thread::spawn(move || {
@@ -45,14 +45,14 @@ fn the_library_lists_adds_deletes_and_saves_the_selection() {
     d.click(Role::Button, "Delete Desk").expect("the Desk's Delete");
     assert_eq!(tools.castles.take_ops(), vec![CastleOp::Add { file: "room.castle".into() }, CastleOp::Delete { file: "desk.castle".into() }]);
     // Saving: nothing selected yet, then a selection and a name.
-    d.click(Role::Button, "Save the selection").expect("the save button");
+    d.click(Role::Button, "Save selected group as a custom Castle").expect("the save button");
     assert!(tools.castles.take_ops().is_empty(), "no name, no selection: nothing asked");
     d.send(UiEvent::Selection { items: vec![5, 6, 7], windows: vec![] });
     d.pump();
-    d.click(Role::TextInput, "Castle name").expect("the name field");
+    d.click(Role::TextInput, "Custom Castle name").expect("the name field");
     d.text("Study");
     d.pump();
-    d.click(Role::Button, "Save the selection").expect("the save button");
+    d.click(Role::Button, "Save selected group as a custom Castle").expect("the save button");
     assert_eq!(tools.castles.take_ops(), vec![CastleOp::Save { name: "Study".into(), items: vec![5, 6, 7] }]);
     // The Program's answer is the status line.
     let poster = d.c.w.poster();

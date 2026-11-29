@@ -34,17 +34,17 @@ fn the_organ_lists_inspects_adds_deletes_and_saves() {
     d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 900, rev: 1, total: 1, keys: Arc::from([5u64]), window: 0..1, rows: Arc::from([row]) })) });
     d.pump();
     d.attach();
-    d.click(Role::Button, "Inspect Day counter").expect("inspect");
+    d.click(Role::Button, "Select Day counter").expect("inspect");
     d.pump();
     d.pump();
     d.attach();
     d.wait(Wait::Visible(Role::Label, "inspected".into()), 4).expect("the inspected line");
     let shown = d.c.w.text_of(d.find(Role::Label, "inspected").unwrap()).unwrap_or_default();
     assert!(shown.contains("Day counter") && shown.contains("2 parts"), "{shown}");
-    d.click(Role::Button, "Add Day counter").expect("add");
+    d.click(Role::Button, "Add independent local copy").expect("add");
     assert_eq!(tools.organ.take_ops(), vec![OrganOp::Add { name: "Day counter".into(), body: COUNTER.into() }]);
     d.w().store.out.clear();
-    d.click(Role::Button, "Delete Day counter").expect("delete");
+    d.click(Role::Button, "Delete component").expect("delete");
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Delete { record: 77, .. })));
     // Saving checks the document first, then asks with the allowlisted action.
     assert!(tools.organ.save(d.w(), "Broken", "{not json").is_err());

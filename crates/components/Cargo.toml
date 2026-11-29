@@ -10,6 +10,8 @@ description = "The built-in tools of the interface, on the content core."
 
 [dependencies]
 lince-content = { path = "../content" }
+# The old icons and icon buttons, and tooltips (the Custom heading's info, refresh and save).
+lince-controls = { path = "../controls" }
 # Parts of other tools hosted in the Record card (the assertion editor), looked up with
 # `World::ext` (the Program installs them; P-74).
 lince-tool-hosts = { path = "../tool-hosts" }

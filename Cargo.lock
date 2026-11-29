@@ -8469,6 +8469,7 @@ version = "0.1.0"
 dependencies = [
  "image 0.25.10",
  "lince-content",
+ "lince-controls",
  "lince-dynamics",
  "lince-stage",
  "lince-tool-hosts",

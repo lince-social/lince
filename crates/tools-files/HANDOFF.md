@@ -2,7 +2,7 @@
 
 The file tools on the content core (the Files workstream, round 1, 28 November): the file explorer, the Operation Sand, the Command Castle, the document viewer, and what a drop becomes. What each does is `PARITY.md`. Built by `crates/components/PORTING.md`; the crate depends on `lince-content` and `lince-controls` only.
 
-**Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`: this crate on the shared tree; `lince-next` with these tools from a clean snapshot of the commit, because the shared tree did not compile while it was written). The tests beside the code were never run. Run them first.
+**Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`: this crate on the shared tree; `lince-interface` with these tools from a clean snapshot of the commit, because the shared tree did not compile while it was written). The tests beside the code were never run. Run them first.
 
 ## State
 
@@ -16,9 +16,9 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 | --- | --- |
 | The tools | `src/explorer.rs`, `src/operation.rs`, `src/command.rs`, `src/document.rs`, `src/drop.rs`; installed by `Files::install`, built by `Files::builder(Kind)` (`src/lib.rs`) |
 | The contract with the Program | `src/runs.rs`: `FilesRun` (a run's spec as JSON), the reply types, `place` (a grant's source and a path inside it), `Mailbox` (what a following run says), `doc::tile_source` (a document strip as a picture source) |
-| The Program's side | `crates/next/src/files.rs`: kinds `files.explorer`, `files.operation`, `files.command`, `files.document`; their saved settings; `open-file` and `place-dropped` placed; drops heard; the Operation's commands |
-| The adapter | `crates/next/src/adapter/files.rs`: `Adapter::files_run` (every `FilesRun`), `files_fetch` (a document strip as a PNG), `catalogue` (the Operation's query) |
-| Hunks in shared files | `crates/next/src/adapter/mod.rs` (`mod files`; a branch in the `Run`, `Fetch` and `Subscribe` arms), `store.rs` (four `KINDS`, one `TOOLS` line), `window.rs` (the install line), `main.rs`, `programs.rs` and `adding.rs` (a canvas drop handed to Content), `crates/next/Cargo.toml` (`lince-tools-files`, `lince-editor`, `lince-document`, `image`), the root `Cargo.toml` and `Cargo.lock` |
+| The Program's side | `crates/interface/src/files.rs`: kinds `files.explorer`, `files.operation`, `files.command`, `files.document`; their saved settings; `open-file` and `place-dropped` placed; drops heard; the Operation's commands |
+| The adapter | `crates/interface/src/adapter/files.rs`: `Adapter::files_run` (every `FilesRun`), `files_fetch` (a document strip as a PNG), `catalogue` (the Operation's query) |
+| Hunks in shared files | `crates/interface/src/adapter/mod.rs` (`mod files`; a branch in the `Run`, `Fetch` and `Subscribe` arms), `store.rs` (four `KINDS`, one `TOOLS` line), `window.rs` (the install line), `main.rs`, `programs.rs` and `adding.rs` (a canvas drop handed to Content), `crates/interface/Cargo.toml` (`lince-tools-files`, `lince-editor`, `lince-document`, `image`), the root `Cargo.toml` and `Cargo.lock` |
 
 ## How it works
 
@@ -31,17 +31,17 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 
 ## Not done, in the order to take it
 
-1. **Run the tests** of this crate, of `crates/next/src/files.rs` and of `crates/next/src/adapter/files.rs` (two of the adapter's use a temporary folder).
-2. **Try each tool once in `lince-next`.** Most likely to need a correction, because they could not be seen: the grid's cells per row and the list rebuilt on a resize (`explorer::list_host`); the Operation Sand's height following its suggestions; the document viewer's sideways scroll at a zoom above 1 (a list inside a box that scrolls on x) and where a document reopens (`document::Store::strip` reads the list's live rows); the terminal view of a run's output inside the scrolling history.
+1. **Run the tests** of this crate, of `crates/interface/src/files.rs` and of `crates/interface/src/adapter/files.rs` (two of the adapter's use a temporary folder).
+2. **Try each tool once in `lince-interface`.** Most likely to need a correction, because they could not be seen: the grid's cells per row and the list rebuilt on a resize (`explorer::list_host`); the Operation Sand's height following its suggestions; the document viewer's sideways scroll at a zoom above 1 (a list inside a box that scrolls on x) and where a document reopens (`document::Store::strip` reads the list's live rows); the terminal view of a run's output inside the scrolling history.
 3. **`file-moved`** (the explorer sends it after a rename or a move) has no listener: an editor showing the old place should follow it (`DocStore` has no re-key yet; the editor is `crates/tools-ide`'s now).
 4. **An item's place at a drop**: done by the Sands workstream (28 November) — what a drop places goes where it was dropped (`PlaceDropped::at`, `store::add_at`; `crates/tools-sands/HANDOFF.md`, "A drop's point").
-5. **Pictures, links and 3D models dropped**: done by the Sands workstream — the chooser offers the Image Sand, the Link Sand and the 3D model when the Program installed `lince_tool_hosts::DroppedSands` and `DroppedModels`, and shows a dropped picture's preview; `crates/next/src/sands.rs` places them (it hears `place-dropped` beside `files.rs`). Dropped text is the Sands' Editable text Sand now, no longer a composition.
+5. **Pictures, links and 3D models dropped**: done by the Sands workstream — the chooser offers the Image Sand, the Link Sand and the 3D model when the Program installed `lince_tool_hosts::DroppedSands` and `DroppedModels`, and shows a dropped picture's preview; `crates/interface/src/sands.rs` places them (it hears `place-dropped` beside `files.rs`). Dropped text is the Sands' Editable text Sand now, no longer a composition.
 
 ## A run's saved output read back (chunk 5e, `terminal/run_view.rs`; written only, never compiled or run)
 
 - `FilesRun::CommandOutput`'s partial result is now an `OutputView` (`runs.rs`): the screen and a `Playback`
   the tool asks through (`Ask::{Start, Next, Follow}`), the reverse of a `Mailbox`. The adapter's reader
-  (`crates/next/src/adapter/files.rs`, `Commands::output`) starts following, reads one journal page per
+  (`crates/interface/src/adapter/files.rs`, `Commands::output`) starts following, reads one journal page per
   "From start" or "Next output", everything on "Follow latest", and says how the reading stands in its
   progress note (`OUTPUT_LOADING`, `OUTPUT_FOLLOWING`, `OUTPUT_PAUSED`, `OUTPUT_END`). It no longer ends by
   itself when a finished run was read whole: it goes when the output is closed (`forget_run`).
@@ -63,4 +63,4 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-files CARGO_BUI
   .agents/reports/interface-architecture/tools/cargo-guarded.sh files check -p lince-tools-files --tests
 ```
 
-and the same with `-p lince-next` (it builds into `target/next-backend`, 07 §3).
+and the same with `-p lince-interface` (it builds into `target/next-backend`, 07 §3).

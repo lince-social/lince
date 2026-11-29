@@ -1,6 +1,6 @@
 # Handoff: `lince-tools-records`
 
-The Record tools of the new interface core — the full Record view with its extensions, Record creation,
+The Record tools of the interface core — the full Record view with its extensions, Record creation,
 the relation and Protein castles, the description editor, the source view, information, inspection and
 the influence report — built on `lince-content` only (`05x`), by `crates/components/PORTING.md`. Part of
 package G (the switch): each old module in `crates/interface/src/native/` is rebuilt natively against its
@@ -23,7 +23,7 @@ This round also owned `crates/components/src/protein.rs` (the Protein Area).
   the edit panel's Areas tab.
 - **A card's actions** (`protein::card_actions`): "Open Record"; on Record cards "Simulate",
   "WGSL effect…", "Extensions…"; date pickers; "Delete this Record".
-- **The Program** (`crates/next/src/records.rs`): `area_section` (the key), `follow_area` (saves
+- **The Program** (`crates/interface/src/records.rs`): `area_section` (the key), `follow_area` (saves
   `area.protein` and `area.presentation` as the definition changes), `declare_drawn_protein`
   (called first in `store::declare_in`'s Area arm), `keep_area_today` (local midnight),
   `save_owner_query` (a drawn Area's filter takes the query its editor ran). `tools::protein_def_of`
@@ -38,7 +38,7 @@ This round also owned `crates/components/src/protein.rs` (the Protein Area).
 
 **First things to look at when it is compiled** (written against the code read, never checked):
 `components/src/protein.rs` (`Areas`, `bind`, `run`), `components/src/protein/panel.rs`, the new
-functions of `next/src/records.rs`. Tests written, never run: `components::protein::tests` (3).
+functions of `interface/src/records.rs`. Tests written, never run: `components::protein::tests` (3).
 Existing tests that may now differ: a match-only Area shows its controls too; a card is 24 px
 taller (its actions' row); a template card's delete is a button of that row.
 
@@ -53,14 +53,14 @@ see `crates/tools-boards/HANDOFF.md`, "Chunk 5e's Records lines", and its DECISI
 
 **Commits of the round:** ab897c34 (the Protein Area), 6b31a570 (the creation form), 7b504318
 (takes back another workstream's `window_properties` lines that 6b31a570 carried: it took
-`crates/next/src/records.rs` whole), 3a8110aa (the Boards lines). **Other workstreams now edit
-`crates/next/src/records.rs`, `src/protein.rs`, `src/view.rs`, `src/body.rs` and
+`crates/interface/src/records.rs` whole), 3a8110aa (the Boards lines). **Other workstreams now edit
+`crates/interface/src/records.rs`, `src/protein.rs`, `src/view.rs`, `src/body.rs` and
 `src/description.rs`:** read `git diff -U0` of every path before committing it whole, or use
 `--hunks`. Every chunk 5e line of Records is ticked.
 
 ## Round 6 (28 November, code only — nothing of rounds 4 to 6 was run)
 
-Built and wired into lince-next (`DECISIONS.md` RE-64 to RE-68):
+Built and wired into lince-interface (`DECISIONS.md` RE-64 to RE-68):
 
 - **Extension columns** (`src/columns.rs`; RX3, RX4, RX70–RX72): "Add extension column…" on a
   Protein Area (the third of `rules::area_controls`) opens a panel of every schema's fields; a
@@ -84,16 +84,16 @@ Built and wired into lince-next (`DECISIONS.md` RE-64 to RE-68):
 
 Tests written, never run: `columns::tests` (2), `window::tests` (1), Content's
 `columns::tests` (1) and `text::tests::a_point_finds_the_byte_drawn_there`, one more block of
-`crates/next/src/records.rs`'s second test.
+`crates/interface/src/records.rs`'s second test.
 
 Committed as c88a16a3 (one commit: the Program-side hunks of the parts interleave). How it was
 checked: `cargo check --tests` of `lince-content`, `lince-components`, `lince-tool-hosts` and
-`lince-tools-records` (and its example) on the shared tree; `lince-next --tests` from a clean
+`lince-tools-records` (and its example) on the shared tree; `lince-interface --tests` from a clean
 snapshot of HEAD with the commit's files laid over (`scripts/snapshot.sh HEAD --over <DRY dir>`),
 which passed, and again from a clean snapshot of c88a16a3 itself after the commit (passes).
 At the first check HEAD's own `lince-stage` did not compile that hour (two constants of
 `crates/wire/src/screen.rs` uncommitted by another workstream, told to `main`): the working
-tree's `screen.rs` was laid over the snapshot for the check only. `crates/next/src/records.rs`
+tree's `screen.rs` was laid over the snapshot for the check only. `crates/interface/src/records.rs`
 and `src/view.rs` hold no other workstream's hunks any more (theirs were committed); still look
 at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks.md`:
 `record_extensions.rs`, `record_extensions/ui.rs`, `full_record.rs`, `full_record/window.rs`,
@@ -139,10 +139,10 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
   **The feed is built** (28 November night; compiled with `cargo check`, never run; ticked):
   - **The one backend method:** `transport::text_replica::TextReplica::cursor_byte(field,
     cursor_base64) -> Option<usize>` — a published Loro cursor's byte in the field's text of
-    now (`get_cursor_pos`, as the old interface asked its `LoroDoc`, then Loro's own
+    now (`get_cursor_pos`, then Loro's own
     conversion to bytes). It reads only. A test beside it, written and never run. Nothing
     else of the backend changed.
-  - **The adapter** (`crates/next/src/adapter/mod.rs`, `text.rs`): its event source now
+  - **The adapter** (`crates/interface/src/adapter/mod.rs`, `text.rs`): its event source now
     hears presence events (`SyncEvents::with_presence`; without it the session never listed
     a cursor), `ServerMessage::CollabCursors` is kept per joined document
     (`text::Doc::cursors`), measured against the replica (`text::marks`) and sent as
@@ -153,15 +153,15 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
     keeps its character and not its byte; only a list that differs is sent. A document left
     or no longer readable clears its marks (`drop_doc`). The name is `person`, else `organ`,
     else none ("Local editor").
-  - **The limits stay where the old code had them:** `engine::presence` keeps 256 cursors a
+  - **The limits stay in the backend:** `engine::presence` keeps 256 cursors a
     Record and lets one go 20 s after it was last published; Content cuts a longer list. The
     Cell forgets a cursor only when asked, so the adapter asks again 20.25 s after the newest
     list that had any (`CURSOR_RECHECK`, `recheck_cursors`), and again while some remain.
   - **Still waiting** (each needs more of the backend or of Content than this line had):
     **this side's own cursor is not announced** (`ClientMessage::CollabPresence` takes Loro
     cursors; `TextReplica` has no method that makes one from a byte, and Content does not
-    tell the adapter its selection), so two new interfaces do not see each other — only
-    editors that announce (the old interface, and any client that sends `CollabPresence`) are
+    tell the adapter its selection), so two interfaces do not see each other — only
+    editors that announce (any client that sends `CollabPresence`) are
     shown. **A document is joined
     when this side first edits it** (as before; at most 32 stay joined), so marks appear in
     the texts edited here in this run, not in one that is only shown. For a few milliseconds
@@ -174,7 +174,7 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
 
 ## Round 5 (28 November, code only — nothing of rounds 4 and 5 was run)
 
-Built and wired into lince-next (`DECISIONS.md` RE-53 to RE-63; `PARITY.md`, "Status after round 5"):
+Built and wired into lince-interface (`DECISIONS.md` RE-53 to RE-63; `PARITY.md`, "Status after round 5"):
 
 - **Relation colour rules at work** (`src/rules.rs`): the editor (`rules::section`) in a window of
   its own (`Kind::Rules`, the kind `records.relation-rules`, opened by an Area's "Configure color
@@ -197,10 +197,10 @@ Tests written, never run: `rules::tests` (3), `body::tests` (3), `diagram::tests
 `markdown::tests` (2 more).
 
 Committed as 36df4875. How it was checked: `cargo check --tests` of `lince-content`,
-`lince-components` and `lince-tools-records` on the shared tree; `lince-next` from a clean
+`lince-components` and `lince-tools-records` on the shared tree; `lince-interface` from a clean
 snapshot of the commit's tree (`scripts/snapshot.sh HEAD --over <dir>`), because the shared tree's
-`lince-next` did not build all afternoon (other workstreams mid-edit). It type-checks there; the
-one error left is HEAD's own (`workspace::keep_settings` unused). **`crates/next/src/records.rs`
+`lince-interface` did not build all afternoon (other workstreams mid-edit). It type-checks there; the
+one error left is HEAD's own (`workspace::keep_settings` unused). **`crates/interface/src/records.rs`
 holds another workstream's two uncommitted hunks** (the sample Cell: `practice::KEY`,
 `cell_source`): never commit that file whole — build it as HEAD plus your edits and commit with
 `SRC=<dir> scripts/commit.sh` (as this round did), or use `--hunks`, which now places a kept
@@ -220,10 +220,10 @@ hunk correctly.
 | The description | DE | **core built** (`src/description.rs`), round 1; round 3: the body cut again only around an edit (RE-27). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…"; the wgsl fence's live preview (`description/shader*`) is a render agent's (`main`, 28 November) |
 | The source view, information, inspection, the influence report | SV, IF, IN, IR | **not this crate's any more** (`main`, 28 November): a new agent builds them in `crates/tools-insight`. Their parity lists stay in `PARITY.md` |
 
-**In lince-next** (round 4: the kind `records.protein-castle` with its store entry and settings — name, slug and query as typed —, the events "edit-query" (one editor per owner), "query-run" (a Protein Area's query saved) and "present-protein" (a Protein Area of the castle's query), the store entry "Relation Castle"; the adapter's Protein run and `SaveProtein`), and from the rounds before, all committed: the tools installed and saved (`crates/next/src/records.rs`, b0602326:
+**In lince-interface** (round 4: the kind `records.protein-castle` with its store entry and settings — name, slug and query as typed —, the events "edit-query" (one editor per owner), "query-run" (a Protein Area's query saved) and "present-protein" (a Protein Area of the castle's query), the store entry "Relation Castle"; the adapter's Protein run and `SaveProtein`), and from the rounds before, all committed: the tools installed and saved (`crates/interface/src/records.rs`, b0602326:
 Records saved by uid, RE-20), the Extension Editor, the Dropdown Sand and the Record Castle in the store,
 "open-record" / "edit-extensions"; the parts of other tools through the tool-hosts keys (883e0ffb); the adapter
-(`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
+(`crates/interface/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
 line (295892e8); per-Record view state saved (3db2c1e4); the schema request (939d14c4); the picker's and
 the reference's queries (bf5cc5ed); the `records.dropdown` kind and its store line (b2004741).
 A view or an editor placed by one of these events comes back after a restart (the Program's 86e15dc1:
@@ -234,8 +234,8 @@ Tests: `tests/view.rs` (24), `tests/assign.rs` (6), `tests/ext.rs` (16: the edit
 picker, the Record opened and the Dropdown Sand), `tests/create.rs` (12: the castle), `tests/null_stage.rs`
 (3 on the real Stage's null host: the view, the castle and the editor's schema form take the keyboard;
 idle composes nothing), unit tests (11); 72 in all, clippy clean. The adapter's unit tests are in
-`crates/next/src/adapter/records.rs` (9) and the Program side's in `crates/next/src/records.rs` (2):
-`test -p lince-next --bin lince-next -- records` (with the rustc wrapper; it builds in the shared
+`crates/interface/src/adapter/records.rs` (9) and the Program side's in `crates/interface/src/records.rs` (2):
+`test -p lince-interface --bin lince-interface -- records` (with the rustc wrapper; it builds in the shared
 `target/next-backend`, 07 §3). Last run on 28 November, 00:49, on the tree of b2004741: the 16 tests the filter matches pass (the adapter's 9, the Program side's 2, and 5 of other modules whose names hold "records").
 
 ## Build, test, measure
@@ -244,10 +244,10 @@ idle composes nothing), unit tests (11); 72 in all, clippy clean. The adapter's 
   (dev shell, `target/next-records`, two jobs, the shared measuring-lock guard). Check after every edit:
   `crates/tools-records/scripts/cargo.sh check -p lince-tools-records --tests`. Lint:
   `scripts/cargo.sh clippy -p lince-tools-records --all-targets --no-deps`.
-- lince-next (the wiring, the adapter): check with the rustc wrapper
+- lince-interface (the wiring, the adapter): check with the rustc wrapper
   (`RUSTC_WORKSPACE_WRAPPER=.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, 07 §3).
 - **Committing**: `scripts/commit.sh <message file> [--hunks <path>=<regex>]... -- <own paths>` (a
-  private index, refused if HEAD moved, 07 §5; from a shared file — `crates/next/src/adapter/mod.rs`,
+  private index, refused if HEAD moved, 07 §5; from a shared file — `crates/interface/src/adapter/mod.rs`,
   `rows.rs`, `store.rs` — only the hunks whose changed lines match the regex, printed to be read).
   `DRY=1` writes the commit's files into a directory instead.
 - **A commit's own tree** is checked from a clean snapshot in its own target directory,
@@ -295,7 +295,7 @@ idle composes nothing), unit tests (11); 72 in all, clippy clean. The adapter's 
   Program's and Life's mappings (`slug`, `quantity`, `start_date`, `due_date`, `estimate_min`), deletion
   (`Request::Delete`).
 - Fields: `lince_tools_records::FIELDS` (`assignees`, `schema`, `schema_values`: 63–65 in
-  `crates/next/src/fields.rs`).
+  `crates/interface/src/fields.rs`).
 
 ## Uncommitted or half-done
 
@@ -311,9 +311,9 @@ whole. Lay the changed files in a directory with the repository's paths and run
 `scripts/snapshot.sh HEAD --over <that directory> -p lince-tools-records --tests`; when it compiles,
 copy the files into the tree, then test there. The schema form, the picker and the Dropdown Sand were
 wired this way; the shared tree never held a half-wired state (07 §3). **A change that spans this
-crate and `crates/next`** (a new field of a `Def`, a new action): apply it while no lince-next build
+crate and `crates/interface`** (a new field of a `Def`, a new action): apply it while no lince-interface build
 of the shared tree is between the two crates — one that compiled this crate before the copy and
-lince-next after it fails once (it happened to this workstream's own test run on 28 November; the
+lince-interface after it fails once (it happened to this workstream's own test run on 28 November; the
 next run is consistent).
 
 **Round end (28 November):** `target/next-records/debug`, `fast` and `target/next-records-snap` are
@@ -326,7 +326,7 @@ one. The scripts of rounds 2 and 3 in the session's temporary directory are no l
 The owner counts old files, not ledger lines: `.agents/port-chunks.md` (git-ignored; its nine
 rules). This workstream's modules are `protein_castle`, `relation_castle`, `full_record`,
 `record_extensions` (chunk 1) and `description` (chunk 2). A file is ticked when what it gives the
-user is in the new code, wired into lince-next and compiling. Ticked so far: `protein_castle.rs`,
+user is in the new code, wired into lince-interface and compiling. Ticked so far: `protein_castle.rs`,
 `protein_castle/ui.rs`, `record_extensions/feeds.rs`, `record_extensions/persistence.rs`,
 `description/markup/retention.rs`; round 5: `relation_castle/styles.rs`, `relation_castle/styles/ui.rs`,
 `description.rs`, `description/diagram.rs`, `description/live.rs`, `description/markup.rs`,
@@ -357,7 +357,7 @@ user is in the new code, wired into lince-next and compiling. Ticked so far: `pr
 ## Next steps, in order
 
 1. **Run what round 4 wrote** when testing is allowed again: `scripts/cargo.sh test -p
-   lince-tools-records`, and `test -p lince-next --bin lince-next -- records`.
+   lince-tools-records`, and `test -p lince-interface --bin lince-interface -- records`.
 2. **RL**: the colour rules' model, checks and evaluation are in `src/relation.rs` (RE-51). Left:
    (a) their editor (RL55–RL69; `relation::Rule::card`/`link` and `Condition::new` are what its
    "Add" buttons start from, `relation::valid` its status line) as a hosted part of the edit

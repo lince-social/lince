@@ -1,6 +1,6 @@
 # `lince-world` — hand-off
 
-The 3D world of the new interface core (package F) as **data and jobs**: the world model (objects,
+The 3D world of the interface core (package F) as **data and jobs**: the world model (objects,
 materials, lights, rooms, models, terrain, splat clouds), the GPU layouts and the world shaders,
 and the jobs the Stage runs at compose or on worker lanes (culling and detail, the splat cut and
 its sort, terrain tiles, model and cloud import, camera collision, the H2 fixture). Pure: no Vulkan

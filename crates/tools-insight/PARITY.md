@@ -3,19 +3,19 @@
 What the old modules (`crates/interface/src/native/{information,inspection,influence_report,source_view}`)
 give the user, against this crate. The full behaviour lists are in `crates/tools-records/PARITY.md`
 (IF1–IF54, IN1–IN46, IR1–IR36, SV1–SV86); the numbers below are those lines. **built**: in the
-code, wired into lince-next, compiled, never run (the owner's order of 28 November). **changed**:
+code, wired into lince-interface, compiled, never run (the owner's order of 28 November). **changed**:
 built another way, with why. **dropped** and **waits**: not built, with why.
 
 ## Information (`information.rs`)
 
 1. IF1, IF3 — the edit panel's Information page, built each time the tab is chosen: **built** (hosted through `lince_tool_hosts::InformationPage`).
-2. IF2 — "Open Information" on an update notice: **built before** (Boards' event, `crates/next/src/boards.rs`).
+2. IF2 — "Open Information" on an update notice: **built before** (Boards' event, `crates/interface/src/boards.rs`).
 3. IF4 — "Laboratory": **built** as the event `open-laboratory`; **waits** on the test driver (chunk 8): until it is in the Program, the Program hears the event and says "The Laboratory is not available in this program yet.".
 4. IF5–IF7 — the build's lines, and the notice without the information service: **built**.
 5. IF8–IF11 — update status, what was found, the note, the last error: **built**; the status is a polite live line (**changed**, X3).
 6. IF12–IF16 — "Check for updates", the automatic toggle, "Download and restart", the Park line, checks disabled: **built**. The toggle shows its new value at once and goes back with the reason (**changed**, `05f` §8).
 7. IF17 — a missing update service or a full queue: **changed**: the reason shows on the page, not as a notice.
-8. IF18–IF21 — "Save and restart" and the restart once work is saved: **built, never run**: the button emits `restart-for-update`; the Program (`crates/next/src/insight.rs`, `Restart`) waits until no field is composing, no change waits for the backend and every Record text is on disk (looking again four times a second, for a minute, then saying so), ends the run as a logout does, and after its normal exit starts the program file the update service installed, with the same arguments. In a Park session nothing restarts (IF20). **changed**: only the button starts it; the restart by itself as soon as an update is installed (IF19's first half) is not built — nothing follows the update service while the page is closed.
+8. IF18–IF21 — "Save and restart" and the restart once work is saved: **built, never run**: the button emits `restart-for-update`; the Program (`crates/interface/src/insight.rs`, `Restart`) waits until no field is composing, no change waits for the backend and every Record text is on disk (looking again four times a second, for a minute, then saying so), ends the run as a logout does, and after its normal exit starts the program file the update service installed, with the same arguments. In a Park session nothing restarts (IF20). **changed**: only the button starts it; the restart by itself as soon as an update is installed (IF19's first half) is not built — nothing follows the update service while the page is closed.
 9. IF22 — every state change rebuilt the part and lost focus: **changed**: only lines that changed change.
 10. IF23–IF25 — the service's own checks, automatic installing, the "update available" notice: the backend's; the notice is Boards'.
 11. IF26–IF34 — "Sync activity": summary, limits, the history toggle, its error, queues, pending items, "Only the first pending items are shown.": **built**.
@@ -48,7 +48,7 @@ built another way, with why. **dropped** and **waits**: not built, with why.
 3. IR3–IR5 — the subject: **built**: the element selected last, kept while it exists; chosen only while a report shows (**changed**). Content cannot tell an Area from another element, so a selected Area can be the subject.
 4. IR6 — "Select a Sand to inspect its evaluated rules." and "Waiting for rule evaluation.": **built**.
 5. IR7–IR17 — the evaluation's text: **built**, one row per line and per Area (**changed**, `05f` §3), from what Dynamics answers: the report asks through Content (`World::explain` → the Stage's `ShellRequest::Explain` → `DynCmd::Explain`; the answer is `World::influence`) while it shows, for its one subject, when the subject, the Areas or their states or the rule settings change, and at "Evaluate again" (an element that moved tells Content nothing). **changed**: the new core's answer is, per Area, whether it acts and the first reason (eligible, never affected, disabled or paused, blocked by immunity from {Area}, outside influence reach, Record does not match the filter) and whether its boundary contains the subject; the force vectors, sorting slots and size multipliers of IR9, IR11 and IR13 are not in it (`influence::Pull`, `Sorting` and `size` stay for a Program that has them: `Rules::evaluation`). An Area is named by its owner's title. An element Dynamics holds no body for reads "No Area of Influence acts on this Sand.".
-6. IR18–IR22 — "Pause workspace rules" and the two limits: **built** over `influence::Rules`, which the Program gives (`crates/next/src/workspace/config.rs`, saved in the workspace's own file). "Pause {Area}" (IR21): **changed**: an Area that stopped by itself (a conflict, a repeated cycle) shows why and "Resume {Area}" (`World::resume_area`); pausing one Area by hand **waits on Dynamics** (no command pauses an Area; `AreaSpec::active` is the Stage's).
+6. IR18–IR22 — "Pause workspace rules" and the two limits: **built** over `influence::Rules`, which the Program gives (`crates/interface/src/workspace/config.rs`, saved in the workspace's own file). "Pause {Area}" (IR21): **changed**: an Area that stopped by itself (a conflict, a repeated cycle) shows why and "Resume {Area}" (`World::resume_area`); pausing one Area by hand **waits on Dynamics** (no command pauses an Area; `AreaSpec::active` is the Stage's).
 7. IR23–IR30 — what the pauses and limits do, and where they are saved: Dynamics' and the Program's.
 8. IR31 — nothing of the section saved: **built**.
 9. IR32–IR36 — Laboratory cases: not ported (rule 5).

@@ -8,19 +8,19 @@ only. What it does, line by line, is `PARITY.md` (the list I1–I104 is in
 ## State (28 November)
 
 - **Written and compiled only** (`cargo check --tests`); nothing has run, by the owner's order.
-  The tests beside the code (`book`, `runs`, `import`, `habit`; `next/src/instinct.rs`,
-  `next/src/adapter/instinct.rs`) have never run.
+  The tests beside the code (`book`, `runs`, `import`, `habit`; `interface/src/instinct.rs`,
+  `interface/src/adapter/instinct.rs`) have never run.
 - **The tool** (`src/`): `reader.rs` (the chapter list, a page, moving around, the lesson's start),
   `book.rs` (the book's entries, the filter, links), `import.rs` (the handbook import), `habit.rs`
   (the daily habit helper), `runs.rs` (the typed contract with the adapter).
-- **The Program** (`crates/next/src/instinct.rs`): the kind `instinct.reader`, its store entry, the
+- **The Program** (`crates/interface/src/instinct.rs`): the kind `instinct.reader`, its store entry, the
   setting `instinct.page`, the book read on the lessons worker (`read_book`), the progress given to
   the readers, the events heard (`instinct-start-lesson`, `instinct-open-record`,
   `instinct-open-reference`, `instinct-open-karma`), and the operation names (`NAMES`,
   `confirmable`).
-- **The adapter** (`crates/next/src/adapter/instinct.rs`): the six runs, listed in
+- **The adapter** (`crates/interface/src/adapter/instinct.rs`): the six runs, listed in
   `runs::RUNNERS`. Field ids 460–499 are Instinct's; none is used (replies are typed, not rows).
-- **The lesson engine** (`crates/next/src/lesson.rs`, five small hunks): the worker reads the
+- **The lesson engine** (`crates/interface/src/lesson.rs`, five small hunks): the worker reads the
   book, `loaded` and `set_card` give the readers the progress, `performs` and `confirmable` fall
   through to `instinct::performs` and `instinct::confirmable`.
 
@@ -29,21 +29,21 @@ only. What it does, line by line, is `PARITY.md` (the list I1–I104 is in
 ```
 nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-instinct CARGO_BUILD_JOBS=2 \
   .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-tools-instinct --tests
-nix develop .#interface -c .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-next --bins --tests
+nix develop .#interface -c .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-interface --bins --tests
 ```
 
 ## For the other tools: the operation names
 
 A lesson's step is confirmed when a tool reports its operation by name
 (`w.report_operation(item, "…")`) while the practice workspace shows. The names are
-`instinct::NAMES` in `crates/next/src/instinct.rs` ("start the stopwatch", "save a rule", "place a
+`instinct::NAMES` in `crates/interface/src/instinct.rs` ("start the stopwatch", "save a rule", "place a
 Sand", …). A tool that starts reporting one adds its operation to `instinct::confirmable` there;
-until then the card says the sample action is not on the new core yet.
+until then the card says the sample action is not available yet.
 
 ## Waits on the backend (or on the adapter)
 
 1. **A second, disposable Cell per lesson** (I63–I71, TU4): the adapter served one Cell when this
-   was written. Another workstream is building the sample Cell now (`crates/next/src/practice.rs`
+   was written. Another workstream is building the sample Cell now (`crates/interface/src/practice.rs`
    and `practice/`, with its own hunks in `lesson.rs`, uncommitted on 28 November); nothing here
    uses it yet. Until a reader inside a lesson is pointed at the sample Cell, it works on the
    user's own Cell (I43, I62), which is why no lesson waits for the reader's writes
@@ -56,7 +56,7 @@ until then the card says the sample action is not on the new core yet.
 
 ## Not built, and why
 
-- The source view (`instinct-open-reference`): no source reader on the new core yet; a notice.
+- The source view (`instinct-open-reference`): no source reader yet; a notice.
 - Diagrams, WGSL previews and embedded Records in a page: Content's Markdown shows their source.
 - The cut-out and Assisted's gating for a step's control (TU13–TU15, TU26–TU28): the Program names
   no target yet; the old `practice/input.rs` table of controls is the reference.
@@ -82,7 +82,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   `instinct::confirmable`, 60, grouped by old file with where each report is made). Each report is
   one line where the tool carries the operation out; the names are `instinct::NAMES`.
   `PARITY.md` P11 lists them by tool.
-- **The sample Cell** is codex's (`crates/next/src/practice.rs`): a lesson's elements work on it,
+- **The sample Cell** is codex's (`crates/interface/src/practice.rs`): a lesson's elements work on it,
   and a report of an operation that needs it counts only from one of them (`lesson::install`).
   Four operations of the screen's own elements count from any element
   (`instinct::of_the_screen`: a drop's chooser shown and cancelled, a custom Castle saved and
@@ -111,7 +111,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   with, share with, write to, find or agree with, so "pair a contact", "share Records",
   "inspect the mail", "search discovery", "open a discovery request", "check a transfer",
   "agree to a transfer" and "activate a transfer" cannot be confirmed on a sample. The sample
-  Cell is opened and seeded in `crates/next/src/practice.rs` (codex's, `Server::open` by
+  Cell is opened and seeded in `crates/interface/src/practice.rs` (codex's, `Server::open` by
   subject): the second party belongs there — a second `Sample` for the subjects "contacts",
   "organ-sync", "devices", "mail", "discovery", closed with the first — or in a file that
   `open` calls. Asked of codex in `port-chunks.md` (its line of 28 November names this as
@@ -138,14 +138,14 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   the practice workspace, not by a prepared sample reaching an exact value (zoom 0.8, the text
   "My practice note"). Grouping, "Recenter" and "Bring Sands here" are reported when asked for:
   the Stage says only when it refuses. "enter an Area" and "leave an Area" are the crossing
-  itself (an Area's Record changes on entry are not on the new core). "inspect a Sand's credits"
+  itself (an Area's Record changes on entry are not built). "inspect a Sand's credits"
   is the panel's "Licenses and credits" page (a Sand has no credits of its own here).
 - **Known to be stale:** `lesson::tests` still expects `OpenEdit` not to be waited for (two
   assertions and the null-Stage test's second step); fix them at the first test run.
 
 ## The sample's second party (28 November, 17:00) — written only, never compiled
 
-- **`crates/next/src/practice_fixture.rs`** is the fixture of the old `community.rs` and
+- **`crates/interface/src/practice_fixture.rs`** is the fixture of the old `community.rs` and
   `commitments.rs`, with the engine as it is: `prepare(sample, directory, subject)` gives a new
   sample Cell its Organ identity and, by subject, a second Cell ("Practice shared Organ", in
   `peer/` inside the sample's directory, both served on loopback, paired, with the shared note,
@@ -154,7 +154,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   Rule), the import lesson's conflicting Record, the folder-sync lesson's note and selection. It
   answers the prepared Records' uids. Both files are ticked; chunk 4 is done.
 - **Not called yet:** the sample Cell is opened in codex's `Server::open`
-  (`crates/next/src/practice.rs`); the one line to add there is in `port-chunks.md`, "Messages
+  (`crates/interface/src/practice.rs`); the one line to add there is in `port-chunks.md`, "Messages
   between agents", 28 Nov 17:00:
   `manifest.records.extend(crate::practice_fixture::prepare(&cell, &directory.path, subject).await?);`
   inside `if create`, after the loop of the two sample Records. Until then `prepare` carries an
@@ -162,22 +162,22 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
 - **Its lifetime needs no owner:** the peer and the loopback services stop when the sample's
   database is closed (a task waits for the pool's close event); `peer/` goes with the sample's
   directory. Discard removes the directory while the peer may still be closing (its files are
-  only unlinked). A kept sample opened again has no running peer, as in the old interface.
+  only unlinked). A kept sample opened again has no running peer.
 - **Changed on purpose:** the peer is opened only for subjects that reach it, and for
-  "learn-organ" it is served and paired (the old interface showed the peer as a second local
-  Cell; here another Organ is reached through its endpoint). What the old interface typed into
-  the Organ Castle's fields is a Record of the sample, "Practice shared Organ: what to enter"
+  "learn-organ" it is served and paired (another Organ is reached through its endpoint, never
+  shown as a second local Cell). What the lesson asks the user to type into the Organ Castle's
+  fields is a Record of the sample, "Practice shared Organ: what to enter"
   (slug `practice-values`): the peer's Organ UID, its pairing code, the shared Record, the
   discovery service.
 - **Open:** the Organ Castle reads another Organ through a signed session, and the peer gives
   the sample no login, so "switch the Organ" and "share Records" stay locked on a sample until
   `second_party` prepares a user or a granted login with a role and visibility on the peer
   (asked of codex, whose Castle it is). `engine::social::Network` is implemented by hand (the
-  method as `async_trait` writes it), so `lince-next` gains no dependency.
+  method as `async_trait` writes it), so `lince-interface` gains no dependency.
 
 ## Next steps, in order
 
-1. The compile pass over this round (`lince-next`, the tools crates and `lince-components`).
+1. The compile pass over this round (`lince-interface`, the tools crates and `lince-components`).
 2. Run the tests and the reader on a development Cell when the owner allows runs: the virtual list
    of the import preview and the page's key scrolling are the parts most worth a look.
 3. When codex's tools report their names (Organ, transfers, folder sync, recordings, Area sound),

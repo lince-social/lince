@@ -423,7 +423,7 @@ search/popup (182), search/preparation (233)}.rs` — 2,244 lines in all; where 
 `command_castle.rs` (589: "Find Command"), `sand_store.rs` (693: store cards and their sizes), `protein_area.rs`
 (1,576: a stopped query), `protein_area/rows/geometry.rs` (251: the Castle's card re-fitting it); what it embeds:
 `assertion_editor.rs` (705: draft mode), `schedule_editor.rs` (415: "Date / time"), `area/creation.rs` (158: Area
-creation defaults); shared parts and the shell: `crates/interface/src/controls.rs` (255), `edit_mode.rs` (3,116:
+creation defaults); shared parts and the shell: `crates/mobile-presentation/src/controls.rs` (255), `edit_mode.rs` (3,116:
 labels), `scroll_sand.rs` (704), `accessibility.rs` (247), `inspection.rs` (856), `laboratory/{isolation (214),
 workspace (1,039), components (338)}.rs`, `workspace.rs` (3,137: the snapshot), `workspace/{preparation (60),
 recovery (731)}.rs`, `cell_bridge.rs` (1,471), `cell_bridge/{recovery (42), replies (252)}.rs`, `thread_castle.rs`
@@ -1057,7 +1057,7 @@ Sources: `native/description.rs` (682); `description/markup.rs` (298), `descript
 `description/transclusion.rs` (385), `description/live.rs` (180), `description/assets.rs` (512),
 `description/pictures.rs` (188), `description/raster.rs` (184), `description/diagram.rs` (116),
 `description/tests.rs` (256), `description/tests/local_record_preview.rs` (268); the markup parser
-`crates/presentation-models/src/markup.rs` (312) and its tests `crates/interface/tests/markup.rs` (102). Read for what
+`crates/presentation-models/src/markup.rs` (312) and its tests `crates/mobile-presentation/tests/markup.rs` (102). Read for what
 the hosts and the embedded parts show (parts of each): `protein_area/rows.rs` (1,971), `protein_area/model.rs` (291),
 `protein_area/placement.rs` (438), `protein_area/record_layout.rs` (1,571), `presentation-models/src/records.rs` (136),
 `protein-authority/src/query/record_schema.rs` (74), `full_record.rs` (677), `full_record/window.rs` (141),
@@ -1292,7 +1292,7 @@ wherever the renderer runs (Record bodies, messages, handbook pages); its behavi
   `record_links_keep_their_source_and_navigate_embedded_records` (DE36, DE38).
 - Unit tests: `markup` links (DE30, DE35); `transclusion` (DE58, DE63, DE64); `assets` (DE50, DE52); `pictures`
   (DE43, DE44; its address check refusing file paths is a test-only rule the product does not apply, DE40);
-  `local_record_preview` (DE13); `crates/interface/tests/markup.rs` (DE30, DE57); `record_binding`'s drawing
+  `local_record_preview` (DE13); `crates/mobile-presentation/tests/markup.rs` (DE30, DE57); `record_binding`'s drawing
   insertion (DE73); `record_layout`'s card test (one description, no "Description", "Saved" or "Opening Record…":
   DE2, DE16).
 - Registered or opened: no store entry, item kind, canvas factory, palette command or recovery message; it exists

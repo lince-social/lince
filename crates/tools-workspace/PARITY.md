@@ -350,7 +350,7 @@ Sources: `native/tutorial.rs`, `tutorial/highlight.rs`; `native/instinct/practic
 Which lines are the Stage's: the cut-out (TU13–TU15), input gating (TU26–TU28) and the chord
 (TU33). The card is rows. What each of the 97 operations performs, and when it counts as done,
 belongs to each tool's own list; TU lists only the mechanism. Lessons, progress and the practice
-workspace (TU1–TU5, TU29–TU37) are the Program's (`crates/next`): the card element builds its rows and asks
+workspace (TU1–TU5, TU29–TU37) are the Program's (`crates/interface`): the card element builds its rows and asks
 the Stage for the cut-out.
 
 ---
@@ -1166,7 +1166,7 @@ kept as settings layered on that start (DECISIONS.md).
 Sources: `native/layout/desktop/compact.rs` (228), `compact/strip.rs` (144), `compact/chooser.rs`
 (198), `compact/properties.rs` (89) and their tests (`compact/tests.rs`, `compact/chooser/tests.rs`:
 nine cases); the model `host/src/layout/desktop/rows/compact.rs` (`COMPACT_HEADER_HEIGHT`, the
-membership rules); the commands in `native/shortcuts/model.rs` and `crates/next/src/commands.rs`
+membership rules); the commands in `native/shortcuts/model.rs` and `crates/interface/src/commands.rs`
 (`item.group-*`). No i18n keys: every string is English. A compact group is several items sharing
 one tiled slot, one shown at a time, as tabs (`01` "Layouts").
 
@@ -1290,8 +1290,8 @@ From `crates/interface/src/native/area.rs`, `area_effects.rs`, `area_input.rs`, 
 `area_panel.rs`, `area_panel/maintenance.rs`, `area/creation.rs`, `area/editing.rs` and
 `area_effects/ui.rs`, and `01` §3.3 with `01b` R44–R47. Built in `src/areas.rs` (the model),
 `src/areas/view.rs` (the Area on the canvas), `src/areas/page.rs` (the panel's tab) and, in the
-Program, `crates/next/src/areas.rs` (saving, restoring, what the physics thread gets) and
-`crates/next/src/area_draw.rs` (drawing with the pointer). Written and compiled; never run (the
+Program, `crates/interface/src/areas.rs` (saving, restoring, what the physics thread gets) and
+`crates/interface/src/area_draw.rs` (drawing with the pointer). Written and compiled; never run (the
 owner's order of 28 November).
 
 | # | The product | Here | |
@@ -1348,7 +1348,7 @@ owner's order of 28 November).
 | AR94 | the status line: "Property changes inactive", "Preview", "Property changes enabled", the reason as its tooltip | "Record changes status" and "Record changes reason" as two lines (`changes::Standing`) | **changed**: the reason is a line, not a tooltip |
 | AR95 | configured changes are previewed and enabled by themselves; Records already inside stay unchanged until they cross | the same: the rules go to the physics thread once the Area is configured and named (`changes::follow`, `World::set_area_rules`); R43 is Dynamics' | built |
 | AR96 | each reason they are inactive: nothing configured, switched off, the Area off, no Cell, a conflict between overlapping Areas, a change the Cell did not confirm, a repeated boundary cycle, the crossing history full | one `Standing` each, in the old words where they exist | built; the old "after an Area edit or workspace change" has no state (rules are replaced in place) |
-| AR97 | a change is previewed by the Cell and then applied; a Record that changed in between refuses it | the adapter's (`crates/next/src/adapter/areas.rs`): `PreviewAreaTransition`, then `ApplyAreaTransition` under its own request identity; a change of the quantity alone is a journaled edit | built; the quantity goes as the value Content computed (set), not as the operation |
+| AR97 | a change is previewed by the Cell and then applied; a Record that changed in between refuses it | the adapter's (`crates/interface/src/adapter/areas.rs`): `PreviewAreaTransition`, then `ApplyAreaTransition` under its own request identity; a change of the quantity alone is a journaled edit | built; the quantity goes as the value Content computed (set), not as the operation |
 | AR98 | overlapping Areas' changes merged, conflicts, the pending and repeat limits, deferring | Dynamics' triggers (`lince-dynamics`), unchanged | built there |
 | AR99 | resuming after a stop | "Resume Record changes" (`World::resume_area`) while stopped or paused | built |
 | AR100 | "File origin for new Records", with its help | the same field, checked as the backend writes origins | built |

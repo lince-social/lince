@@ -6,7 +6,7 @@ is **built**, **changed** on purpose (the reasons are that list's table of chang
 **dropped**, and where. Nothing has been run: the code compiles, and its tests wait for the run
 the owner allows.
 
-## The reader (I1–I30) — `src/reader.rs`, `src/book.rs`, `crates/next/src/instinct.rs`
+## The reader (I1–I30) — `src/reader.rs`, `src/book.rs`, `crates/interface/src/instinct.rs`
 
 | # | State |
 | --- | --- |
@@ -36,7 +36,7 @@ the owner allows.
 | I29 | dropped: the credits panel is the Program's (`licences.rs`); the reader no longer links mermaid or resvg |
 | I30 | dropped: the Laboratory does not suspend workspaces on the new core |
 
-## The handbook import (I31–I43) — `src/import.rs`, `crates/next/src/adapter/instinct.rs`
+## The handbook import (I31–I43) — `src/import.rs`, `crates/interface/src/adapter/instinct.rs`
 
 | # | State |
 | --- | --- |
@@ -51,7 +51,7 @@ the owner allows.
 | I42 | changed: a polite live status |
 | I43 | dropped until the sample Cell (see "Practice") |
 
-## The daily habit helper (I44–I62) — `src/habit.rs`, `crates/next/src/adapter/instinct.rs`
+## The daily habit helper (I44–I62) — `src/habit.rs`, `crates/interface/src/adapter/instinct.rs`
 
 | # | State |
 | --- | --- |
@@ -65,7 +65,7 @@ the owner allows.
 | I61 | built: `instinct-open-karma`; the Program adds a Karma Castle with the Rule's slug as its filter |
 | I62 | dropped until the sample Cell |
 
-## Practice (I63–I104, TU1–TU40) — `crates/next/src/lesson.rs`, `crates/next/src/instinct.rs`
+## Practice (I63–I104, TU1–TU40) — `crates/interface/src/lesson.rs`, `crates/interface/src/instinct.rs`
 
 The old `instinct/practice.rs` and `practice/*.rs` reached into every tool to prepare samples,
 perform a step and watch for its result, every frame. On the new core a tool reports what the user
@@ -92,7 +92,7 @@ one of the 97 operations with the name that confirms it.
 | --- | --- |
 | P11 | built, replacing P4 and P5: 74 of the 97 operations are reported where their tool carries them out and waited for. By tool — the Program: Edit mode, a Sand or an Area placed (`store::add_at`), a workspace made and the view turned to 3D or flat (`workspace`), a Sand's own look set or reset (`theme`), a custom Castle saved or added (`castles`), an Area entered or left (`areas::install`). `tools-workspace`: Group and Ungroup (the edit panel, the item bar), "Recenter" and "Bring Sands here" (the corner controls), an Area's force, size multiplier, switching off and Record filter (`Areas::edit`), an Area's settings shown, the Shortcuts, Information and Licenses pages. `components`: a Protein Area made, its cards' properties and its arrangement changed, a Kanban card moved to another column, a terminal shown, tasks completed and undone. `tools-records`: a Record read with its Facts, a Protein's results shown, a Protein presented as an Area. `tools-boards`: the notices, a dated Record, a message sent, assertions, the vocabulary, a Record's assertion view, a thread's call bar. `tools-life`: the stopwatch, a Frequency saved, a rule saved, paused and simulated, a command saved and run. `tools-instinct`: the habit previewed, imported and completed, the handbook import previewed, cancelled and made. `tools-files`: an Operation confirmed by the Cell, a document's page turned, a drop's chooser shown and cancelled. `tools-ide`: a file opened and saved, the language tools shown. `tools-sands`: text typed into a text Sand. `tools-insight`: an element inspected, the Laboratory opened. Codex's: a Fiote inspected, a shader example added, a simulation stepped and stopped, a file copy sent and accepted |
 | P12 | not reported yet (23, all in codex's tools): the Organ Castle, contacts, access, sharing, devices, mail, discovery and the backup (11); transfers (4); folder sync's export, edit and stop (3); recordings and Area sound (5). Their steps say the sample action is not on the new core yet |
-| P13 | built, replacing P6's first half: a lesson's elements work on its sample Cell (codex's `next/src/practice.rs`), so steps that change Records are waited for; a report that needs the sample Cell counts only from one of its elements. Still dropped: "Next" performing a step on prepared samples — Next waits for the user to do it |
+| P13 | built, replacing P6's first half: a lesson's elements work on its sample Cell (codex's `interface/src/practice.rs`), so steps that change Records are waited for; a report that needs the sample Cell counts only from one of its elements. Still dropped: "Next" performing a step on prepared samples — Next waits for the user to do it |
 | P14 | built, replacing P7 (old `input.rs`): `instinct::target` names the control of 30 operations by role and accessible name; the card finds it, the Stage cuts it out, Assisted gates the rest, and the lesson's samples stay usable. An operation done on the canvas, or whose control is named after a Record, has no target: its step shows the Program's line and nothing is gated |
 | P15 | built, replacing P8 (old `cleanup.rs`, I68): Close asks the sample Cell to stop its Karma runtime, folder sync, recurring rules and active Frequencies (30 s at most); the summary says how that stands. Changed: the Cell stays open for Keep, so commands under way, peers and the assistant end when it is closed, not at Close |
 | P16 | changed (old `laboratory_practice.rs`): "inspect the Laboratory" is the Information page's "Laboratory" button pressed; the Laboratory itself is the test driver's (`driver::laboratory`) |

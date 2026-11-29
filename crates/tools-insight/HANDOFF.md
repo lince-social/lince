@@ -3,15 +3,15 @@
 Tools that explain the running program, on the content core: **Information**, **Inspection** and
 the **influence report** (pages and sections of the edit panel, hosted through
 `crates/tool-hosts` keys) and the **Source view** (a canvas item). Built by
-`crates/components/PORTING.md`; what each line of the old modules became is `PARITY.md`.
+`crates/components/PORTING.md`; what each does, line by line, is `PARITY.md`.
 
 ## State (28 November, round 2)
 
 **Written, never run.** What compiled: this crate (`cargo check --all-targets`, after the last
 edit here), `lince-tool-hosts`, and Content, Stage and Dynamics with the evaluation path.
-**The Program's side of round 2 was never type-checked** (`crates/next/src/insight.rs`,
+**The Program's side of round 2 was never type-checked** (`crates/interface/src/insight.rs`,
 `adapter/insight.rs`, the four edits in `window.rs`): the shared tree did not compile for other
-workstreams' mid-edits — one pass got as far as lince-next's name resolution, with no error in
+workstreams' mid-edits — one pass got as far as lince-interface's name resolution, with no error in
 these files — and then the owner ordered no more `cargo` (28 November); `main` makes one compile
 pass at the end. Unit tests
 are beside the code (`queries`, `actions`, `runs`, `information`, `influence`, `source_card`,
@@ -20,12 +20,12 @@ none has run.
 
 | Part | Crate side | Program side |
 | --- | --- | --- |
-| Information page, Sync activity | `src/information.rs`, `queries.rs`, `actions.rs`, `rows.rs` | `crates/next/src/insight.rs` (install lines, the key `SyncActivity`), `adapter/insight.rs` (two computed queries, six actions) |
+| Information page, Sync activity | `src/information.rs`, `queries.rs`, `actions.rs`, `rows.rs` | `crates/interface/src/insight.rs` (install lines, the key `SyncActivity`), `adapter/insight.rs` (two computed queries, six actions) |
 | Inspection's toggles, Click and Hover | `src/inspection.rs`, `selection.rs` | install line |
-| Influence report | `src/influence.rs` | install line; the evaluation comes through Content (`lince_content::explain`); the rule settings are the Program's (`crates/next/src/workspace/config.rs`, codex's, `Insight::set_rules`) |
+| Influence report | `src/influence.rs` | install line; the evaluation comes through Content (`lince_content::explain`); the rule settings are the Program's (`crates/interface/src/workspace/config.rs`, codex's, `Insight::set_rules`) |
 | Source view | `src/source.rs`, `outline.rs`, `outline/tree.rs`, `runs.rs` | kind `insight.source` (`store::TOOLS`), events, `adapter/insight.rs` (`run`) |
 | Record source card | `src/source_card.rs` | the key `RecordSourceCard`; `adapter/insight.rs` (`InspectRecord`, `record_control`) |
-| The restart after an update | the button's event | `crates/next/src/insight.rs` (`Restart`, `hear_restart`, `start_again`), four exact edits in `window.rs` |
+| The restart after an update | the button's event | `crates/interface/src/insight.rs` (`Restart`, `hear_restart`, `start_again`), four exact edits in `window.rs` |
 
 Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
 
@@ -43,7 +43,7 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   subject, the Areas' naming and states, the rule settings, "Evaluate again"); the path is
   `ShellRequest::Explain` → the Stage → `DynCmd::Explain` → `DynContentEvent::Influence` →
   `World::influence`. Dynamics answers a row with no body with no lines.
-- **Events the Program hears** (`crates/next/src/insight.rs`): `open-source` (a new Source
+- **Events the Program hears** (`crates/interface/src/insight.rs`): `open-source` (a new Source
   view), `open-record-uid` (the Record tools' `open-record`), `open-link` (the file tools'
   chooser), `open-resource` (a Source view, the document viewer, or a notice for media),
   `open-laboratory` (a notice), `restart-for-update` (the restart).
@@ -56,8 +56,8 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
 1. **The source card on a Protein Area's row.** The card is hosted by the Record's full view
    (under "Record actions", `crates/tools-records/src/view.rs`) and by a transcluded Record
    (`crates/tools-records/src/body.rs`, built once per Record under its body); the old
-   `protein_area/rows.rs` also attached it to each row of a Protein Area, which nothing does on
-   the new core. `source_view.rs` is ticked (28 November night): see "The Sources section, the
+   `protein_area/rows.rs` also attached it to each row of a Protein Area, which nothing does
+   now. `source_view.rs` is ticked (28 November night): see "The Sources section, the
    media block and the card's extras" below.
 2. **Inspection's marks over the canvas** (IN11–IN28) are written (render, 28 November; code
    only, never compiled): `inspection::marks` builds `OverlayShape`s from the toggles and the
@@ -94,13 +94,13 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   EPUB reference; nothing for another media type. The picture is the run `InsightRun::Preview`
   (`runs.rs`, reply `ResourcePreview`: encoded bytes for `World::image_from_bytes`), kept in a signal of the
   part's own (a run without an owner is forgotten 64 turns after its end) and forgotten with its rows.
-- The adapter (`crates/next/src/adapter/insight.rs`, `PreviewResource`, one of the runs' previews: four at a
+- The adapter (`crates/interface/src/adapter/insight.rs`, `PreviewResource`, one of the runs' previews: four at a
   time) makes it on a blocking thread: an image's own file (hash checked, cut to its region), a video's
   frame (`lince_resources::video::preview`, 512 × 288) or a document's excerpt (`lince_document`, 512 px),
-  as a PNG. `lince-next` now depends on `lince-resources` (`Cargo.lock` gets the line at the first build).
+  as a PNG. `lince-interface` now depends on `lince-resources` (`Cargo.lock` gets the line at the first build).
 - Shown under a Record source card's resource (`source_card.rs`), and offered to other tools as
   `lince_tool_hosts::SourcePreview` (`(world, parent, resource json)`, installed in
-  `crates/next/src/insight.rs`): **the Video Castle's poster and the embedded media card (codex's) look it up
+  `crates/interface/src/insight.rs`): **the Video Castle's poster and the embedded media card (codex's) look it up
   there; neither does yet.**
 
 ## The Sources section, the media block and the card's extras (chunk 1, `source_view.rs`; 28 November night; written only, never compiled or run)
@@ -109,7 +109,7 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   handed, parent)`, reached as `Insight::sources_section`. **It needs no line in the Sync Castle:**
   the Castle (codex's `crates/tools-sync/src/lib.rs`, `Panel::mount` with `full_sync`) already hosts
   `lince_tool_hosts::SyncActivity` at its end, and the Program's provider of that key
-  (`crates/next/src/insight.rs`) builds the Sources section and then "Sync activity" there. So it
+  (`crates/interface/src/insight.rs`) builds the Sources section and then "Sync activity" there. So it
   shows wherever that key is hosted (the Sync Castle; Configuration's sync controls).
   - Its state (the address acted on, the selection, the input values, the chosen Record, the
     binding, the shown answer) lives in the scope it is built in: never saved (SV82), and gone
@@ -118,7 +118,7 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
     `InsightRun::OpenSource`; "Preview import" / "Check for updates", "Add to Cell" / "Accept
     source updates", "Export source references" / "… with media", "Audit folder links", "Extract
     ZIP" and "Enable reviewed Karma" are `InsightRun::Source(SourceCommand::…)`. The adapter
-    (`crates/next/src/adapter/insight.rs`, `SourceRun`) builds `engine::sources::Command` from the
+    (`crates/interface/src/adapter/insight.rs`, `SourceRun`) builds `engine::sources::Command` from the
     typed request; the engine checks who may do each.
   - "Add to Cell" (SV48) imports a fresh, ready preview; otherwise it previews first and imports
     when the preview comes back ready with no conflicts (`Kept::pulling`). A preview is stale
@@ -159,12 +159,12 @@ there is).
 nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-insight CARGO_BUILD_JOBS=2 \
   .agents/reports/interface-architecture/tools/cargo-guarded.sh records check -p lince-tools-insight --all-targets
 nix develop .#interface -c env RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh records check -p lince-next --bins --tests
+  .agents/reports/interface-architecture/tools/cargo-guarded.sh records check -p lince-interface --bins --tests
 ```
 
 ## Known weak points (never run)
 
-- **The restart has never run** (`crates/next/src/insight.rs`): `work_saved` reads Content's
+- **The restart has never run** (`crates/interface/src/insight.rs`): `work_saved` reads Content's
   fields, pending changes and text sessions; `start_again` replaces the process (`exec`) after
   `window::run` has stopped the Stage, Content, the adapter and the Cell and closed the journal.
   It ends a windowed run's hold early through the session's end channel; whether every thread

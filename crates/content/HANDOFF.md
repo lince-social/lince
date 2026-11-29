@@ -1,6 +1,6 @@
 # Content and components: hand-off
 
-The Content workstream of the new interface core owns `crates/content` (the Content thread:
+The Content workstream of the interface core owns `crates/content` (the Content thread:
 reactive core, rows, layout, text, encoding, the Record store, accessibility, the test protocol)
 and `crates/components` (the built-in tools on it). Decisions are in
 [`DECISIONS.md`](DECISIONS.md) (C-01…); the guide for building a tool is
@@ -38,7 +38,7 @@ field on the new engine, and Records' and Boards' suites. **Not run since** (the
 28 November: compile checks only): the last edits — the switch and the old path removed, the
 field rewritten around the one engine, the test reference moved to `whole.rs`, `Access::values`
 restored for fields, `World::area_owed`, a lint fix in `field_rows::materialise`. Everything
-compiles (`cargo check --tests --examples` of content, components, the tool crates, lince-next;
+compiles (`cargo check --tests --examples` of content, components, the tool crates, lince-interface;
 clippy clean on content and components). **Run first:** `cargo test -p lince-content
 -p lince-components`, then controls' and tools-workspace's suites (they read fields' values; they
 failed on a mistake of mine since fixed, and were not run again), then Life's `castle` and
@@ -323,7 +323,7 @@ invocations of three runs each: the median of nine, range in brackets):
 
 ## Made by the Program under main's one-off (27 November; Content paused)
 
-- **The Record card hosts the assertion editor** (lince-next P-74): `card.rs`'s Record card looks up
+- **The Record card hosts the assertion editor** (lince-interface P-74): `card.rs`'s Record card looks up
   `lince_tool_hosts::AssertionEditor` with `World::ext` and, when the Program installed it (Boards'
   saved-mode editor), builds it in place of the assertions' text, editable, for the card's Record;
   without it the text shows as before. `lince-components` depends on the new contracts crate
@@ -825,7 +825,7 @@ turn in which tool code ran, before layout and publication, never at rest;
 `World::image_source(parent, l, v, source, max_bytes, fit)` shows a picture fetched once per source
 (C-79). Content depends on `lince-wire` (the contract with the Stage and Dynamics), Parley,
 swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
-real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
+real Dynamics thread in tests). Consumers: `crates/interface` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
 
 Round 9 additions: `template::{TemplateLogic, Click}`, `SlotProp::Computed`,
@@ -1118,7 +1118,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 
 ## Made under the port, 28 November night: a face loaded on first need (the CJK face; code only, never compiled or run)
 
-The port's line `theme/cjk.rs`. Content's side of it; the whole is in `crates/next/HANDOFF.md`,
+The port's line `theme/cjk.rs`. Content's side of it; the whole is in `crates/interface/HANDOFF.md`,
 "The CJK face on first need".
 
 - **`src/text/late.rs`** (new): `LateLoader`, `TextSys::set_late_loader`, `note_late` (called

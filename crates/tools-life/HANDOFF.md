@@ -1,15 +1,15 @@
 # Handoff: `lince-tools-life`
 
-The time and habit tools of the new interface core — the Time Castle with the work timer and
+The time and habit tools of the interface core — the Time Castle with the work timer and
 time limits, the Karma Castle, frequency, trust and instinct — built on `lince-content` (and the
 shared controls of `lince-controls`) only (`05x`). What each tool can do is its parity list
 (`PARITY.md`, status table at its end); how it does it, and every departure from the design, is
-in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it (`07` §2).
+in `DECISIONS.md` (LF-1 onwards). Demeter is not here: it is `crates/interface/src/demeter/`, with its panel in `crates/tools-spaces`.
 
 ## State (28 November, round 4: the port to completion)
 
 By the owner's order of 28 November (`07` §0) the old modules are ported and **compiled only**: `cargo check
---tests` and clippy on this crate, `cargo check --tests` of lince-next on a clean snapshot of each commit.
+--tests` and clippy on this crate, `cargo check --tests` of lince-interface on a clean snapshot of each commit.
 **Nothing of round 4 was run** — no test, no nested program, no measurement. The round's tests are written
 (`tests/frequency.rs`, `tests/karma_panels.rs`, the rewritten hint test in `tests/karma.rs`, unit tests in
 every new module and in the adapter's files) and have never run: run them first.
@@ -18,7 +18,7 @@ Round 4's commits: `a0ba0e69` (the Karma Castle's remaining lines, the Frequency
 Program side), `cee0d754` (a list's own name and revision out of Records' cells; the stopwatch's operations),
 `ef1dc3da` (the older Karma tests brought in line: Tab counts 5, 9 and 6 in `tests/karma_null_stage.rs`, a
 keystroke's bound 12 in `tests/karma.rs`, Simulations' Stops only in `tests/karma_sim.rs` — all from the code,
-none run). Each was checked on a clean snapshot of itself (`cargo check --tests`, lince-next with the engine's
+none run). Each was checked on a clean snapshot of itself (`cargo check --tests`, lince-interface with the engine's
 wrapper). The old files of `karma_castle` (20) and `frequency_castle` (5) are ticked in
 `.agents/port-chunks.md`.
 
@@ -49,17 +49,17 @@ the real-Cell tests waiting on events only) and the commit that carries this han
 Stage's turn and anchored cards, hover cards, the peek, the tint, the running-band fix; LF-29–LF-32). Tests,
 last run on the committed code on 28 November at 10:27: 73 in this crate pass (38 unit; 17 + 6 + 6 + 2 on the
 stage double; 1 + 1 + 2 on the real Stage's null host); clippy clean on this crate (`--no-deps`). Life's 11
-adapter tests in lince-next (4 against a real Cell) last passed on 28 November at 01:24, with the cards already
+adapter tests in lince-interface (4 against a real Cell) last passed on 28 November at 01:24, with the cards already
 in the crate. Measured under the lock: a fixed cursor's tick is 41.7 µs, the same as a moving cursor's — the
 countdowns, and at the seam's steps the seam — where it was 77.2 µs, drawing the dial again about every 1.7 s
 (`DECISIONS.md`, "Measurements (28 November, round 3)"). The commit's own tree was checked from a snapshot for
-this crate (`cargo check -p lince-tools-life --tests --examples`); lince-next was not checked on it — it names
+this crate (`cargo check -p lince-tools-life --tests --examples`); lince-interface was not checked on it — it names
 nothing that changed here (`face::nearest`, `face::rests`, `Geometry::{face_every_ms, seam_every_ms}` are used
 inside this crate only). At the round's end the target directory's profiles and the snapshot directory were
 deleted: the next agent's first build is a full one.
 
 **Not tested, so look here first if something is wrong:**
-- Nothing of round 3 was seen in the running program (no nested lince-next run, no GPU): the cards beside the
+- Nothing of round 3 was seen in the running program (no nested lince-interface run, no GPU): the cards beside the
   face, the strings, the turned dial with its upright labels, hover cards and the peek are checked on the stage
   double and on the Stage's null host only.
 - Hover regions on a turned dial: the double does not turn regions, so "Cards: on hover" is tested with the
@@ -73,7 +73,7 @@ deleted: the next agent's first build is a full one.
 
 - Build and test only through the guard: `crates/tools-life/scripts/cargo.sh test -p lince-tools-life`
   (dev shell, `target/next-life`, two jobs, the shared measuring-lock guard; `ENGINE=1` adds the
-  engine's compiler wrapper for `lince-next`).
+  engine's compiler wrapper for `lince-interface`).
 - A commit's own tree is checked in one snapshot directory with `target/next-life-snap` only (07 §4: a
   snapshot never shares a target directory with the shared tree), `cargo check` of the packages the
   commit touches; delete `target/next-life-snap` when a round ends.
@@ -95,7 +95,7 @@ deleted: the next agent's first build is a full one.
   measure`, record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
   sha256sum` into `target/next-life/fast/examples/measure.tree`), then `crates/tools-life/scripts/measure.sh`
   (takes the lock with `take-lock.sh`, waits for quiet, three runs with the ambient conditions,
-  releases; `LIVE=<lince-next's test binary>` also runs the real-Cell tests three times in the same
+  releases; `LIVE=<lince-interface's test binary>` also runs the real-Cell tests three times in the same
   hold). Every block of ticks covers the same two minutes of the same schedule, so settings compare on
   the same work; p10 is a tick with no seam step. Figures in `DECISIONS.md`, "Measurements".
 
@@ -136,15 +136,15 @@ deleted: the next agent's first build is a full one.
   and reads: `karma::{EXECUTION, suggest::SUGGEST, hint::NAMES, history::HISTORY, schedules::*,
   commands::*, ailuros::*, firmware::FIRMWARE}`, `frequency::{FREQUENCIES, SAVE, DELETE}`.
 
-## The Program side (`crates/next`), committed
+## The Program side (`crates/interface`), committed
 
-- `4373c9ac` (P-69's seam): `crates/next/src/life.rs` — `TIME_CASTLE` ("life.time-castle"), `install`
+- `4373c9ac` (P-69's seam): `crates/interface/src/life.rs` — `TIME_CASTLE` ("life.time-castle"), `install`
   (Life with `ZonesDb`, a chrono-tz database the schedule editor could share), `declare` (settings read
   with defaults for anything unreadable, watched through `saving::watch`), `forget`, `seed_ops` (no
   default elements), `starting_settings` (the device's zone from `TZ` or `/etc/localtime`); store `KINDS`
   ("Time Castle", 420 × 420, Sands) and `TOOLS`; `window.rs` installs Life after the boards; fields
   80–96 and Life's `TOOL_FIELDS` line.
-- `a79f0bf0` (P-73's plug-ins): `crates/next/src/adapter/life.rs` — `Computed(LifeQuery)` for the
+- `a79f0bf0` (P-73's plug-ins): `crates/interface/src/adapter/life.rs` — `Computed(LifeQuery)` for the
   schedule (Schedule rows given Life's names, the forecast's status as a row), a stopwatch's Record and
   the Karma rules; `mutation` (the stopwatch's Timer/WorkLog, journaled) and `engine_action` (Karma's
   SaveRule/PauseRule/DeleteRule); `adapter/mod.rs`'s `mod life;`, Subscribe and Action arms and the
@@ -161,7 +161,7 @@ deleted: the next agent's first build is a full one.
   evaluates `PreviewKarmaReading`, reports each new value as `Progress.partial` and waits for
   `RunCtx::changed()` (the Cell's next data event), then for its turn: three changes at once, then one a
   second (LF-28). Stop aborts the run's task; the
-  engine's preview yields after every step, so the work ends at its next await. lince-next installs
+  engine's preview yields after every step, so the work ends at its next await. lince-interface installs
   `simulation::karma_preview` at the adapter's start (the Program's line).
 - `adapter/life/live_tests.rs` (Life's): the castles against a Cell in the test's own directory, with
   the backend's Karma fixture (`crates/engine/tests/support/karma.rs`, included as the Simulation
@@ -170,9 +170,9 @@ deleted: the next agent's first build is a full one.
   to their count); a reading following the data. They wait on events only (tasks beginning and ending on
   the Cell's runtime, receipts, a round trip through the adapter's loop) and assert no duration. Each
   prints what it measured:
-  `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-next --bin lince-next adapter::life -- --nocapture --test-threads=1`.
+  `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-interface --bin lince-interface adapter::life -- --nocapture --test-threads=1`.
 
-## Round 4's Program side (`crates/next`)
+## Round 4's Program side (`crates/interface`)
 
 - `adapter/life.rs`: `LifeQuery::Rows` computed by `adapter/life/{karma,frequency}.rs` (`concerns`, `rows`),
   `LifeAction::Do` built into the engine's typed action by their `change`, `SaveRule` with references to
@@ -195,16 +195,16 @@ deleted: the next agent's first build is a full one.
   timer (at most a minute) and sounds what is due: a blip through `lince_tool_hosts::SoundCue` (this crate now
   depends on `lince-tool-hosts`; `Cargo.lock` gets the line at the first build), a title through the Program's
   `Speech` (`Life::set_speech`), one run after another. The Sound tab's "Next voice", "Test sound" and error
-  line are the service's. Program side: `crates/next/src/life/cues.rs` (the `fiote.input` `Read` run); the
-  audio service is `crates/next/src/media/devices.rs`'s, never a second one.
+  line are the service's. Program side: `crates/interface/src/life/cues.rs` (the `fiote.input` `Read` run); the
+  audio service is `crates/interface/src/media/devices.rs`'s, never a second one.
 - **The projection preview (TC62)**, `src/castle/preview.rs`: a selected preview entry emits "Projection
   selected" (JSON text) instead of "Record selected"; a Protein Area with the listener on hosts
   `Life::projection_preview()` under `lince_tool_hosts::ProjectionPreview` (the hook is the last lines of the
   Area's builder in `crates/components/src/protein.rs`) and opens the panel as a popup against its status
   line, with "Close preview" and "Open originating rule". TC62 changed: the Area's cards are not hidden.
-- **The schedule source editor (TC88–TC90)**, `crates/next/src/life/source.rs`: `edit-schedule-source` opens
+- **The schedule source editor (TC88–TC90)**, `crates/interface/src/life/source.rs`: `edit-schedule-source` opens
   the Protein Castle as the clock's query editor (Records' "edit-query", `Scope::Clock`, starting from the
-  clock's filters and order: two hunks in `crates/next/src/records.rs`); each run of the editor
+  clock's filters and order: two hunks in `crates/interface/src/records.rs`); each run of the editor
   ("query-run") reaches `Life::set_castle_schedule` (filters, work order, name), or `Life::castle_say` with
   why not. TC90 changed: the editor stays open, as every query editor does.
 - Tests are written beside the code (`cues`, `preview`, `source`); none has run.
@@ -223,7 +223,7 @@ deleted: the next agent's first build is a full one.
 ## Next steps
 
 1. **Run what round 4 wrote** (nothing was run): `crates/tools-life/scripts/cargo.sh test -p lince-tools-life`,
-   then `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-next --bin lince-next adapter::life`. Expect
+   then `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-interface --bin lince-interface adapter::life`. Expect
    failures where a test's expectation was written without running it; the code's intent is in PARITY's
    status table and LF-33–LF-42.
 2. Both castles and the Frequency Castle in the running program (round 3's step 1, never done).

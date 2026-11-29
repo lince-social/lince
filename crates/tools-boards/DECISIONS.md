@@ -339,7 +339,7 @@ workstream delivers; **reading**: a choice between possible readings.
   changes. The board names sources by their names (as it lists them); the adapter maps names to
   the engine's ids.
 - **B-59 — Deleting what is not a Record** (a fix): a notice is dismissed from the log (in
-  lince-next a notice's deletion was a Record deletion the engine refused); a Lingua, a concept or
+  lince-interface a notice's deletion was a Record deletion the engine refused); a Lingua, a concept or
   a term (retired at its current revision) by the ontology's commands.
 - **B-60 — The timestamp rule, as built** (B-52): Content sees a timestamp as its date part in its
   own offset, so a day written to it replaces that part and keeps the time and offset
@@ -389,7 +389,7 @@ Sent on 24 November (11:20):
 Content time per event on the stage double (Content's handlers, turns and deferred units; no GPU), from
 `examples/measure.rs` built with the `fast` profile, run three times per session under the measuring lock
 (`scripts/measure.sh`). **Conditions: taken under load** — the owner's desktop in use, other workstreams' builds
-running (session 1: one `lince-interface` test build, load average about 20; session 2: load average 9–15),
+running (session 1: one test build of the old `lince-interface` crate, load average about 20; session 2: load average 9–15),
 package temperature 91–94 °C, CPU at 2.8 GHz. Each figure: the median of the three runs' medians, and the range
 of the run medians. Computations: the most one event ran (also asserted under a bound in the tests).
 
@@ -459,7 +459,7 @@ together today, the panel costs what it cost on 24 November for the same work (w
 screen reader the runs still cost about 12 µs per changed label until Content reuses a label's layout for
 them. The round-3 figures above that include text layouts (the panel's, the send's) carried the same charge.
 
-**Round 4, end to end (28 November, 00:45, session 6)**: lince-next's adapter loop and a Cell in a temporary
+**Round 4, end to end (28 November, 00:45, session 6)**: lince-interface's adapter loop and a Cell in a temporary
 directory (`adapter::boards::flow_tests::measure_a_send_and_a_date_move_end_to_end`, 40 sends and 40 date
 writes per run, the requests as the boards make them), the **debug** test binary (an unoptimised backend: not
 gate figures), three runs under the lock, launched directly; results in

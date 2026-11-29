@@ -1,11 +1,14 @@
 # lince-tools-spaces — hand-off
 
+The space tools on the content core, with their Program side in `crates/interface`; this file
+is about the one that needed a hand-off, Demeter's panel.
+
 ## Demeter (28 November)
 
 `src/demeter.rs` is the meal planner's panel and nothing else: a heading, the "Pages" toggle, a
 sidebar and a page of `Control`s (`Label`, `Button` with its operation and whether it is
 selected, `Field` with its key, caption and starting text), and a status line. The Program
-(`crates/next/src/demeter/`) decides every control from the plan and its Cell replies, gives the
+(`crates/interface/src/demeter/`) decides every control from the plan and its Cell replies, gives the
 sidebar the page buttons and the page the rest, and reads the fields back through `Fields::values`
 (the current text and the text each field started with, by key). The crate holds no plan, no
 Cell and no Demeter types, so it needs nothing from the engine.
@@ -14,6 +17,6 @@ Cell and no Demeter types, so it needs nothing from the engine.
   limits, Prices, Pantry, Food composition, Optimization, Meal portions, Shopping, Production)
   are all controls of this one panel; a new page is a new list of controls in the Program, not a
   change here.
-- The old interface's Demeter Castle is deleted; its tests are ported beside the Program
-  (`crates/next/src/demeter/tests.rs`), which is where the behaviour is.
+- The Demeter tests are beside the Program
+  (`crates/interface/src/demeter/tests.rs`), which is where the behaviour is.
 - Compile-checked with `-p lince-tools-spaces --tests`; nothing run.

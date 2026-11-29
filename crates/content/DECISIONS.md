@@ -35,7 +35,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   takes `BusEnds { rx, req }`, drains the ring into the turn's bounded backend step, includes it
   in the park condition, and drains the store's requests into `req` after each turn.
 - **C-26 — Field ids come from a catalogue the Program gives** (gap). The backend's field
-  numbering is interim (`crates/next/src/fields.rs`); Content looks fields up by name
+  numbering is interim (`crates/interface/src/fields.rs`); Content looks fields up by name
   (`World::schema`, `bus::FieldCatalogue`) and hard-codes none. An Area write that needs a field
   the catalogue lacks is refused back to Dynamics.
 - **C-27 — An Area's write is one store edit** (`main`'s rule for the Dynamics rings, R22). The
@@ -1207,7 +1207,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   attaches the PNG as "pasted-image.png", checking its size itself). **Gap found** (told to main and
   shell): nothing on the Stage side handles `ShellRequest::Paste`, `SetSelection` or the
   Compositor's `Event::SelectionRequested` — copy and paste between native fields and programs did
-  nothing in lince-next, text included; shell takes the glue first in its queue. **The wire change
+  nothing in lince-interface, text included; shell takes the glue first in its queue. **The wire change
   asked of shell:** `ShellRequest::Paste { item, seq, mimes }` (the types in preference order, empty:
   text), the Stage reading the first one offered through a pipe on a worker, capped, answering
   `UiEvent::Paste` with the type it chose, or an empty type when none. Meanwhile Content keeps each

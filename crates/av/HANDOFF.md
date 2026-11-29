@@ -1,17 +1,17 @@
 # Handoff: `lince-av`
 
-Media on the new interface core (`05l` §2, §3, §11; `05-staged-plan.md` "Media on the core"):
+Media on the interface core (`05l` §2, §3, §11; `05-staged-plan.md` "Media on the core"):
 moving pictures and sound for native content. One media thread per source decodes; frames reach
 the Stage through an exchange and are shown in an image slot, the frame chosen by the source's
 clock at each latch; sound goes out through one mixer whose device callback sets that clock; a
 microphone and a camera are each acquired once and shared. Every choice is in `DECISIONS.md`
 (MD-1 to MD-30).
 
-**This crate is the core the media tools are built on; the tools are not here.** They are in
-chunks 7 and 8 of `.agents/port-chunks.md` (`video_castle`, `embedded_media`, `media_sand`,
-`sound`, `sound_area`, `recorder_castle`, `speech`, `capture`, `hand_camera`, the media parts of
-`communication`) and go to whoever takes those chunks: a tools crate on `lince-content`, with
-its Program side in `crates/next`. "Building a tool on this", below, is written for that agent.
+**This crate is the core the media tools are built on; the tools are not here.** They are
+`crates/tools-media` (the video castle, embedded media, the media Sand, sound and the sound Area,
+the recorder, speech, capture, the hand camera, the media parts of communication), a tools crate
+on `lince-content`, with its Program side in `crates/interface`. "Building a tool on this", below,
+says how a tool reaches this crate.
 
 ## State (28 November, round 2)
 
@@ -60,8 +60,8 @@ device, camera or microphone was opened.
 ## Building a tool on this
 
 A tool depends on `lince-content` alone, so it never names a type of this crate. The Program
-(`crates/next`) owns the players, the audio service and the cameras, and gives the tool plain
-handles. Nothing below is wired into `lince-next` yet: the agent that ports the tools adds the
+(`crates/interface`) owns the players, the audio service and the cameras, and gives the tool plain
+handles. Nothing below is wired into `lince-interface` yet: the agent that ports the tools adds the
 dependency (`lince-av = { path = "../av", features = ["device"] }`), these objects and the
 contract with its tools crate (a host trait installed with `World::set_ext`, as the terminal's
 `SessionIo`, is the direct way; events come back with `World::poster`).
@@ -202,9 +202,9 @@ over (`StageDouble::streams`), and a test's `MediaSource` can make a `stream` pa
 - Clippy is part of the check: `cargo.sh clippy -p lince-av -p lince-wire --all-targets`
   (again with `--features lince-av/device`), `clippy -p lince-stage --lib --test media_null
   --test media_gpu`, `clippy -p lince-content --lib --test media`.
-- A change to `crates/wire` or a shared type: `ENGINE=1 cargo.sh check -p lince-next` (the
+- A change to `crates/wire` or a shared type: `ENGINE=1 cargo.sh check -p lince-interface` (the
   shared `target/next-backend`). On 28 November that check failed only in other workstreams'
-  unfinished files of `crates/next`; everything it depends on compiled.
+  unfinished files of `crates/interface`; everything it depends on compiled.
 - Measuring (`scripts/measure.sh`, `scripts/h1-before-after.sh`) is as in round 1; its figures
   are in `DECISIONS.md`, "Measurements". Tests never play through the real output and never
   open a real camera or microphone: tones and frames are generated, files are made locally,

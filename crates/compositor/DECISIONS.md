@@ -582,7 +582,7 @@ something that stands in until a later round.
   size at the output's scale, clipped to the output. A window: its surface size at its preferred
   scale, so a viewport-scaled buffer is captured at the size it is shown.
 
-## The glue (`crates/next/src/programs.rs`, `main`'s standing permission)
+## The glue (`crates/interface/src/programs.rs`, `main`'s standing permission)
 
 - **G-01 — A constraint reaches the Stage in the window's space** (round 4, DS-39). The glue maps
   a constraint's surface to its window (`Compositor::window_root`), calls
@@ -648,7 +648,7 @@ something that stands in until a later round.
   program for the size, DS-91); asked before the window is shown, it is kept for its map; one
   that changes nothing is still answered with a configure (xdg-shell wants one). Minimise:
   `Stage::program_minimise`. An X11 window's requests arrive as the same events.
-- **Desktop automation's contract** (round 7; `crates/next/src/programs/automation.rs`). The
+- **Desktop automation's contract** (round 7; `crates/interface/src/programs/automation.rs`). The
   JSON types are the product's, copied as they are. The snapshot is what the Stage thread knows:
   the session, the context (the first output's shown workspace and the program window with the
   keyboard), the desktop and Park commands of the Program's table with the reason each cannot
@@ -743,11 +743,11 @@ something that stands in until a later round.
   flush walks that list (a client whose socket would block stays listed), and the registry pass
   runs only when a client died. A candidate for upstream; offering it is the owner's call. Verified on this
   workstream's own builds with the patch given through `--config` (the shared tree untouched
-  until the commit): every compositor test, lince-next built with the wrapper and the nested
+  until the commit): every compositor test, lince-interface built with the wrapper and the nested
   harness on it. Callgrind of `diag_commit_among_others` (the measured loop only), instructions
   per frame at 0 → 30 idle programs: before, dispatch 14,707 → 16,057 and the presentation's
   answer 1,680 → 2,760; after, 14,805 → 14,721 and 1,738 → 1,738 — flat (a flush costs 127
-  instructions whatever the number of clients, against 92 → 1,172). Timed (26 Nov 02:56–03:00, quiet: load 3.3, a fifth of a core busy; three runs each, p50): the terminal's dispatch alone and among 30 programs 4.98 → 5.06 µs before, 4.82 → 4.74 µs after; presented + release + flush 0.81 → 0.89 before, 0.76 → 0.74 after; bench_scaling's commit at 1 / 10 / 50 programs 4.95 / 5.03 / 5.11 → 4.49 / 4.53 / 4.61 µs. On a quiet machine the round-3 4 µs (under load) shrinks to its instruction share; the patch removes that too. The nested harness on the patched lince-next: probe and vkcube 60.06 fps, 0 late, idle and panning.
+  instructions whatever the number of clients, against 92 → 1,172). Timed (26 Nov 02:56–03:00, quiet: load 3.3, a fifth of a core busy; three runs each, p50): the terminal's dispatch alone and among 30 programs 4.98 → 5.06 µs before, 4.82 → 4.74 µs after; presented + release + flush 0.81 → 0.89 before, 0.76 → 0.74 after; bench_scaling's commit at 1 / 10 / 50 programs 4.95 / 5.03 / 5.11 → 4.49 / 4.53 / 4.61 µs. On a quiet machine the round-3 4 µs (under load) shrinks to its instruction share; the patch removes that too. The nested harness on the patched lince-interface: probe and vkcube 60.06 fps, 0 late, idle and panning.
 
 ## Tests and demo
 

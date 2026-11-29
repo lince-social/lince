@@ -1,9 +1,8 @@
 # lince-tools-desktop: hand-off
 
 The Park desktop's settings editors on the content core, and their Program side
-(`crates/next/src/desktop_settings.rs`). Written on 28 November under the owner's order
-"code only": **nothing here was compiled or run** (no `cargo` at all from the middle of the
-round). The first compile pass is `main`'s; expect small fixes.
+(`crates/interface/src/desktop_settings.rs`). Written on 28 November under the owner's order
+"code only": compile-checked with the workspace, **never run**.
 
 ## What it is
 
@@ -22,7 +21,7 @@ round). The first compile pass is `main`'s; expect small fixes.
 
 ## Which file holds what
 
-Both in lince-next's data directory; never `~/.config/lince`.
+Both in lince-interface's data directory; never `~/.config/lince`.
 
 | Setting | File and key | Applied |
 | --- | --- | --- |
@@ -44,20 +43,20 @@ reader (`input_settings.rs`) takes them. Every key an editor does not write is k
 
 ## Hunks in files that are not this workstream's
 
-- `crates/next/src/commands.rs`: `update_fields` (changes fields of `interface.lingua`, keeping
+- `crates/interface/src/commands.rs`: `update_fields` (changes fields of `interface.lingua`, keeping
   the rest), one lock shared with `write`, `replace_file` taken out of `write`.
-- `crates/next/src/desktop.rs`: `document`, `update` (the `park.json` writer, checked by
+- `crates/interface/src/desktop.rs`: `document`, `update` (the `park.json` writer, checked by
   `Settings::parse` before anything is written) and `replace` (the installed settings swapped,
   the socket and lock flag kept).
-- `crates/next/src/input_settings.rs`: `decode` also reads `absolute` as a list. **The object
+- `crates/interface/src/input_settings.rs`: `decode` also reads `absolute` as a list. **The object
   form it read before cannot be written:** a Lingua key is an identifier, and a device's
   identity ("Wacom One 056a:037a") and a button code ("331") are not.
-- `crates/next/src/adding.rs`: `Job::Desktop`, `Adder::desktop`, its arm in `take_requests`.
-- `crates/next/src/window.rs`: `display_choices` read at start and `apply_displays` after the
+- `crates/interface/src/adding.rs`: `Job::Desktop`, `Adder::desktop`, its arm in `take_requests`.
+- `crates/interface/src/window.rs`: `display_choices` read at start and `apply_displays` after the
   pointer's settings; the install line after `desktop::install`.
 - `crates/tool-hosts/src/lib.rs`: the key `DesktopSettings`.
 - `crates/tools-workspace/src/edit.rs`: the hosting lines in `Tab::Customization`.
-- `Cargo.toml`, `crates/next/Cargo.toml`, `Cargo.lock`, `crates/next/src/main.rs`: the crate.
+- `Cargo.toml`, `crates/interface/Cargo.toml`, `Cargo.lock`, `crates/interface/src/main.rs`: the crate.
 
 ## Waits on the Stage and the hosts
 
@@ -127,7 +126,7 @@ connected devices) and the one that holds this section (the helpers' line, the l
   (a `Setting` of fixed shape: 32 condition slots); `opening/fields.rs` workspace, output,
   width, height, floating, maximised, focus; `opening/model.rs` the plain types and `Ask`.
 - The crate cannot name `nucleus`, so a rule is plain data here and a property is its place in
-  the product's list. The Program's side is `crates/next/src/desktop_settings/rules.rs`: it
+  the product's list. The Program's side is `crates/interface/src/desktop_settings/rules.rs`: it
   turns `crate::opening`'s rows into the page's, writes the order to `interface.lingua`'s
   `opening_rules` (`commands::update_fields`), stores a rule with `opening::save` at the
   revision after the one the editor started from (so a Record changed meanwhile refuses the
@@ -137,7 +136,7 @@ connected devices) and the one that holds this section (the helpers' line, the l
   line that tells the list after each read, `NOT_LOADED` visible in the crate),
   `programs/opening.rs` (`Programs::opening_selected`), `adding.rs` (`Job::OpeningProbe`,
   `Adder::opening_probe`), `workspace.rs` (`named`).
-- **Changed from the old interface, with the reason:** the editor shows in the section, not as
+- **Changed from the earlier editor, with the reason:** the editor shows in the section, not as
   a modal dialog (a draft kept apart from its rows needs none). "Review rule order against
   file" is dropped, as in the other sections. "Add existing rule" takes only a uid that is an
   opening-rule Record already read (the old one took any Record uid and then blocked the save).
@@ -146,7 +145,7 @@ connected devices) and the one that holds this section (the helpers' line, the l
 - **Not built:** a window's own overrides (`lince.park.window-opening`: P-90 does not apply
   them); a rule Record whose extension does not read cannot be edited here (its row says why;
   "Open Record" leads to the extension). A workspace can be chosen only among saved workspaces
-  whose id is a small number (the product's; P-90): one made in lince-next has a 128-bit id a
+  whose id is a small number (the product's; P-90): one made in lince-interface has a 128-bit id a
   rule cannot name.
 - **To check first when compiled:** `opening/editor.rs` (the status computation, the effect
   that empties the note when the draft changes), `fields.rs` (the dropdowns' three closures),
@@ -174,7 +173,7 @@ their pending requests stay counted while they are paused (locked, or the sessio
 the page says whose permissions a helper uses and what revoking does. Not added: "Revoke" stays
 enabled with no helper connected (it does nothing then).
 
-### The session lock (`crates/next/src/programs/lock.rs`)
+### The session lock (`crates/interface/src/programs/lock.rs`)
 
 `Event::LockRequested` was never answered: programs lost their input and the locker, never
 shown, waited for ever. Now each lock surface is a Stage window that fills its output in the
@@ -236,9 +235,9 @@ mode's statement: compiled with `cargo check`, never run). Stage DS-133, host-dr
 - **The colour mode is stated, not chosen** (`displays::COLOUR_MODE`, one line in each
   display's editor): "Colour mode: SDR sRGB. It is the only colour mode this display and
   this display host offer; HDR10 is not offered." **This is the port's defined behaviour.**
-  The old page switched between SDR sRGB and HDR10, and HDR10 was a rendering path of the
-  old park-mode renderer (a ten-bit target, the scene kept linear, BT.2020 with PQ, then
-  `HDR_OUTPUT_METADATA`, `Colorspace` and `max bpc` on the connector). The new Stage
+  The earlier page switched between SDR sRGB and HDR10, and HDR10 was a rendering path of the
+  earlier park-mode renderer (a ten-bit target, the scene kept linear, BT.2020 with PQ, then
+  `HDR_OUTPUT_METADATA`, `Colorspace` and `max bpc` on the connector). The Stage
   composes SDR sRGB only; the connector properties alone would send an SDR picture marked
   as HDR. Nothing was written blind: the editor offers what can be shown. A host that
   composes HDR would add the mode to the trial (`model::Trial`) and its own decision.

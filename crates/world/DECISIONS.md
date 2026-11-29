@@ -185,7 +185,7 @@ the new world must load, with where it was learned) or **interim** (stands in un
   colour and opacity at 8 bits; a block header is three 16-byte records (0.19 bytes per splat), and
   Morton order inside each chunk (one scale for all axes) keeps blocks compact. The product renders
   view-dependent colour — spherical harmonics of degree 3 (fact: `bevy_gaussian_splatting` is
-  built with `sh3`, `crates/interface/Cargo.toml` line 166) — so that capability stays: degrees 1–3
+  built with `sh3`, the old `crates/interface/Cargo.toml` line 166, before `d3edac64`) — so that capability stays: degrees 1–3
   live in a separate per-chunk stream (one scale record per block, then 1, 2 or 3 records of signed
   8-bit coefficients per splat), uploaded into a second arena only at tier 0 and in rest
   refinement, and evaluated in the vertex stage when the pass sets `splat_view_flags::SH`, with the

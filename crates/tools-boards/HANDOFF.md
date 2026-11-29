@@ -1,6 +1,6 @@
 # Handoff: `lince-tools-boards`
 
-The boards of the new interface core: notifications, the assertion view and editor, the calendar and
+The boards of the interface core: notifications, the assertion view and editor, the calendar and
 its date picker, threads with message content, communication, and the ontology, built on
 `lince-content` (and the shared controls of `lince-controls`) only (`05x`). What each tool can do is its
 parity list (`PARITY.md`; status tables at its end, rounds 1, 3 and 4); how it does it, and every departure
@@ -19,14 +19,14 @@ from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measu
 | Communication | `src/communication.rs` | the call bar and the call window without media (B-51); tested |
 | Ontology | `src/ontology/` | six tabs; publishing and packages, wording, meanings, feature meanings, reduced knowledge sources (B-47–B-50); tested |
 | Calls (M) with media | — | blocked: media surfaces and audio are not on the core (queued by `main` as a core item) |
-| The adapter's answers | `crates/next/src/adapter/boards.rs`, `adapter/boards/` | round 4: every query, action, write, deletion and fetch of the boards answered in lince-next (below) |
+| The adapter's answers | `crates/interface/src/adapter/boards.rs`, `adapter/boards/` | round 4: every query, action, write, deletion and fetch of the boards answered in lince-interface (below) |
 | A day for its host | `src/date_picker.rs` (`date_choice`) | round 4 (B-61): Records' creation form's date, through `lince_tool_hosts::DateChoice` |
 
 ## Round 4 in short (27–28 November)
 
-- **The adapter answers the boards** (B-53–B-60, `crates/next/src/adapter/boards*`, 1a836e61): every query,
+- **The adapter answers the boards** (B-53–B-60, `crates/interface/src/adapter/boards*`, 1a836e61): every query,
   action, field write, deletion and fetch of round 3, on the Program's `computed.rs`; 30 adapter tests, among
-  them end-to-end flows through the adapter's loop and a Cell; deleting a notice works in lince-next now.
+  them end-to-end flows through the adapter's loop and a Cell; deleting a notice works in lince-interface now.
 - **The streamed reply** (B-62, 94d1b520): Content's `recut`, `md_block_update` and `md_block_owned`; 31.0 µs
   per update (was 130.8).
 - **The panel's 1.5×** of round 3 was the test protocol's screen-reader text runs (Content's C-130 fixed the
@@ -64,8 +64,8 @@ from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measu
   `scripts/measure.sh` (takes the lock with `tools/take-lock.sh`, waits for quiet, three runs with ambient
   conditions, releases with `tools/release-lock.sh`; `MEASURE_QUIET_MAX`, `MEASURE_LABEL`). Results in
   `target/next-boards/measure/<time>/`; figures in `DECISIONS.md`.
-- **Disk:** the round's lince-next check filled `target/next-boards` to 13 GB; it was deleted. Delete it again
-  after any check of lince-next.
+- **Disk:** the round's lince-interface check filled `target/next-boards` to 13 GB; it was deleted. Delete it again
+  after any check of lince-interface.
 
 ## API
 
@@ -109,7 +109,7 @@ from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measu
 - Tutorial operations (B-46): the strings in `notifications::OP_*`, `calendar::OP_OPEN_DATED`,
   `threads::OP_SEND`, `assertions::editor::OP_ASSERT`, `ontology::OP_*`.
 
-## The adapter (`crates/next/src/adapter/boards.rs` and `adapter/boards/`)
+## The adapter (`crates/interface/src/adapter/boards.rs` and `adapter/boards/`)
 
 `main` let Boards edit it while the Backend boundary waits. **Round 4 answers every query, action, field
 write, deletion and fetch of round 3** (B-53–B-60), on the Program's `computed.rs` plug-in:
@@ -127,8 +127,8 @@ write, deletion and fetch of round 3** (B-53–B-60), on the Program's `computed
 Records' branch), Delete, Action and Fetch call the methods above; its old `board_action` and
 `board_subscribe` are gone. `rows.rs` keeps repeats in a message's `mentions` (main's one-off).
 
-Tests: `crates/tools-boards/scripts/cargo.sh` cannot run them (they are lince-next's); use the wrapper:
-`RUSTC_WORKSPACE_WRAPPER=…/lince-rustc-wrapper.sh CARGO_INCREMENTAL=0 crates/tools-boards/scripts/cargo.sh test -p lince-next --bin lince-next -- adapter::boards`
+Tests: `crates/tools-boards/scripts/cargo.sh` cannot run them (they are lince-interface's); use the wrapper:
+`RUSTC_WORKSPACE_WRAPPER=…/lince-rustc-wrapper.sh CARGO_INCREMENTAL=0 crates/tools-boards/scripts/cargo.sh test -p lince-interface --bin lince-interface -- adapter::boards`
 (target `target/next-boards`; a commit's check from a clean snapshot goes to `target/next-boards-snap`
 only, 07 §4).
 
@@ -172,11 +172,11 @@ messages and the ontology's lists are computed again on every fact batch while s
   wired.
 - **A WAV attachment's playing (T72) and dictation into the draft (T55)** are codex's, through
   `lince_tool_hosts::MediaPreview` and `lince_tool_hosts::Dictation` (the hooks in `threads/message.rs` and
-  `threads/tools.rs`, the providers in `crates/next/src/media.rs` over the one audio service of
-  `crates/next/src/media/devices.rs`): nothing of them was built twice here. **T72 is whole now (read end
+  `threads/tools.rs`, the providers in `crates/interface/src/media.rs` over the one audio service of
+  `crates/interface/src/media/devices.rs`): nothing of them was built twice here. **T72 is whole now (read end
   to end, 28 November night, never run):** "Preview / play" calls `MediaPreview` with
   `message-attachment:{record}:{index}`; `lince_tools_media::video::Panel::attachment` asks for a
-  `Request::Video`; `crates/next/src/adapter/media.rs` turns the source into the message's uid and part
+  `Request::Video`; `crates/interface/src/adapter/media.rs` turns the source into the message's uid and part
   (`boards::attachment`) and `adapter/media/video.rs` reads the bytes with `threads::attachment_bytes`
   (the engine's `ReadMessageAttachment`) and plays them on the one audio service; "Close preview / stop"
   ends the preview's scope, which stops the run. Changed from the old view: no two-minute limit (the
@@ -190,7 +190,7 @@ messages and the ontology's lists are computed again on every fact batch while s
 - **The knowledge tab (O66, O68, O71; B-64)**: `ontology/knowledge.rs` (`KnowledgeChange`, `KnowledgeRead`,
   `archives`, `saved`, the storage list), `outbox::Action::Knowledge`, `queries::Inspect::Knowledge`; the
   adapter's `A::Knowledge` arm (`adapter/boards.rs`) and `knowledge_read`, `item_rows` and the storage rows of
-  `knowledge_sources` (`adapter/boards/ontology.rs`). The answers' shapes were read from the old interface's
+  `knowledge_sources` (`adapter/boards/ontology.rs`). The answers' shapes were read from the previous interface's
   use of them (`cached_items`, `cache_bytes`, `preview.estimated_bytes`, `preview.missing`, `preview.can_save`,
   `review.saved_revision`, `review.source_revision`, `package`): check them against the backend when this is
   first run. Next step 5 above is done but for "Open local knowledge file" and meaning mapping.

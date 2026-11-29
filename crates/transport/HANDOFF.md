@@ -1,17 +1,17 @@
 # transport, and package D of the backend boundary: hand-off
 
-Owner until now: the Backend boundary workstream (package D of `05-staged-plan.md`). Its
+Owner: the Backend boundary workstream (package D of `05-staged-plan.md`). Its
 decisions, with the reasons and the measured figures, are in [DECISIONS-BUS.md](DECISIONS-BUS.md);
 this file says where things stand and how to continue. The workstream's paths are `crates/transport`,
 `crates/engine`, `crates/protein`, `crates/cell`, `crates/store` and `crates/nucleus`, plus the
-backend adapter in `crates/next/src/adapter/**`, whose hand-off is a section of
-[crates/next/HANDOFF.md](../next/HANDOFF.md).
+backend adapter in `crates/interface/src/adapter/**`, whose hand-off is a section of
+[crates/interface/HANDOFF.md](../interface/HANDOFF.md).
 
 ## What it is
 
 `transport` is the Cell's session layer: `Session` takes `ClientMessage`s and answers
 `ServerMessage`s for a local interface, a websocket client or an assistant. Package D made it the
-new interface's data boundary (`02b` Part 5):
+interface's data boundary (`02b` Part 5):
 
 - **Revisioned rows (D3):** `ClientMessage::Watch { id, protein, demand, arrange }` answers a
   `RowSnapshot`, then `RowDelta`s chained by revision (list operations, rows entering the window,
@@ -30,7 +30,7 @@ new interface's data boundary (`02b` Part 5):
 - **Text edits as changes (D6):** a client's text delta is applied in place on the cached document
   (`engine::collab_guard::AcceptedDoc::apply_delta`) with an exact history size;
   `transport::text_replica::TextReplica` is a client's replica of a Record's document for clients
-  that edit by byte splices (the new interface, through the adapter).
+  that edit by byte splices (the interface, through the adapter).
 
 ## State
 
@@ -57,14 +57,6 @@ Measured (DECISIONS-BUS D1, D4 and D6, debug builds, conditions there):
 
 Not run yet in this checkout: `cargo test -p lince-cell` (the Cell opens the edit journal) and
 `cargo check -p transport --features axum` (`ws.rs` polls `Session::completion()`).
-
-**Pending check: today's interface through the adapter that rebuilds whole row sets.** Its
-protocol tests (`cargo test -p lince-interface --features native-presentation --lib -- cell_bridge
-protein_area record_binding todo:: kanban`) and `cargo xtask test-interface protein` have not run
-since package D landed. A cold build of that interface (Bevy) takes tens of GB: run it only in
-its own target directory (for example `target/next-backend-iface`), only when free space on
-`/home/user/git` stays above 35 GB through the whole build, and delete that directory afterwards.
-Deferred on 24 November by the coordinator: disk, and the owner's priority (the frontend first).
 
 ## Build, test, measure
 
@@ -106,7 +98,7 @@ related work, and its dependencies that also need fixing. Dont test, just write 
 possible for all things needed then stop."
 
 **Nothing below was run or measured.** Each change was compiled with `cargo check --tests` on
-the shared tree (the engine, the store, fiote, and lince-next with the Simulation crate and the
+the shared tree (the engine, the store, fiote, and lince-interface with the Simulation crate and the
 Cell as its dependencies) and read again. The tests written with them have never run. Whoever
 continues runs them first ("What to run first"), then measures ("What to measure").
 
@@ -165,7 +157,7 @@ Also parked, from the round's brief: a signal for live call presence.
        working. Once every handle from an opener is gone, the pool keeps what connections it has.
      - Simulation worlds, the Simulation preview and the schedule projection's snapshot open
        file-backed Stores too. Each has its own resting task, which ends with its pool.
-       lince-next's live test of a Simulation counts the runtime's alive tasks
+       lince-interface's live test of a Simulation counts the runtime's alive tasks
        (`adapter::life::live_tests`, `tasks_until`): by reading, the trimmers do not disturb it,
        but that test has not run.
    - **Traps, from round 5's notes and still true.**
@@ -237,11 +229,11 @@ Also parked, from the round's brief: a signal for live call presence.
      `iroh-blob-store-N`. Its `Options` have no thread setting. Its own collection of unused
      data also wakes that runtime every 60 s (`options.gc`).
    - Round 6 took none of the three ways, because none is clearly safe without a run:
-     - **`TOKIO_WORKER_THREADS`, set in lince-next's start-up.** In lince-next's process every
+     - **`TOKIO_WORKER_THREADS`, set in lince-interface's start-up.** In lince-interface's process every
        runtime of the workspace's own sets its worker count (the Cell's, the Simulation
        worker's, the editor's), so in our code the variable would reach only this one. Two
        things stop it from being one safe line:
-       - The variable is in the process environment, so every program started from lince-next
+       - The variable is in the process environment, so every program started from lince-interface
          inherits it, and a user's own tokio program would then run with that many workers.
          Each launcher would have to remove it, as they do the Stage's driver settings. The
          launchers are in four crates (the list is under 5), two of the files the Program's.
@@ -284,25 +276,25 @@ Also parked, from the round's brief: a signal for live call presence.
      likely network candidates are only `iroh-relay`'s server, `rmcp`'s server and
      `openidconnect`.
    - Default features must keep the product's behaviour. Show which builds drop what by running
-     `crates/next/scripts/memory-code.py` on each binary.
+     `crates/interface/scripts/memory-code.py` on each binary.
 5. **The engine's command runner** (`crates/engine/src/commands/runner.rs`, `commands.rs`, and
-   one line in `crates/next/src/main.rs`; `25b06612`).
+   one line in `crates/interface/src/main.rs`; `25b06612`).
    - **What changed.** `engine::commands::set_child_env(fn(&mut std::process::Command)) -> bool`
      keeps a hook in a `OnceLock`; the first one stays. `run_with_timeout` applies it to every
      child right after the command is built, through `command.as_std_mut()`, and before the
      runner's own settings (the working directory, `LINCE_COMMAND_UNLIMITED`, the pipes), which
      therefore win. With no hook nothing changes, and today's program installs none.
-   - lince-next installs `lince_stage::gpu::driver_env::remove_from` in `main`, right after the
+   - lince-interface installs `lince_stage::gpu::driver_env::remove_from` in `main`, right after the
      Stage's settings are written (under `main`'s one-off; the Program was told the exact
      line). A command a user runs no longer inherits `ANV_DEBUG=no-slab`; a value the user set
      is inherited as before.
-   - There is no test of the installed line in `crates/next`. `tests/driver_env.rs` shows the
+   - There is no test of the installed line in `crates/interface`. `tests/driver_env.rs` shows the
      shape: a process of its own with one thread, where `set_for_process` runs.
    - **Found and not changed: other backend spawners pass the process environment on**, and
-     so, inside lince-next, the Stage's driver variable:
+     so, inside lince-interface, the Stage's driver variable:
      - fiote's cub (`cub.rs`) and its command tool (`tools/command.rs`);
      - the ACP agents and their terminals (`communication/acp.rs`, `acp/terminal.rs`);
-     - transport's own terminal sessions (`terminal.rs`, `terminal/commands.rs`); lince-next's
+     - transport's own terminal sessions (`terminal.rs`, `terminal/commands.rs`); lince-interface's
        sessions go through the adapter's `PtyCommand` and already drop it;
      - the Cell's `xdg-open` (`cell/src/fiote/laboratory.rs`).
 
@@ -335,7 +327,7 @@ Also parked, from the round's brief: a signal for live call presence.
      of its own, the machine loaded by the other workstreams' builds):
      - `cargo check -p lingua`: before, 4 calls of 4 compiled the parser and rewrote the
        archive; after, "Fresh" in about 1 s, the archive untouched;
-     - a snapshot check of lince-next with nothing changed: before, 8 min 2 s (lingua and the 13 crates
+     - a snapshot check of lince-interface with nothing changed: before, 8 min 2 s (lingua and the 13 crates
        above it checked again); after, 1.3 to 1.5 s (nothing to do);
      - a changed `CFLAGS` and a changed `parser.c` still compile it again, and undoing either
        gives the first archive back, byte for byte.
@@ -349,7 +341,7 @@ Also parked, from the round's brief: a signal for live call presence.
      holds the text.
 
 **A Simulation's progress** (`crates/engine/src/karma_preview.rs`,
-`crates/simulation/src/karma_preview.rs`, `crates/next/src/adapter/life/karma_runs.rs`;
+`crates/simulation/src/karma_preview.rs`, `crates/interface/src/adapter/life/karma_runs.rs`;
 `869f9396`). Not part of decision #42.
 
 - **Why.** Life's Simulation panel shows a bar and a text from a run's `Progress`, and the
@@ -393,16 +385,16 @@ None of round 6's code has run. Through the guard (the command is under "Build, 
 | `test -p lince-fiote --lib speech::` | the thread pools' two tests and the recognizers' |
 | `test -p lince-cell --lib speech::` | the Cell's local and wake tests, and its shutdown |
 | `test -p lince-simulation --test karma_preview` | the runner with its report in the loop |
-| `test -p lince-next --bin lince-next -- adapter::` | the Simulation's step as progress; the Simulation on a Cell, which counts the runtime's alive tasks |
+| `test -p lince-interface --bin lince-interface -- adapter::` | the Simulation's step as progress; the Simulation on a Cell, which counts the runtime's alive tasks |
 
 ### What to measure
 
-- **Baseline** (the Program's audit, `crates/next/HANDOFF.md` rounds 9–10, P-57 to P-64): about
+- **Baseline** (the Program's audit, `crates/interface/HANDOFF.md` rounds 9–10, P-57 to P-64): about
   215 MB resident at rest in the 1,000-card session; SQLite about 30–41 MB of C heap (the arenas
   `sqlx-sqlite-worker` used first); the Cell runtime's arena about 7 MB of C; 55 threads at rest,
   the backend's about 25: `iroh-blob-store` ×8, `fiote-recognition` ×4, `fiote-speech-0…3`,
   `sqlx-sqlite-worker` ×4, `backend` ×3, `lince-edit-journal`, `blocking-1`, `async-io`.
-- **Method:** `crates/next/scripts/memory-audit.sh` (three runs, under the lock: resident at
+- **Method:** `crates/interface/scripts/memory-audit.sh` (three runs, under the lock: resident at
   rest, the C heap by thread with `memory-heaps.py`, threads at rest). The script takes the lock
   as `program`: run a copy that takes it as `backend`, or ask `main`. Never the owner's data or
   config.
@@ -428,15 +420,15 @@ checked. Then, in order (agreed with `main`):
    with the engine's table pointed at a temporary data folder (`FileGrants::with_data_folder`,
    never the default, which is the owner's `~/.config/lince` when no override is set).
 2. **The ontology's board queries** (Linguas, Concepts, AllAssertions, Terms, Definitions,
-   History) in `crates/next/src/adapter/boards.rs`: field ids 36–45 are in the catalogue
-   (`crates/next/src/fields.rs`, agreed with `main`); `boards::answered` still closes them with
+   History) in `crates/interface/src/adapter/boards.rs`: field ids 36–45 are in the catalogue
+   (`crates/interface/src/fields.rs`, agreed with `main`); `boards::answered` still closes them with
    "not answered yet". Also `revise_definition` carrying the revision the user read.
 3. **The peer endpoint at rest**: with local discovery off (the development Cell's setting has
    expired) the whole Cell rests at 1.3–1.4 wake-ups a second. Measure mDNS on: give the idle
    test's `LINCE_IDLE_LOCAL` a value that forces it on (`Wire::set_local_discovery(true)`) and
    run `measure-idle.sh` with it; its cadence is 700 ms. If it costs much, options for the owner:
    a slower cadence while nothing is being paired, or local discovery on only while pairing (the
-   product's `local_until`). Then lince-next's whole process at rest with the Program.
+   product's `local_until`). Then lince-interface's whole process at rest with the Program.
 4. Storing the history measurement with a document's snapshot would remove most of the first
    read's remaining 8–10 ms (DECISIONS-BUS D1.4).
 5. The Stage's grants kept across restarts (`Grant::kept`): store them when the Stage's picker
@@ -479,7 +471,7 @@ round-4 figures at its end).
   path, mode, scope, origin)` puts a kept grant back under its own token after a restart (checked
   again as `mint` does, `kept: true`, refused over a token in use; test
   `a_kept_grant_is_restored_under_its_own_token`); the Program stores the kept grants and restores
-  those of requesters still pinned (lince-next P-39). The engine builds only with the compiler wrapper
+  those of requesters still pinned (lince-interface P-39). The engine builds only with the compiler wrapper
   (`RUSTC_WORKSPACE_WRAPPER`, rust#110338).
 - **Allowlisted actions** (`adapter/actions.rs`): `create-record` (kind `sand` → the engine's
   validated `CreateCustomComponent`, kind `plain` → `CreateRecord`), `sand-package` `receive`.
@@ -500,14 +492,14 @@ periods while they have anything to act on and wait for a change otherwise (`cel
 table there lists every worker whose timing changed and what bounds its delay. The measurement:
 `crates/cell/tests/idle.rs` (ignored; build with `test -p lince-cell --test idle --no-run`, then
 under the lock run it inside the development shell with `LINCE_DISCOVERY_INTERNET=0` and
-`LINCE_IDLE_DATA=~/.local/share/lince-next/dev/cell`; it copies that Cell first). Tests:
+`LINCE_IDLE_DATA=~/.local/share/lince-interface/dev/cell`; it copies that Cell first). Tests:
 `cell::pace` (a resting worker passes again within a second of a change; one with work keeps its
 period) and `fiote::tests::a_resting_assignment_worker_reads_a_new_fact_within_a_second`.
 
 ## The terminal's backend side (25 November)
 
 Built in this round; its decisions are DECISIONS-BUS "The terminal's backend side". It belongs to
-the adapter (`crates/next/src/adapter/terminal.rs`) and to transport (`src/terminal/pty.rs`).
+the adapter (`crates/interface/src/adapter/terminal.rs`) and to transport (`src/terminal/pty.rs`).
 
 **What it is.** Content's terminal (`lince_components::terminal`) runs a VT/xterm emulator per
 session that writes `lince_content::term`'s grid. This side gives each session its program: a
@@ -541,7 +533,7 @@ normal; `None` inherits the caller's). `Program` also takes `command` (run by `$
 
 **State.** Built and tested: transport `terminal::pty` 8 tests (size and environment, the
 controlling terminal checked through `/proc/<pid>/stat`, resize and input, hang-up, cancel, a
-program that cannot start, the environment's rules); lince-next `adapter::terminal` 6 tests
+program that cannot start, the environment's rules); lince-interface `adapter::terminal` 6 tests
 (output and the exit notice after it, variables and directory, resize, keys, close hangs up,
 a program that cannot start). Measured (DECISIONS-BUS "The terminal's backend side" 5, under the
 lock, 25 November): key to echo in the grid p50 0.08 ms, p95 0.37–0.48 ms paced at 33 ms
@@ -555,13 +547,13 @@ wake-ups/s and no CPU; starting a program 0.99 ms with another thread stalled 0.
 ```
 # transport (target/next-backend, the guard; see "Build, test, measure" above)
 test -p transport --features terminal --lib -- terminal::pty
-# lince-next: the Program's profile overrides (crates/next/scripts/build-measure.sh), guard "backend"
-test --bin lince-next -- adapter::terminal
+# lince-interface: the Program's profile overrides (crates/interface/scripts/build-measure.sh), guard "backend"
+test --bin lince-interface -- adapter::terminal
 ```
 
 Measurements (ignored tests; under the measuring lock, the binaries run directly inside the
 development shell, one at a time): `adapter::terminal::tests::key_to_echo_latency`,
-`flood_throughput_and_bounded_memory`, `idle_terminals_do_not_wake` (lince-next unit tests,
+`flood_throughput_and_bounded_memory`, `idle_terminals_do_not_wake` (lince-interface unit tests,
 `--ignored --nocapture --test-threads=1`), and `terminal::pty::tests::spawn_cost_from_a_big_process`
 (transport's library tests).
 

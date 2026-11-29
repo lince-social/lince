@@ -1393,7 +1393,7 @@ below and waits for it to count as done (TU17–TU21); positions are canvas coor
 # Appendix: the backend data each tool uses today
 
 What each old tool reads and writes, with the backend's names, as the inventories found it: the
-contracts the Program's adapter (`crates/next/src/adapter/life.rs`) has to answer for the new tools.
+contracts the Program's adapter (`crates/interface/src/adapter/life.rs`) has to answer for the new tools.
 The new tools never call these themselves (`05x`); they subscribe to typed queries and send typed
 actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
 
@@ -1413,7 +1413,7 @@ actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
   records::Source, draft: queries::ProteinDraft }` (`draft.compile()`), or the linked Area's
   `protein_area::Config::query()`, or nothing; order defaults to `Order::Desc("#task")` (`time_castle.rs:251`).
 - **Answer rows** — `ServerMessage::Snapshot { id, rows }` / `ServerMessage::Update { id, rows }` (`time_castle.rs:285`),
-  each the whole result: rows with `kind == "schedule-entry"` deserialized as `lince_interface::time_castle::Entry`:
+  each the whole result: rows with `kind == "schedule-entry"` deserialized as `lince_presentation_models::time_castle::Entry`:
   `uid`, `record_uid`, `head`, `quantity` (decimal text), `category` ("timed" | "all-day" | "overdue"), `time`
   (`TimeRange { from_ms, until_ms }`), `origin` (`kind`: "manual" | "need" | "projection"; `occurrence`:
   `nucleus::projection::OccurrenceLink`; `cause`: `nucleus::simulation::Cause` with `RuleOccurrence { rule_uid,
@@ -1460,7 +1460,7 @@ actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
 
 **Events**
 
-- Emits "Record selected" (`lince_interface::time_castle::RECORD_SELECTED`) with `time_castle::Selection { record_uid,
+- Emits "Record selected" (`lince_presentation_models::time_castle::RECORD_SELECTED`) with `time_castle::Selection { record_uid,
   source, entry, timezone }` through `crate::native::scoped_events::emit` (`ui.rs:715`), on every single selection and
   again when the selected occurrence's Record changes (`time_castle.rs:335-337`).
 - Listens to nothing itself. The listener side: Protein Areas whose `Config.listen_record_selection` (and
@@ -1469,7 +1469,7 @@ actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
   "Save the current Record edits before selecting another occurrence.")`, opens the preview panel for a projection, or
   replaces the Area's source and query with `full_record::config(record_uid, source)` (`events.rs:223-231`).
 
-**In the new Program's adapter** (`crates/next/src/adapter/boards.rs`)
+**In the new Program's adapter** (`crates/interface/src/adapter/boards.rs`)
 
 - `BoardQuery::Calendar { from, until, zone, area }` is answered by `calendar()` (`boards.rs:238-286`): it takes an
   Area's Protein JSON, sets `source: "calendar"` with one `projection_window` of whole months, calls
@@ -1483,7 +1483,7 @@ actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
   order }`): the Schedule query is the same calendar query with `source: "schedule"` (`protein::schedule::query`), on
   the same engine path. Missing today: millisecond windows (`calendar()` refuses anything but whole months, "the
   calendar shows whole months"); the order (the `#` keys that drive allocation); the schedule fields in the Program's
-  catalogue (`next/src/fields.rs` has none of `record_uid`, `category`, `time`/`from_ms`/`until_ms`, `preview`,
+  catalogue (`interface/src/fields.rs` has none of `record_uid`, `category`, `time`/`from_ms`/`until_ms`, `preview`,
   `estimate_min`, the allocation, cause and occurrence fields, the status object); remote Organ sources (the adapter
   answers from the local engine only); and a re-run as time passes — the answer depends on now (queued work's base,
   expired and overdue categories, done filtering), which today only the 5-minute window slide and the forecast's expiry
@@ -1527,7 +1527,7 @@ actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
 (`work_timer.rs:305-310`), checked by `instinct/practice/work.rs:160-165`.
 
 **In the new Program's adapter**: nothing yet. Needed: `work_logs` (and `spent_seconds`, `running_since`) in the
-catalogue (`next/src/fields.rs`), and a way to send `Mutation::Timer` and `Mutation::WorkLog` — the adapter's
+catalogue (`interface/src/fields.rs`), and a way to send `Mutation::Timer` and `Mutation::WorkLog` — the adapter's
 `mutation()` refuses other fields ("this field cannot be edited here yet", `adapter/mod.rs:242-272`) and its action
 allowlist has only "create-record" and "sand-package" (`adapter/actions.rs`).
 
@@ -1664,13 +1664,13 @@ schedules `frequency:read`/`create`/`update`; commands `organ:update` (+ `record
 
 ### What the new Program's adapter answers
 
-None of it. `crates/next/src/adapter/actions.rs` allowlists only `create-record` and `sand-package`, and Boards'
+None of it. `crates/interface/src/adapter/actions.rs` allowlists only `create-record` and `sand-package`, and Boards'
 typed `outbox::Action`s; no Karma action (`SaveKarmaRule`, `SetRecurrencePaused`, `DeleteRecurrence`,
 `PreviewKarmaReading`, `InspectKarmaRuleHistory`, the five schedule actions, `PreviewKarmaProposal`, the three
 command actions, `SignalEndpoints`, `RosterStatus`) is mapped; any other action JSON is refused ("this action is
 not one the Program knows"). `boards.rs` answers only Boards' typed queries (notices, assertions, completions,
 calendar, threads, messages, Linguas, concepts). `mod.rs:486–512` would pass the four Protein queries through as a
-revisioned `ClientMessage::Watch`, but `rows.rs:130–144` keeps only the field names of `crates/next/src/fields.rs`
+revisioned `ClientMessage::Watch`, but `rows.rs:130–144` keeps only the field names of `crates/interface/src/fields.rs`
 and drops the rest: a rule row would keep `name`, `slug` and `revision` and lose `fields`, `state`, `bindings` and
 `record`; Frequency rows lose `next_at_ms` and `status`; Records lose `numeric_extensions`; Transfers lose
 `parties`, `promises` and `karma_state`. Schedules, commands, device access, the execution status and history are
@@ -1737,12 +1737,12 @@ How often: the frequency source's footprint is opaque (`protein/src/dependencies
 - In the backend only: the next beat (`next_at_ms`, `next_local` from schedule cursors), admission, revision
   checks, in-use checks, scheduling itself.
 
-**What the new Program's adapter answers:** nothing typed. `boards::answered` (`crates/next/src/adapter/boards.rs:64-66`)
+**What the new Program's adapter answers:** nothing typed. `boards::answered` (`crates/interface/src/adapter/boards.rs:64-66`)
 lists no frequency query, and `adapter/actions.rs:34-41` allows only `create-record` and `sand-package`, so
 `SaveKarmaFrequency` would be refused "this action is not one the Program knows" (`adapter/mod.rs:603-605`).
 Partly by accident: a raw `{"source":"frequency"}` subscription would pass through as a revisioned
 `ClientMessage::Watch` (`adapter/mod.rs:500-512`), but `adapter::rows::row` keeps only catalogued fields
-(`crates/next/src/fields.rs`): `kind`, `head`, `quantity`, `slug`, `created_at`, `source` (the DSL text,
+(`crates/interface/src/fields.rs`): `kind`, `head`, `quantity`, `slug`, `created_at`, `source` (the DSL text,
 under the notice log's field name) and `definition` (flattened to JSON text); it drops `status`,
 `next_at_ms`, `next_local`, `handle_revision` and the hashes, so neither the countdown nor an edit could
 work. `Request::Delete` → `Action::DeleteRecord` (`adapter/mod.rs:568-575`) already works for a frequency's
@@ -1815,7 +1815,7 @@ shows is live.
   recipe summaries (the Cell's runtime re-runs enabled recipes at their refresh interval), custody forwarding.
 
 **What the new Program's adapter answers:** nothing. No Board query covers any of it
-(`crates/next/src/adapter/boards.rs:64-66`); `TrustAnalysis`, `Identity`, `Vocabulary`/`InspectMeasurement` and
+(`crates/interface/src/adapter/boards.rs:64-66`); `TrustAnalysis`, `Identity`, `Vocabulary`/`InspectMeasurement` and
 `TransferReceipt` are not in `adapter/actions.rs`'s allowlist (refused at `adapter/mod.rs:603-605`); and the
 adapter's receipts (`MutationOk { record_rev, warnings, created }`) carry no `data`, so even an allowed action
 could not return a review, an analysis or a list. Only `Request::Delete` → `Action::DeleteRecord`
@@ -1867,19 +1867,19 @@ compilation, conflicts, idempotency and import steps; the quantity write.
 | Access | Today | On the new core |
 | --- | --- | --- |
 | The handbook files, and its library catalogue and cache under `$XDG_CONFIG_HOME/lince` (else `~/.config/lince`) unless a root is set | the interface process (`content.rs`) and the Cell (`instinct_import.rs:92`) | the Program, on a worker (P-51 already sets the source and library root); the Cell's import must read the same source |
-| "instinct-progress.json" beside the workspace file | read `practice.rs:480`, written (temporary file, then rename) `practice.rs:1561–1566` | the Program's lesson worker (already: `next/src/lesson.rs`, `PROGRESS_FILE`) |
+| "instinct-progress.json" beside the workspace file | read `practice.rs:480`, written (temporary file, then rename) `practice.rs:1561–1566` | the Program's lesson worker (already: `interface/src/lesson.rs`, `PROGRESS_FILE`) |
 | Sample Cells: "instinct-practice/{id}/" with "cell.db", "commands/", "fiote/", "network.key", "root.key", "sealing.json", Person keys, "retained.json"; deleted with `remove_dir_all` | `practice.rs:590–718`, `practice_cells/persistence.rs:59–336`, `community.rs:181–503` | Program-owned Cells |
 | Lesson files: "practice-project/…", "record-files/…", "recordings/instinct-demo.wav", "simulation-runs/", "blobs/", "blob-sample.txt" | `local.rs:76–100`, `disk.rs:63`, `:100`, `media_practice.rs:95–105`, `community.rs:473–477` | file grants limited to the practice folder |
 | Processes and network: an effect worker running the shell Command `printf '7\n'`, loopback peers, blob-sync workers, a Fiote host, the file-sync worker, sound playback | `automation.rs:47`, `community.rs:551–574`, `:480–481`, `practice.rs:683`, `disk.rs:135–182` | the backend's command host and network, under the Program's control |
 
-**What the Program's adapter already answers** (`crates/next/src/adapter/*.rs`). The habit task's quantity: Content's
+**What the Program's adapter already answers** (`crates/interface/src/adapter/*.rs`). The habit task's quantity: Content's
 `Request::Subscribe` with that Protein becomes a revisioned `ClientMessage::Watch` (`adapter/mod.rs:486–511`), answered
 with field patches. "Cleaning Room completed": a `Request::Mutate` of `fields::QUANTITY` becomes a journaled
 `record_change::Mutation::Quantity` (`adapter/mod.rs:243–262`, `:543`), which can replace `SetQuantityExact`. Nothing
 else: `PreviewInstinct`, `ImportInstinct`, `PreviewKarmaHabit` and `ImportKarmaHabit` are not on the allowlist
 (`adapter/actions.rs:32–40` maps only "create-record" and "sand-package"; anything else gets "this action is not one the
 Program knows", `adapter/mod.rs:607`); the book is not rows; progress is not rows; there are no sample Cells. Outside the
-adapter, the Program already loads the handbook for lessons (`next/src/lesson.rs:129`: page titles and texts by slug,
+adapter, the Program already loads the handbook for lessons (`interface/src/lesson.rs:129`: page titles and texts by slug,
 pages with their references, lessons, starts; no chapters, UIDs, "Reference" entries or load error), reads and writes the
 progress file, and creates, keeps and discards the "Instinct practice" workspace; it performs no operation yet ("This
 sample action is not on the new core yet. Skip records it as unavailable; Close is always available.", `lesson.rs:54`).

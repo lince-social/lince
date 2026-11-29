@@ -95,7 +95,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | DV20 | The reading place of each of 128 documents and the zoom are saved | built; the place is kept to the strip, not the pixel |
 | DV21 | Documents up to 256 MiB | changed: up to the backend's limit for a fetched file (64 MiB today) |
 | DV22 | Embedded in a Record's description | dropped here: the description is the Record tools' |
-| DV23 | Credits of the PDF and EPUB libraries | built: in the Program's licences list (`crates/next/src/licences.rs`) |
+| DV23 | Credits of the PDF and EPUB libraries | built: in the Program's licences list (`crates/interface/src/licences.rs`) |
 
 ## What a drop becomes (ED) — `src/drop.rs`
 

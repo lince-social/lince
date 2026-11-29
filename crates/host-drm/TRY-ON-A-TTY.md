@@ -1,6 +1,6 @@
 # Trying the display-plane host on a TTY
 
-This is for the owner. It checks the new core's physical-session host (`crates/host-drm`) on
+This is for the owner. It checks the interface's physical-session host (`crates/host-drm`) on
 the real displays.
 
 The check takes over both displays only while it runs, then gives them back. It never touches
@@ -17,8 +17,8 @@ compositor controls.
 - each output's flip timing;
 - the pointer on the cursor plane, keys, Ctrl+Alt+F switching away and back, and hot-plug.
 
-The whole interface on the displays (`lince-next window --host drm`, with the Stage rendering on
-the GPU into scan-out images) is the second check, below: [The whole interface](#the-whole-interface-lince-next---host-drm).
+The whole interface on the displays (`lince-interface window --host drm`, with the Stage rendering on
+the GPU into scan-out images) is the second check, below: [The whole interface](#the-whole-interface-lince-interface---host-drm).
 
 ## 1. Build, from the desktop
 
@@ -99,9 +99,9 @@ Environment variables, read by `drm-check` and by the host in general:
 
 The full list is in `src/config.rs` (`DrmConfig::from_lookup`).
 
-## The whole interface: `lince-next --host drm`
+## The whole interface: `lince-interface --host drm`
 
-This is lince-next as the desktop: the canvas, programs' windows (Wayland and X11), on both
+This is lince-interface as the desktop: the canvas, programs' windows (Wayland and X11), on both
 displays, from a free virtual terminal. It also checks three things that only work on the displays:
 - **GPU priority** (`05u` #37): the interface's GPU queue goes first, and its frame thread
   runs above other programs. This needs the `CAP_SYS_NICE` grant.
@@ -114,12 +114,12 @@ displays, from a free virtual terminal. It also checks three things that only wo
 
 ```
 cd ~/git/lince-social/lince
-nix develop .#interface -c crates/next/scripts/build-measure.sh build --profile fast
+nix develop .#interface -c crates/interface/scripts/build-measure.sh build --profile fast
 ```
 
-The binary is `target/next-backend/fast/lince-next`. It keeps its data in its own directory
-(`~/.local/share/lince-next/dev`), never in your Lince data. On a fresh directory, run
-`target/next-backend/fast/lince-next fixtures` once first (inside `nix develop .#interface`).
+The binary is `target/next-backend/fast/lince-interface`. It keeps its data in its own directory
+(`~/.local/share/lince-interface/dev`), never in your Lince data. On a fresh directory, run
+`target/next-backend/fast/lince-interface fixtures` once first (inside `nix develop .#interface`).
 
 ### 2. Run it on a free virtual terminal
 
@@ -127,23 +127,23 @@ As in step 2 above, press **Ctrl+Alt+F3** and log in. Then either:
 
 ```
 cd ~/git/lince-social/lince
-crates/host-drm/scripts/try-on-a-tty.sh next 60                   # without a grant
-crates/host-drm/scripts/try-on-a-tty.sh next 60 --priority        # with CAP_SYS_NICE
+crates/host-drm/scripts/try-on-a-tty.sh interface 60                   # without a grant
+crates/host-drm/scripts/try-on-a-tty.sh interface 60 --priority        # with CAP_SYS_NICE
 ```
 
 `--priority` gives the program `CAP_SYS_NICE` the way the park module's wrapper does (permitted,
 effective, inheritable and ambient). sudo asks for your password once. To open programs, add them
-after `--`, for example `next 60 -- --program foot --program vkcube`.
+after `--`, for example `interface 60 -- --program foot --program vkcube`.
 
 The record's `priorities.threads` lists every thread's nice value by name; `host.outputs` and
-`host.gpu_floor` are the host's own (`jq .priorities,.host target/next-seat/next-drm-….json`).
+`host.gpu_floor` are the host's own (`jq .priorities,.host target/next-seat/interface-drm-….json`).
 
 The program ends by itself after the time given. Ctrl+Alt+F7 always goes back to the desktop.
 The GPU hang watcher runs with it and stops it at the first GPU hang (exit status 99).
 
 ### 3. What to look for
 
-The script prints a summary of the run record (`target/next-seat/next-drm-….json`):
+The script prints a summary of the run record (`target/next-seat/interface-drm-….json`):
 
 | Line | With `--priority` | Without |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ continuously in a window, such as mpv playing a video or vkcube: its output line
 ### 4. The GPU floor, in a Park session
 
 The floor follows the Park session (the display manager's "Lince (Park)" entry), not this check,
-so `lince-next --host drm` from a terminal only reports it: `GPU floor: {… 'active': False}`
+so `lince-interface --host drm` from a terminal only reports it: `GPU floor: {… 'active': False}`
 unless a Park session's service raised it. To see the floor work:
 - before: `cat /sys/class/drm/card1/gt_min_freq_mhz` shows `100`;
 - log into the Park session, and from its terminal run the same `cat`: `350`, and
@@ -182,11 +182,11 @@ floor never changes the highest clock, and the idle GPU still sleeps fully, so w
 
 ### On NixOS: the park module's options
 
-Once the new interface is the Park session, priority for it is these lines:
+Priority for the Park session (`lince --park`, the `lince-park` package built from source,
+which declares `lincePark.clearsInheritedCapabilities = true`) is these lines:
 
 ```nix
 programs.lince-park.enable = true;
-programs.lince-park.package = <the new interface's park package>;  # declares lincePark.clearsInheritedCapabilities = true
 programs.lince-park.gpu.priority = true;        # CAP_SYS_NICE for the session's program
 ```
 
@@ -197,8 +197,9 @@ programs.lince-park.gpu.efficientFloor = true;  # the floor while the session ru
 programs.lince-park.gpu.floorGroup = "video";   # who may set it (the session's users must be members)
 ```
 
-`gpu.priority` can be on before that: today's `lince-park` does not clear inherited capabilities,
-so the session drops the capability before it starts (harmless, no effect). After a rebuild,
+With a package that does not declare `lincePark.clearsInheritedCapabilities` (a binary release
+from before it was declared), the session drops the capability before it starts (harmless, no
+effect). After a rebuild,
 `getcap /run/wrappers/bin/lince-park-session` shows `cap_setpcap,cap_sys_nice=ep` (the wrapper
 also needs `cap_setpcap` to hand the capability on through the ambient set).
 

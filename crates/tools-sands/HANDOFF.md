@@ -2,7 +2,7 @@
 
 The Sands on the content core (the Sands workstream, round 1, 28 November): the Square, the Plain text and Editable text Sands, the Image Sand, the Link Sand, and their part of what a drop becomes. What each does is `PARITY.md`. Built by `crates/components/PORTING.md`; the crate depends on `lince-content` and `lince-controls` only.
 
-**Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`): this crate, `lince-tools-files` and `lince-tool-hosts` on the shared tree; `lince-next` from a clean snapshot of the commit's tree (the shared tree did not compile in other workstreams' crates while this was written), where the one error left was the last commit's own unused `workspace::keep_settings`, not in these files. The tests beside the code were never run. Run them first.
+**Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`): this crate, `lince-tools-files` and `lince-tool-hosts` on the shared tree; `lince-interface` from a clean snapshot of the commit's tree (the shared tree did not compile in other workstreams' crates while this was written), where the one error left was the last commit's own unused `workspace::keep_settings`, not in these files. The tests beside the code were never run. Run them first.
 
 ## State
 
@@ -16,11 +16,11 @@ The Sands on the content core (the Sands workstream, round 1, 28 November): the 
 | The Square and its text areas | `src/sand.rs`: `SandDef`, `TextArea`, `Store` (kept state, `change`, `reset`, `version`), the named events |
 | The Image Sand, the Link Sand, a dropped picture's preview | `src/media.rs` |
 | Installed and declared | `src/lib.rs`: `Sands::install`, `Sands::declare(w, item, Kind)`, `settings`, `version`, `squares`, `close` |
-| The Program's side | `crates/next/src/sands.rs`: kinds `sands.square`, `sands.text`, `sands.editable`, `sands.image`, `sands.link`; their saved settings; the Sands' share of `place-dropped` (a picture, a link, a 3D model); `open-in-browser`; the point of an outside drop |
+| The Program's side | `crates/interface/src/sands.rs`: kinds `sands.square`, `sands.text`, `sands.editable`, `sands.image`, `sands.link`; their saved settings; the Sands' share of `place-dropped` (a picture, a link, a 3D model); `open-in-browser`; the point of an outside drop |
 | The drop chooser's hand-over | `crates/tools-files/src/drop.rs` (main's one-off): `Choice::Link`, `PlaceDropped::at`, `offers(what, sands, models)`, the hosted preview; `crates/tool-hosts`: `DroppedSands`, `DroppedModels` |
-| Hunks in shared files | `crates/next/src/store.rs` (five `KINDS`, one `TOOLS`, `add_at`), `adding.rs` (`Job::Add`'s point, `Adder::send_at`, `Adder::drop_point`, the point posted before a drop's data), `programs.rs` (`drop_at`, `take_drop_at`), `files.rs` (the point passed on; dropped text made by `sands::text_sand`), `window.rs` (the install line), `main.rs`, both `Cargo.toml`s, `Cargo.lock` |
+| Hunks in shared files | `crates/interface/src/store.rs` (five `KINDS`, one `TOOLS`, `add_at`), `adding.rs` (`Job::Add`'s point, `Adder::send_at`, `Adder::drop_point`, the point posted before a drop's data), `programs.rs` (`drop_at`, `take_drop_at`), `files.rs` (the point passed on; dropped text made by `sands::text_sand`), `window.rs` (the install line), `main.rs`, both `Cargo.toml`s, `Cargo.lock` |
 
-No adapter file was needed (`crates/next/src/adapter/sands.rs` does not exist): a picture's bytes come through the adapter's ordinary fetch (a grant's source or an address), and no Sand reads a Record. No field id of 580–619 is used.
+No adapter file was needed (`crates/interface/src/adapter/sands.rs` does not exist): a picture's bytes come through the adapter's ordinary fetch (a grant's source or an address), and no Sand reads a Record. No field id of 580–619 is used.
 
 ## How it works
 
@@ -43,8 +43,8 @@ Everything those panels set is already in the model and built by the rows; they 
 
 ## Not done, in the order to take it
 
-1. **Run the tests** of this crate, of `crates/next/src/sands.rs` and the changed ones of `crates/tools-files/src/drop.rs`.
-2. **Try each Sand once in `lince-next`.** Most likely to need a correction, because they could not be seen: a text area as a scroll container at a free position (`sand::area`: `NodeKind::Scroll` under a `Dir::Free` frame, `Fill` on both axes); a growing Sand's height following its text; an unwrapped area scrolling sideways; the picture filling the Image Sand and its summary; a hidden Square (`Visible::Shown(false)` on a canvas item) coming back.
+1. **Run the tests** of this crate, of `crates/interface/src/sands.rs` and the changed ones of `crates/tools-files/src/drop.rs`.
+2. **Try each Sand once in `lince-interface`.** Most likely to need a correction, because they could not be seen: a text area as a scroll container at a free position (`sand::area`: `NodeKind::Scroll` under a `Dir::Free` frame, `Fill` on both axes); a growing Sand's height following its text; an unwrapped area scrolling sideways; the picture filling the Image Sand and its summary; a hidden Square (`Visible::Shown(false)` on a canvas item) coming back.
 3. **Try a dropped 3D model** (`sands::place_model`), in a 3D workspace and in a flat one. Unseen: what the importer does with a GLB that passes the magic check and is still broken (the Program checks only the magic, and a glTF's JSON and that its buffers and images are embedded); the card a model is in a flat workspace; the starting scale (100 units a metre, the scene's default). An asset written for an addition the Stage then refuses stays in the asset folder (nothing collects unused assets yet).
 4. **`layout/engine.rs`: a Sand as a container laying out other canvas items** — not built; the design note is below.
 5. **A picture that cannot be shown** says nothing (PARITY M7): `World::image_source` keeps the fetch's error to itself. A tracked reader of a picture's state in Content (`Entry::error`) would let the Image Sand say "the grant is gone, choose the picture again" — the usual case after a restart, since only a pinned element's grant is restored.
@@ -54,7 +54,7 @@ Everything those panels set is already in the model and built by the rows; they 
 
 What the old engine gave: a Sand whose `LayoutBox` rules lay out the canvas items inside it — Free, Row, Column or Grid; each member Fixed, Fit or Fill on each axis with min and max; padding and gap; overflow Clip or Scroll; containers nested to depth 8; text areas taking part with their own rules.
 
-On the new core, positions are the Stage's and Content never sends one. What exists:
+Positions are the Stage's and Content never sends one. What exists:
 - inside one element, Content's layout already has exactly these terms (`style::Dir::{Free, Row, Column, Grid}`, `Sizing::{Fixed, Fit, Fill}`, `Overflow::{Clip, Scroll}`): a Sand's own text areas use it (`sand::area`);
 - between elements, the Stage arranges the members an owner *spawned* (`World::spawn` and `arrange`: grid, groups, graph, anchored) and tiles a workspace (columns, row, column, grid, tiles by weight or px; `crates/stage/HANDOFF.md`, "Arrangement on the Stage (C2)").
 
@@ -66,7 +66,7 @@ What is missing is a container of *authored* placements. It is the Stage's to bu
 
 Ask `main` for the wire type and the Stage part first; this crate's part is small once they exist.
 
-**Built on 28 November by the shell's agent, outside this crate** (stage DS-123; code only, never compiled): `lince_wire::container::LayoutRules`, the Stage's `shell/containers.rs` (membership, the solver, placing, a dragged container carrying its members), the Program's `crates/next/src/containers.rs` (the rules and the enclosing item saved as the placement's settings `layout.rules` and `layout.parent`, restored when a store item is declared) and the Layout panel's container rows (`crates/tools-workspace/src/layout_container.rs`). It differs from points 1, 2 and 4 above: any saved element can hold others, the rules are settings of the placement and not of `SandDef`, and nothing in this crate changed. Point 3 is not built: overflow is saved and every member shows whole.
+**Built on 28 November by the shell's agent, outside this crate** (stage DS-123; code only, never compiled): `lince_wire::container::LayoutRules`, the Stage's `shell/containers.rs` (membership, the solver, placing, a dragged container carrying its members), the Program's `crates/interface/src/containers.rs` (the rules and the enclosing item saved as the placement's settings `layout.rules` and `layout.parent`, restored when a store item is declared) and the Layout panel's container rows (`crates/tools-workspace/src/layout_container.rs`). It differs from points 1, 2 and 4 above: any saved element can hold others, the rules are settings of the placement and not of `SandDef`, and nothing in this crate changed. Point 3 is not built: overflow is saved and every member shows whole.
 
 ## Waits on the backend
 
@@ -80,8 +80,8 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-sands CARGO_BUI
   .agents/reports/interface-architecture/tools/cargo-guarded.sh elements check -p lince-tools-sands --tests
 ```
 
-and, with `RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, the same with `-p lince-next --bins --tests` (it builds into `target/next-backend`, 07 §3).
+and, with `RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, the same with `-p lince-interface --bins --tests` (it builds into `target/next-backend`, 07 §3).
 
 ## The settings panel and the text page (28 November, by Elements; written, never compiled)
 
-`src/settings.rs`: `settings::panel(w, parent, &store, item)` builds a Sand's settings under a parent another tool gives — a Square's name, click event, toggle target and hover events; "Text inside this Sand" with "Add static text", "Add editable text", each area's "Wrap text", "Overflow", position, size, a static area's text and "Remove text area"; "Reset". The Program installs it as `lince_tool_hosts::SandSettings` (`crates/next/src/sands.rs`), and the workspace tools' Item controls show it for the selected element. `sand_settings.rs` and `sand_text_editor.rs` are ticked.
+`src/settings.rs`: `settings::panel(w, parent, &store, item)` builds a Sand's settings under a parent another tool gives — a Square's name, click event, toggle target and hover events; "Text inside this Sand" with "Add static text", "Add editable text", each area's "Wrap text", "Overflow", position, size, a static area's text and "Remove text area"; "Reset". The Program installs it as `lince_tool_hosts::SandSettings` (`crates/interface/src/sands.rs`), and the workspace tools' Item controls show it for the selected element. `sand_settings.rs` and `sand_text_editor.rs` are ticked.

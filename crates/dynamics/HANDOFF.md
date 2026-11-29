@@ -1,6 +1,6 @@
 # Dynamics — hand-off
 
-The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
+The physics thread of the interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
 `05z`; requirements R24–R27 and R40–R49). One world per workspace, stepped at a fixed 1/120 s on
 its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
 immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
@@ -15,7 +15,7 @@ file does not repeat them.
   `PoseSnapshot` per tick through the exchange slot (`snapshot_slot`, newest wins; a snapshot the
   reader skipped is merged into the next, `merge_unread`). Types this crate needs from the wire
   go through `main`; meanwhile a local stand-in (today: `statics.rs`).
-- **The Program** (`crates/next/src/physics.rs`) spawns the thread from `DynamicsEnds`
+- **The Program** (`crates/interface/src/physics.rs`) spawns the thread from `DynamicsEnds`
   (`Links::from_wire`, plus a second command source).
 - **The Stage** drives it for graph arrangements (`crates/stage/src/stage/cards.rs`: owner Area,
   `SettleBatch` for `SpawnMode::AfterPhysics`, `SetLinks`, `Hold`/`Release`, `Resize` on natural

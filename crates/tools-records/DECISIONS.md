@@ -143,13 +143,13 @@ between possible readings.
   reuses a view's two subscriptions when the view is built again, so they resume rather than pile
   up) and Life's work timer and work-log editor (`WorkTimer`, `WorkLogs`, agreed with Life). A part
   the Program did not install is not shown; `host::Hosted` is gone.
-- **RE-20 — A Record is saved by its uid beside its id** (`crates/next/src/records.rs`, b0602326).
+- **RE-20 — A Record is saved by its uid beside its id** (`crates/interface/src/records.rs`, b0602326).
   An id is the backend's row key of a uid: the same in every run, but the adapter turns it back into
   the uid only once a result of this run named that Record. A view, an editor or a castle restored
   from the saved scene interns its saved uid when it is declared, so its query finds its Record
   from the first answer. Ids of schemas are compared only with ids the adapter makes from uids, so
   they need no uid of their own.
-- **RE-21 — The adapter** (`crates/next/src/adapter/records.rs`, on the Program's computed
+- **RE-21 — The adapter** (`crates/interface/src/adapter/records.rs`, on the Program's computed
   plug-ins, P-73). `record {id}` goes through the ordinary watched path (a Protein of `uid_eq` with
   the subscription's fields); people, extension schemas and the creation form's matches are computed
   results, recomputed on each data change (an unchanged result sends nothing). A Record this run has
@@ -239,7 +239,7 @@ between possible readings.
   for one commit (3db2c1e4, `kit::escape_closes`) is gone.
 - **RE-31 — What a Record's views keep is saved by every item showing it** (RV27, RV82).
   `record.title-only` and `record.properties-open` (true only) among the settings of a view's or a
-  castle's placement (`crates/next/src/records.rs`), read from `ViewStore::saved` and restored when
+  castle's placement (`crates/interface/src/records.rs`), read from `ViewStore::saved` and restored when
   the first item showing that Record is declared. The state is per Record, so two views of one
   Record save the same. A custom presentation, styles and room placements (the rest of RV82) are
   not built.

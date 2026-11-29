@@ -1,7 +1,7 @@
 # tools-ide: hand-off
 
-The IDE on the content core: the port of `crates/interface/src/native/ide*` (chunk 5 of
-`.agents/port-chunks.md`). What it can do, line by line: `PARITY.md`.
+The IDE on the content core: a project's folders and search, tabs of the code editor, the
+language tools, and drafts kept across runs. What it can do, line by line: `PARITY.md`.
 
 ## Where things are
 - `crates/tools-ide` — the tool. `runs.rs` is the typed contract with the adapter; `state.rs` the
@@ -13,26 +13,26 @@ The IDE on the content core: the port of `crates/interface/src/native/ide*` (chu
   `keep_local`, `mark_conflict`, `save_as`, `save`, `undo`, `replace`, `apply_edits`, `select`,
   `go_to_line`, `mark_lines`, `indent`, `find`, `saves`, `loading`; three syntax families; the find bar's options,
   replace and "go to line". Every editor has these, not only the IDE's.
-- `crates/next/src/ide.rs` — the kind `ide.castle`, its settings, `declare` and `forget` (the
+- `crates/interface/src/ide.rs` — the kind `ide.castle`, its settings, `declare` and `forget` (the
   tool is installed at its first item: it needs `Placing::tools.docs`, so there is no line in
   `window.rs`). `store.rs`: one `KINDS` entry and one `TOOLS` entry.
-- `crates/next/src/adapter/ide.rs` — the runs, listed in `adapter/runs.rs` `RUNNERS`, and the
+- `crates/interface/src/adapter/ide.rs` — the runs, listed in `adapter/runs.rs` `RUNNERS`, and the
   recovery drafts' store (`<data>/ide-drafts/`, named at start by one line in `window.rs`).
 
 ## State
 Written; **not compiled as it stands and never run.** The first three commits were checked
-(`cargo check --tests` of `lince-components` and `lince-tools-ide`; `lince-next` reached type
+(`cargo check --tests` of `lince-components` and `lince-tools-ide`; `lince-interface` reached type
 checking with no error in the IDE's files while another crate was mid-edit). After that the
 owner ordered no cargo at all: recovery drafts (the editor's `loading`, `runs.rs`' three draft
 runs, `state.rs`' draft code, the adapter's store, the line in `window.rs`) and the credits were
 written against the code as read and wait for main's compile pass. Tests are written beside the
 code: `editor.rs` (the lexer's families, search options), `runs.rs`, `lang.rs`, `lib.rs`,
-`next/src/ide.rs`, `adapter/ide.rs` (the project inside its grant; a draft kept, replaced, given
+`interface/src/ide.rs`, `adapter/ide.rs` (the project inside its grant; a draft kept, replaced, given
 back and dropped).
 
-When cargo may run: `cargo check -p lince-tools-ide --tests`, then `-p lince-next --bins --tests`
+When cargo may run: `cargo check -p lince-tools-ide --tests`, then `-p lince-interface --bins --tests`
 (with `RUSTC_WORKSPACE_WRAPPER`, 07 §3), then the tests `-p lince-components editor`,
-`-p lince-tools-ide`, `-p lince-next ide`. Then by hand: add a folder, open a file, edit, save,
+`-p lince-tools-ide`, `-p lince-interface ide`. Then by hand: add a folder, open a file, edit, save,
 change the file outside, connect `rust-analyzer`, quit with unsaved edits and recover them.
 
 ## Left (not built)
@@ -54,6 +54,6 @@ search are `lince-editor`'s, run from the adapter.
 - A file's saved-state mark compares revisions: undoing back to the saved text still shows "•".
 - `Syntax::Hash` gives Nix no block comments (`/* */`).
 
-- A moved or renamed file keeps its tab: `next/src/ide.rs` hears the Program's "source-moved"
+- A moved or renamed file keeps its tab: `interface/src/ide.rs` hears the Program's "source-moved"
   and `Ide::moved` re-points the tabs and their documents (`editor::moved`). An editor of its own
   (the Program's `editor` kind) still saves the old source in its settings: that is the Program's.

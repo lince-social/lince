@@ -294,13 +294,14 @@ overlapping work and keep related callers in the same verification scope.
 
 1. **Core behavior.** `engine`, then `store` and `nucleus`. Start with action
    dispatch and wire boundaries, then persistence and domain logic.
-2. **Desktop and presentation.** `interface`, `host`, `presentation-models`,
-   `park`, and `park-clients`. Review shared host and presentation contracts
+2. **Desktop and presentation.** `interface`, `stage`, `content`,
+   `compositor`, `host-drm`, `host`, `presentation-models`, and
+   `mobile-presentation`. Review shared host and presentation contracts
    before moving their consumers. Coordinate Park correctness and performance
    work with the same scope.
 3. **Runtime, transport, and integration.** `transport`, `cell`, `fiote`,
    `plugin`, `facade`, `lince`, `mobile`, `map`, and `hand-input`.
-4. **Domain and feature crates.** `karma`, `simulation`, `sandbox`, `geist`,
+4. **Domain and feature crates.** `karma`, `simulation`, `geist`,
    `document`, `editor`, `media`, `resources`, `practice`, `i18n`, and
    `ithkuil`.
 5. **Infrastructure and tooling.** `utils`, `lingua`, `sensei`, `xtask`, and

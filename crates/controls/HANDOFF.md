@@ -46,15 +46,15 @@ the theme. A tool that measures text itself resolves the style first
 (`w.styles.resolved_text(scope, style)`; `tools-workspace/src/tooltip.rs`).
 
 **Who owns the value.** `Themes` is a World extension. The Program restores it before anything is
-built (`crates/next/src/theme.rs`: the scene's global setting `theme`; a Sand's own values in its
+built (`crates/interface/src/theme.rs`: the scene's global setting `theme`; a Sand's own values in its
 placement's `theme.tokens`, with its Sand type, when it is declared) and saves it at the end of a
 turn in which it changed. The Customization page (`crates/tools-workspace/src/customization.rs`)
 changes it. The theme's canvas tokens and a workspace's own colours reach the Stage through
-`next/src/background.rs` only.
+`interface/src/background.rs` only.
 
 **State.** Written without a compiler after the owner's order of no cargo (28 November):
 `lince-content` passed `cargo check --tests` with the core in it; `lince-controls`,
-`lince-components`, `lince-tools-workspace` and `lince-next` were never compiled with these
+`lince-components`, `lince-tools-workspace` and `lince-interface` were never compiled with these
 changes, and no test was run. `Cargo.lock` gains this crate's dependency at the next build. Tests
 written beside the code: `content::theme`, `controls::theme`, `tools-workspace::customization`,
 `next::theme`. Tests elsewhere that compare a style's colour with a look constant now compare a
@@ -69,11 +69,11 @@ resolved colour with a reference: compare with `w.theme().colour(look::INK)`.
 - *Padding used as geometry.* The ratio multiplies every padding: where a padding reserves room
   measured in px (the edit panel's `RESERVE` under its frame), a theme whose Padding is not 8
   (Comfy Pink, Moss) moves it by a few px.
-- *Not applied:* the icon tokens (the new core draws no icons yet), the canvas pattern (the grid's
-  strength is render's; see `next/src/background.rs`), the tiling window gap (the page saves the
+- *Not applied:* the icon tokens (the interface draws no icons yet), the canvas pattern (the grid's
+  strength is render's; see `interface/src/background.rs`), the tiling window gap (the page saves the
   scene's `tiling.gap`; the Stage takes a gap only inside a whole saved arrangement — a Stage call
   setting a strip's gap is the Shell's).
-- *Per-item values* are saved for store items (what `next/src/store.rs` declares); a Record card
+- *Per-item values* are saved for store items (what `interface/src/store.rs` declares); a Record card
   inside an Area and the default elements take the shared theme.
 - *Sand tokens.* The Sand kinds in `crates/tools-sands` read `Sand background`, `Sand border` and
   `Sand text` (`sand::SAND_FILL`, `SAND_EDGE`, `SAND_INK`, `SAND_MUTED`; the sweep of 28 November,
@@ -92,7 +92,7 @@ compiled). What `grep -n 'rgba(' crates/<crate>/src` still finds is literal on p
 | `tools-instinct` | the reader's Markdown look | — |
 | `tools-files` | nothing to change | a document's page (white paper under rendered pixels); a run's output (a terminal's palette) |
 | `tools-life` | the Time Castle's face: `face::Look::themed(w, item)` gives the Clock tokens and the Sand background as literals (a tracked read: the drawing effects run again), `face::FACE`/`EVENTS`/`PRESENT`/`SECONDARY` are references for styles; `Ctx` carries no look | `Look::default()` (TC93's light values, for what has no World) and `from_hsl` (a computed colour) |
-| `next` | `area_draw` (`LINE` the accent, `VEIL` the accent at 10/255), `effect_editor::SMALL` | the two fixtures' ink in `programs.rs` (test programs); `canvas_host/native_parts.rs` (token values, codex's) |
+| `interface` | `area_draw` (`LINE` the accent, `VEIL` the accent at 10/255), `effect_editor::SMALL` | the two fixtures' ink in `programs.rs` (test programs); `canvas_host/native_parts.rs` (token values, codex's) |
 | `components` | `editor.rs`: text, page, find bar, file status, `FINDING` (the error colour); `protein.rs`: the Area's frame (Sand background, card's edge), a spawned card's colour (resolved for the Stage), the default arrow and its label (references; the effect follows the theme) | `editor.rs`'s syntax table and `terminal.rs`'s palette (data) |
 | `tools-sands` | the Sand tokens (see "Known limits") | — |
 | `tools-workspace` | — | the two scrims (`confirm::DIM`, `chooser::DIM`), the picker's swatch and an Area's own colour (data) |
@@ -312,7 +312,7 @@ apart from rows, queries and text sessions stay. The same language changes nothi
 outside every item that holds translated text calls `w.track_language()` (as `track_theme`).
 `World::language()` and `lang::language()` read it. A new `World` starts in English.
 
-**Who sets it.** The Program (`crates/next/src/window.rs`): the Cell's setting, read while the
+**Who sets it.** The Program (`crates/interface/src/window.rs`): the Cell's setting, read while the
 Cell opens (`lince_i18n::initialize`, codex's lines), is posted to Content right after
 (`set_language`). **Left, in codex's crate:** the Configuration tool
 (`crates/tools-spaces/src/configuration.rs`) saves a new language but does not call
@@ -352,7 +352,7 @@ the sites (string literals equal to a catalogue text, outside tests):
 | `tools-instinct` | done: the reader's Find |
 | codex's: `tools-sync` (33), `tools-spaces` (25), `tools-fiote` (18), `tools-media` (4) | not touched; `tools-spaces` reads `Token::text()` (the language of the start) |
 
-Also not done: the lesson targets in `crates/next/src/instinct.rs` and the Program's command
+Also not done: the lesson targets in `crates/interface/src/instinct.rs` and the Program's command
 names stay English text (looked up with `tr_text` where shown); item titles given to
 `World::declare` are English; the catalogue's `VocabularyLanguageHelp` and `RestartRequired`
 still say "restart Lince".

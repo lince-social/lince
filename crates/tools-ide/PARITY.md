@@ -3,7 +3,7 @@
 From `crates/interface/src/native/ide.rs` and `ide/*` (17 files), its tests and `ide/info.txt`.
 Each line is **built**, **changed** (built another way, with the reason) or **left** (not built,
 with what it waits on). Where the code is: `tools-ide` (the tool), `components/src/editor.rs`
-(the code editor, E), `next/src/ide.rs` (P) and `next/src/adapter/ide.rs` (A).
+(the code editor, E), `interface/src/ide.rs` (P) and `interface/src/adapter/ide.rs` (A).
 
 ## The castle
 1. Built — "IDE Castle" in the store, 1,120 × 800 (P, `store::KINDS`).
@@ -56,7 +56,7 @@ with what it waits on). Where the code is: `tools-ide` (the tool), `components/s
 36. Built — "Run linter" shows what the linter writes.
 37. Built — the tools take files up to 2 MiB; an answer for an older text is dropped and says so.
 38. Built — the Info panel (`info.txt`, written for the new IDE).
-39. Built — the castle's credits (`ide/credits.rs`) are in the Program's "Licenses and credits" (`next/src/licences.rs`): Ropey, Regex, URL, Similar, Notify, cap-std, Ignore, SHA-2 and libc beside the ones already there.
+39. Built — the castle's credits (`ide/credits.rs`) are in the Program's "Licenses and credits" (`interface/src/licences.rs`): Ropey, Regex, URL, Similar, Notify, cap-std, Ignore, SHA-2 and libc beside the ones already there.
 
 ## Files changed elsewhere
 40. Built — a file or folder moved or renamed in the file explorer: the tabs at or under it follow, with their unsaved edits, history and caret (P hears the Program's "source-moved"; E's `moved`). The product reserved the path before the change and refused it while a save was under way; here the move is not the IDE's to refuse.

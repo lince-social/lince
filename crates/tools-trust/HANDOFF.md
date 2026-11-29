@@ -12,14 +12,14 @@ The Trust Castle on the content core: the port of `crates/interface/src/native/t
 | `src/state.rs` | a castle's kept state: texts, choices, conditions, replies, the question under way, the remote job; `Opening` |
 | `src/ui.rs` | the panel, the header, the tabs, the shared controls (a choice, a part, a pager, the conditions) |
 | `src/sections.rs`, `src/remote.rs`, `src/results.rs` | the nine sections' controls, asking around, the result below the section |
-| `crates/next/src/trust.rs` | the Program's side: the kind `trust.castle`, the store entry, `declare`, the two events |
-| `crates/next/src/adapter/trust.rs` | the adapter's answers: the backend's requests built from the form, replies shaped, asking around followed |
+| `crates/interface/src/trust.rs` | the Program's side: the kind `trust.castle`, the store entry, `declare`, the two events |
+| `crates/interface/src/adapter/trust.rs` | the adapter's answers: the backend's requests built from the form, replies shaped, asking around followed |
 
 `PARITY.md` has every capability, built, changed or dropped.
 
 ## State
 
-**Written and compiled only** (`cargo check --tests` of the crate and of `lince-next`), by the owner's order of 28 November: nothing has run, no test has run, nothing was measured. Tests are written beside the code: `form`, `runs`, `snapshot`, `state`, `ui` in the crate; `trust.rs` and `adapter/trust.rs` in the Program.
+**Written and compiled only** (`cargo check --tests` of the crate and of `lince-interface`), by the owner's order of 28 November: nothing has run, no test has run, nothing was measured. Tests are written beside the code: `form`, `runs`, `snapshot`, `state`, `ui` in the crate; `trust.rs` and `adapter/trust.rs` in the Program.
 
 ## How it works
 
@@ -32,7 +32,7 @@ The Trust Castle on the content core: the port of `crates/interface/src/native/t
 
 ```
 nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-trust CARGO_BUILD_JOBS=2 .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-tools-trust --tests
-nix develop .#interface -c env CARGO_BUILD_JOBS=2 RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-next --bins --tests
+nix develop .#interface -c env CARGO_BUILD_JOBS=2 RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-interface --bins --tests
 ```
 
 ## Waits on the backend
@@ -44,7 +44,7 @@ nix develop .#interface -c env CARGO_BUILD_JOBS=2 RUSTC_WORKSPACE_WRAPPER=$PWD/.
 ## Left to do
 
 1. **Run it.** The first run should open a castle from the store, see the identity choices arrive, and make one analysis. The JSON field names the panel reads from replies are the old panel's; the lines that replaced a decoded backend type (a claim's statement line, the recipe review, `sections::provenance`) read serde's names and were not seen against a real reply.
-2. **The buttons that open a castle from other tools** emit `lince_tools_trust::OPEN` ("trust-open") with `Opening::to_text()` as `Arc<str>`. They belong to the tools that showed them in the old interface and are not written yet:
+2. **The buttons that open a castle from other tools** emit `lince_tools_trust::OPEN` ("trust-open") with `Opening::to_text()` as `Arc<str>`. They belong to the tools that show them and are not written yet:
    - a Person's or Organ's Record view: "Inspect permitted Transfer experience" (`Opening::Subject`);
    - a profile's claim: "Inspect and independently check this claim" (`Opening::Claim`, the document's JSON);
    - Organ identity: "Compare or recover Organ owner identity" (`Opening::OrganRoot`);

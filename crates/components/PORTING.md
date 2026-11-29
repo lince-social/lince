@@ -1,6 +1,6 @@
 # Building a tool on the content core
 
-How to port one of the product's tools to the new interface core. The design is `05ah`
+How to port one of the product's tools to the interface core. The design is `05ah`
 (moving a component, seven steps), `05e` (components as rows), `05f` (data) and `05y` (the
 Protein Area). The Todo (`src/todo.rs`) is the worked example throughout; the Record card, the
 Protein Area and the Kanban (`src/card.rs`, `src/protein.rs`, `src/kanban.rs`) show the rest.
@@ -269,10 +269,10 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 
 - **Step 1, the parity list**: collect every capability from the product's code, tests,
   Laboratory rules and handbook text, as numbered lines (the Todo has 35). Behaviour is designed
-  fresh; a line where the new core differs is marked "changed" with its default (the Todo's
+  fresh; a line where the tool differs is marked "changed" with its default (the Todo's
   continuous list, edits shown at once).
 - **Step 5, the parity run**: every line becomes a protocol test against the new tool; a line
-  that differs without a decision is settled before the switch.
+  that differs without a decision is settled before the tool ships.
 - **Step 6, measure**: Content time per event (`StageDouble::content_ns` around each input, or
   `Content::records`), computations per field change (`w.rt.stats.runs_last_flush`, assert an
   upper bound in a test), no frames while idle (the real-Stage test), and the daily scene.

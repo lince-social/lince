@@ -267,7 +267,7 @@ its metadata size), and exported a new snapshot.
    (a binary snapshot is smaller than the JSON history).
 
 6. **Measured** (`tests/text_edit_cost.rs`, debug build, under the lock but with one build running
-   (lince-next), load average 12–14, package 93 °C; before = the parent of d13378ff, after = this
+   (lince-interface), load average 12–14, package 93 °C; before = the parent of d13378ff, after = this
    tree; round-robin, three runs each of 120 keystrokes on a 100 KB body; median [range]):
 
    | Per keystroke | Before | After |
@@ -288,8 +288,8 @@ its metadata size), and exported a new snapshot.
 
 ## The adapter round (24 November, evening)
 
-The Program's backend adapter (`crates/next/src/adapter/**`) moved onto package D's messages;
-its hand-off is a section of `crates/next/HANDOFF.md`.
+The Program's backend adapter (`crates/interface/src/adapter/**`) moved onto package D's messages;
+its hand-off is a section of `crates/interface/HANDOFF.md`.
 
 1. **Content's text sessions as document updates (D6, continued).** Content edits by byte splices
    on a `String` (Content C-12). The adapter keeps a replica of each Record document Content edits
@@ -409,7 +409,7 @@ S9 (keys reach the program by a non-blocking write).
    ends with 127 (not found) or 126.
 
 5. **Measured** (25 November 20:16–20:18, under the measuring lock after a 30 s quiet wait;
-   lince-next's test build with the Program's frame-path overrides (components and content at
+   lince-interface's test build with the Program's frame-path overrides (components and content at
    opt-level 3), transport at opt-level 0; load average 5.3–6.6 with the owner's Lince using about
    2.6 cores at nice 0, package 90–92 °C, 2.6–3.3 GHz; `target/next-backend/measure/terminal-1`):
 
@@ -428,9 +428,9 @@ S9 (keys reach the program by a non-blocking write).
 
 ## The Cell at rest (25 November)
 
-The owner's priority is the least CPU and energy; the Program measured the whole of lince-next's
+The owner's priority is the least CPU and energy; the Program measured the whole of lince-interface's
 idle cost in the backend (about 309 wake-ups a second). `crates/cell/tests/idle.rs` opens a Cell
-as lince-next does (four runtime workers named `backend`), with no interface and no peers, on a
+as lince-interface does (four runtime workers named `backend`), with no interface and no peers, on a
 copy of the development Cell (and on a new one), and reports wake-ups and CPU by thread and the
 SQL statements run at rest (counted through sqlx's statement events).
 
@@ -577,7 +577,7 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
 ## Content's allowlisted actions (26 November)
 
 `Request::Action` carries JSON. Besides Boards' typed actions (a one-key object, `{"assert":{…}}`),
-the adapter maps an explicit allowlist (`crates/next/src/adapter/actions.rs`): flat objects naming
+the adapter maps an explicit allowlist (`crates/interface/src/adapter/actions.rs`): flat objects naming
 themselves in `action`, each field listed, each mapped to one engine action. Engine Action JSON is
 never passed through: a composition from a contact is code someone else wrote, and the engine's
 actions reach far wider than any tool needs (slugs, permissions, deletions, peers).
@@ -609,7 +609,7 @@ actions reach far wider than any tool needs (slugs, permissions, deletions, peer
    identity. An id the adapter never listed is refused ("list the catalogue first"); this
    Organ's own package is not received.
 3. **Field ids 36–54** (agreed with `main`, the same one-off exception as 18–35): the ontology's
-   nine names, `definition`, and the package rows' nine (`crates/next/src/fields.rs`).
+   nine names, `definition`, and the package rows' nine (`crates/interface/src/fields.rs`).
 4. **The ontology's Linguas and concepts** are answered (Boards' `Linguas`, `Concepts`): a
    Lingua's concept and Organ counts are two grouped counts (`store::linguas::counts`), the
    local Lingua is `permanent`; a concept's `parents` and `linguas` travel as Content's Record

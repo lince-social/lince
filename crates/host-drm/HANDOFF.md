@@ -1,6 +1,6 @@
 # host-drm — hand-off
 
-The physical-session host of Lince's new interface core: package B5 of `05s-work-items.md`,
+The physical-session host of Lince's interface core: package B5 of `05s-work-items.md`,
 built by the Seat workstream (`07-workstreams.md`). It runs the Stage on the real displays from
 a TTY, with no other compositor below it:
 - libseat for devices without root and for VT switching;
@@ -21,11 +21,11 @@ they are almost free in GPU wear. What this round built:
 | Item | Where | State |
 | --- | --- | --- |
 | Opaque buffers with alpha on planes (H-25; Seat's queued item, render's DR-42) | `kms/commit.rs` `plane_blend`, `PlaneProps::blend_none`; `kms/formats.rs` `has_alpha`; `host/planes.rs` | built; 3 mock tests. The Stage still offers only XRGB/XBGR candidates: render's side is to offer ARGB/ABGR ones whose opaque region covers what is shown |
-| The GPU's clock floor, read only (H-26) | `floor.rs`; `gpu_floor` in `DrmHost`'s stats | built; 3 tests on fake sysfs trees and 1 host test. The floor itself is set by a unit bound to the park session (the park module's `gpu.efficientFloor`, or the owner's own NixOS file), never by the host or lince-next |
-| `lince-next window --host drm` (the Program's P-68, under main's one-off) | `crates/next` | wired; never run here. Built, mock tests and the nested and headless paths unchanged |
-| `CAP_SYS_NICE` at start, never passed on; children at the base nice (P-66, P-67) | `crates/next/src/caps.rs`, `launch.rs` | built; `tests/children.rs` |
+| The GPU's clock floor, read only (H-26) | `floor.rs`; `gpu_floor` in `DrmHost`'s stats | built; 3 tests on fake sysfs trees and 1 host test. The floor itself is set by a unit bound to the park session (the park module's `gpu.efficientFloor`, or the owner's own NixOS file), never by the host or lince-interface |
+| `lince-interface window --host drm` (the Program's P-68, under main's one-off) | `crates/interface` | wired; never run here. Built, mock tests and the nested and headless paths unchanged |
+| `CAP_SYS_NICE` at start, never passed on; children at the base nice (P-66, P-67) | `crates/interface/src/caps.rs`, `launch.rs` | built; `tests/children.rs` |
 | The park module's `gpu.priority`, `gpu.efficientFloor`, `gpu.floorGroup` | `institute/packaging/linux/park-module.nix` | evaluated (nothing built or switched) |
-| The owner's TTY check of all of it | `scripts/try-on-a-tty.sh next [N] [--priority]`, `TRY-ON-A-TTY.md` "The whole interface" | written; for the owner |
+| The owner's TTY check of all of it | `scripts/try-on-a-tty.sh interface [N] [--priority]`, `TRY-ON-A-TTY.md` "The whole interface" | written; for the owner |
 
 Tests: `cargo test -p lince-host-drm` 106 pass.
 
@@ -85,7 +85,7 @@ What the tests cover:
 nothing here may take DRM master while the desktop runs. The read-only probe ran (H-22,
 `DECISIONS.md` "Probe of the reference machine").
 
-**Wired (27 November):** `lince-next window --host drm` calls `lince_host_drm::open` on the
+**Wired (27 November):** `lince-interface window --host drm` calls `lince_host_drm::open` on the
 raised Stage thread (the Program's P-68). Never run on this machine: the owner's TTY check
 (`TRY-ON-A-TTY.md`, "The whole interface") is its first run.
 
@@ -146,7 +146,7 @@ Beyond the trait:
 Crates it talks to:
 - `lince-stage`: the Host trait and `PointerCtl` / `AxisFrame` / `PadGesture` (Stage · shell);
   `gpu::scanout` and `Gpu::new_on_node` (Stage · render).
-- `lince-next` (Program) wires it.
+- `lince-interface` (Program) wires it.
 - The Compositor's buffers reach the plane step only through the Stage.
 
 ## Open questions and known issues
@@ -164,7 +164,7 @@ Crates it talks to:
 3. **Stylus buttons** have no route in the Stage yet (H-11): they are counted and dropped.
 4. **On hardware, unverified:** CCS scan-out from Vulkan-made images; EBUSY behaviour beside the
    helper thread's mode sets; the 0.75 ms cursor lead; hot-plug through udev. The TTY check
-   covers all but CCS, which needs `lince-next --host drm`.
+   covers all but CCS, which needs `lince-interface --host drm`.
 5. **The plane step's Stage side does not exist yet.** It needs: choosing candidates (opaque,
    axis-aligned, nothing composed above), skipping composition for a direct frame, leaving
    overlay surfaces out of the draw list and out of the damage, and giving buffers back from
@@ -191,7 +191,7 @@ November: the tests cover every row. P-11 is routed to Stage · render after H2.
 
 ## Next steps, in order
 
-1. The owner runs `TRY-ON-A-TTY.md`: the check (`run`), then the whole interface (`next`, without
+1. The owner runs `TRY-ON-A-TTY.md`: the check (`run`), then the whole interface (`interface`, without
    and with `--priority`). Read the logs and the run records: flip intervals, missed vblanks,
    stats; the GPU queue's priority, the threads' and the launched programs' nice values and
    capabilities; direct and overlay frames; the floor. Fix what they show.
@@ -256,7 +256,7 @@ or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one a
 
 1. **Ctrl+Alt+Backspace now ends the session.** The host's code is unchanged (it sent
    `HostEvent::Close` and printed a line, and nothing read the request). The Program now takes
-   the request after every turn (`Stage::take_close_request`, `crates/next/src/tray.rs`) and
+   the request after every turn (`Stage::take_close_request`, `crates/interface/src/tray.rs`) and
    ends the main thread's wait, as "Log out of Park" does. To check: start the session, press
    the chord, and see the terminal come back with the session's record printed.
 2. **Display magnification** (H-27; `src/host/magnify.rs`, new). Changes to existing code, each

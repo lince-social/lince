@@ -1,8 +1,8 @@
 # Using Park
 
-Lince has one interface. `lince` opens it in a window; Park is the same interface as the desktop session: `lince --park` runs it on the displays themselves (`crates/host-drm`) with its own Wayland compositor (`crates/compositor`), which shows other programs' windows beside Lince's and starts Xwayland for X11 programs. `lince --park-nested` runs the same session in a window inside the current desktop. Both start the interface's library (`lince_next::product`, `crates/next`) on Lince's own data directory and Cell.
+Lince has one interface. `lince` opens it in a window; Park is the same interface as the desktop session: `lince --park` runs it on the displays themselves (`crates/host-drm`) with its own Wayland compositor (`crates/compositor`), which shows other programs' windows beside Lince's and starts Xwayland for X11 programs. `lince --park-nested` runs the same session in a window inside the current desktop. Both start the interface's library (`lince_interface::product`, `crates/interface`) on Lince's own data directory and Cell.
 
-The interface links Wayland and Vulkan system libraries: build it inside `nix develop .#interface`, or install the Nix package below. Nothing of the new interface has been run yet; its state is written down in `crates/next/HANDOFF.md` and `crates/compositor/HANDOFF.md`.
+The interface links Wayland and Vulkan system libraries: build it inside `nix develop .#interface`, or install the Nix package below. Nothing of the interface has been run yet; its state is written down in `crates/interface/HANDOFF.md` and `crates/compositor/HANDOFF.md`.
 
 Current performance and correctness checks are tracked in the [Park plan](../../trails/lince/park/Park.lingua).
 
@@ -18,7 +18,7 @@ Replace `foot` with an installed application and its literal arguments. Everythi
 
 The session opens the real Cell and claims its directory. Starting ordinary Lince against the same directory activates Park's Operation instead of opening another Cell. Closing the last application window leaves the desktop running. Logout waits for native edits and workspace storage; if they cannot be saved, Park cancels logout and shows feedback. Successful logout releases the Cell and directory lock. The selected session manager handles other session processes.
 
-Park prints its Wayland socket path. Programs launched through Park receive that display and native Wayland toolkit settings. Park prepares its own display environment before starting threads, so native Lince text editors use the same clipboard as client windows.
+Programs launched through Park receive its Wayland display, Xwayland's display and native Wayland toolkit settings; Lince's own fields and the programs share one clipboard through the compositor.
 
 Nested development runs inside the existing desktop:
 
@@ -30,86 +30,69 @@ Nested development does not open the real Cell. Use a separate directory for exp
 
 ## Default controls
 
-> The controls, external programs and capabilities below were written for the Park the interface replaced. Until they are checked against the new compositor, `crates/next/HANDOFF.md` ("The switch") and `crates/compositor/HANDOFF.md` say which of them are built.
-
-`MOD` defaults to Super, usually the Windows key. Directional keys follow Vim: H left, J down, K up, L right.
+`Mod` is Super (usually the Windows key) unless the shortcut editor sets it to Alt. Directional keys follow Vim: H left, J down, K up, L right. The table is the interface's command table (`crates/interface/src/commands.rs`); the keys marked Park run only in a Park session.
 
 | Keys | Action |
 | --- | --- |
-| MOD + H/J/K/L or arrows | Focus a neighboring tiled item |
-| MOD + Shift + H/J/K/L | Move the focused item between columns or rows |
-| MOD + Ctrl + H/L | Stack the focused item into the neighboring column |
-| MOD + Enter | Open the selected terminal |
-| MOD + D | Open the selected launcher |
-| MOD + Space | Open Lince Operation |
-| MOD + Q | Ask the focused window to close |
-| MOD + F | Toggle fullscreen |
-| MOD + Shift + F | Toggle maximization |
-| MOD + V | Toggle floating |
-| MOD + 1–9 | Select a workspace |
-| MOD + Ctrl + arrows | Focus another output |
-| MOD + Ctrl + Shift + arrows | Move an item to another output |
-| MOD + Alt + Shift + arrows | Move the workspace to another output |
-| MOD + I | Inspect the focused application's Record |
-| MOD + Escape | Request the selected screen locker |
-| MOD + Shift + Escape | Log out |
+| Mod + H/J/K/L or arrows | Focus the neighbouring item |
+| Mod + Shift + H/J/K/L or arrows | Move the focused item |
+| Mod + T | Toggle the workspace's tiling |
+| Mod + Shift + T | Toggle floating for the focused item |
+| Mod + R, Mod + Shift + R | Cycle the window's width, forward and back |
+| Mod + F | Toggle maximise |
+| Mod + Shift + F | Toggle fullscreen |
+| Mod + Q | Close the focused item |
+| Mod + Backspace | Focus or unfocus |
+| Mod + Space | Tiled view |
+| Mod + Shift + Space | Overview |
+| Mod + Minus, Mod + Shift + Equal | Zoom out, zoom in |
+| Alt + Tab, Alt + Shift + Tab | The next and previous recent window |
+| Mod + 1–9 | Select a workspace |
+| Mod + Shift + 1–9 | Move the selection, or the focused item, to a workspace |
+| Mod + P | Desktop Operation |
+| Ctrl + K | Operation |
+| Mod + E | Desktop edit mode |
+| Alt + E | Edit mode |
+| Ctrl + Z, Ctrl + Shift + Z | Undo, redo |
+| Mod + Y/U/I/O (Park) | Focus the monitor left, below, above, right |
+| Mod + Ctrl + Y/U/I/O (Park) | Move the focused item to that monitor |
+| Mod + Shift + Y/U/I/O (Park) | Move the row to that monitor |
+| Mod + N (Park) | Open the chosen terminal |
+| Mod + D (Park) | Open the chosen application launcher |
+| Mod + Escape (Park) | Request the chosen screen locker |
+| Mod + Shift + E (Park) | Log out of Park |
+| Brightness, volume, microphone and media keys; Print, Ctrl + Print (Park) | The chosen external commands |
 | Ctrl + Alt + F1–F12 | Switch virtual terminal in a physical session |
+| Ctrl + Alt + Backspace | End the physical session |
 
-Change individual chords in the existing canvas edit panel: Alt + E, then **Shortcuts**. Bindings are saved with Lince's local interface settings and used by Park even when an application has keyboard focus. Desktop chords require Ctrl, Alt, or Super. Row, column, grid, and scrolling-column layouts use their own visible geometry for directional movement; scrolling columns are the initial Park layout.
-
-The numbered workspace shortcuts select existing workspaces. Create workspaces through the existing canvas controls before selecting them by number.
-
-Operation also provides `/launch/terminal`, `/launch/launcher`, `/session/lock`, `/session/logout`, `/stack/left`, and `/stack/right`, alongside the existing layout and window commands. Existing workspaces keep their saved layout. Use `/layout/scrolling`, `/layout/row`, `/layout/column`, or `/layout/grid` to tile a previously free canvas.
+Change a chord in the edit panel's **Shortcuts** page (Alt + E opens edit mode). The bindings are saved in `interface.lingua` in Lince's data directory, and Park keeps them while a program has the keyboard. Commands without a default chord (the layouts, compact groups, scratch items, magnification and more) are in the same list and in Operation, where `/session/logout` logs out.
 
 ## Choose external programs
 
-Park creates `park.json` inside the selected Lince data directory if it is missing, preserving an existing file. It is local executable configuration, separate from synchronized Records. The terminal works with the automatic selection below; edit the file only to choose different programs or arguments. For example, if these programs are installed:
+The session's own programs and commands are local settings, separate from synchronized Records: `park.json` in Lince's data directory, edited in the edit panel's **Customization** page under **Park desktop** (**Session programs** and **External programs**). The file can also be written by hand, for example:
 
 ```json
 {
   "terminal": { "program": "foot" },
   "launcher": { "program": "fuzzel" },
   "lock": { "program": "swaylock" },
-  "keyboard": { "repeat_rate": 25, "repeat_delay_ms": 500 }
+  "ready": { "program": "noctalia" }
 }
 ```
 
-Each program may also have `arguments`, an array of literal strings, and `directory`, a working directory. No shell parses these values. Terminal, launcher, and lock targets reload when invoked. Keyboard repeat settings apply at session startup; rate 0 disables repeat, the maximum rate is 100, and the maximum delay is 5000 ms. XKB uses its standard `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`, `XKB_DEFAULT_OPTIONS`, `XKB_DEFAULT_MODEL`, and `XKB_DEFAULT_RULES` environment variables.
+Each program is an executable with optional `arguments` (up to 64 literal strings) and `directory` (an absolute working directory). No shell parses these values. `ready` is the session's start-up program: it starts once the session runs. With no terminal chosen, Park uses `TERM` when it names an executable file or a program on `PATH`, otherwise `ghostty` through `PATH`. The launcher and the locker need a choice; a command without one says so. Park starts no bar, launcher, notification service, portal, input method or clipboard manager by itself.
 
-With no explicit terminal target, Park uses `TERM` when it names an executable file or a program available on `PATH`; otherwise it launches `ghostty` through `PATH`. A terminal type such as `xterm-256color` normally falls back to Ghostty. No absolute binary path is required. Launcher and lock actions need explicit targets. Missing tools produce visible feedback. Park does not install or start a bar, launcher, notification service, portal, input method, or clipboard history manager automatically.
+The external commands (brightness, volume, microphone, media, screenshots, the chosen editor) are chosen under `external`, each a program as above plus `allow_when_locked`. Only hardware and media controls may be allowed while the session is locked. Brightness and volume repeat while their key is held. Programs Park starts get its Wayland socket, its Xwayland display and Wayland toolkit settings, at the process's base priority and without the capability the session may hold for its own GPU priority.
 
-Ordinary clients share text selections through Wayland's data-device protocol. Unsandboxed local clients also have data-control access, so installed `wl-copy` and `wl-paste` need no helper allowlist. Clients connected through a security context do not inherit that access. An explicitly configured helper can receive its own connection-scoped `clipboard` capability.
+## Capabilities
 
-An optional `ready` target runs once after the first scene is submitted, with the Park display environment. Use it for the readiness/environment activation command required by your selected session manager. It is a handoff hook, not an autostart list or a process supervisor. Park does not change the parent process's environment or another active desktop's user-service environment automatically.
+An ordinary program gets an ordinary window. The compositor's private protocols are granted per connection, never to every client:
 
-To start a desktop helper of your choice at each Park login, save its executable under **Customization → Park desktop → Session programs → Session startup**. For example, enter `noctalia` to start Noctalia. Leave the field empty to launch no helper.
+- **Screen capture** (`ext-image-capture-source`, `ext-image-copy-capture`, `wlr-screencopy`, the foreign-toplevel list): a screenshot command may ask for `capture` in its `capabilities`; no other external command may. Nothing is captured while the session is locked.
+- **Desktop automation** (`lince_park_control_v1`): a helper started with `--helper GRANTS=CMD` (development runs, `lince-interface window --helper …`) gets a connection of its own with the named grants, from `window-list`, `window-control`, `output-control`, `capture`, `desktop-control` and `launch`. The edit panel's **Park** page says what is connected and revokes it.
+- **Input methods** (`zwp_input_method_v2`, `zwp_virtual_keyboard_v1`): one input method serves both programs (`zwp_text_input_v3`) and Lince's own fields.
 
-To opt in through Karma, save a local Command with a slug such as `noctalia-command`. Set the Rule condition to `startup(@local-cell)` and its consequence to `@noctalia-command: run(@noctalia-command)`. Choose **Time limit: none** for a foreground helper that stays running. On Linux, Karma startup runs once per boot for the Cell and can occur before the Wayland socket is ready. A desktop Command needs an available Wayland display. The Park session setting runs when the display is ready at each login.
-
-Local command descriptions can request `capabilities`, an array containing `clipboard`, `window-list`, `window-control`, `output-control`, `capture`, and/or `input-method`. A configured helper receives those permissions on one inherited connected Wayland socket through `WAYLAND_SOCKET`; unrelated connections do not inherit those grants. For example, a chosen clipboard helper can use `"capabilities": ["clipboard"]`. The helper must support the standard connected-socket mechanism; reconnecting by the display path does not retain that connection's grants, although the ordinary local clipboard policy still applies. Keep separate helper processes under the chosen external session supervisor; several independent Wayland clients cannot share one inherited connection. `window-list` permits read-only ext/wlr foreign-toplevel and ext-workspace listing. `window-control` permits wlr listing plus activation, close, minimization, maximization and fullscreen requests through the existing desktop policy, and ext-workspace activation committed through the standard transaction. Minimization preserves layout membership; activation restores the window and any minimized transient ancestors. Controls are blocked during session lock. Workspace handles preserve canvas/workspace identity across ordering changes and exclude temporary Laboratory workspaces. The protocol advertises activation only; external workspace creation, removal and reassignment are unavailable.
-
-The `input-method` capability permits the standard input-method-v2 and virtual-keyboard interfaces used by an IME for composition and passthrough keys. Ordinary applications use text-input-v3. The offscreen native canvas uses a private internal Wayland client to connect its existing Bevy editors to those protocols. Password fields send empty surrounding text and request sensitive/password input. Candidate popups, Unicode composition, byte-based surrounding deletion, cancellation, and editor/focus identity checks have source implementations and regression tests.
-
-The `capture` capability permits the standard ext output/toplevel capture-source and image-copy capture managers. A provider needing window discovery should also request `window-list`. The compositor's capture (`crates/compositor/src/capture.rs`) captures nothing until it is allowed: a window is listed and capturable only once allowed, a whole output leaves out what is not, and nothing runs while the session is locked. The external portal backend owns consent, selection and PipeWire.
-
-The [Park plan](../../trails/lince/park/Park.lingua) lists the remaining physical-session checks.
-
-`output-control` permits the wlr output-management protocol. Its implementation connects complete test/apply transactions to the nested virtual outputs and the physical connector/mode backend, retaining disabled heads for later re-enabling. It supports advertised modes, nonnegative positions and fractional scales, rejects unsupported transforms/custom modes, and keeps at least one output enabled. Physical requests use a validated plan, wait for outstanding presentation, and attempt DRM restoration if applying the plan fails. Test requests validate topology/layout without modesetting; a successful test cannot guarantee that the kernel will accept a later apply.
-
-Local `outputs` preferences are keyed by connector name, for example:
-
-```json
-{
-  "outputs": {
-    "eDP-1": { "scale": 1.25, "position": [0, 0] },
-    "HDMI-A-1": { "mode": [1920, 1080], "refresh_mhz": 60000 }
-  }
-}
-```
-
-Scale is between 0.5 and 4 in increments of 1/120. Positions are currently nonnegative logical coordinates; an omitted position continues horizontal placement. `refresh_mhz` means millihertz, so 60000 requests approximately 60 Hz. Explicit modes must be offered by the connector. These preferences are loaded at physical-session startup; they are not a live output-control protocol or a display-profile service.
-
-Layer-shell bars specify their own exclusive zones. Park uses Smithay's arrangement to shrink the canvas's usable rectangle; bar heights and positions are not hardcoded. Session-lock clients own their password UI. Park owns input/render protection and remains locked if the locker disconnects.
+Display power (`lince --park-power`) is not available: the compositor has no display-power protocol. Layer-shell bars set their own exclusive zones; a session-lock client owns its password interface, and Park stays locked if it disconnects.
 
 Restart-dependent updates and encrypted owner backups require leaving Park. They cannot silently restart the active desktop; run `lince` in a window after logout for them.
 
@@ -124,7 +107,7 @@ The flake provides `packages.<system>.lince-park` and an opt-in module:
 }
 ```
 
-This adds the executable and a **Lince** Wayland session entry to an existing display manager. It does not select the default session, enable a display manager, or select shell services. Device access goes through libseat and the system's existing seat/session setup. `LINCE_PARK_DRM_DEVICE` can select a particular DRM device path.
+This adds the executable and a **Lince** Wayland session entry to an existing display manager. It does not select the default session, enable a display manager, or select shell services. Device access goes through libseat and the system's existing seat/session setup. `LINCE_DRM_DEVICE` can select a particular DRM card node.
 
 The [personal integration reference](park-personal-rollout.md) records the module import and session-provider details. It is not a pending first-install task.
 
@@ -135,4 +118,4 @@ cargo xtask park ci
 cargo xtask test-interface
 ```
 
-`park ci` runs the compiler checks of `lince` (with and without Park) and of the interface (`lince-next`), and the tests of the one-Lince-per-data-directory claim. `test-interface` runs the interface's cases by its driver, each on a temporary Cell (never Lince's data). The compositor's own tests are in `crates/compositor/tests`.
+`park ci` runs the compiler checks of `lince` (with and without Park) and of the interface (`lince-interface`), and the tests of the one-Lince-per-data-directory claim. `test-interface` runs the interface's cases by its driver, each on a temporary Cell (never Lince's data). The compositor's own tests are in `crates/compositor/tests`.

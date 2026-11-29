@@ -1085,7 +1085,7 @@ Rows changed since round 1; the rest of the round-1 table stands.
 
 ## Status after round 4 (27 November): the adapter answers
 
-Round 4 connects the round-3 boards to the backend in lince-next (`crates/next/src/adapter/boards*`, DECISIONS
+Round 4 connects the round-3 boards to the backend in lince-interface (`crates/interface/src/adapter/boards*`, DECISIONS
 B-53–B-61). "End to end" lines are checked through the adapter's own loop and a Cell, with the requests the
 boards make (`adapter/boards/flow_tests.rs`); "against the Cell" lines by the adapter's computations and the
 engine's actions in a temporary database (`adapter/boards/live_tests.rs`); the Content side of each is the
@@ -1094,7 +1094,7 @@ boards' own suites above.
 | Tool | End to end | Against the Cell | Answered, not yet checked | Still waiting |
 | --- | --- | --- | --- | --- |
 | T | T7 (the message list), T13/T61/T62 (a mention sent as a link and its Record named), T37 (a send with content parts), T71 (an attachment's bytes) | T6 (threads; T80's privacy), T14 (plan), T15 (parts), T57 (the mention search's ranking), T67 (a step's status written back), T73, T74 (tool call and transcript thread) | T69 (a question's answer: the engine checks the responder), T81 (private authors), T82 (delivery stages), T76 (Stop) | T49, T55, T63, T72 (audio, video), T77–T79 (as round 3) |
-| N | N38 changed (a notice deleted leaves the log: the deletion was refused in lince-next before round 4) | — | N34–N37 (served since round 2) | — |
+| N | N38 changed (a notice deleted leaves the log: the deletion was refused in lince-interface before round 4) | — | N34–N37 (served since round 2) | — |
 | C | C13 (an entry moves when its Record's date is written), C65 (a timestamp keeps its time and offset, B-52, B-60) | C65 (the stored value) | — | — |
 | M | — | M15, M18 (Persons, admission), M5–M6 (no live call, no history yet) | M7 changed (presence: general changes only, B-56), M46–M49 (writes: admit, revoke, remove; InviteGroup) | M12, M14, M16, M19–M45, M51–M54, M58 (media core) |
 | O | — | O28–O30, O33 (publish, list, inspect, withdraw), O34 (export, preview), O54, O55 (definitions, terms; a term renamed), O58 (a meaning's origin), O63 (terminology), O64 (a feature, a reviewed change), O65 (history), O67–O70 (head search, sources, search, item), O45 changed (a parent link written) | O31, O32, O35, O36 (adopting, pasted packages, importing), O51, O62 (context, language), O56 (a new meaning), O71 (keep a reference), the term and Lingua deletions | O66's archives and imports (B-49) |

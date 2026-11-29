@@ -1936,7 +1936,7 @@ differently from what it says; **interim** something that stands in until a late
     there: the arrow, and nothing for Content until the program finishes; a late answer changes
     nothing; finished as a move: `DragOutFinished` once; the drop test finishing with a copy).
   - **For the Compositor:** the glue calls `canvas_drag_target` on `CanvasDragTarget` and
-    `canvas_drag_finished` on `CanvasDragFinished`; the test in `next/src/programs.rs` that waits
+    `canvas_drag_finished` on `CanvasDragFinished`; the test in `interface/src/programs.rs` that waits
     for `DragOutEnded { item, None }` after a drop on a program waits for `DragOutFinished` now.
 
 - **DS-66 — A workspace no view shows gives its Stage streams back 2 s after the last view left**
@@ -2066,7 +2066,7 @@ differently from what it says; **interim** something that stands in until a late
   and re-encoding a hidden workspace's 3,000 released prims (DS-66) costs nothing measurable; a
   slide is about 49 frames, 99.86 % of them on time. The process's memory around a switch away
   from the real 1,000-card view (Content's chunks released after 2 s) is the Program's
-  measurement (main asked it for a switch phase in `lince-next window`).
+  measurement (main asked it for a switch phase in `lince-interface window`).
 
 - **DS-73 — A locked window keeps the pointer as a confining one does** (`main`'s one-off for the
   Compositor workstream, round 5, while shell is paused; the Compositor's I-11). The Compositor's
@@ -2293,7 +2293,7 @@ differently from what it says; **interim** something that stands in until a late
     on top of its stacking order in the move's order; one pinned to the screen goes into the
     destination's screen layer with its pin, placed when that workspace shows. One gone meanwhile
     is skipped. Keyboard focus, the selection and popups on what no view shows let go, as after a
-    switch (DS-54). Undo: the Program will call it with the old workspace when lince-next replays
+    switch (DS-54). Undo: the Program will call it with the old workspace when lince-interface replays
     undone ops onto the Stage.
   - **Bindings.** The Program's command table maps `item.move-to-workspace-1`…`9` (default
     `Mod+Shift+1`…`9`) to `move_to_workspace(0..8)`: the keysym of a shifted digit is the layout's,
@@ -2775,7 +2775,7 @@ differently from what it says; **interim** something that stands in until a late
   "clipboard and primary selection shared between programs and native editors"). Before it, the
   Stage ignored `ShellRequest::SetSelection`, `SelectionData` and `Paste`, and the glue the
   Compositor's `SelectionChanged` and `SelectionRequested`: copy and paste did nothing in
-  lince-next, between native fields included. `shell::clipboard`; `Stage::share_selections`,
+  lince-interface, between native fields included. `shell::clipboard`; `Stage::share_selections`,
   `set_native_selection`, `programs_selection`, `paste`, `selection_requested`, `selection_data`,
   `selection_read`, `clipboard_counts`; `ProgramEv::Selection`, `ProgramEv::SelectionRead`;
   `ShellRequest::Paste { item, seq, mimes }` (Content's shape), `SetPrimary`, `PastePrimary`.
@@ -2815,8 +2815,8 @@ differently from what it says; **interim** something that stands in until a late
     the glue are complete for it; Content does not announce a field's selection nor paste on a
     middle click yet (it took the shapes for after its current item), so until then only
     programs exchange primary selections with each other.
-  - **Gaps.** The clipboard is not bridged to the parent compositor when lince-next runs nested in
-    a window (copy in Niri, paste in a field inside the nested lince-next: nothing; main's "not
+  - **Gaps.** The clipboard is not bridged to the parent compositor when lince-interface runs nested in
+    a window (copy in Niri, paste in a field inside the nested lince-interface: nothing; main's "not
     now"). The Compositor reports no `SelectionChanged` when the program holding a selection
     disconnects, as far as the Stage relies on it: a paste then asks the glue, whose
     `request_selection` fails, and is answered with nothing. Text is taken as UTF-8 whatever the
@@ -2826,7 +2826,7 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `shell::clipboard` unit tests (the type choice; a pipe read to its end, past its limit,
     left idle, past its whole time; a write to a reader, to one that never reads, to one that
     went); `clipboard_null` (field to field with no pipe and no glue, both selections, the time-out;
-    the glue's part with a stand-in glue, a program's paste written to its pipe); in lince-next,
+    the glue's part with a stand-in glue, a program's paste written to its pipe); in lince-interface,
     `programs` `end_to_end` `native_content_and_a_program_paste_from_each_other` (a real Wayland
     program, the test as Content, both selections both ways, a missing type, the program's source
     cancelled by a new native copy) and `a_field_and_a_program_copy_and_paste_each_others_text`
@@ -2837,7 +2837,7 @@ differently from what it says; **interim** something that stands in until a late
   that asks programs to resize is shown when they have answered** (`02c` §6.2 "Program windows",
   `05m` §3 "Several windows resized at once"; main's round-12 rules). `shell::sizing`
   (`WindowStates`, `Stage::window_configured`, `Stage::layout_transactions`);
-  `ProgramEv::Configure { serial, size, states }`; the glue lines in `crates/next/src/programs.rs`
+  `ProgramEv::Configure { serial, size, states }`; the glue lines in `crates/interface/src/programs.rs`
   under main's one-off.
   - **What was missing.** The Stage had no way to ask a program for a size: `resize_row` changed a
     window row's box and told nobody, and render's `set_window_tree` set the box back to the size
@@ -2885,7 +2885,7 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `sizing_null` (tiled programs asked once and every member placed together; a program
     that never answers and one that chooses another size; a window that unmaps; a pointer resize
     throttled, saved as asked and anchored at its corner; fullscreen by flags); `sizing` unit
-    tests; in lince-next, `programs` `end_to_end`
+    tests; in lince-interface, `programs` `end_to_end`
     `a_tiled_program_is_configured_to_its_slot_and_shown_there` (a real Wayland program: one
     configure with the tiled states, shown in its slot after its commit, told when it is no longer
     active).
@@ -3088,7 +3088,7 @@ differently from what it says; **interim** something that stands in until a late
     hold, the superseded buffer released and the shown one kept; a window mapped while a layout
     waits) and `sizing_null` passed with this code, `latch_null` 20 of 20 alone and 20 of 20
     beside eight burners. **Not run** (the owner stopped testing and measuring on 28 November):
-    the shell's other suites with the hold in the tree, clippy on the final test file, lince-next
+    the shell's other suites with the hold in the tree, clippy on the final test file, lince-interface
     with it, and the cost measurement main asked for — `latch_null`'s ignored
     `measure_windows_committing_every_frame_with_and_without_a_transaction_open` is written
     (30 windows committing every frame, free and with a transaction held open) and has never
@@ -3200,7 +3200,7 @@ differently from what it says; **interim** something that stands in until a late
   workspaces at once. While it is set it stands over the gap of an arrangement given later
   (`set_arrangement`, an undo's replay) and is the gap of a strip made later (`tiling_on`); a
   Stage never given one keeps each arrangement's own. Nothing is saved by the Stage: the setting
-  is the Program's (`tiling.gap` of the scene, `crates/next/src/theme.rs`). **Never compiled or
+  is the Program's (`tiling.gap` of the scene, `crates/interface/src/theme.rs`). **Never compiled or
   run.**
 - **DS-121 — The gesture settings are the user's, live** (`05d` §10; `GestureSettings`,
   `Stage::set_gesture_settings`, `shell/workspaces.rs`). *Enabled:* off, the Stage keeps no
@@ -3282,7 +3282,7 @@ differently from what it says; **interim** something that stands in until a late
   nothing read, so a closed window and the physical session's exit chord did nothing.
   - **The close is the Program's to decide.** The Stage keeps the flag and hands it over once
     (`take_close_request`); the Program's extension asks after every turn (one relaxed swap)
-    and either hides the window or ends the run (`crates/next/src/tray.rs`).
+    and either hides the window or ends the run (`crates/interface/src/tray.rs`).
   - **Hiding is the host's.** `set_shown(false)` answers `Unsupported` (no window: the
     displays, a host without pictures, a lost surface), `Asked` (the parent may not obey) or
     `Done`. A host that really hides reports its outputs unpresentable until they are back,
@@ -4056,7 +4056,7 @@ differently from what it says; **interim** something that stands in until a late
   - **What was wrong.** The late latch puts a frame's latch `lead` before its vblank, and a
     program that draws on its frame callback, sent at the flip, had `period − lead` (less the
     host's delay in reporting the flip) to commit before the next latch. The lead covers the time
-    from submission to the fence (D-47), so it grows when other programs load the GPU: lince-next
+    from submission to the fence (D-47), so it grows when other programs load the GPU: lince-interface
     nested in Niri latched 10.5–12.6 ms before the flip while the canvas panned with Firefox
     playing video (its own records, 25 November 22:08–22:22), which left the pacing probe 3–5 ms
     after its callback; it missed 4 refreshes in 8 s, against none under Niri. A game whose frame
@@ -4124,7 +4124,7 @@ differently from what it says; **interim** something that stands in until a late
   Compositor's classified hold found; DR-32's open "leaving the background out behind an opaque
   window").
   - **What was wrong.** Every probe miss in the Compositor's hold of 25 November (23:26–23:31) was
-    one of lince-next's own frames, late by its GPU: program-only partial frames of 546,016 px
+    one of lince-interface's own frames, late by its GPU: program-only partial frames of 546,016 px
     (the probe's 900 × 600 box grown by 2 px) whose time to the fence, 1.9–5.7 ms with Firefox's
     video on the GPU, passed the 7 ms lead; two came in a row. Most of that work was the
     background's fill under the window (a third of an H1 frame's GPU time) and whatever lay
@@ -4166,7 +4166,7 @@ differently from what it says; **interim** something that stands in until a late
     choice).
 
 - **DR-41 — Programs' presentation feedback reports the light, also when nested** (the
-  Compositor's FIFO check of 25 November, 23:38–23:41: mpv inside lince-next at 60.1 fps with
+  Compositor's FIFO check of 25 November, 23:38–23:41: mpv inside lince-interface at 60.1 fps with
   75 late intervals per run and a vsync jitter of 0.40, against Niri's none and 0.00).
   - **What was wrong.** Feedback went out at the Stage's flip. On a nested host the flip is the
     parent's frame callback (the parent took the frame), aligned to its vblank, a refresh or
@@ -4324,7 +4324,7 @@ differently from what it says; **interim** something that stands in until a late
 - **DR-46 — A program's cursor surface becomes a cursor image at its commit** (the coordinator's
   approved design for programs' cursors, step 1 of 3). `surfaces::Commit` carries
   `cursor_hotspot` (the Compositor's, for cursor surfaces; the glue maps it, one line granted in
-  `crates/next/src/programs.rs`). A commit with it reads a shared-memory buffer into a premultiplied
+  `crates/interface/src/programs.rs`). A commit with it reads a shared-memory buffer into a premultiplied
   ARGB `CursorImage` there and then (the program may not touch the buffer until it is released),
   at most 256 × 256 (what a cursor plane takes), with a serial new at every image or hotspot; a
   commit without a buffer moves the hotspot; a dmabuf, a larger buffer or a failed copy gives
@@ -4362,7 +4362,7 @@ differently from what it says; **interim** something that stands in until a late
     to carry the request.
   - **Gap: the hotspot's unit.** The Compositor's hotspot is surface-local logical px, and the
     image is buffer px. The glue now multiplies the hotspot by the buffer scale (approved; render's
-    DR-46 line in `crates/next/src/programs.rs`), so `CursorImage.hotspot` is in image px, as a
+    DR-46 line in `crates/interface/src/programs.rs`), so `CursorImage.hotspot` is in image px, as a
     cursor plane needs. The image's own density is not carried. The nested host divides by the
     parent's scale, so a program that draws its cursor at a scale other than the one it was told
     shows it at the wrong size: Xwayland at 1 on a scale-2 parent shows it at half size. A cursor
@@ -4506,7 +4506,7 @@ differently from what it says; **interim** something that stands in until a late
     period, spatial unchanged). The before-and-after on the GPU (`livetext`, DR-50's binary
     against DR-51's: on time, longest late run, lead) is in the figures when taken.
   - **Measured**, with DR-52 in the same binary (`measure.sh "livetext images"`, 26 November
-    06:22–06:26, **not quiet**: two lince-next compiles at ~7.9 cores, package 89–100 °C, the
+    06:22–06:26, **not quiet**: two lince-interface compiles at ~7.9 cores, package 89–100 °C, the
     GPU held by its PL4 power limit at 100–300 MHz even back to back; `bins/stage-proof-dr50`
     against `bins/stage-proof-dr52`, a clean snapshot of 90d39ccd; three runs each, interleaved,
     median [range]; `measure/lt52-1126/`). Live text panned at zoom 1: before, 99.44 % on time
@@ -4518,7 +4518,7 @@ differently from what it says; **interim** something that stands in until a late
 
 - **DR-52 — A commit that only asks for a frame callback is answered at a vblank's late latch,
   once per refresh, never at once** (the Program's Firefox finding of 26 November: inside
-  lince-next, windowed, about 230,000 commits and 228,000 `frame` dones a run, about 90 per
+  lince-interface, windowed, about 230,000 commits and 228,000 `frame` dones a run, about 90 per
   output frame, 12 % of the video's frames dropped against 0.7 % natively).
   - **What was wrong** (DR-37 with the nested host's D-48). A commit with no new buffer that
     asks for a callback made `arm_dirty` arm the idle output for `surfaces_want_frame`. On a host
@@ -4575,8 +4575,8 @@ differently from what it says; **interim** something that stands in until a late
     final pose in the frame that moved the shown one, and stays there when shown again).
 
 - **DR-55 — A frame callback asked for while a frame is in flight is answered at the next
-  vblank** (DR-52 overcorrected: on the Program's build of 90d39ccd Firefox inside lince-next no
-  longer spun but never painted — 181 commits and 85 dones in 40 s, lince-next idle, the page
+  vblank** (DR-52 overcorrected: on the Program's build of 90d39ccd Firefox inside lince-interface no
+  longer spun but never painted — 181 commits and 85 dones in 40 s, lince-interface idle, the page
   decoding at 59.87 fps; fullscreen through `--kiosk` the same).
   - **What was wrong.** A frame's submission answers the callbacks owed then (DR-37). A program
     that asks for its next callback with nothing new while that frame is still waiting for its
@@ -4696,7 +4696,7 @@ differently from what it says; **interim** something that stands in until a late
     ends the command buffer it began, so its next begin may reset it (before, a buffer left
     recording was begun again: VUID-vkBeginCommandBuffer-commandBuffer-00049).
   - **Pipeline statistics only when measuring.** The statistics pool exists only while
-    `gpu::freq::recording()` (the proof; `--lean` runs it as lince-next does): lince-next no longer
+    `gpu::freq::recording()` (the proof; `--lean` runs it as lince-interface does): lince-interface no longer
     resets, begins and ends a query per frame for a figure nobody reads.
   - **Whole frames covered by one opaque window** (DR-40 extended): a frame not filtered by damage
     whose scissor lies wholly inside the covering window's painted px draws from the window's
@@ -4713,7 +4713,7 @@ differently from what it says; **interim** something that stands in until a late
     its own pace, the canvas idle; `bins/stage-proof-dr57` against `-dr58`, clean snapshots of
     6f0033b8 and 8b58a030; three runs each, interleaved, median [range]; `measure/fast58-1126/`):
     Stage CPU per program frame 0.322 ms [0.305–0.370] → 0.262 [0.254–0.321] (−19 %); the same
-    binary with the fast path off 0.319 [0.307–0.363]; as lince-next runs it (`--lean`: no
+    binary with the fast path off 0.319 [0.307–0.363]; as lince-interface runs it (`--lean`: no
     statistics, no GPU clock) 0.243 [0.242–0.285] (−25 %). Compose CPU p50 0.182 → 0.125 ms: its
     stage-and-record part 0.077 → 0.017 ms (−78 %), the submission unchanged (0.095 ms, the
     kernel's). GPU p50 unchanged (0.106 ms). Nested (a window in Niri, a callback-only commit after
@@ -4878,7 +4878,7 @@ differently from what it says; **interim** something that stands in until a late
 
 - **DR-62 — A program pacing on its frame callbacks is answered at the phase of the output's
   frames, every refresh** (the coordinator's top item after DR-61: the Program's park-mode table
-  found Firefox `--kiosk` inside lince-next locked at 30 Hz for a whole run; refines DR-37, DR-52,
+  found Firefox `--kiosk` inside lince-interface locked at 30 Hz for a whole run; refines DR-37, DR-52,
   DR-55 and DR-61).
   - **What happened** (fast-r8, nested 1920 × 1052 at 60 Hz, run 1 of `firefox-lince-fs`;
     `programs-timeline.py target/next-runs/r8-firefox2 firefox-lince-fs-1` and the video surface's
@@ -4934,11 +4934,11 @@ differently from what it says; **interim** something that stands in until a late
   - **Measured on Firefox** (the Program's `r9-kiosk`, 26 November 14:06–14:12, fixed cap, a clean
     snapshot holding ff5464fb, nested window 1920 × 1052 at 60 Hz, 3 runs interleaved, the hang watcher
     armed; `target/next-runs/r9-kiosk/{summary.txt,timeline.txt}`): no 30 Hz lock-in in any run.
-    Dropped inside lince-next 27 frames (17–33), 1.15 %, against 304 (248–430), 14.9 %, for Firefox
+    Dropped inside lince-interface 27 frames (17–33), 1.15 %, against 304 (248–430), 14.9 %, for Firefox
     `--kiosk` directly under Niri (its fullscreen path). The bursts come only at the page's start and
     in the video's own second at ~32 s, which native shows too. Outside them: done→buffer gap p50
     1.7 ms, p95 2.65–2.98 ms, no 23 ms twins, no latch missed, dones and buffers 60 a second, 0.9–1.9
-    vblanks a second without a Stage frame. lince-next 65.8 ms/s and 656 wake-ups a second (r8's kiosk:
+    vblanks a second without a Stage frame. lince-interface 65.8 ms/s and 656 wake-ups a second (r8's kiosk:
     67.2, 709); the Stage thread 50–53 ms/s at about 405 wake-ups a second (r8: 53–54 at about 470).
 
 - **DR-63 — A card Content has built nothing for shows its stored title: the Stage draws a
@@ -5065,7 +5065,7 @@ differently from what it says; **interim** something that stands in until a late
   - **What was wrong.** A view whose zoom changes asks for a wake 150 ms after its last step (its
     `SCALING` flag clears then). The wake (`on_timers`) cleared only gliding rows and armed outputs
     that already had damage. With nothing else changing, no frame followed: the view kept its old
-    exact context, and its Live text stayed on the ladder at rest. In the proof and in lince-next,
+    exact context, and its Live text stayed on the ladder at rest. In the proof and in lince-interface,
     Content's answers to the zoom's demand usually caused frames, which hid it. `atlas_null` showed
     it: twelve rests made one context.
   - **Now.** A due wake adds full damage to its output when a view there has a zoom that has settled
@@ -5106,7 +5106,7 @@ differently from what it says; **interim** something that stands in until a late
   - **Where it shows.** The proof's `resources.memory.audit_end` (owners, the ledger's total, the
     driver's own, the staging peaks, resident memory by mapping group from `/proc/self/smaps`, the
     allocator's heap from glibc's `mallinfo2`); `LINCE_STAGE_MEMORY_REPORT=<file>` (a thread of its
-    own rewrites the same every 2 s, for any program that embeds the Stage: lince-next);
+    own rewrites the same every 2 s, for any program that embeds the Stage: lince-interface);
     `scripts/memory.py <pid>` (any process from outside); `measure.sh memory` (H1, the pictures, a
     program window alone and full screen, H1 nested); the ignored unit test
     `gpu::ledger::tests::the_driver_s_memory_by_step` (the kernel's count around each step of the
@@ -5265,7 +5265,7 @@ differently from what it says; **interim** something that stands in until a late
   Stage's cache directory; the first frame's SPIR-V cached** (`gpu/cache_file.rs`, `gpu/cache.rs`,
   `gpu/shaders.rs`; the coordinator's round 10, item 2; DR-24 made the cache).
   - **Where.** `LINCE_STAGE_CACHE_DIR`, else the directory the program gives the process
-    (`gpu::cache_file::set_cache_dir`, called before the Stage starts: lince-next is to pass its
+    (`gpu::cache_file::set_cache_dir`, called before the Stage starts: lince-interface is to pass its
     development data's `cache/`). **No default:** without either nothing is kept, so tests and
     agents' runs write nothing under the user's home; `measure.sh` and `lavapipe.sh` point the
     variable at the session's temporary directory, and old binaries measured beside new ones get
@@ -5415,7 +5415,7 @@ differently from what it says; **interim** something that stands in until a late
     (H1: 65 `MMAP_OFFSET` in the whole run, all at start-up; H2: 69). It writes the environment
     only while the process has one thread (it counts `/proc/self/task` and refuses otherwise:
     `setenv` against C's `getenv` in another thread is undefined behaviour), so the program that
-    embeds the Stage calls it first in `main` (the proof; lince-next, the Program's line through
+    embeds the Stage calls it first in `main` (the proof; lince-interface, the Program's line through
     main). `driver_env::remove_from(&mut Command)` takes it out of every program launched from that
     process, which keeps the driver as the user configured it. The proof records the settings in
     effect (`device.driver_env`).
@@ -5676,12 +5676,12 @@ differently from what it says; **interim** something that stands in until a late
 
 - **DR-87 — The nested host pumps its window toolkit without a timeout, so winit starts no
   notifier thread on the parent connection** (main's one-off in shell's `host/nested.rs`; main's
-  round 12, item 2: the Stage's wake-ups per program frame, lince-next's gap against Niri).
+  round 12, item 2: the Stage's wake-ups per program frame, lince-interface's gap against Niri).
   - **What woke.** winit 0.30's `pump_app_events(Some(timeout))` starts a thread of its own,
     "pump_events mon" (`wayland/event_loop/mod.rs`, `PumpEventNotifier`): after every pump it takes
     a read intention on the parent connection, polls its socket, reads without dispatching, pings
     winit's loop and waits on a condition variable for the next pump — about two wake-ups per
-    parent event (lince-next's round-8 records: 146 a second with mpv, 178 with Firefox; DR-59's
+    parent event (lince-interface's round-8 records: 146 a second with mpv, 178 with Firefox; DR-59's
     count of the readers left it out). And while it holds its intention, the Stage's own read (DR-59)
     is not the last reader: libwayland's `read_events` makes it wait until the notifier reads too,
     a voluntary switch inside the Stage's turn, about one per program frame.
@@ -5690,20 +5690,20 @@ differently from what it says; **interim** something that stands in until a late
     after them (the same zero-wait `loop_dispatch` per pump as `Some(0)` gave). `resumed` sets no
     flow any more (with no timeout a `Wait` flow would block until an event). The Stage stays the
     connection's one reader and pumps the toolkit after each read, as DR-59 has it.
-  - **Measured** (`measure.sh programs-next`, 27 November 11:58–12:07 under the lock, quiet (only
-    capped compiles), load 6.4–7.3, CPU mean 2.1 GHz, GPU busy 7 % at the start; lince-next built as
-    the Program's `build-measure.sh` does, `bins/lince-next-r12a` (a clean snapshot of a235d138)
+  - **Measured** (`measure.sh programs-interface`, 27 November 11:58–12:07 under the lock, quiet (only
+    capped compiles), load 6.4–7.3, CPU mean 2.1 GHz, GPU busy 7 % at the start; lince-interface built as
+    the Program's `build-measure.sh` does, `bins/lince-interface-r12a` (a clean snapshot of a235d138)
     against `-r12b` (the same with this change); one window of 1920 × 1052 in Niri at 60 Hz, the
     program inside playing the 1080p60 video for 20 s; 3 runs each, interleaved, median [range];
-    `measure/next12-1127/`, `next-wakes.py`):
+    `measure/next12-1127/`, `interface-wakes.py`):
 
     | | Firefox windowed, before → after | mpv, before → after |
     | --- | --- | --- |
-    | lince-next's wake-ups a second | 646.2 [644.3–646.4] → **407.7** [407.1–409.8] (−37 %) | 425.0 [422.8–426.7] → **246.6** [245.9–247.4] (−42 %) |
+    | lince-interface's wake-ups a second | 646.2 [644.3–646.4] → **407.7** [407.1–409.8] (−37 %) | 425.0 [422.8–426.7] → **246.6** [245.9–247.4] (−42 %) |
     | of them the Stage thread's | 414.4 [409.9–414.7] → **345.1** [344.6–347.3] | 256.6 [255.2–259.6] → **201.7** [200.6–202.6] |
     | the Stage's per program frame | 6.91 → **5.75** | 4.28 → **3.36** |
     | winit's "pump_events mon" | 169.3 → **0** | 122.0 → **0** |
-    | lince-next's CPU ms a second | 69.6 [66.6–69.9] → **62.7** [62.2–65.6] | 44.0 [41.6–44.4] → **40.1** [39.4–41.8] |
+    | lince-interface's CPU ms a second | 69.6 [66.6–69.9] → **62.7** [62.2–65.6] | 44.0 [41.6–44.4] → **40.1** [39.4–41.8] |
     | the Stage's turns woken per program buffer | 5.96 → 6.02 | 5.10 → 5.04 |
 
     The Stage's turns did not change: what went was the notifier's own wake-ups and the Stage's
@@ -5713,7 +5713,7 @@ differently from what it says; **interim** something that stands in until a late
     1.0, the program 2.0 (its buffer commit and its callback-only commit), the rings 0.06; mpv's one
     flush of its commits makes the program 1.0. Each is a frame's own event; on the KMS host the
     parent's two become one flip. Niri natively costs Firefox's frames 326 wake-ups a second
-    (lince-next HANDOFF, round 8): lince-next inside is now 1.25 times that (it was 1.98 times). The
+    (lince-interface HANDOFF, round 8): lince-interface inside is now 1.25 times that (it was 1.98 times). The
     proof's nested program with a callback-only commit (`pw-*`): the Stage's voluntary switches 3,472
     [3,395–3,500] → 2,832 [2,828–2,835] in 10 s, the notifier's 1,744 → none.
   - Tests: the nested host's unit tests, `host_null`, `input_null`, and every nested run above
@@ -5803,7 +5803,7 @@ differently from what it says; **interim** something that stands in until a late
   - `Stage::set_appearance(AppearanceSettings { shadow_radius, blur_radius, fade_ms, motion })`
     and `Stage::appearance()` (`stage/appearance.rs`): the Program gives the edit panel's three
     values (EM46) with reduced motion and the effects switch folded into `motion`
-    (`crates/next/src/appearance.rs`, one Content effect over the model's settings, through
+    (`crates/interface/src/appearance.rs`, one Content effect over the model's settings, through
     `Adder::desktop`). The shadow and blur passes are the compositor lines' work: they read the
     radii here; nothing reads them yet.
   - **The fade** (the old `shader_effects/compositor.rs`): a placement that appears goes from 0
@@ -5841,7 +5841,7 @@ differently from what it says; **interim** something that stands in until a late
     Unflagged content — the gate closed, another view's turn, content not yet encoded again — is
     as before: the effect alone.
   - **Who says an item is over its effect:** the Program, on the Content thread
-    (`crates/next/src/effect_text.rs`): an item showing a surface effect of a Record one of whose
+    (`crates/interface/src/effect_text.rs`): an item showing a surface effect of a Record one of whose
     programs passed the Stage's check (`EffectChecked` with no findings), sticky while it shows
     that effect. A program that never passes never draws, so its item keeps its backdrop. Mesh
     effects are left out (on a material nothing is drawn on the item).
@@ -5877,7 +5877,7 @@ differently from what it says; **interim** something that stands in until a late
     stopping each ray. This form is a picture of the cube, where a flat effect's picture is.
   - **Quality and density:** quality is the steps. Density is in the program: the Program
     multiplies the effect's density into the alpha a product volume program returns
-    (`crates/next/src/effects/volume.rs`), so no input reaches the Stage (it takes none yet).
+    (`crates/interface/src/effects/volume.rs`), so no input reaches the Stage (it takes none yet).
   - **The mode reaches the worker through `Effects::next_mode`**, set around the show and taken
     by `program_for`: three exact edits in the 3D workstream's `effect.rs` (the field, the take,
     the worker's `super::volume::tile_program` in place of the World's `program`) instead of a
@@ -5926,7 +5926,7 @@ differently from what it says; **interim** something that stands in until a late
   - **Not built:** a mesh preview (generated geometry, instances, lighting:
     `description/shader/spatial/{geometry,instances,lighting}.rs`), and "Rotate 3D preview".
   - **Above the Stage:** the Program's adapter turns a fence's text into the Stage's program
-    (`crates/next/src/effect_preview.rs`: surface, volume, or no preview for a mesh text; effects
+    (`crates/interface/src/effect_preview.rs`: surface, volume, or no preview for a mesh text; effects
     switched off: none; reduced motion: frozen); Records builds the block
     (`crates/tools-records/src/shader_block.rs`: "Shader preview", 280 px, "Compiling WGSL…",
     then the check's findings by line).
@@ -6010,7 +6010,7 @@ differently from what it says; **interim** something that stands in until a late
     the overlay (`unvalidated::path::OVERLAY`): root-direct lines on rotated roots of the
     Stage's own have never been drawn by the spatial pipeline.
   - The Program sends it from the effect that sends the Area's `AreaDef`
-    (`crates/next/src/areas.rs`), for a drawn Area that is on.
+    (`crates/interface/src/areas.rs`), for a drawn Area that is on.
 
 - **DR-103 — The user's shadow radius is a `Shadow` prim under every item and window, in a
   stream of the Stage's, drawn by one more command a row** (28 November; code only, never
@@ -6067,7 +6067,7 @@ differently from what it says; **interim** something that stands in until a late
     the texture coordinates). Bounds: 16,384 steps a call, 12,000,000 a mesh, 4,096 vertices,
     12,288 indices. Rejected: the deform job (new GPU code, the owner's machine); evaluating
     the colour per pixel on the CPU (up to 4,096 operations × every pixel).
-  - **A picture in an item** (`crates/next/src/effects/mesh.rs`, `preview`): the mesh drawn on a
+  - **A picture in an item** (`crates/interface/src/effects/mesh.rs`, `preview`): the mesh drawn on a
     worker into an image of at most 512 × 320 px (a depth buffer, each vertex's colour lit by
     its normal), shown by Content's image node as a dropped 3D model's picture is, with
     "Rotate 3D preview" (an eighth of a turn about the vertical axis). A `wgsl` fence whose
@@ -6099,7 +6099,7 @@ differently from what it says; **interim** something that stands in until a late
     `World::hole`): the part `part` of the element's box (fractions of it) shows canvas
     workspace `workspace` behind the element's own; `None` closes it. The Program names the
     workspace — the one before the Area's in the user's order, out of the trash
-    (`crates/next/src/workspace.rs` `before`) — and declares its items if they still waited for
+    (`crates/interface/src/workspace.rs` `before`) — and declares its items if they still waited for
     its first showing. `Content::Portal` of the saved scene stays unplaced: a hole is an Area's
     setting (`area.hole`), as in the old interface.
   - **The view** (`shell/holes.rs`). Kind `ViewKind::Hole`, kept just below the canvas view

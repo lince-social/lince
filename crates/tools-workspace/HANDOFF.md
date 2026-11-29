@@ -68,7 +68,7 @@ up when it builds the page (EL-57). All three are in the tree; none is installed
 | `InfluenceReport(Rc<ForCanvas>)` | `(world, section, workspace)` | `edit.rs` `general`, under "Rules affecting a Sand" and its note (EM48, IR1) | "Select a Sand to inspect its evaluated rules." |
 
 `workspace` is the Stage workspace the panel belongs to. The Program installs them where it
-installs the Record tools (`crates/next/src/records.rs`), once the provider exists:
+installs the Record tools (`crates/interface/src/records.rs`), once the provider exists:
 
 ```rust
 w.set_ext(Rc::new(lince_tool_hosts::InformationPage(Rc::new(move |w: &mut World, page| records.information_page(w, page)))));
@@ -116,7 +116,7 @@ w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World,
   - `NoticeAction { label, run }` is one button before Dismiss. Pressing it runs `run` and closes
     the notice. A message without an action offers none, whatever the one before offered.
   - A new message replaces the one shown, so the Program says several lines as one text
-    (`crates/next/src/notice.rs` keeps the lines still on screen above the new ones).
+    (`crates/interface/src/notice.rs` keeps the lines still on screen above the new ones).
   - `show` is unchanged for its callers, and the element's stored title is still `TITLE`.
   - Test: `rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice` (`dialogs.rs`).
 
@@ -172,7 +172,7 @@ w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World,
   draws the items (`overview::fit`: content centred, 5 % margin a side, zoom ≤ 3, over the card's
   laid-out width) from `Model::overview_spaces` (`OverviewSpace { workspace, stage, content,
   boxes }`), which the Program sets with `overview_items` when Overview opens — **since 849ece69
-  (its P-62), so lince-next shows the previews**; a workspace without one shows none and places
+  (its P-62), so lince-interface shows the previews**; a workspace without one shows none and places
   its buttons from `overview_items`' fractions. `Workspace::overview_backdrop`.
 - **The not-responding notice on its window** (EL-52; stage DS-74): one notice per hung window,
   pinned with `World::pin_to_window(item, window, [0.5, 0], [0, -38])` (its centre on the window's
@@ -502,7 +502,7 @@ Fed by the Stage through the tools' own listeners (nothing to do): `selection`, 
 **Answered by the Program (26 November):** `lince_scene` has no trash, so a trashed workspace is
 marked with the setting `workspace.trashed` (Int, Unix ms): it keeps its placements, leaves the list,
 comes back when the mark is cleared, and is purged after the retention; `days_left` follows from the
-mark. The command table lives in `crates/next/src/commands.rs`, which generates the `CommandDef`s
+mark. The command table lives in `crates/interface/src/commands.rs`, which generates the `CommandDef`s
 from the product's table and gives the Stage the same bindings, so the editor and the Stage cannot
 disagree.
 
@@ -560,7 +560,7 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
 ## Remaining, in order
 
 **Parked by the owner's decision of 28 November**: the work now is the frontend's performance
-refactor, and new interface elements and parity work wait. Nothing below is started in the tree;
+refactor, and further interface elements and parity work wait. Nothing below is started in the tree;
 the order is the one the queue had.
 
 1. **The "+" of a tab strip and its chooser** (CG7, CG11–CG18): "Add compact members" and "Create
@@ -602,7 +602,7 @@ tutorial's cut-out and gate (EL-40, EL-43), the picker's name field (EL-54).
 ## Made by Areas under main's one-off (2026-11-28, Elements ended; code only, never run)
 
 - `src/areas.rs`, `src/areas/view.rs`, `src/areas/page.rs` (new): Areas of influence the user draws — the model and the `Areas` World extension, the Area on the canvas, and the panel's Areas tab (parity AR). In `edit.rs` one arm (`Tab::Areas => areas::page::page`), in `lib.rs` one `pub mod` line.
-- The Program's side, what is left and what was never checked: `crates/next/HANDOFF.md`, "Areas the user draws".
+- The Program's side, what is left and what was never checked: `crates/interface/HANDOFF.md`, "Areas the user draws".
 
 ## Round 5 (2026-11-28, Elements; code only — written against the code read, never compiled or run)
 
@@ -612,13 +612,13 @@ The owner's order stopped every `cargo` run mid-round: **nothing below was compi
 - **`src/item/bar.rs`** (EM26–EM29, EL-59): the action bar beside the subject, a popup against the element's root (`World::popup`, above or below) or pinned to a window's top edge (`World::pin_to_window`). Layout, Area, Record, Pin, the four orders, Delete, Group, Ungroup, Detach: Stage commands on the selection. Put back after the Stage closes popups at a press beside it.
 - **`src/item/controls.rs`** (EM86–EM88, CG19–CG22, EL-60): the Item controls panel pinned at the right, moved by its title in edit mode, minimised with "−" / "+", two pages (Controls, Record properties). Size steps, pin, orders, floating, the compact-group section, the scratch section, and a Sand's settings when installed.
 - **`src/item/chooser.rs`** (CG11–CG18, EL-61): "Create compact group" / "Add compact members" (`World::join_tile`) and "Show a scratch item here" (`World::activate`).
-- **`src/item/properties.rs`** (EL-62): Record UID, Attach / Detach Record properties, Open attached Record, the live values. The data is the Program's (`lince_tool_hosts::ItemRecords`, `crates/next/src/item_properties.rs`).
-- **A Sand's settings and text page** (EL-63): `crates/tools-sands/src/settings.rs`, hosted in Item controls through `lince_tool_hosts::SandSettings` (installed in `crates/next/src/sands.rs`).
+- **`src/item/properties.rs`** (EL-62): Record UID, Attach / Detach Record properties, Open attached Record, the live values. The data is the Program's (`lince_tool_hosts::ItemRecords`, `crates/interface/src/item_properties.rs`).
+- **A Sand's settings and text page** (EL-63): `crates/tools-sands/src/settings.rs`, hosted in Item controls through `lince_tool_hosts::SandSettings` (installed in `crates/interface/src/sands.rs`).
 - **The toolbar's Focus / Unfocus** (`toolbar::Control::Focus`, `command::FOCUS_TOGGLE`), last in `CONTROLS`.
 
 **Not built, and why**
 - The bar for a subject whose rows are not built (too small on the screen to be Live): a popup needs a control's box. It waits for the next change of the selection. A Stage placement "beside the selection" (EM27: the side that fits best, nearest the clicked point) would replace the popup.
-- "Configure Protein" on the bar: a Protein Area has it under its own title (`lince_tool_hosts::AreaControls`). The group's date-event boundary (C71): the new core has no date-event boundary of a group.
+- "Configure Protein" on the bar: a Protein Area has it under its own title (`lince_tool_hosts::AreaControls`). The group's date-event boundary (C71): the interface has no date-event boundary of a group.
 - Item controls' depth, X / Y / Z steps, rotation, model, material, light, room and floor controls (EM87): no Stage command moves, turns or deepens an element; they wait on the Stage and the 3D tools.
 - The Layout panel (`layout/panel.rs`, chunk 5e): the bar's "Layout" opens Item controls' size steps.
 - **The scratch chooser lists only items marked through Item controls** (`ControlsState::scratch`): the Stage tells Content nothing about scratch marks, so one marked by a key binding is missing. It needs an event from the Stage (the marked placements, as `TileGroup` does for groups), then `chooser::open_scratch` reads that list. `scratch/chooser.rs` is left unticked for this.
@@ -655,7 +655,7 @@ The owner's order stopped every `cargo` run mid-round: **nothing below was compi
 
 ## Made by Elements under main's one-off: the shortcut files of chunk 5e, the Layout panel (2026-11-28; code only, never compiled or run)
 
-Decisions EL-64–EL-68. The Program's side is `crates/next/src/workspace/interface.rs` and
+Decisions EL-64–EL-68. The Program's side is `crates/interface/src/workspace/interface.rs` and
 `workspace/layout_panel.rs`, installed from `workspace::install`.
 
 - **The Shortcuts page** (`shortcuts/page.rs`, called from `edit.rs`): "Interface configuration"
@@ -706,17 +706,17 @@ shows; `tests/shortcuts.rs` and `tests/edit_panel.rs` against the page's new row
 
 Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one that adds these lines (the component inspector).
 
-- **`src/scene.rs`, `src/scene/{accepted,bridge,library}.rs`** (EM57–EM66; EL-64): the Scene document inspector under the Workspaces page (`edit.rs`, one arm). Rows over a plain view: the document, its folder and its rules are the Program's (`scene::Host`, installed by `crates/next/src/scene_doc.rs`; its module comment says how a command runs: folder through the picker, canvas facts from the Stage thread, then a worker). No path is typed: Open, a first Save, "Save to a new directory" and the library's Browse ask the file picker for a folder.
-- **The canvas bridge** (`crates/next/src/scene_doc/bridge.rs`): a binding names the Room and the member by their persistent ids written as backend placement identities. Apply, undo, redo, Open and an accepted edit move the linked item (`Adder::carry`: replayed on the Stage, saved as one batch); a drag of it is heard where the Stage's sink takes a batch (`bridge::saw`, one line in `window.rs`) and recorded as a scene edit; selecting the item selects its placement.
+- **`src/scene.rs`, `src/scene/{accepted,bridge,library}.rs`** (EM57–EM66; EL-64): the Scene document inspector under the Workspaces page (`edit.rs`, one arm). Rows over a plain view: the document, its folder and its rules are the Program's (`scene::Host`, installed by `crates/interface/src/scene_doc.rs`; its module comment says how a command runs: folder through the picker, canvas facts from the Stage thread, then a worker). No path is typed: Open, a first Save, "Save to a new directory" and the library's Browse ask the file picker for a folder.
+- **The canvas bridge** (`crates/interface/src/scene_doc/bridge.rs`): a binding names the Room and the member by their persistent ids written as backend placement identities. Apply, undo, redo, Open and an accepted edit move the linked item (`Adder::carry`: replayed on the Stage, saved as one batch); a drag of it is heard where the Stage's sink takes a batch (`bridge::saw`, one line in `window.rs`) and recorded as a scene edit; selecting the item selects its placement.
 - **`src/item/chooser.rs`**: "Show a scratch item here" lists the Stage's scratch items (`ShellEvent::Scratch`, new: `UiEvent::Scratch` from `Stage::scratch_tell`); Item controls' line follows the same list.
-- **`src/component.rs`** (EL-65): the "Native component" inspector, opened by `Op::EditComponent` (`component::open`, one arm in `crates/next/src/workspace.rs`). It lists the parts the element exposes — its live rows with a role and a name — a page at a time, and shows the chosen one's role, name, size and text.
+- **`src/component.rs`** (EL-65): the "Native component" inspector, opened by `Op::EditComponent` (`component::open`, one arm in `crates/interface/src/workspace.rs`). It lists the parts the element exposes — its live rows with a role and a name — a page at a time, and shows the chosen one's role, name, size and text.
 
 **Not built, and why**
-- **Every edit of the component inspector** (Apply changes, Reset part, Remove part, Duplicate, Undo, Save component, Part properties) says it is not available yet: they are the canvas host's (authored edits with receipts, the component library; `crates/next/src/canvas_host/`, the other half). The host installs `component::Host { run }` as a World extension and each button then sends its `component::Command`; nothing else changes here.
+- **Every edit of the component inspector** (Apply changes, Reset part, Remove part, Duplicate, Undo, Save component, Part properties) says it is not available yet: they are the canvas host's (authored edits with receipts, the component library; `crates/interface/src/canvas_host/`, the other half). The host installs `component::Host { run }` as a World extension and each button then sends its `component::Command`; nothing else changes here.
 - The Showoff's scene controls ("Try the bracket example", "Browse the example parts library", "Publish a copy and interrupt its reply", "Hold a distance measurement", and so "Retry the same request", "Finish / Cancel the held measurement"): the Showoff workbench is the test driver's (chunk 5e).
-- An agent's requests on the open document (EM67: inspect, receipts, submit): the canvas host's. `crates/next/src/scene_doc.rs` now holds a `canvas` module line and `scene_doc/accepted.rs` hunks that are the other agent's, uncommitted when this was written.
+- An agent's requests on the open document (EM67: inspect, receipts, submit): the canvas host's. `crates/interface/src/scene_doc.rs` now holds a `canvas` module line and `scene_doc/accepted.rs` hunks that are the other agent's, uncommitted when this was written.
 - Selecting a placement does not select its canvas item: Content has no request that selects an element.
-- A scene saved by the old interface names old placement identities: its binding reads "Linked canvas placement is missing from this workspace."
+- A scene saved by the previous interface names placement identities that no longer exist: its binding reads "Linked canvas placement is missing from this workspace."
 
 **To check at the first compile and run**
 - `scene_doc`: the borrow of `self.undo` / `self.redo` beside `self.scene` in Undo; `Session: Send` (it crosses to a worker); `bridge::tests` and `scene_doc::tests` are pure and run without a Stage.
@@ -726,5 +726,5 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
 
 ## Made by Stage · shell under main's one-off: the Layout panel's container rows (2026-11-28; code only, never compiled or run)
 
-- `src/layout_container.rs` (new) and one hunk of `layout_panel.rs` (`panel`: the "not available yet" lines became `layout_container::section`; the constants `CONTAINER` and `CONTAINER_NOTE` are unused now). The rows: "Width: …" and "Height: …" (each press goes Fixed → Fit contents → Fill parent), the four bounds, "Arrangement: …" (Free → Row → Column → Grid), "Overflow: …", columns, padding, gap, "Apply layout"; then whether the item is inside another, "Put inside the item under it" and "Take out". The Program's side is `layout_container::Host` (`crates/next/src/containers.rs`); the layout itself is the Stage's (`crates/stage/src/shell/containers.rs`, stage DS-123).
+- `src/layout_container.rs` (new) and one hunk of `layout_panel.rs` (`panel`: the "not available yet" lines became `layout_container::section`; the constants `CONTAINER` and `CONTAINER_NOTE` are unused now). The rows: "Width: …" and "Height: …" (each press goes Fixed → Fit contents → Fill parent), the four bounds, "Arrangement: …" (Free → Row → Column → Grid), "Overflow: …", columns, padding, gap, "Apply layout"; then whether the item is inside another, "Put inside the item under it" and "Take out". The Program's side is `layout_container::Host` (`crates/interface/src/containers.rs`); the layout itself is the Stage's (`crates/stage/src/shell/containers.rs`, stage DS-123).
 - Known: the choices are cycling buttons, not three-way selectors (the panel's own disabled mode buttons above them still show what the element's content decides); overflow was saved and not applied (since the port's night of 28 November the Stage scrolls, and cuts at the box behind the gate of unvalidated GPU paths, stage DS-134: `overflow_note` says which holds in this run); the page does not name the enclosing item, only that there is one.

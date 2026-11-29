@@ -211,7 +211,7 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   what a token names (a Frequency's next beat with its countdown, K46; a Record's head, K47), the rule's saved
   bindings (K49: a reading is evaluated as written), and the keyboard's way to the hint. Not per token (K18's
   hints on each token) because a token has no node of its own (LF-24).
-- **LF-26 — The adapter's side of Life's runs** (`crates/next/src/adapter/life/karma_runs.rs`, on the Program's
+- **LF-26 — The adapter's side of Life's runs** (`crates/interface/src/adapter/life/karma_runs.rs`, on the Program's
   P-76). A Simulation is the engine's `PreviewKarmaProposal` awaited inside the run's own task: the Simulation
   service copies the Cell's data, steps the copy and yields after every step, so the adapter's Stop (the task
   aborted) ends the work at its next await and the temporary copy goes with the dropped future. The request is
@@ -220,7 +220,7 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   its names resolved there (every readable rule's name, the head of each Record it names), so the castle holds
   no list of Records. The backend's runner reports no progress, so the panel's bar shows only when a later
   backend sends some. A test Cell needs the backend's Karma fixture (an Organ, its roster and keys) before it
-  may run rules; lince-next installs `simulation::karma_preview` at the adapter's start (the Program's line).
+  may run rules; lince-interface installs `simulation::karma_preview` at the adapter's start (the Program's line).
 
 - **LF-27 — The Protein Area hears "Record selected"** (TC60–TC61; `crates/components/src/protein.rs` under
   `main`'s one-off). An Area with `listen_record_selection` listens in its kept scope and re-issues its own query
@@ -286,8 +286,8 @@ between its reports (on the real Stage's null host no frame is composed), and a 
 in a rule's editor runs one memo for each of the about 30 rows that exist, 47 µs: per-rule draft signals would
 make it constant if rule tables grow.
 
-**On a real Cell** (`crates/next/src/adapter/life/live_tests.rs`: Content's requests through the adapter to an
-engine with its database, edit journal and the Simulation service in the test's own directory; lince-next's test
+**On a real Cell** (`crates/interface/src/adapter/life/live_tests.rs`: Content's requests through the adapter to an
+engine with its database, edit journal and the Simulation service in the test's own directory; lince-interface's test
 binary built from the shared tree in the debug profile — the backend unoptimised — and kept with its tree record;
 three runs under the lock with `scripts/measure.sh` `LIVE=…`; quiet, load average 6.0–6.4 falling from 13,
 package 77–79 °C). Results in `target/next-life/measure/20261127-234315/`. Median (range).
@@ -436,7 +436,7 @@ code and run later.
   a Record and they are the Record's own, so a list never writes a Record's cell differently from the
   Record's other queries). `crate::form` holds what the panels share: kept form
   texts (`Texts`), the latest question of a kind (`Latest`), a list's rows. The adapter builds the engine's
-  typed requests from a form (`crates/next/src/adapter/life/{karma,frequency,firmware}.rs`), so the compiler
+  typed requests from a form (`crates/interface/src/adapter/life/{karma,frequency,firmware}.rs`), so the compiler
   checks every field the backend is given; an answer's JSON is shaped by the adapter — ids named, numbers
   written as the Cell writes them, dates written out — never the backend's raw answer.
 - **LF-34 — What reads the rule language stays in the view-model crate, used by the adapter** (reading of
@@ -499,10 +499,10 @@ code and run later.
   workspace crate's artifact, `target/next-life` was cleared of the workspace crates' units
   (`tools/forget-workspace-artifacts.sh`), every Life commit was checked again on its own tree in one
   snapshot directory with `target/next-life-snap` (`cargo check` of the packages it touches:
-  `lince-tools-life` for 92db653f, 12542a47 and 88857051; `lince-next` with the wrapper for 4373c9ac and
+  `lince-tools-life` for 92db653f, 12542a47 and 88857051; `lince-interface` with the wrapper for 4373c9ac and
   a79f0bf0), and the crate's 40 tests were run again in the shared tree with fresh artifacts: all pass.
 - Round 2: each commit that touches Rust code is checked on its own tree the same way (`cargo check
-  -p lince-tools-life -p lince-next --tests` with the wrapper, in `target/next-life-snap`, which holds
+  -p lince-tools-life -p lince-interface --tests` with the wrapper, in `target/next-life-snap`, which holds
   checks only): 1cd0e620 (the Simulation panel and `life.rs`) is clean; a567a821 (the adapter's runs, the
   hints) and 9fbcb57f (the Protein Area's listener, with `lince-components`) were checked together on
   9fbcb57f's tree — they touch disjoint files — with `--tests --bins`: clean.

@@ -753,7 +753,11 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
   opens Overview by the named event `OPEN_EVENT`, which the Program did not hear, so it never asked
   the Stage for the items and previews (empty cards). It listens to the event too now. The preview
   box has no border at rest (the old had none; the drag target's 3 px outline stays); item buttons
-  take `look::SAND_EDGE` (the old `SandBorder`), the accent's 2 px when focused.
+  take `look::SAND_EDGE` (the old `SandBorder`), the accent's 2 px when focused. With the previews
+  asked for, Overview drew nothing: an output's frame drew only its first 4 views and Overview's
+  upper half comes after the previews. The Stage draws `4 + shell::previews::MAX_SHOWN` (8) views
+  now, at most 8 previews per output (9d09b384, test `overview_previews_null`; GPU suites on
+  lavapipe).
 - **Areas** (`areas.rs`, `areas/page.rs`): `Spec::graph: Option<GraphLayout>` with the old ranges
   (`CENTRE_PULL` … `COOLING`, `graph_ok`) and the old "Graph layout" section after "Forces and
   reach" (`page::GRAPH*`); the Program saves it as `area.graph` and hands it on in

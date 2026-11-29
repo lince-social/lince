@@ -1,5 +1,10 @@
 //! The workspace toolbar at the bottom left of each output and its corner mark (parity CC, EM1):
-//! the Edit mode toggle, always first, then the camera controls and the zoom percentage.
+//! the Edit mode toggle, always first, then, in a row that scrolls sideways when the toolbar is
+//! too narrow for it, Focus, Tiling, 2D / 3D, the camera controls and the zoom percentage, as the
+//! old interface ordered them (`canvas_controls::ordering`: Edit 0, Focus 1, Tiling 2, 2D / 3D 4,
+//! then the canvas controls). Each control is a box on the panel background ("Panel background")
+//! with the accent border, the control border thickness and the button roundness, its caption in
+//! the interface text colour.
 //!
 //! Both are pinned to the screen's bottom-left at their own sizes (`Workspace::defaults`). Their
 //! boxes are their bodies in edit mode only (`look::edit_body`, stage DS-38): there a press between
@@ -9,13 +14,14 @@
 //! camera actions are the Stage's, set at once. Every toolbar control names itself in a tooltip
 //! anchored to it (CC12).
 
+use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, INK};
 use crate::model::{Model, Setting, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, Visual};
 use lince_content::vocab::{CameraOp, ItemId};
-use lince_content::world::{BodyHit, Builder, World};
+use lince_content::world::{BodyHit, Builder, Stroke, World};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -23,14 +29,16 @@ use std::sync::Arc;
 pub const PAD: f32 = 4.0;
 /// Height of every toolbar control.
 pub const CONTROL_H: f32 = 40.0;
-/// Width of the Edit mode toggle.
-pub const EDIT_W: f32 = 120.0;
+/// Width of the Edit mode toggle: the old paintbrush icon button ("Icon size" + 2 × ("Icon
+/// padding" + "Control border thickness") at the default theme).
+pub const EDIT_W: f32 = 40.0;
 /// The toolbar's row, padding included: the edit panel ends [`crate::edit::GAP`] above it.
 pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
 /// The corner mark's square.
 pub const CORNER: f32 = 22.0;
-/// The toolbar's default box when pinned: the row with its padding, room for every control.
-pub const SIZE: [f32; 2] = [760.0, ROW_H];
+/// The toolbar's default box when pinned: the row with its padding, the Edit toggle and every
+/// control of [`CONTROLS`] at its width with the gaps between them (4 + 40 + 457 + 4).
+pub const SIZE: [f32; 2] = [505.0, ROW_H];
 /// The zoom steps of the zoom buttons (CC16).
 pub const ZOOM_STEP: f64 = 1.2;
 
@@ -52,55 +60,64 @@ pub fn zoom_text(zoom: f64) -> String {
     }
 }
 
-/// The toolbar's controls after the Edit toggle, in order, each with its width.
+/// The toolbar's controls after the Edit toggle, in the old interface's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
+    /// Focus / Unfocus: the Stage's `focus.toggle` (`command::FOCUS_TOGGLE`).
+    Focus,
     Tiling,
-    Recenter,
-    /// Flat or 3D: the workspace's view (`Op::SetSpatial`).
+    /// "2D / 3D": the workspace's view (`Op::SetSpatial`).
     View,
+    Recenter,
     BringHere,
     ZoomOut,
     Percent,
     ZoomIn,
-    /// Focus / Unfocus: the Stage's `focus.toggle` (`command::FOCUS_TOGGLE`).
-    Focus,
 }
 
-/// The controls after the Edit toggle and their widths.
-pub const CONTROLS: [(Control, f32); 8] = [(Control::Tiling, 96.0), (Control::Recenter, 92.0), (Control::View, 60.0), (Control::BringHere, 104.0), (Control::ZoomOut, 40.0), (Control::Percent, 72.0), (Control::ZoomIn, 40.0), (Control::Focus, 64.0)];
+/// The controls after the Edit toggle and the width each takes at least: the old toolbar's width
+/// of it in English (`.agents/parity/old/square/02-placed-in-edit-mode.png`: Focus 58, Tiling off
+/// 76, 2D / 3D 58, the zoom percentage 57, the icon buttons 40). A longer caption (another
+/// language) widens its control. The notifications' bell is pinned after these widths
+/// (`boards::bell_pin`).
+pub const CONTROLS: [(Control, f32); 8] = [(Control::Focus, 58.0), (Control::Tiling, 76.0), (Control::View, 58.0), (Control::Recenter, 40.0), (Control::BringHere, 40.0), (Control::ZoomOut, 40.0), (Control::Percent, 57.0), (Control::ZoomIn, 40.0)];
 /// Between two controls of the row.
 pub const GAP: f32 = 6.0;
-/// The "More controls" button, which opens the controls that do not fit.
-pub const MORE_W: f32 = 48.0;
-pub const MORE: &str = "More controls";
+/// A control's caption size; the 2D / 3D control's is a pixel smaller and its padding 6 px all
+/// round, as the old 3D controls were.
+pub const CAPTION: f32 = 14.0;
+pub const VIEW_CAPTION: f32 = 13.0;
+/// How far one wheel step scrolls the row of controls (the old toolbar's line step).
+pub const WHEEL_STEP: f32 = 24.0;
 
-/// How many of [`CONTROLS`] fit after the Edit toggle in a toolbar `width` wide: all of them, or
-/// as many as leave room for "More controls" (the Edit toggle always shows).
-pub fn fitting(width: f32) -> usize {
-    let room = width - 2.0 * PAD - EDIT_W;
-    let all: f32 = CONTROLS.iter().map(|(_, w)| GAP + w).sum();
-    if all <= room {
-        return CONTROLS.len();
-    }
-    let mut used = GAP + MORE_W;
-    let mut k = 0;
-    for (_, w) in CONTROLS {
-        if used + GAP + w > room {
-            break;
-        }
-        used += GAP + w;
-        k += 1;
-    }
-    k
+/// The look of a toolbar control: the panel background, the accent border at the control border
+/// thickness, the button roundness (the old `toolbar_button`).
+pub fn control_visual() -> Visual {
+    Visual { fill: look::PANEL, border: look::EDGE, border_colour: look::ACCENT, radius: look::RADIUS, shadow: None }
 }
 
-fn control(w: &mut World, parent: NodeIdx, width: Option<f32>) -> NodeIdx {
-    let mut l = LayoutStyle { padding: [10.0, 0.0, 10.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(CONTROL_H)).align(Align::Centre, Align::Centre) };
-    if let Some(wd) = width {
-        l.size[0] = Sizing::Fixed(wd);
+/// A control box: 40 px high, 10 px of padding at the sides (6 px for 2D / 3D), at least `min`
+/// wide and as wide as its caption needs.
+fn control(w: &mut World, parent: NodeIdx, min: f32, pad: f32) -> NodeIdx {
+    let l = LayoutStyle { padding: [pad, 0.0, pad, 0.0], min: [min, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(CONTROL_H)).align(Align::Centre, Align::Centre) };
+    w.node(parent, NodeKind::Box, l, control_visual())
+}
+
+/// Control `n`'s accessible name and tooltip become `name`; only text changes, so the hit map is
+/// not rebuilt.
+fn rename(w: &mut World, n: NodeIdx, name: Arc<str>) {
+    w.rows.handlers.entry(n).or_default().tooltip = Some(name.clone());
+    if let Some(sem) = w.rows.semantics.get_mut(&n)
+        && sem.name.as_ref() != Some(&name)
+    {
+        sem.name = Some(name);
+        w.sem_dirty.insert(n);
     }
-    w.node(parent, NodeKind::Box, l, look::control_visual())
+}
+
+/// The scroll group of toolbar `item`'s row of controls.
+fn strip_group(item: ItemId) -> u64 {
+    0x5442_0000_0000_0000 | u64::from(item)
 }
 
 /// The toolbar's builder: the Edit toggle first, then the camera controls, which act on the canvas
@@ -117,15 +134,19 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
         // controls selects and moves it and its edges resize it; outside edit mode the gaps show
         // the canvas and pass the pointer through. Its controls lie above and keep their presses.
         look::edit_body(w, root);
-        let row = w.node(root, NodeKind::Box, LayoutStyle { padding: [PAD; 4], max: [f32::INFINITY, ROW_H], ..LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre) }, Visual::NONE);
+        let row = w.node(root, NodeKind::Box, LayoutStyle { padding: [PAD; 4], max: [f32::INFINITY, ROW_H], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(GAP).align(Align::Start, Align::Centre) }, Visual::NONE);
         w.semantics(row, Semantics { role: Role::Group, name: Some("Workspace controls".into()), ..Default::default() });
         // Edit mode: its name and caption follow the mode (EM1); a press asks the Stage. Every
         // control names itself in a tooltip anchored to it, with no time limit (CC12).
-        let toggle = control(w, row, Some(EDIT_W));
-        look::tip_label(w, toggle, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.get(edit) { look::tr(look::Tr::DoneEditing) } else { look::tr(look::Tr::EditMode) }));
-        look::make_button(w, toggle, None, move |w| {
+        // The old paintbrush icon button; its name and anchored tooltip follow the mode.
+        let toggle = icon::icon_button(w, row, Icon::Paintbrush, look::tr(look::Tr::EditMode), move |w| {
             let on = w.peek(edit).unwrap_or(false);
             w.set_edit_mode(!on);
+        });
+        look::tip(w, toggle, look::tr(look::Tr::EditMode), true);
+        w.effect(move |w| {
+            let name: Arc<str> = Arc::from(if w.get(edit) { look::tr(look::Tr::DoneEditing) } else { look::tr(look::Tr::EditMode) });
+            w.untrack(|w| rename(w, toggle, name));
         });
         // Opening and leaving edit mode only navigates: usable while the tutorial gates (TU26).
         w.set_navigates(toggle, true);
@@ -138,38 +159,33 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
             }
             was = on;
         });
-        // Tiling, then the camera controls (CC11, CC14), as many as the toolbar's width holds;
-        // the others behind "More controls" (a narrow output: the Stage keeps a pinned box inside
-        // the usable rectangle). Rebuilt only when the number that fits changes.
-        let rest = w.node(row, NodeKind::Box, LayoutStyle::row().gap(GAP).align(Align::Start, Align::Centre), Visual::NONE);
-        let fit = w.memo(move |w| fitting(w.item_size(item)[0]));
-        let m = model.clone();
-        w.effect(move |w| {
-            let k = w.read(fit);
-            w.untrack(|w| {
-                for &(c, width) in &CONTROLS[..k] {
-                    make_control(w, rest, c, Some(width), &m, item, workspace);
-                }
-                if k < CONTROLS.len() {
-                    let more = control(w, rest, Some(MORE_W));
-                    w.label(more, LayoutStyle::default(), look::text(look::BODY, INK), "…");
-                    let m2 = m.clone();
-                    look::make_button(w, more, Some(MORE.into()), move |w| open_more(w, more, k, &m2, item, workspace));
-                    w.set_navigates(more, true);
-                    look::tip(w, more, MORE, true);
-                }
-            });
+        // Focus, Tiling, 2D / 3D, then the camera controls (CC11, CC14), in a row that scrolls
+        // sideways when the toolbar is narrower than it (a narrow output: the Stage keeps a pinned
+        // box inside the usable rectangle), as the old toolbar's scrolling row did. The row only
+        // shows the offset its group holds and takes no pointer of its own, so outside edit mode
+        // its gaps still pass the pointer to the canvas; the wheel over a control scrolls it, and
+        // a control the keyboard reaches is scrolled into view.
+        let strip = w.node(row, NodeKind::Scroll, LayoutStyle { overflow: [Overflow::Scroll, Overflow::Clip], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CONTROL_H)).gap(GAP).align(Align::Start, Align::Centre) }, Visual::NONE);
+        let group = strip_group(item);
+        w.follow_scroll(group, strip);
+        let wheel: lince_content::rows::WheelHandler = Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
+            let x = w.scroll_group_offset(group).map_or(0.0, |o| o[0]);
+            w.scroll_group_to(group, [x + (steps[0] + steps[1]) * WHEEL_STEP, 0.0]);
         });
+        for &(c, min) in &CONTROLS {
+            let n = make_control(w, strip, c, min, &model, item, workspace);
+            w.rows.handlers.entry(n).or_default().wheel = Some(wheel.clone());
+        }
     })
 }
 
-/// Builds toolbar control `c` under `parent` (`width`: fixed, else its natural width).
-fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, m: &Rc<Model>, item: ItemId, workspace: u8) -> NodeIdx {
+/// Builds toolbar control `c` under `parent`, at least `min` wide.
+fn make_control(w: &mut World, parent: NodeIdx, c: Control, min: f32, m: &Rc<Model>, item: ItemId, workspace: u8) -> NodeIdx {
     match c {
         Control::Tiling => {
-            let tiling = control(w, parent, width);
+            let tiling = control(w, parent, min, 10.0);
             let m1 = m.clone();
-            look::tip_label(w, tiling, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.with(m1.settings, |s| s.tiling) { look::tr(look::Tr::TilingOn) } else { look::tr(look::Tr::TilingOff) }));
+            look::tip_label(w, tiling, LayoutStyle::default(), look::text(CAPTION, INK), true, move |w| Arc::from(if w.with(m1.settings, |s| s.tiling) { look::tr(look::Tr::TilingOn) } else { look::tr(look::Tr::TilingOff) }));
             let m2 = m.clone();
             look::make_button(w, tiling, None, move |w| {
                 let on = m2.settings_now(w).tiling;
@@ -178,29 +194,16 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             tiling
         }
         Control::View => {
-            let view = control(w, parent, width);
+            // "2D / 3D" whichever the view is, its tooltip saying what a press does (the old
+            // topology control).
+            let view = control(w, parent, min, 6.0);
             let m1 = m.clone();
-            look::make_button(w, view, Some(VIEW_3D.into()), move |w| {
+            look::make_button(w, view, Some(VIEW.into()), move |w| {
                 let spatial = w.untrack(|w| m1.is_spatial(w, workspace));
                 m1.push(Op::SetSpatial { workspace, spatial: !spatial });
             });
-            // The caption names what a press shows, as a map's 3D button does ("3D" while the
-            // workspace is flat, "Flat" while it shows in 3D); its name and tooltip say it whole.
-            // One computation keeps the three; only text changes, so the hit map is not rebuilt.
-            look::tip(w, view, VIEW_3D, true);
-            let m2 = m.clone();
-            w.bound_label(view, LayoutStyle::default(), look::text(look::BODY, INK), move |w| {
-                let spatial = m2.is_spatial(w, workspace);
-                let name: Arc<str> = Arc::from(view_name(spatial));
-                w.rows.handlers.entry(view).or_default().tooltip = Some(name.clone());
-                if let Some(sem) = w.rows.semantics.get_mut(&view)
-                    && sem.name.as_ref() != Some(&name)
-                {
-                    sem.name = Some(name);
-                    w.sem_dirty.insert(view);
-                }
-                Arc::from(if spatial { "Flat" } else { "3D" })
-            });
+            look::tip(w, view, VIEW_TIP, true);
+            w.label(view, LayoutStyle::default(), look::text(VIEW_CAPTION, INK), VIEW);
             // Turning the view changes how the workspace is seen, not what it holds (`05g` §10):
             // it navigates (TU26).
             w.set_navigates(view, true);
@@ -208,8 +211,8 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
         }
         Control::Percent => {
             let m1 = m.clone();
-            let pct = control(w, parent, width);
-            w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m1.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
+            let pct = control(w, parent, min, 10.0);
+            w.bound_label(pct, LayoutStyle::default(), look::text(CAPTION, INK), move |w| zoom_text(w.with(m1.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
             look::make_button(w, pct, Some(look::tr(look::Tr::ResetZoom).into()), move |w| w.camera(item, CameraOp::ResetZoom));
             w.set_navigates(pct, true);
             look::tip(w, pct, look::tr(look::Tr::ResetZoom), true);
@@ -219,23 +222,23 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             // The keyboard given up and the camera's follow stopped, or, with the keyboard on
             // nothing, given to the selected (else the last used, else the nearest) element or
             // window with the camera following (stage DS-113). The Stage holds which it is.
-            let b = control(w, parent, width);
-            w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), look::tr(look::Tr::Focus));
+            let b = control(w, parent, min, 10.0);
+            w.label(b, LayoutStyle::default(), look::text(CAPTION, INK), look::tr(look::Tr::Focus));
             look::make_button(w, b, Some(look::tr(look::Tr::ShortcutUnfocus).into()), |w| w.stage_command(lince_content::vocab::command::FOCUS_TOGGLE));
             w.set_navigates(b, true);
             look::tip(w, b, look::tr(look::Tr::ShortcutUnfocus), true);
             b
         }
         Control::Recenter | Control::BringHere | Control::ZoomOut | Control::ZoomIn => {
-            let (label, name, op) = match c {
-                Control::Recenter => (look::tr(look::Tr::Recenter), look::tr(look::Tr::Recenter), CameraOp::Recenter),
-                Control::BringHere => ("Bring here", look::tr(look::Tr::BringHere), CameraOp::BringHere),
-                Control::ZoomOut => ("−", look::tr(look::Tr::ZoomOut), CameraOp::Zoom(1.0 / ZOOM_STEP)),
-                _ => ("+", look::tr(look::Tr::ZoomIn), CameraOp::Zoom(ZOOM_STEP)),
+            // The old icon buttons.
+            let (glyph, name, op) = match c {
+                Control::Recenter => (Icon::Recenter, look::tr(look::Tr::Recenter), CameraOp::Recenter),
+                Control::BringHere => (Icon::BringHere, look::tr(look::Tr::BringHere), CameraOp::BringHere),
+                Control::ZoomOut => (Icon::Minus, look::tr(look::Tr::ZoomOut), CameraOp::Zoom(1.0 / ZOOM_STEP)),
+                _ => (Icon::Plus, look::tr(look::Tr::ZoomIn), CameraOp::Zoom(ZOOM_STEP)),
             };
-            let b = control(w, parent, width);
-            w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), label);
-            look::make_button(w, b, Some(name.into()), move |w| {
+            let _ = min;
+            let b = icon::icon_button(w, parent, glyph, name, move |w| {
                 w.camera(item, op);
                 // Framing the canvas and moving Sands are a lesson's steps (`World::report_operation`).
                 match c {
@@ -252,39 +255,15 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
     }
 }
 
-/// "More controls": the controls after the first `k` in a popup above the button, one per row.
-fn open_more(w: &mut World, more: NodeIdx, k: usize, m: &Rc<Model>, item: ItemId, workspace: u8) {
-    let n = CONTROLS.len() - k;
-    let size = [160.0, n as f32 * (CONTROL_H + 4.0) + 8.0];
-    let m = m.clone();
-    let build: Builder = Rc::new(move |w: &mut World, _popup: ItemId, root: NodeIdx| {
-        w.set_layout(root, LayoutStyle { padding: [4.0; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0) });
-        w.set_visual(root, look::floating_visual());
-        w.semantics(root, Semantics { role: Role::Group, name: Some(MORE.into()), ..Default::default() });
-        look::block_input(w, root);
-        for &(c, _) in &CONTROLS[k..] {
-            let n = make_control(w, root, c, None, &m, item, workspace);
-            w.set_layout(n, LayoutStyle { padding: [10.0, 0.0, 10.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CONTROL_H)).align(Align::Start, Align::Centre) });
-        }
-        lince_controls::popup::escape_closes(w, root, Rc::new(|w: &mut World| lince_controls::popup::close_all(w)));
-    });
-    lince_controls::popup::open(w, more, lince_controls::popup::PopupDef { title: MORE.into(), size, side: lince_content::vocab::PopupSide::Above, layer: lince_content::vocab::layer::MENU }, build, None);
-}
-
 /// The Focus control's name and tooltip.
 pub const FOCUS: &str = "Focus / Unfocus";
 
 /// The zoom percentage's name (CC14).
 pub const RESET_ZOOM: &str = "Reset zoom to 100%";
 
-/// The View control's name and tooltip while its workspace is flat, and while it shows in 3D.
-pub const VIEW_3D: &str = "Show in 3D";
-pub const VIEW_FLAT: &str = "Show flat";
-
-/// The View control's name: what a press shows.
-pub fn view_name(spatial: bool) -> &'static str {
-    if spatial { VIEW_FLAT } else { VIEW_3D }
-}
+/// The View control's caption and name, and its tooltip (the old topology control's).
+pub const VIEW: &str = "2D / 3D";
+pub const VIEW_TIP: &str = "Switch between the flat canvas and the 3D view.";
 
 /// The corner mark's builder: a small mark at the bottom-left corner, a button "Show controls"
 /// in the Tab order (CC1–CC3). Its colour and transparency are theme tokens.
@@ -297,18 +276,29 @@ pub fn corner(colour: u32) -> Builder {
         // Its body in edit mode, as every default element has (stage DS-38); the mark's button
         // covers the corner (CC3), so in edit mode it moves with a right drag or Mod + drag.
         look::edit_body(w, root);
-        let mark = w.node(root, NodeKind::Box, LayoutStyle { padding: [2.0, 2.0, 2.0, 2.0], ..LayoutStyle::default().fixed(CORNER, CORNER) }, Visual::NONE);
-        let dot = w.node(mark, NodeKind::Box, LayoutStyle::default().fixed(CORNER - 4.0, CORNER - 4.0), Visual { fill: colour, radius: 2.0, ..Visual::NONE });
+        // The old mark: a triangle filling the lower-left half of an 18 px square at the very
+        // corner of the 22 px button, drawn as one row of 1 px per pixel line.
+        let mark = w.node(root, NodeKind::Box, LayoutStyle::column().fixed(CORNER, CORNER).align(Align::Start, Align::End), Visual::NONE);
+        let glyph = w.node(mark, NodeKind::Box, LayoutStyle::default().fixed(GLYPH, GLYPH), Visual::NONE);
+        w.set_strokes(glyph, triangle(colour));
         // Its transparency is a theme token too (0–100 %), followed while it shows.
         if lince_content::theme::is_reference(colour) {
             w.effect(move |w| {
                 let transparency = lince_controls::theme::number(w, lince_controls::theme::Token::ControlsCornerTransparency).clamp(0.0, 100.0);
                 let alpha = (255.0 * (1.0 - transparency / 100.0)).round() as u8;
-                w.set_visual(dot, Visual { fill: look::faded(colour, alpha), radius: 2.0, ..Visual::NONE });
+                w.untrack(|w| w.set_strokes(glyph, triangle(look::faded(colour, alpha))));
             });
         }
         look::make_button(w, mark, Some("Show controls".into()), |_w| {});
     })
+}
+
+/// The corner mark's triangle: its side, at the bottom-left of the [`CORNER`] button.
+pub const GLYPH: f32 = 18.0;
+
+/// The triangle as rows of 1 px in `colour`: row `y` from the left edge to `y + 1` px.
+fn triangle(colour: u32) -> Rc<[Stroke]> {
+    (0..GLYPH as u32).map(|y| Stroke { a: [0.0, y as f32 + 0.5], b: [y as f32 + 1.0, y as f32 + 0.5], width: 1.0, colour }).collect()
 }
 
 /// The corner mark's colour: the theme's "Controls corner color" (CC2: "#646470" in the light
@@ -318,6 +308,12 @@ pub const CORNER_COLOUR: u32 = look::token(lince_controls::theme::Token::Control
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_default_box_holds_the_edit_toggle_and_every_control() {
+        let row: f32 = CONTROLS.iter().map(|(_, w)| GAP + w).sum();
+        assert_eq!(SIZE[0], 2.0 * PAD + EDIT_W + row);
+    }
 
     #[test]
     fn the_zoom_percentage_has_two_one_or_no_decimals() {

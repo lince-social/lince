@@ -115,17 +115,19 @@ fn edit_panel_usable_bounds() {
         let toggle = rect(&rig, Role::Button, toolbar::EDIT_ON);
         // Flush against the left edge of the usable rectangle, from its top.
         assert!(panel[0].abs() < 0.1 && (panel[1] - 40.0).abs() < 0.1, "panel inset {panel:?} at {size:?}");
-        // Its bottom 8 px above the top of the workspace controls.
-        assert!((panel[1] + panel[3] - (toggle[1] - 8.0)).abs() < 0.1, "panel {panel:?} does not fill the usable height above {toggle:?}");
+        // Its bottom `edit::GAP` above the top of the workspace controls (the old panel's 64 px
+        // from the bottom).
+        assert!((panel[1] + panel[3] - (toggle[1] - edit::GAP)).abs() < 0.1, "panel {panel:?} does not fill the usable height above {toggle:?}");
         // 420 px wide, or the viewport's width where that is narrower.
         assert!((panel[2] - 420.0f32.min(size[0])).abs() < 0.1, "panel width {panel:?}");
         // Inside the viewport and above the controls.
         assert!(panel[0] + panel[2] <= size[0] + 0.1 && panel[1] + panel[3] <= toggle[1], "{panel:?}");
         // The controls stay visible and usable: the toggle is shown, readable, and closes edit mode.
         let t = rig.find(Role::Button, toolbar::EDIT_ON);
+        // The old paintbrush icon button: shown, its name the mode's.
         assert!(rig.d.visible(t));
-        assert!(rig.readable(Role::Button, toolbar::EDIT_ON));
-        assert!(rig.readable(Role::Button, "General"));
+        let general = rig.find(Role::Button, "General");
+        assert!(rig.d.visible(general), "the General tab's icon button shows");
         rig.click(Role::Button, toolbar::EDIT_ON);
         assert!(!ws.edit_mode(&rig.d.c.w));
         rig.wait(Wait::Visible(Role::Button, toolbar::EDIT_OFF.into()));
@@ -377,36 +379,33 @@ fn cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_p
         let r = rig.d.node_rect(n).expect("laid out");
         rig.d.hit([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]).map(|h| h.4).expect("its region")
     };
-    // Flat (nothing set): the caption names what a press shows; its name and tooltip say it whole.
-    let view = rig.find(Role::Button, toolbar::VIEW_3D);
-    assert_eq!(rig.text_of(view), "3D");
-    assert_eq!(tooltip(&rig, view).as_deref(), Some(toolbar::VIEW_3D));
-    assert_ne!(flags(&mut rig, toolbar::VIEW_3D) & lince_wire::hit_flags::NAVIGATE, 0, "it navigates");
-    // Another workspace in 3D changes nothing here.
+    // The old "2D / 3D" control: the same caption and name in either view, its tooltip saying
+    // what a press does.
+    let view = rig.find(Role::Button, toolbar::VIEW);
+    assert_eq!(rig.text_of(view), toolbar::VIEW);
+    assert_eq!(tooltip(&rig, view).as_deref(), Some(toolbar::VIEW_TIP));
+    assert_ne!(flags(&mut rig, toolbar::VIEW) & lince_wire::hit_flags::NAVIGATE, 0, "it navigates");
+    // A press asks the Program to turn its own workspace, whatever another one shows.
     rig.w().set(m.spatial, [(3u8, true)].into_iter().collect());
     rig.pump();
-    assert!(rig.has(Role::Button, toolbar::VIEW_3D));
-    // A press asks the Program; the control follows what the Program sets, not the press.
-    rig.click(Role::Button, toolbar::VIEW_3D);
+    rig.click(Role::Button, toolbar::VIEW);
     assert_eq!(m.take_ops(), [Op::SetSpatial { workspace: 0, spatial: true }]);
     rig.pump();
-    assert!(rig.has(Role::Button, toolbar::VIEW_3D), "unchanged until the Program turns it");
-    rig.click(Role::Button, toolbar::VIEW_3D);
+    rig.click(Role::Button, toolbar::VIEW);
     assert_eq!(program(&mut rig, &ws), [Op::SetSpatial { workspace: 0, spatial: true }]);
-    let view = rig.find(Role::Button, toolbar::VIEW_FLAT);
-    assert_eq!(rig.text_of(view), "Flat");
-    assert_eq!(tooltip(&rig, view).as_deref(), Some(toolbar::VIEW_FLAT));
+    let view = rig.find(Role::Button, toolbar::VIEW);
+    assert_eq!(rig.text_of(view), toolbar::VIEW, "the caption stays in 3D");
     // The General page shows the mode and turns it back.
     rig.click(Role::Button, toolbar::EDIT_OFF);
     assert!(rig.has(Role::Button, edit::VIEW_3D));
     assert_ne!(flags(&mut rig, edit::VIEW_3D) & lince_wire::hit_flags::NAVIGATE, 0, "it navigates");
     rig.click(Role::Button, edit::VIEW_3D);
     assert_eq!(program(&mut rig, &ws), [Op::SetSpatial { workspace: 0, spatial: false }]);
-    assert!(rig.has(Role::Button, edit::VIEW_FLAT) && rig.has(Role::Button, toolbar::VIEW_3D), "both follow");
+    assert!(rig.has(Role::Button, edit::VIEW_FLAT) && rig.has(Role::Button, toolbar::VIEW), "the page follows");
     // The Program turning it from elsewhere (its commands `view.spatial`, `view.flat`).
     rig.w().set(m.spatial, [(0u8, true), (3, true)].into_iter().collect());
     rig.pump();
-    assert!(rig.has(Role::Button, edit::VIEW_3D) && rig.has(Role::Button, toolbar::VIEW_FLAT));
+    assert!(rig.has(Role::Button, edit::VIEW_3D) && rig.has(Role::Button, toolbar::VIEW));
     assert!(m.take_ops().is_empty());
 }
 
@@ -491,23 +490,20 @@ fn sk_a_key_the_stage_gives_the_capturing_editor_is_its_candidate() {
 }
 
 #[test]
-fn cc_on_a_narrow_output_the_toolbar_keeps_what_fits_and_opens_the_rest_from_more() {
-    // The toolbar's box is kept inside the usable rectangle (a 400 px output): the Edit toggle,
-    // Tiling and Recenter fit; "More controls" opens the others in a popup above it.
-    assert_eq!(toolbar::fitting(760.0), toolbar::CONTROLS.len(), "the default box holds them all");
-    assert_eq!(toolbar::fitting(400.0), 2);
+fn cc_on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
+    // The toolbar's box is kept inside the usable rectangle (a 400 px output): the Edit toggle
+    // stays, the controls after it are one row that scrolls sideways (the old toolbar's), so every
+    // control is there, the last ones past the output's edge until the row scrolls.
     let (mut rig, _ws, _) = start([400.0, 700.0], 1.0);
-    assert!(rig.has(Role::Button, toolbar::EDIT_OFF) && rig.has(Role::Button, "Tiling off") && rig.has(Role::Button, "Recenter"));
-    assert!(!rig.has(Role::Button, "Zoom in"), "not in the row");
-    rig.click(Role::Button, toolbar::MORE);
-    assert_eq!(lince_controls::popup::open_popups().len(), 1, "the rest in a popup");
-    rig.click(Role::Button, "Zoom in");
-    assert_eq!(rig.camera, [CameraOp::Zoom(1.2)]);
-    // Every control of the row is inside the output.
-    for name in [toolbar::EDIT_OFF, "Recenter", toolbar::MORE] {
-        let r = rect(&rig, Role::Button, name);
-        assert!(r[0] + r[2] <= 400.0, "{name} at {r:?}");
+    for name in [toolbar::EDIT_OFF, toolbar::FOCUS, "Tiling off", toolbar::VIEW, "Recenter", "Zoom out", toolbar::RESET_ZOOM, "Zoom in"] {
+        assert!(rig.has(Role::Button, name), "{name}");
     }
+    let edit = rect(&rig, Role::Button, toolbar::EDIT_OFF);
+    assert!(edit[0] + edit[2] <= 400.0, "the Edit toggle at {edit:?}");
+    let zoom_in = rect(&rig, Role::Button, "Zoom in");
+    assert!(zoom_in[0] + zoom_in[2] > 400.0, "Zoom in past the edge at {zoom_in:?}");
+    assert!(!rig.has(Role::Button, "More controls"), "no popup of the rest");
+    // Scrolled into reach by the wheel, it zooms: `null_stage::on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways`.
 }
 
 /// Program windows in the selection (stage DS-48), under main's one-off for Content: the panel

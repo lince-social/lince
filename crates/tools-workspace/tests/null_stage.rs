@@ -220,7 +220,7 @@ fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
 }
 
 /// Stage DS-38 on the real Stage: the toolbar's box is its body in edit mode only. A card lies on
-/// the canvas under the 6 px gap between the toolbar's Edit toggle and its Tiling control. Outside
+/// the canvas under the 6 px gap between the toolbar's Edit toggle and its Focus control. Outside
 /// edit mode a press in the gap passes through to the card; in edit mode the same press selects the
 /// toolbar and a drag moves it, while its toggle above keeps its own press.
 #[test]
@@ -230,7 +230,7 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
     let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
-    // The gap: after 4 px of padding and the 120 px toggle, 6 px before the Tiling control, at the
+    // The gap: after 4 px of padding and the 120 px toggle, 6 px before the Focus control, at the
     // row's middle height.
     let gap_x = f64::from(toolbar::PAD + toolbar::EDIT_W) + 3.0;
     let gap = [gap_x, 480.0 - f64::from(toolbar::ROW_H) * 0.5];
@@ -310,11 +310,11 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
 }
 
 /// Stage DS-46 with EL-41 on the real Stage: on an output 400 px wide the toolbar's pinned box is
-/// kept inside the usable rectangle, Content lays it out at that width, and the controls that do not
-/// fit open from "More controls": a real press opens its popup above it, and a press there on
-/// "Zoom in" zooms the canvas.
+/// kept inside the usable rectangle, Content lays it out at that width, and the controls after the
+/// Edit toggle scroll sideways, as the old toolbar's row did: the wheel over a control scrolls the
+/// row to its end, where a real press on "Zoom in", the last control, zooms the canvas.
 #[test]
-fn on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls() {
+fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     use lince_stage::host::headless::HeadlessOutput;
     let _serial = serial();
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
@@ -329,7 +329,7 @@ fn on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls() {
     })
     .expect("the null host starts");
     // What Content reports: the popups open and the zoom the toolbar shows.
-    let seen: Arc<Mutex<(usize, f64)>> = Arc::default();
+    let seen: Arc<Mutex<(usize, f64)>> = Arc::new(Mutex::new((0, 1.0)));
     let s1 = seen.clone();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
@@ -349,25 +349,21 @@ fn on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls() {
     idle(&mut stage, "at start");
     let b = item_box(&mut stage, bar).expect("the toolbar's box");
     assert_eq!(b.1, [400.0, toolbar::SIZE[1]], "kept inside the 400 px output");
-    // The row: the Edit toggle, Tiling, Recenter, then "More controls" (toolbar::fitting(400) = 2).
-    let more_x = f64::from(toolbar::PAD + toolbar::EDIT_W + toolbar::GAP + toolbar::CONTROLS[0].1 + toolbar::GAP + toolbar::CONTROLS[1].1 + toolbar::GAP);
-    let more = [more_x + f64::from(toolbar::MORE_W) * 0.5, 480.0 - f64::from(toolbar::PAD + toolbar::CONTROL_H * 0.5)];
-    pointer(&mut stage, more, &[PointerCtl::Motion]);
-    pointer(&mut stage, more, &PRESS);
-    let s = seen.clone();
-    wait("the popup opens", || s.lock().unwrap().0 == 1);
-    idle(&mut stage, "with the popup open");
-    // The popup above the button, as the Stage places it: its rows are the controls after the two shown.
-    let anchor = [more_x as f32, 480.0 - toolbar::PAD - toolbar::CONTROL_H, toolbar::MORE_W, toolbar::CONTROL_H];
-    let rows = toolbar::CONTROLS.len() - 2;
-    let size = [160.0, rows as f32 * (toolbar::CONTROL_H + 4.0) + 8.0];
-    let r = lince_wire::screen::place_popup(anchor, size, [0.0, 0.0, 400.0, 480.0], lince_wire::screen::PopupSide::Above);
-    let row = toolbar::CONTROLS.iter().position(|(c, _)| *c == toolbar::Control::ZoomIn).expect("Zoom in") - 2;
-    let zoom_in = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + 4.0 + row as f32 * (toolbar::CONTROL_H + 4.0) + toolbar::CONTROL_H * 0.5)];
+    // The row after the Edit toggle starts with Focus; "Zoom in", the last control, lies past the
+    // toolbar's right edge until the row scrolls.
+    let mid_y = 480.0 - f64::from(toolbar::PAD + toolbar::CONTROL_H * 0.5);
+    let first = [f64::from(toolbar::PAD + toolbar::EDIT_W + toolbar::GAP) + 10.0, mid_y];
+    let (last, last_w) = *toolbar::CONTROLS.last().expect("the controls");
+    assert_eq!(last, toolbar::Control::ZoomIn);
+    let zoom_in = [400.0 - f64::from(toolbar::PAD) - f64::from(last_w) * 0.5, mid_y];
+    pointer(&mut stage, first, &[PointerCtl::Motion]);
+    pointer(&mut stage, first, &[PointerCtl::Wheel { steps: [0.0, 40.0] }]);
+    idle(&mut stage, "scrolled to the end");
     pointer(&mut stage, zoom_in, &[PointerCtl::Motion]);
     pointer(&mut stage, zoom_in, &PRESS);
     let s = seen.clone();
     wait("the canvas zoomed in", || (s.lock().unwrap().1 - 1.2).abs() < 1e-6);
+    assert_eq!(seen.lock().unwrap().0, 0, "no popup: the row scrolls");
     idle(&mut stage, "at the end");
     stage.stop().expect("clean stop");
     content.join().expect("content stops");

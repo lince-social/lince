@@ -461,11 +461,14 @@ pub fn content_size(w: &mut World, owner: NodeIdx) -> [f32; 2] {
     match w.lists.get_mut(&owner) {
         Some(l) => [width, l.total()],
         None => {
-            let h = w.rows.children(owner).map(|c| {
+            // As wide as the widest child reaches (a row that scrolls sideways, an unwrapped
+            // line), never narrower than the viewport; as tall as the lowest child reaches.
+            let mut size = [width, 0.0f32];
+            for c in w.rows.children(owner) {
                 let b = w.rows.lbox[c as usize];
-                b.y + b.h
-            });
-            [width, h.fold(0.0, f32::max)]
+                size = [size[0].max(b.x + b.w), size[1].max(b.y + b.h)];
+            }
+            size
         }
     }
 }

@@ -415,8 +415,9 @@ pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::T
         O::OpenEdit => (Role::Button, tr(Token::EditMode)),
         O::FrameCanvas => (Role::Button, tr(Token::Recenter)),
         O::MoveSand => (Role::Button, tr(Token::BringHere)),
-        O::SwitchSpatialView => (Role::Button, lince_tools_workspace::toolbar::VIEW_3D),
-        O::ReturnFlatView => (Role::Button, lince_tools_workspace::toolbar::VIEW_FLAT),
+        // The old "2D / 3D" control, named the same in either view.
+        O::SwitchSpatialView => (Role::Button, lince_tools_workspace::toolbar::VIEW),
+        O::ReturnFlatView => (Role::Button, lince_tools_workspace::toolbar::VIEW),
         // The item bar and the edit panel's tabs (`tools-workspace::item::bar`, `edit`).
         O::ComposeCastle => (Role::Button, "Group selected Sands"),
         O::UngroupCastle => (Role::Button, "Ungroup Sands"),

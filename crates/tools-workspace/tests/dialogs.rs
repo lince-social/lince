@@ -265,11 +265,12 @@ fn tt_keyboard_navigation_shows_a_controls_tooltip_and_leaving_hides_it() {
     let toggle = rig.find(Role::Button, toolbar::EDIT_OFF);
     rig.focus(toggle);
     assert!(rig.item_box(items.tooltip).is_none(), "a press-like focus shows nothing");
+    // After the Edit toggle, the old order: Focus, then Tiling.
+    rig.tab();
+    assert_eq!(rig.value(Role::Label, "Tooltip"), toolbar::FOCUS);
     rig.tab();
     assert_eq!(rig.value(Role::Label, "Tooltip"), "Tiling off");
     assert_eq!(ws.tooltip_shown(rig.w(), items.tooltip), Some(rig.find(Role::Button, "Tiling off")));
-    rig.tab();
-    assert_eq!(rig.value(Role::Label, "Tooltip"), "Recenter");
     assert!(rig.item_box(items.tooltip).is_some());
     rig.focus(toggle);
     assert!(rig.item_box(items.tooltip).is_none(), "the keyboard left: hidden");

@@ -114,16 +114,21 @@ fn stage_gap(adder: Option<&Adder>, gap: u16) {
 }
 
 /// The type whose values a store kind takes (the product's Sand types; whatever is none of them
-/// is styled as a Square, as before).
-pub fn style_kind(kind: &str) -> SandStyleKind {
-    match kind {
+/// is styled as a Square, as before). `None`: a Castle the old interface spawned without a Sand
+/// type, which kept its own frame — the Protein Castle, the Extension Editor and Dropdown Sand,
+/// the relation rules and the Source view. The views of a Record (a Record view, a window's
+/// Record, the creation form, which shows its Record in place once made) are Records.
+pub fn style_kind(kind: &str) -> Option<SandStyleKind> {
+    use crate::records::{DROPDOWN, EXTENSIONS, PROTEIN, RULES};
+    Some(match kind {
         "sands.text" => SandStyleKind::Text,
         "sands.editable" => SandStyleKind::EditableText,
         "life.time-castle" => SandStyleKind::TimeCastle,
         k if k.starts_with("fiote.") => SandStyleKind::Fiote,
+        PROTEIN | EXTENSIONS | DROPDOWN | RULES | crate::insight::SOURCE => return None,
         k if k.starts_with("records.") => SandStyleKind::Record,
         _ => SandStyleKind::Square,
-    }
+    })
 }
 
 /// Installs the theme: `saved` applied (everything built from here on is drawn with it), and what
@@ -211,7 +216,7 @@ pub fn declared(w: &mut World, item: ItemId, pid: Pid, kind: &str, settings: &[(
     }
     let own = settings.iter().find(|(k, _)| &**k == ITEM_KEY).and_then(|(_, v)| if let Value::Text(json) = v { tokens_of(json) } else { None }).unwrap_or_default();
     let themes = theme::themes(w);
-    themes.restore_item(w, item, ItemStyle { kind: Some(style_kind(kind)), own });
+    themes.restore_item(w, item, ItemStyle { kind: style_kind(kind), own });
 }
 
 /// Items removed: their parts of the theme go.
@@ -276,11 +281,16 @@ mod tests {
 
     #[test]
     fn a_store_kind_takes_its_sand_type() {
-        assert_eq!(style_kind("sands.square"), SandStyleKind::Square);
-        assert_eq!(style_kind("sands.text"), SandStyleKind::Text);
-        assert_eq!(style_kind("sands.editable"), SandStyleKind::EditableText);
-        assert_eq!(style_kind("life.time-castle"), SandStyleKind::TimeCastle);
-        assert_eq!(style_kind("fiote.dashboard"), SandStyleKind::Fiote);
-        assert_eq!(style_kind("todo"), SandStyleKind::Square);
+        assert_eq!(style_kind("sands.square"), Some(SandStyleKind::Square));
+        assert_eq!(style_kind("sands.text"), Some(SandStyleKind::Text));
+        assert_eq!(style_kind("sands.editable"), Some(SandStyleKind::EditableText));
+        assert_eq!(style_kind("life.time-castle"), Some(SandStyleKind::TimeCastle));
+        assert_eq!(style_kind("fiote.dashboard"), Some(SandStyleKind::Fiote));
+        assert_eq!(style_kind("todo"), Some(SandStyleKind::Square));
+        assert_eq!(style_kind("records.record-view"), Some(SandStyleKind::Record));
+        assert_eq!(style_kind("records.record-castle"), Some(SandStyleKind::Record));
+        for kind in ["records.protein-castle", "records.extensions", "records.dropdown", "records.relation-rules", "insight.source"] {
+            assert_eq!(style_kind(kind), None);
+        }
     }
 }

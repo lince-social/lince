@@ -109,6 +109,7 @@ pub const VALIDATED: &[&str] = &[
     path::EFFECT_INPUTS,
     path::EFFECT_READBACK,
     path::GLYPH_WEIGHT,
+    path::PREVIEW_LINES,
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -137,7 +138,7 @@ mod tests {
             assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
             assert!(allows(name), "{name} runs without the gate");
         }
-        assert_eq!(VALIDATED.len(), 12);
+        assert_eq!(VALIDATED.len(), 13);
         assert_eq!(allows(path::WINDOW_UNMAP), on(), "window-unmap waits for the gate");
     }
 }

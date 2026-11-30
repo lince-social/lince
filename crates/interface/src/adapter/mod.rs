@@ -575,7 +575,7 @@ impl Adapter {
                     }
                     return;
                 }
-                if let Some(q) = spaces::shader::query(&query) {
+                if let Some(q) = spaces::shader::query(&query, |id| lock(&self.interner).uid(id).map(|u| u.to_string())) {
                     self.computed_subscribe(sub, q, &demand);
                     return;
                 }

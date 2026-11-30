@@ -14,9 +14,15 @@ pub(crate) mod readings;
 
 struct Lookup(String);
 
-pub fn query(spec: &str) -> Option<Arc<dyn computed::Query>> {
+/// The lookup of `spec`: a slug or UID, or `#<Record id>` (the Record an Area found, whose UID
+/// `uid_of` gives; the UID is not a field the Castle can read).
+pub fn query(spec: &str, uid_of: impl FnOnce(u64) -> Option<String>) -> Option<Arc<dyn computed::Query>> {
     let token = spec.strip_prefix(LOOKUP)?;
-    Some(Arc::new(Lookup(token.to_owned())))
+    let token = match token.strip_prefix('#').and_then(|id| id.parse().ok()) {
+        Some(id) => uid_of(id).unwrap_or_default(),
+        None => token.to_owned(),
+    };
+    Some(Arc::new(Lookup(token)))
 }
 
 impl computed::Query for Lookup {

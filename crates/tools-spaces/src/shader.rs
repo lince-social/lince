@@ -127,7 +127,7 @@ pub struct Castle {
     area: SubId,
     /// The Area's query was set again ("Open").
     query: Signal<()>,
-    /// The UID of the Record the Area found.
+    /// The Record the Area found, as `#<its id>` (the lookup's token).
     target: Signal<Arc<str>>,
     sub: SubId,
     slug: Signal<Arc<str>>,
@@ -417,7 +417,7 @@ impl Castle {
                 if query.is_empty() || !organ.is_empty() {
                     return;
                 }
-                let fields = ["uid", "head"].iter().filter_map(|k| w.schema.id(k)).collect();
+                let fields = ["head"].iter().filter_map(|k| w.schema.id(k)).collect();
                 w.open_query(item, c.area, query.into(), SubDemand { live: true, window: 0..1, fields, keys_only: false });
                 let area = c.area;
                 w.on_cleanup(move |w| w.unsubscribe(area));
@@ -431,10 +431,9 @@ impl Castle {
                 }
                 let keys = w.sub_keys(c.area);
                 if let Some(id) = keys.first().and_then(|key| w.sub_record(c.area, *key)) {
-                    let uid = w.schema.id("uid").map(|f| w.cell(id, f).display()).unwrap_or_default();
-                    if !uid.is_empty() {
-                        w.set(c.target, Arc::from(uid.as_ref()));
-                    }
+                    // The UID is not a field: the lookup names the Record by its id, which the
+                    // Program turns back into its UID.
+                    w.set(c.target, Arc::from(format!("#{id}")));
                 } else if let Some(sub) = w.store.subs.get(&c.area)
                     && (sub.rev > 0 || sub.closed.is_some())
                 {

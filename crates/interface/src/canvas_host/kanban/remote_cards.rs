@@ -50,6 +50,65 @@ struct Mirror{
     rev:Cell<u64>,
     /// The route installed in front of the Program's, while it is the World's.
     route:RefCell<Option<Rc<CellRoute>>>,
+    /// What the Organ holds of a published Record's shader effect, for the effect editor ("WGSL
+    /// effect…" on its card): read when an editor first asks, again after each save.
+    effects:RefCell<HashMap<RecordId,lince_content::reactive::Signal<crate::effects::Held>>>,
+}
+
+/// Whether Content's action is the effect editor's save of one program ("save-effect"): the
+/// Program saves it in the Record's Organ, through the Organ connection (`adapter::effects`).
+fn saves_effect(action:&str)->bool{
+    serde_json::from_str::<Json>(action).is_ok_and(|a|a["action"]=="save-effect")
+}
+
+/// What Organ `host` holds of published Record `record`'s shader effect (its `lince.wgsl`
+/// extension) for the effect editor, tracked; `None` for a Record of this Cell. Read through the
+/// Organ connection when first asked: waiting until the Organ answers; an answer that does not
+/// read leaves an effect that does not read (the editor says so and edits nothing).
+pub(crate) fn effect(w:&mut World,record:RecordId)->Option<crate::effects::Held>{
+    let m=w.ext::<Mirror>()?;
+    if !m.records.borrow().contains_key(&record){return None}
+    let known=m.effects.borrow().get(&record).copied();
+    let held=match known{
+        Some(s)=>s,
+        None=>{
+            let root=w.rt.root();
+            let scope=w.new_scope_in(root);
+            let s=w.within(scope,|w|w.signal(crate::effects::Held::Waiting));
+            m.effects.borrow_mut().insert(record,s);
+            w.untrack(|w|read_effect(w,&m,record));
+            s
+        }
+    };
+    Some(w.get(held))
+}
+
+/// The effect of published Record `record` was saved in its Organ: read it again.
+pub(crate) fn effect_saved(w:&mut World,record:RecordId){
+    if let Some(m)=w.ext::<Mirror>()&&m.effects.borrow().contains_key(&record){read_effect(w,&m,record);}
+}
+
+/// Asks the Organ for published Record `record`'s `lince.wgsl` extension and quantity.
+fn read_effect(w:&mut World,m:&Rc<Mirror>,record:RecordId){
+    let asked=m.records.borrow().get(&record).map(|r|(r.owner,r.host.clone(),r.uid.clone()));
+    let (Some((owner,host,uid)),Some(signal))=(asked,m.effects.borrow().get(&record).copied())else{return};
+    let query=serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","quantity"],"include":{"extension":{"namespace":nucleus::shader_effect::NAMESPACE}},"limit":1});
+    let unreadable=crate::effects::Held::Effect{extension:Arc::from(""),quantity:None};
+    let Some(host_ext)=w.ext::<ui::Host>()else{return w.set(signal,unreadable)};
+    let id=match (host_ext.0)(w,owner,ui::Request::Workspace(Command::Protein{host,query})){Ok(id)=>id,Err(_)=>return w.set(signal,unreadable)};
+    w.on_run_end(id,move|w,state|{
+        let held=state.reply().and_then(|r|r.get::<ui::ResultData>()).map_or_else(||unreadable.clone(),|reply|{
+            let row=reply.value.as_array().and_then(|rows|rows.first()).cloned().unwrap_or_default();
+            let quantity=match &row["quantity"]{Json::Null=>None,Json::String(s)=>Some(Arc::from(s.as_str())),q=>Some(Arc::from(q.to_string()))};
+            match &row["extension"]{
+                Json::Null=>crate::effects::Held::Absent,
+                Json::String(text)=>crate::effects::Held::Effect{extension:Arc::from(text.as_str()),quantity},
+                ext=>crate::effects::Held::Effect{extension:Arc::from(ext.to_string()),quantity},
+            }
+        });
+        w.forget_run(id);
+        if w.rt.signal_alive(signal.id){w.set(signal,held);}
+    });
 }
 
 fn mirror(w:&mut World)->Rc<Mirror>{
@@ -138,6 +197,8 @@ impl Mirror{
                 _=>None,
             };
             if !target.is_some_and(|id|ours(&id)){return Some(r)}
+            // The effect editor's save goes on to the Program, which saves it in the Organ.
+            if let Request::Action{action,..}=&r&&saves_effect(action){return Some(r)}
             r
         };
         self.take(r,poster);
@@ -242,13 +303,15 @@ impl Mirror{
 
 fn receipt(w:&mut World,id:MutationId,result:Result<MutationOk,Arc<str>>){apply(w,Body::Receipt(Receipt::Mutation{id,result}));}
 
-/// The Record card of a published Record: the local board's card (`record_card_builder`) without
-/// the actions that open this Cell's Castles on a Record.
+/// The Record card of a published Record: the local board's card (`record_card_builder`) with the
+/// old remote card's "Record actions", "WGSL effect…" and "Extensions…" (the Program opens their
+/// editors on this Record, which read and save it in its Organ).
 fn builder(views:Rc<card::ViewStore>)->Builder{
     Rc::new(move|w:&mut World,item,root|{
         w.set_layout(root,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fit));
         let Some(record)=w.items.get(&item).and_then(|i|i.record)else{return};
-        card::record_card_body(w,root,record,&views);
+        let frame=card::record_card_body(w,root,record,&views);
+        lince_components::protein::remote_card_actions(w,frame,record);
     })
 }
 
@@ -286,21 +349,79 @@ mod tests {
     /// What the board asked of the Organ connection: the run, and the edit.
     type Asked=Rc<RefCell<Vec<(MutationId,String,String,String,String,Json,String)>>>;
 
-    fn double()->(StageDouble,Asked){
+    /// What the board read of the Organ: the run, the host and the query.
+    type Read=Rc<RefCell<Vec<(MutationId,String,Json)>>>;
+
+    fn double()->(StageDouble,Asked,Read){
         let (c,block)=headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
         let mut d=StageDouble::new(c,block,[1200.,900.]);
         let catalogue:Vec<(&str,u32)>=crate::fields::FIELDS.iter().map(|(id,name)|(*name,*id)).collect();
         d.w().schema=FieldCatalogue::new(&catalogue);
         d.w().set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(Arc::new(std::sync::Mutex::new(crate::adapter::rows::Interner::default())))));
         // A fake Organ connection: each request is a run the test answers.
-        let asked:Asked=Rc::default();
-        let log=asked.clone();
+        let (asked,read):(Asked,Read)=(Rc::default(),Rc::default());
+        let (log,reads)=(asked.clone(),read.clone());
         d.w().set_ext(Rc::new(ui::Host(Rc::new(move|w,item,request|{
             let id=w.run(Some(item),None,"organ");
-            if let ui::Request::Workspace(Command::EditBoardField{host,lease,uid,field,baseline,value})=request{log.borrow_mut().push((id,host,lease,uid,field,baseline,value));}
+            match request{
+                ui::Request::Workspace(Command::EditBoardField{host,lease,uid,field,baseline,value})=>log.borrow_mut().push((id,host,lease,uid,field,baseline,value)),
+                ui::Request::Workspace(Command::Protein{host,query})=>reads.borrow_mut().push((id,host,query)),
+                _=>{}
+            }
             Ok(id)
         }))));
-        (d,asked)
+        (d,asked,read)
+    }
+
+    /// The Organ's answer to run `id`.
+    fn answer(d:&mut StageDouble,id:MutationId,value:Json){
+        d.c.bus.push_back(Envelope{stamp:1,body:Body::Receipt(Receipt::Done{id,result:Ok(Some(Reply::new(ui::ResultData{value,message:"Done".into()})))})});
+        d.pump();
+    }
+
+    /// The old remote card's "Record actions": "WGSL effect…" and "Extensions…" (no "Simulate");
+    /// the effect editor reads the Record's effect from its Organ and its save goes on to the
+    /// Program (which saves it in that Organ), while the card's other actions stay refused.
+    #[test]
+    fn a_remote_card_offers_its_organs_effect_and_extensions(){
+        let (mut d,_,read)=double();
+        d.attach();
+        let column=1;
+        d.w().add_item(column,"WIP",Rc::new(|_:&mut World,_,_|{}));
+        d.place(column,[0.,0.],[680.,640.],Lod::Live);
+        let shown=d.w().signal(Vec::<(RecordId,Arc<str>)>::new());
+        place(d.w(),column,320.,|_|SpawnMode::AtSource,move|w|w.get(shown));
+        let rows=[json!({"uid":UID,"head":"Water the plants","quantity":2,"kind":"task"})];
+        let record=publish(d.w(),column,"organ-b","lease-1",&rows)[0];
+        d.w().set(shown,vec![(record,"Water the plants".into())]);
+        d.pump();
+        assert!(d.find(Role::Button,"WGSL effect…").is_some(),"the effect, as the old remote card");
+        assert!(d.find(Role::Button,"Extensions…").is_some(),"the extensions, as the old remote card");
+        assert!(d.find(Role::Button,"Simulate").is_none(),"a local Record's only");
+
+        // The effect editor asks: read in the Organ, waiting until it answers.
+        assert_eq!(effect(d.w(),record),Some(crate::effects::Held::Waiting));
+        let (run,host,query)=read.borrow().first().cloned().expect("the effect read in the Organ");
+        assert_eq!((host.as_str(),query["where"][0]["uid_eq"].as_str(),query["include"]["extension"]["namespace"].as_str()),("organ-b",Some(UID),Some(nucleus::shader_effect::NAMESPACE)));
+        answer(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":{"revision":1}}]));
+        assert_eq!(effect(d.w(),record),Some(crate::effects::Held::Effect{extension:Arc::from(r#"{"revision":1}"#),quantity:Some(Arc::from("2"))}));
+        assert_eq!(read.borrow().len(),1,"read once");
+        // Saved: read again.
+        effect_saved(d.w(),record);
+        let (run,..)=read.borrow().last().cloned().expect("read again");
+        answer(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":null}]));
+        assert_eq!(effect(d.w(),record),Some(crate::effects::Held::Absent));
+        assert_eq!(effect(d.w(),0),None,"not another Organ's Record");
+
+        // The editor's save passes on to the Program; another action stays refused here.
+        let _=send_out(&mut d);
+        d.w().action(Some(record),r#"{"action":"save-effect","program":"main","text":"fn shade() {}","base":null,"effect":null,"replace":false}"#);
+        let other=d.w().action(Some(record),r#"{"action":"other"}"#);
+        let passed=send_out(&mut d);
+        assert!(passed.iter().any(|r|matches!(r,Request::Action{record:Some(r),action,..} if *r==record&&action.contains("save-effect"))),"the save reaches the Program");
+        assert!(!passed.iter().any(|r|matches!(r,Request::Action{action,..} if action.contains("other"))));
+        d.pump();
+        assert!(matches!(d.w().receipt(other),Some(lince_content::store::ReceiptState::Refused(_))));
     }
 
     /// Content's way out, as its loop sends it: through the route; what passes reaches this Cell.
@@ -315,7 +436,7 @@ mod tests {
     /// this Cell, the Organ's answer saves it, and its next publication shows in the card.
     #[test]
     fn a_remote_organs_rows_are_record_cards_and_their_edits_go_back_to_it(){
-        let (mut d,asked)=double();
+        let (mut d,asked,_)=double();
         d.attach();
         let column=1;
         d.w().add_item(column,"WIP",Rc::new(|_:&mut World,_,_|{}));

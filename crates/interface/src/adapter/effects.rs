@@ -197,6 +197,14 @@ impl super::Adapter {
             return Err(Arc::from("unknown Record"));
         };
         let namespace = nucleus::shader_effect::NAMESPACE;
+        // Another Organ's Record (its card on a Kanban reading that Organ): saved in that Organ,
+        // through the session this Cell holds with it.
+        if let Some((organ, _)) = record.and_then(|r| self.organ_of(r)) {
+            let current = self.sharing.extension(&organ, &uid, namespace).await.map_err(Arc::<str>::from)?;
+            let fds = extension_with(current.as_ref(), &save).map_err(Arc::<str>::from)?;
+            self.sharing.act(&organ, engine::actions::Action::SetExtension { target: uid, namespace: namespace.into(), fds }).await.map_err(Arc::<str>::from)?;
+            return Ok(crate::bus::MutationOk { record_rev: 0, warnings: Vec::new(), created: None });
+        }
         let current = store::records::get_extension(&self.runtime.engine.store.pool, &uid, namespace).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
         let fds = extension_with(current.as_ref(), &save).map_err(Arc::<str>::from)?;
         self.act(engine::actions::Action::SetExtension { target: uid, namespace: namespace.into(), fds }).await

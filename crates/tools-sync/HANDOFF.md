@@ -46,8 +46,33 @@ when the page is built again: nothing per keystroke).
 - Practice steps (`crates/interface/src/instinct.rs`) name the old controls: "Add known contact",
   "Refresh device status and waiting visitors", "Refresh outgoing mail".
 
-Left: the old social answers' own views (servers, gossip, asks, subscriptions, reports, moderation,
-the operator's health, private delivery: shown as the answer's text and its reviewed actions); the
-profile's signed claims editor; disabled forms where the profile cannot be edited (shown, refused by
-the Cell); "Shared workspaces" connects to the contact's catalogue rather than opening the old
-workspace list.
+- The social answers' own views (`organ/answers.rs`, the old `social::result` and `social/*`): a
+  social form's answer shows only as its view (no longer the answer's JSON and "Review …" buttons
+  opening the Cell's generic request forms): a retained Message's delivery (resend / resume), saved
+  searches (each filter's editor and its actions), reports (preview, my work, the operator's
+  inbox), hidden targets and removed listings, the service's health (text only), contact search,
+  gossip, remembered servers (a new one, the Institute helper, each one with its QR, browse and
+  search), an inspected server, private requests (unreadable copies, each conversation's
+  messages, its location invitation, reply, reveal, connect and decisions, blocked identities),
+  My posts with the service's pages and roles and each post's publication forms and jobs, a
+  publication preview, a saved announcement, search results (conflicts, each announcement's hide,
+  report, introduction, profile and approximate route, where it was cached), a prepared image, a
+  public image (its bytes checked against their hash, shown up to 512 px wide) and a fetched
+  profile with its claim cards. The remembered servers of the newest "servers" answer start the
+  search, mailbox and publication forms (`Panel::servers`, the old `ServerChoices`).
+- The Public profile's signed claims editor (the old `profile_claims::editor`): the draft's
+  snapshots with "Remove claim from profile draft", "Choose retained public claim snapshots"
+  (the existing `Command::Claims`, no backend change) with "Select this public snapshot for profile
+  review" (one per claim series, at most four), "More retained claim snapshots"; the save signs
+  the chosen ones; its confirmation lists them, the chosen hosts and the public-details warning.
+- Forms the old greyed out (`disable_edit_form`: where the answer says this device or login cannot
+  edit, `can_edit` / `can_manage_services` / `can_rotate`) do nothing and are announced as
+  unavailable. The old drew them unchanged (`InteractionDisabled` had no look of its own), so they
+  look the same here.
+- Test: `organ::answers::tests` (the claim caption and confirmation, delivery stages). Picture:
+  `new/organ/16-my-posts-answer` (Discovery's "Refresh My posts and services" answered).
+
+Left: "Shared workspaces" connects to the contact's catalogue rather than opening the old
+workspace list; the "Inspect and independently check this claim" and "Inspect permitted Transfer
+experience" buttons open the Trust Castle at the view's centre, not focused on that claim or Organ
+(`transfer::OpenTrust` takes no subject); "Choose image…" stays pressable where the old greyed it.

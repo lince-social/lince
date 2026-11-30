@@ -13,6 +13,7 @@ pub(super) mod arrange;
 mod remote;
 mod remote_cards;
 pub(crate) use remote::boundary as remote_boundary;
+pub(crate) use remote_cards::{effect as remote_effect,effect_saved as remote_effect_saved};
 pub(super) use remote::remote_query;
 
 pub(crate) const OWNER:&str="kanban.owner";

@@ -68,6 +68,11 @@ pub enum Computed {
     /// The schemas a Record (its uid) may use, or every schema without one; `uids` makes the
     /// schemas' ids.
     Extensions { record: Option<String>, uids: Arc<Mutex<Interner>> },
+    /// The schemas Record `uid` of Organ `organ` may use, read in that Organ through the session
+    /// this Cell holds with it (its card on a Kanban reading that Organ, "Extensions…"); the
+    /// schemas' ids are scoped to `source` (`organ/<organ>`), and each pair's uid names the Organ
+    /// (`ext:<organ>/<record>:<schema>`) so a write goes back to it.
+    RemoteExtensions { sessions: super::sync::Sessions, organ: String, uid: String, source: Arc<str>, uids: Arc<Mutex<Interner>> },
     /// A creation form's conditions: field name and its text (lower-cased, trimmed, not blank);
     /// and what else narrows its matches (RC26–RC29).
     Find { conditions: Vec<(String, String)>, narrow: queries::Narrow },
@@ -80,7 +85,8 @@ pub enum Computed {
 impl Query for Computed {
     /// Every computed result follows the data; nothing changes an empty one.
     fn concerns(&self, event: &Event<'_>, _rows: Option<&[J]>) -> bool {
-        !matches!(self, Computed::Empty) && event.data()
+        // Another Organ's schemas follow its writes from here, not this Cell's data.
+        !matches!(self, Computed::Empty | Computed::RemoteExtensions { .. }) && event.data()
     }
 
     fn rows<'a>(&'a self, engine: &'a engine::Engine) -> Rows<'a> {
@@ -108,6 +114,19 @@ impl Query for Computed {
                     let inspection = engine.inspect_extensions(record.as_deref(), true, &[], None).await.map_err(|e| e.to_string())?;
                     let mut uids = lock(uids);
                     Ok(extension_rows(&inspection, |uid| uids.id(uid)))
+                }
+                Computed::RemoteExtensions { sessions, organ, uid, source, uids } => {
+                    let request = nucleus::record_extension::Request::Inspect { catalog: true, schemas: Vec::new() };
+                    let answer = sessions.act(organ, engine::actions::Action::RecordExtensions { target: Some(uid.clone()), request }).await?;
+                    let inspection: nucleus::record_extension::Inspection = serde_json::from_value(answer).map_err(|e| format!("The Organ's extensions do not read: {e}"))?;
+                    let mut uids = lock(uids);
+                    let mut rows = extension_rows(&inspection, |uid| uids.scoped_id(source, uid));
+                    for row in &mut rows {
+                        if let Some(pair) = row["uid"].as_str().and_then(|u| u.strip_prefix("ext:")).map(|p| format!("ext:{organ}/{p}")) {
+                            row["uid"] = J::String(pair);
+                        }
+                    }
+                    Ok(rows)
                 }
                 Computed::Find { conditions, narrow } => {
                     // The Command form finds Commands only (RC26). A title or description
@@ -490,9 +509,10 @@ impl super::Adapter {
             RecordQuery::Pick { what, text } => Computed::Pick { what, text: text.trim().to_lowercase() },
             RecordQuery::Reference { text } => Computed::Reference { text: text.trim().trim_start_matches('@').to_string() },
             RecordQuery::Extensions { record: None } => Computed::Extensions { record: None, uids: Arc::clone(&self.interner) },
-            RecordQuery::Extensions { record: Some(record) } => match uid(&self.interner, record) {
-                Some(uid) => Computed::Extensions { record: Some(uid), uids: Arc::clone(&self.interner) },
-                None => Computed::Empty,
+            RecordQuery::Extensions { record: Some(record) } => match (uid(&self.interner, record), self.organ_of(record)) {
+                (Some(uid), Some((organ, source))) => Computed::RemoteExtensions { sessions: self.sharing.clone(), organ, uid, source, uids: Arc::clone(&self.interner) },
+                (Some(uid), None) => Computed::Extensions { record: Some(uid), uids: Arc::clone(&self.interner) },
+                (None, _) => Computed::Empty,
             },
             RecordQuery::Find { conditions, narrow } => Computed::Find { conditions: conditions.iter().map(|(f, t)| (f.to_string(), t.trim().to_lowercase())).filter(|(_, t)| !t.is_empty()).collect(), narrow },
         };
@@ -517,7 +537,26 @@ impl super::Adapter {
             .or_else(|| self.computed.values().filter_map(|c| c.result.as_ref()).flat_map(|r| r.rows().iter()).find(|r| r.get("uid").and_then(J::as_str) == Some(&*uid)).and_then(|r| r.get("schema")?.get("revision")?.as_u64()))
             .ok_or_else(|| Arc::<str>::from("Reload the schema before applying your draft"))?;
         let request = nucleus::record_extension::Request::Apply { id: nucleus::new_uid("op"), schema: schema.to_string(), expected_revision, expected_schema_revision, values, remove };
+        // A pair of another Organ's Record (`Computed::RemoteExtensions`): applied in that Organ,
+        // then its schemas read again by the subscriptions that show the pair.
+        if let Some((organ, record)) = record.split_once('/') {
+            let action = engine::actions::Action::RecordExtensions { target: Some(record.to_string()), request };
+            self.sharing.act(organ, action).await.map_err(Arc::<str>::from)?;
+            let showing: Vec<SubId> = self.computed.iter().filter(|(_, c)| c.result.as_ref().is_some_and(|r| r.rows().iter().any(|r| r.get("uid").and_then(J::as_str) == Some(&*uid)))).map(|(sub, _)| *sub).collect();
+            for sub in showing {
+                self.computed_compute(sub);
+            }
+            return Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None });
+        }
         self.act(engine::actions::Action::RecordExtensions { target: Some(record.to_string()), request }).await
+    }
+
+    /// The Organ a Record of another Organ comes from, with its scope (`organ/<organ>`): a Record
+    /// published by that Organ on a board reading it (`canvas_host::kanban::remote_cards`).
+    pub(super) fn organ_of(&self, record: RecordId) -> Option<(String, Arc<str>)> {
+        let interner = lock(&self.interner);
+        let source = interner.source(record)?;
+        Some((source.strip_prefix("organ/")?.to_owned(), Arc::clone(source)))
     }
 
     /// One of the Record tools' typed actions; its answer is `id`'s receipt.

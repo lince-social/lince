@@ -623,6 +623,8 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef, today: Signal<i32>, views
 #[derive(Clone)]
 struct CardActions {
     record_cards: bool,
+    /// "Simulate": a Record of this Cell's only (the old card offered it for a local Record).
+    simulate: bool,
     effects: bool,
     delete: bool,
     /// The card's date fields the user can set: start, due.
@@ -644,7 +646,7 @@ fn action_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut Wo
 /// Kanban column's card): the Record card's shape, then "Record actions".
 pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
     // The dates are edited in the card's own properties, as the old card's.
-    let actions = CardActions { record_cards: true, effects: false, delete: false, dates: [false, false] };
+    let actions = CardActions { record_cards: true, simulate: true, effects: false, delete: false, dates: [false, false] };
     Rc::new(move |w: &mut World, item, root| {
         // As tall as its content: the column's layout sizes its line by it.
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
@@ -652,6 +654,15 @@ pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
         let frame = card::record_card_body(w, root, record, &views);
         card_actions(w, frame, record, &actions);
     })
+}
+
+/// "Record actions" in the frame of a card of another Organ's Record (a Kanban reading that
+/// Organ): "WGSL effect…" and "Extensions…", as the old card offered on such a Record
+/// (`protein_area/rows.rs` at `51684cbe`); the Program opens them on that Organ's Record, through
+/// the Organ connection. "Simulate" was a local Record's only.
+pub fn remote_card_actions(w: &mut World, frame: NodeIdx, record: RecordId) {
+    let actions = CardActions { record_cards: true, simulate: false, effects: true, delete: false, dates: [false, false] };
+    card_actions(w, frame, record, &actions);
 }
 
 /// A button of a card's actions that asks the Program for a tool on the card's Record.
@@ -681,7 +692,9 @@ fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions)
     let row = w.node(holder, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ACTION_GAP[0], ACTION_GAP[1]), Visual::NONE);
     w.semantics(row, Semantics { role: Role::Group, name: Some("Record actions".into()), ..Default::default() });
     if a.record_cards {
-        event_button(w, row, "Simulate", SIMULATE, record);
+        if a.simulate {
+            event_button(w, row, "Simulate", SIMULATE, record);
+        }
         if a.effects {
             event_button(w, row, "WGSL effect…", EDIT_EFFECT, record);
         }
@@ -767,7 +780,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
     let tinted = def.arrows || def.view == View::Relation;
     let columns = lince_content::columns::Columns::of(w, item);
     let edits = |field: &str| views.is_some() || def.card.properties.iter().any(|p| &*p.field == field && p.mode == Mode::Edit);
-    let actions = CardActions { record_cards: views.is_some(), effects: def.effects, delete: def.card.delete, dates: [edits("start_date"), edits("due_date")] };
+    let actions = CardActions { record_cards: views.is_some(), simulate: true, effects: def.effects, delete: def.card.delete, dates: [edits("start_date"), edits("due_date")] };
     let card_views = views.clone();
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
         // In a grid, as tall as its content: the card reports its natural height and the Stage's

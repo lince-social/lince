@@ -186,6 +186,16 @@ pub(super) async fn publish_shader(sessions:&Sessions,organ:&str,uid:String,cata
     Ok(revision)
 }
 
+pub(super) async fn remote_act(sessions:&Sessions,organ:&str,action:Action)->Answer{
+    get(sessions,organ).await?.once(move|id|ClientMessage::Act{id,action},false).await
+}
+pub(super) async fn extension(sessions:&Sessions,organ:&str,uid:&str,namespace:&str)->Result<Option<Value>,String>{
+    let q=json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid"],"include":{"extension":{"namespace":namespace}},"limit":1});
+    let protein=serde_json::from_value(q).map_err(strerr)?;
+    let rows=get(sessions,organ).await?.once(move|id|ClientMessage::Subscribe{id,protein},true).await?;
+    let row=rows.as_array().and_then(|r|r.first()).ok_or("This Record is unavailable in its Organ")?;
+    Ok(Some(row["extension"].clone()).filter(|e|!e.is_null()))
+}
 pub(super) async fn subscribe(sessions:&Sessions,organ:&str,query:protein::Protein)->Result<RemoteRows,String>{
     let conn=get(sessions,organ).await?;
     let(guard,values)=conn.open(move|id|ClientMessage::Subscribe{id,protein:query},true).await?;

@@ -25,6 +25,17 @@ impl Sessions {
         workspace::publish_shader(self,organ,uid,catalog).await
     }
 
+    /// An action in Organ `organ` through the session authenticated for it in this Cell (another
+    /// Organ's Record edited from its card: its effect, its extensions); its answer's data.
+    pub(in crate::adapter) async fn act(&self, organ:&str, action:Action)->Result<Value,String>{
+        workspace::remote_act(self,organ,action).await
+    }
+
+    /// Record `uid`'s extension `namespace` in Organ `organ`, `None` when it has none.
+    pub(in crate::adapter) async fn extension(&self, organ:&str, uid:&str, namespace:&str)->Result<Option<Value>,String>{
+        workspace::extension(self,organ,uid,namespace).await
+    }
+
     /// The Organ's signed live session, shared by remote Protein readers.
     pub(crate) async fn subscribe(&self, organ:&str, query:protein::Protein)->Result<RemoteRows,String>{
         workspace::subscribe(self,organ,query).await

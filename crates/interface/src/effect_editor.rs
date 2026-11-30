@@ -414,7 +414,8 @@ impl Editors {
     /// changes.
     fn sync(&self, w: &mut World, item: ItemId, record: RecordId) -> Phase {
         let Some(fx) = w.ext::<effects::Installed>() else { return Phase::Waiting };
-        let held = fx.held(w, record);
+        // Another Organ's Record (its card on a Kanban reading that Organ): what that Organ holds.
+        let held = crate::canvas_host::kanban::remote_effect(w, record).unwrap_or_else(|| fx.held(w, record));
         let existing = self.open.borrow().get(&record).cloned();
         if let Some(open) = existing {
             self.follow(w, record, &open, &held);
@@ -501,7 +502,7 @@ impl Editors {
         }
         // Back on the saved text: if what is saved moved meanwhile, the document follows it now.
         if !changed {
-            let held = w.untrack(|w| fx.held(w, record));
+            let held = w.untrack(|w| crate::canvas_host::kanban::remote_effect(w, record).unwrap_or_else(|| fx.held(w, record)));
             self.follow(w, record, open, &held);
         }
     }
@@ -541,6 +542,8 @@ impl Editors {
                 *open.refused.borrow_mut() = None;
                 let now = source_revision(&open.doc.borrow().borrow().text());
                 self.set_changed(w, &open, now != revision);
+                // Another Organ's Record: what it holds now is read again.
+                crate::canvas_host::kanban::remote_effect_saved(w, record);
             }
             Err(why) => {
                 open.replace.set(&**why == crate::adapter::effects::CHANGED);

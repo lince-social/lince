@@ -20,6 +20,9 @@ const FORM_CAPTION:f32=12.;
 const FORM_WIDTH:f32=150.;
 /// The comparisons in the old order of "Compare: …".
 const COMPARISONS:[&str;5]=["less","at_most","equal","at_least","greater"];
+/// The limits' captions (13 px) and editors (200 wide), as the old.
+const LIMIT_CAPTION:f32=13.;
+const LIMIT_WIDTH:f32=200.;
 
 /// A name as the old buttons wrote the choice (Rust's names of the variants: `at_least` →
 /// `AtLeast`, `every-change` → `EveryChange`).
@@ -131,11 +134,11 @@ impl Castle {
         let c=self.clone();let shown=w.memo(move|w|{
             let version=w.get(c.version);
             // The checks form's choices, and whether Record changes is open, rebuild their section.
-            let (form,open)=(w.get(c.form_rev),w.get(c.records_open));
+            let (form,open,records)=(w.get(c.form_rev),w.get(c.records_open),w.get(c.record_rev));
             let s=serde_json::from_str::<Value>(&c.draft.borrow().scenario).ok();
             let assumptions=c.draft.borrow().assumptions.clone();
             s.map(|s|match which {
-                1=>json!([s["checks"],s["checking"],form]),2=>json!([s,open]),3=>json!(s["limits"]),
+                1=>json!([s["checks"],s["checking"],form]),2=>json!([s,open,records]),3=>json!(s["limits"]),
                 4=>json!([s["inputs"],s["start_ms"],assumptions]),5=>json!([version,s]),_=>s,
             })
         });
@@ -154,15 +157,26 @@ impl Castle {
             });
         });
     }
+    /// The old limits (`limits_ui::render`): one row of "Rule evaluations" and "Real running
+    /// milliseconds (empty = no time limit)", 13 px captions beside 200 wide editors, and "Set
+    /// limits"; the 13 px note under it. The other limits stay as the scenario has them.
     fn limits_form(self:&Rc<Self>,w:&mut World,parent:NodeIdx,s:&Value){
-        let fields=[("Rule evaluations","rule_evaluations"),("Real running milliseconds (optional)","wall_time_ms"),
-            ("Steps","steps"),("Evidence bytes","evidence_bytes"),("Pending messages","pending_messages")]
-            .map(|(label,key)|self.field(w,parent,label,&s["limits"][key].as_u64().map(|v|v.to_string()).unwrap_or_default(),32));
-        let c=self.clone();Castle::button(w,parent,"Apply limits",move|w|{
-            let [evaluations,wall,steps,bytes,messages]=fields.map(|f|look::field_text(w,f));
-            c.edit(w,|s|{s["limits"]=json!({"rule_evaluations":number(&evaluations)?,"wall_time_ms":optional(&wall,number)?,
-                "steps":number(&steps)?,"evidence_bytes":number(&bytes)?,"pending_messages":number(&messages)?});Ok(())});
+        let line=Castle::row(w,parent);
+        let kept=Rc::new(std::cell::RefCell::new([String::new(),String::new()]));
+        let fields=[("Rule evaluations","rule_evaluations"),("Real running milliseconds (empty = no time limit)","wall_time_ms")];
+        for (i,(label,key)) in fields.into_iter().enumerate(){
+            let value=s["limits"][key].as_u64().map(|v|v.to_string()).unwrap_or_default();
+            kept.borrow_mut()[i].clone_from(&value);
+            let k=kept.clone();
+            self.line_editor(w,line,label,LIMIT_CAPTION,LIMIT_WIDTH,&value,20,move|_,v|k.borrow_mut()[i]=v);
+        }
+        let c=self.clone();Castle::button(w,line,"Set limits",move|w|{
+            let [evaluations,wall]=kept.borrow().clone();
+            if c.apply(w,|s|{s["limits"]["rule_evaluations"]=json!(number(&evaluations)?);s["limits"]["wall_time_ms"]=json!(optional(&wall,number)?);Ok(())}){
+                w.set(c.note,"Limits saved in this setup".into());
+            }
         });
+        look::paragraph(w,parent,LIMIT_CAPTION,look::INK,"Limits also stop feedback inside a Rule chain. A limit reports the covered time; it does not prove a cycle. Paused time is excluded.");
     }
     /// The old checks section (`checks_ui::render`): its 16 px title; a row of the quantity basis,
     /// what a failure does, "New quantity check" and the four built-in checks; one row per check

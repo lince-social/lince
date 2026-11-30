@@ -27,5 +27,22 @@ The checks are the old `checks_ui` again (`simulation/sections.rs`: `CheckForm` 
 its choices rebuild the section through `form_rev`); "Record UID or slug" lives in "Record
 changes" (closed at first, `records_open`) and "Saved set" in the checks form; the scenario is a
 scrolling 280 px frame held at its end for half a second after it is built
-(`scroll_stick_end`, then released). An open Record changes with a captured base still shows the
-rebuild's per-Record editors, not the old field buttons.
+(`scroll_stick_end`, then released).
+
+Final round: "Record changes" with a captured base is the old `records_ui` again
+(`simulation/records.rs`, its state in `RecordForm` on the Castle, `record_rev` rebuilding the
+section): the source status, "Captured base · <time>", a button per captured Record, Title /
+Description / Quantity / Appointment / Slug / Relation, the captured value (512 characters, then
+"Show full captured value"), the field's editors (13 px captions beside 460 wide editors, four
+lines for a description), "Apply in this simulation after hours", "Add proposed change" /
+"Update proposed change" and "New change", a row per change (pressed, the form takes it; Remove,
+Move earlier, Move later) and "Simulation window in hours" / "Set simulation window". The limits
+are the old row ("Rule evaluations", "Real running milliseconds (empty = no time limit)", 200
+wide, "Set limits", the 13 px note); the other limits stay as the scenario has them.
+
+## Shader Castle (final round)
+
+The Area's row has no UID (the UID is not a field); the Castle names the found Record to the
+lookup as `#<Record id>` (`LOOKUP`), and the Program's `adapter::spaces::shader::query` turns the
+id back into its UID through the interner. Before this the lookup was never opened and the Castle
+stayed on "Finding the Record…".

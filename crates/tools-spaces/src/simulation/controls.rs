@@ -25,6 +25,8 @@ pub struct Castle {
     pub(super) form: RefCell<super::sections::CheckForm>, pub(super) form_rev: Signal<u64>,
     /// "Record changes" open (the old section started closed).
     pub(super) records_open: Signal<bool>,
+    /// The old Record changes form, and a number that moves when its choices do.
+    pub(super) record_form: RefCell<super::records::RecordForm>, pub(super) record_rev: Signal<u64>,
 }
 impl Castle {
     pub fn new(w:&mut World,item:ItemId,draft:Draft,types:Types)->Rc<Self> {
@@ -32,7 +34,8 @@ impl Castle {
             frozen:Default::default(),reported:Cell::new(None),stop_requested:Cell::new(None),
             job:w.signal(None),note:w.signal("Press Run or Next event to begin".into()),
             editor:Cell::new(None),version:w.signal(0),pick:Cell::new(None),types,
-            form:Default::default(),form_rev:w.signal(0),records_open:w.signal(false)})
+            form:Default::default(),form_rev:w.signal(0),records_open:w.signal(false),
+            record_form:Default::default(),record_rev:w.signal(0)})
     }
     pub fn snapshot(&self) -> String {
         serde_json::to_string(&*self.draft.borrow()).unwrap_or_default()
@@ -65,14 +68,6 @@ impl Castle {
     }
     pub(super) fn field(&self,w:&mut World,parent:NodeIdx,name:&str,initial:&str,max:usize)->NodeIdx {
         crate::parts::field(w,parent,name,initial,max)
-    }
-    pub(super) fn multiline(w:&mut World,parent:NodeIdx,name:&str,text:&str,height:f32,max:usize)->NodeIdx {
-        let e=w.field(parent,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(height)).pad(6.).clip(),Self::editor_visual(),
-            look::text(EDITOR_TEXT,look::INK),FieldBinding::Local,true);
-        w.semantics(e,Semantics{role:Role::TextInput,name:Some(name.into()),..Default::default()});
-        if let Some(field)=w.fields.get_mut(&e){field.field.max_chars=max;}
-        w.set_field_text(e,text);
-        e
     }
     /// The Castle as it was: its title, the presets, the setup's fields and actions, the
     /// scenario, its checks, Record changes and limits, the run's controls, the transfer
@@ -165,7 +160,7 @@ impl Castle {
         })
     }
     /// An editor's look: the accent border, no fill, square.
-    fn editor_visual()->Visual{Visual{fill:0,border:look::EDGE,border_colour:look::ACCENT,radius:0.,shadow:None}}
+    pub(super) fn editor_visual()->Visual{Visual{fill:0,border:look::EDGE,border_colour:look::ACCENT,radius:0.,shadow:None}}
     /// A wrapping row of the Castle: 6 between its buttons and its lines.
     pub(super) fn row(w:&mut World,parent:NodeIdx)->NodeIdx{
         w.node(parent,NodeKind::Box,LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6.,6.).align(lince_content::style::Align::Start,lince_content::style::Align::Centre),Visual::NONE)
@@ -323,8 +318,8 @@ impl Castle {
 }
 
 /// The old multi-line editor's text size (`text_editor`), kept by its single-line uses here.
-const EDITOR_TEXT: f32 = 22.0;
+pub(super) const EDITOR_TEXT: f32 = 22.0;
 /// The old one-line editor's room beside its text: across only, its box the text's line.
-const LINE_PAD: f32 = 2.0;
+pub(super) const LINE_PAD: f32 = 2.0;
 /// How long the scenario is held at its end after it is built, while its rows are laid out.
 const SETTLE_NS: u64 = 500_000_000;

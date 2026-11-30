@@ -23,7 +23,15 @@ The Castles were rebuilt to the old looks (`.agents/parity-plan.md`, "Status per
   the Simulation panel framed in the table grid (14 in, 12 apart) with its form above its buttons and 22 px
   editors on a 22 px line; the firmware setup's parts 8 apart and its buttons in wrapping rows, as the old.
 - **Frequency:** the icon buttons' line lies outside their 17 / 22 px square, as the old outline did.
-- **Time Castle, not done:** the motto's letters turned along the arc. The old wrote "memento mori" on the
+- **Cleanup B (29 November evening):** the motto is done — the cause was the Stage's: its node tree
+  never derived ROTATED / SCALED from a node's transform, so a turned node's text stayed on the exact
+  path (upright rasters at turned pens); fixed in `crates/stage/src/scene/nodes.rs`, test
+  `crates/content/tests/turned_text_gpu.rs` (lavapipe). `motto_arc` places each letter as below and
+  rests it turned with an ease from and to the same turn. The skull is the old SVG's (106 strokes).
+  The Record card's work log (`timer::logs`) is the old pager (Previous, "i / N" / "New work log",
+  Next; Start and End; the Delete icon), as tall as its parts (it was a 240 px list); the stopwatch
+  button is the old square 112 × 32 with a 16 px word.
+- **Time Castle, round 2 notes (superseded above):** the motto's letters turned along the arc. The old wrote "memento mori" on the
   lower half of a circle centred on the skull, exactly as long as the text (11 px, letter spacing 2, radius =
   width / π, about 30 px). Tried: each letter an owner node at the old geometry, turned about its baseline's
   middle by an ease whose start and end are the same turn, then by a spin at a rate that never shows (epoch in

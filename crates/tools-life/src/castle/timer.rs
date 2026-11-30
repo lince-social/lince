@@ -16,8 +16,9 @@ use crate::queries::{self, LifeQuery};
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
+use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, ACCENT, INK, MUTED};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -260,10 +261,13 @@ fn body(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: linc
     w.semantics(total, Semantics { role: Role::Label, name: Some("Total".into()), ..Default::default() });
     let k1 = k.clone();
     let (k2, c2) = (k.clone(), clock.clone());
-    look::bound_button(w, col, "Start", move |w| {
+    // The old stopwatch button: square, 112 × 32, its word 16 px in the middle.
+    let button = w.node(col, NodeKind::Box, LayoutStyle::row().fixed(112.0, 32.0).align(Align::Centre, Align::Centre), Visual { radius: 0.0, ..look::button_visual() });
+    w.bound_label(button, LayoutStyle::default(), look::text(16.0, INK), move |w| {
         let shown = w.get(k1.pending).unwrap_or_else(|| w.read(is_running));
         if shown { look::tr(look::Tr::Pause).into() } else { look::tr(look::Tr::Start).into() }
-    }, move |w| {
+    });
+    look::make_button(w, button, Some("Start".into()), move |w| {
         let off = w.untrack(|w| w.read(offset)).unwrap_or(0);
         let (t, l) = w.untrack(|w| (w.read(target), w.read(logs)));
         let item = w.rows.item[col as usize];
@@ -547,9 +551,102 @@ pub fn field(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId
 /// The work-log list of a Record view (WT16–WT21; the Record view's RV44–RV45): its intervals and the
 /// "New entry" box, for `record`.
 pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId) -> NodeIdx {
+    // The old Record card's work-log editor (`protein_area/property_actions.rs` at 51684cbe): one
+    // log at a time — Previous, "i / N" or "New work log", Next; "Start" and "End" captioned 14
+    // px over one-line editors; the Delete icon. As tall as its parts, not a list's fixed height.
     let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-    hosted(clock, w, col, record, Parts { top: false, list: true });
+    let k = Kept::new(w, 0, &TimerDef::default());
+    let target = Target::Record(record);
+    let logs = w.memo(move |w| Rc::new(record_logs(w, record)));
+    let at = w.signal(0usize);
+    let pager = look::row(w, col, 8.0);
+    pager_button(w, pager, Icon::Previous, "Previous work log", at, logs, -1);
+    w.bound_label(pager, LayoutStyle::default(), look::text(look::BODY, INK), move |w| {
+        let n = w.read(logs).len();
+        let i = w.get(at).min(n);
+        if i == n { Arc::from("New work log") } else { Arc::from(format!("{} / {n}", i + 1)) }
+    });
+    pager_button(w, pager, Icon::Next, "Next work log", at, logs, 1);
+    let mut fields = Vec::new();
+    for (caption, tip) in [("Start", "Timestamp with timezone, for example 2026-09-13T09:00:00-03:00"), ("End", "Timestamp with timezone; blank keeps this log running")] {
+        look::label(w, col, look::BODY, INK, caption);
+        let f = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(28.0), caption, "", MAX_TIMESTAMP_BYTES);
+        look::tip(w, f, tip, false);
+        fields.push(f);
+    }
+    let (start_f, end_f) = (fields[0], fields[1]);
+    // The fields show the log the pager is on (blank for a new one).
+    w.effect(move |w| {
+        let l = w.read(logs);
+        let i = w.get(at).min(l.len());
+        let shown = l.get(i).cloned();
+        w.untrack(|w| {
+            w.set_field_text(start_f, shown.as_ref().map_or("", |s| &*s.start));
+            w.set_field_text(end_f, shown.as_ref().and_then(|s| s.end.as_deref()).unwrap_or(""));
+        });
+    });
+    // Enter in either field, or leaving it, saves: the log the pager is on, or a new one.
+    for f in [start_f, end_f] {
+        let (k1, c1) = (k.clone(), clock.clone());
+        let save = move |w: &mut World| {
+            let (s, e) = (look::field_text(w, start_f), look::field_text(w, end_f));
+            let l = w.untrack(|w| w.read(logs));
+            let i = w.peek(at).unwrap_or(0).min(l.len());
+            let end = (!e.is_empty()).then(|| Arc::from(e.as_str()));
+            match l.get(i) {
+                Some(old) => {
+                    let n = Interval { id: old.id.clone(), start: s.as_str().into(), end };
+                    if n != *old {
+                        set(w, &k1, target, n, Some(old.clone()));
+                    }
+                }
+                None if !s.is_empty() => {
+                    let n = Interval { id: k1.next_id(c1.now_ms()), start: s.as_str().into(), end };
+                    set(w, &k1, target, n, None);
+                }
+                None => {}
+            }
+        };
+        let save2 = save.clone();
+        look::on_submit(w, f, save);
+        let was = Rc::new(Cell::new(false));
+        w.effect(move |w| {
+            let focused = w.focus_tracked() == Some(f);
+            if was.replace(focused) && !focused {
+                w.untrack(|w| save2(w));
+            }
+        });
+    }
+    let row = look::row(w, col, 8.0);
+    let k2 = k.clone();
+    icon::icon_button(w, row, Icon::Delete, "Remove the selected work log", move |w| {
+        let l = w.untrack(|w| w.read(logs));
+        if let Some(i) = l.get(w.peek(at).unwrap_or(0)) {
+            delete(w, &k2, target, i);
+        }
+    });
+    // What a refused change says, taking no room while there is nothing (the column's last row).
+    let k3 = k.clone();
+    w.effect(move |w| {
+        let said = w.get(k3.status);
+        if said.is_empty() {
+            return;
+        }
+        w.untrack(|w| {
+            let status = w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, MUTED), &said);
+            w.semantics(status, Semantics { role: Role::Label, name: Some("work log status".into()), live: Some(Live::Polite), ..Default::default() });
+        });
+    });
     col
+}
+
+/// The work-log pager's Previous (`step` −1) or Next (+1): through the logs and then the new one.
+fn pager_button(w: &mut World, parent: NodeIdx, glyph: Icon, name: &str, at: Signal<usize>, logs: lince_content::reactive::Memo<Rc<Vec<Interval>>>, step: isize) {
+    icon::icon_button(w, parent, glyph, name, move |w| {
+        let n = w.untrack(|w| w.read(logs)).len();
+        let i = w.peek(at).unwrap_or(0).min(n) as isize + step;
+        w.set(at, i.clamp(0, n as isize) as usize);
+    });
 }
 
 fn hosted(clock: &Rc<Clock>, w: &mut World, col: NodeIdx, record: RecordId, parts: Parts) {

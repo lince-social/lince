@@ -318,6 +318,15 @@ pub mod command {
     /// leave (the old item bar's last button; `PlacementFlags::EVENT_BOUNDARY` on every member:
     /// set on all when none has it, else cleared on all). One undo step.
     pub const EVENT_BOUNDARY_TOGGLE: u32 = 0x0001_0562;
+    /// The old Item controls' "Bind Area to camera" and "Detach Area binding", for the first
+    /// selected element (with nothing selected, the element with the keyboard), which must be a
+    /// drawn Area: bound (`PlacementFlags::CAMERA_BOUND`), it keeps its place relative to the
+    /// camera of the view that shows its workspace — the view's centre plus the offset it had
+    /// when bound, in world units — and its forces still act on the canvas items in its reach;
+    /// detached, it stays where it is. One undo step each; anything else, or nothing, is refused
+    /// with `UiEvent::CommandRefused`.
+    pub const CAMERA_BIND: u32 = 0x0001_0563;
+    pub const CAMERA_UNBIND: u32 = 0x0001_0564;
     /// The first chord key that is a mouse button and no keysym (XKB's end at `0x1fff_ffff`).
     pub const POINTER_KEY: u32 = 0x2000_0000;
 

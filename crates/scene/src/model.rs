@@ -153,8 +153,11 @@ impl PlacementFlags {
     pub const EVENT_BOUNDARY: u32 = 1 << 10;
     /// In 3D, rests on the terrain and takes its slope.
     pub const FOLLOW_SLOPE: u32 = 1 << 11;
+    /// A drawn Area bound to the camera: it keeps its place relative to the view that shows its
+    /// workspace while its forces still act on the canvas (the old "Bind Area to camera").
+    pub const CAMERA_BOUND: u32 = 1 << 12;
     /// Every flag this version knows; others are kept as they are.
-    pub const KNOWN: u32 = (1 << 12) - 1;
+    pub const KNOWN: u32 = (1 << 13) - 1;
 
     /// Whether every bit of `flag` is set.
     pub fn has(self, flag: u32) -> bool {

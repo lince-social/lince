@@ -225,6 +225,8 @@ pub struct Shell {
     pub(crate) eases: ease::Eases,
     /// The element whose placement Content follows, and what it was told of it.
     pub(crate) subject: placing::Subject,
+    /// The drawn Areas bound to the camera, and their offsets.
+    pub(crate) camera_bound: placing::CameraBound,
 }
 
 impl Shell {

@@ -72,6 +72,7 @@ impl<H: Host> Stage<H> {
             }
             self.unselect_row(row);
             self.shell.groups.leave(row);
+            self.shell.camera_bound.rows.remove(&row);
             if self.seat.router.focus() == Target::Native(item) {
                 self.set_focus(Target::None, false);
             }

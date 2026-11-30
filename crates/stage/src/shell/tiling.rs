@@ -1439,6 +1439,10 @@ impl<H: Host> Stage<H> {
         if changed & PlacementFlags::SCRATCH != 0 {
             self.scratch_changed(row, bits & PlacementFlags::SCRATCH != 0);
         }
+        // A drawn Area bound to the camera keeps its place relative to the view from now on.
+        if changed & PlacementFlags::CAMERA_BOUND != 0 {
+            self.camera_bound_changed(row, bits & PlacementFlags::CAMERA_BOUND != 0);
+        }
         let tiled_columns = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.mode == TileMode::Columns) && self.tiled_member(row);
         let want = if bits & PlacementFlags::FULLSCREEN != 0 {
             Some(lince_wire::screen::CoverRect::Output)

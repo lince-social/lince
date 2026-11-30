@@ -445,6 +445,10 @@ impl<H: Host> Stage<H> {
                 let y = view.camera.centre[1];
                 view.set_centre([x, y], t_latch, steady);
             }
+            // Drawn Areas bound to the camera take their place from it before the view is
+            // classified (`shell::placing`).
+            self.follow_camera(vi);
+            let view = &mut self.shell.views[vi as usize];
             if view.live_bias != tier.live_bias {
                 view.live_bias = tier.live_bias;
                 view.placements_changed = true;

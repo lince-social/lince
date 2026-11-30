@@ -1,7 +1,9 @@
 //! Item controls' 3D and placement rows, as the old Item controls showed them at the top of the
 //! panel (`topology/ui.rs`, `terrain/editor.rs`'s `item_controls`, `appearance/ui.rs`):
 //!
-//! - **"Follow slope: on / off"** (not for an Area): the Stage's `FOLLOW_SLOPE_TOGGLE`.
+//! - **"Follow slope: on / off"** (not for an Area): the Stage's `FOLLOW_SLOPE_TOGGLE`. For a
+//!   drawn Area, the old binding's buttons in its place: "Bind Area to camera" and "Detach Area
+//!   binding" (the Stage's `CAMERA_BIND` / `CAMERA_UNBIND`), "Edit Area binding" (the Areas tab).
 //! - **The readout** "W × H × D" over "World pinned / Unpinned · Fixed depth".
 //! - **The depth field and "Set depth"**, then one wrapping row of small buttons: "World pin"
 //!   (the Stage's `WORLD_PIN_TOGGLE`), "Reset depth", "Width −" … "Height +" (the Stage's size
@@ -41,6 +43,10 @@ const FIELD_H: f32 = 32.0;
 const FIELD_CHARS: usize = 160;
 
 pub const MATERIAL: &str = "Material and attached light";
+/// The old Area binding's buttons (a drawn Area's, in place of "Follow slope").
+pub const BIND: &str = "Bind Area to camera";
+pub const DETACH: &str = "Detach Area binding";
+pub const EDIT_BINDING: &str = "Edit Area binding";
 pub const LIMITS: &str = "Limits: 64 material surfaces, 8 lights, 2 shadow lights; shadow maps share the highest active quality. Text stays unlit.";
 
 /// An old Item controls button: the panel background in the control border, 6 px inside, a
@@ -63,6 +69,15 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, item: ItemId) {
         let slope = w.bound_label(col, LayoutStyle::default().pad(PAD), look::text(SMALL, INK), move |w| Arc::from(if flags(w).is_some_and(|s| s.has(Subject::FOLLOW_SLOPE)) { "Follow slope: on" } else { "Follow slope: off" }));
         w.set_visual(slope, look::control_visual());
         look::make_button(w, slope, Some("Follow slope".into()), |w| w.stage_command(command::FOLLOW_SLOPE_TOGGLE));
+    } else {
+        // The old Area binding: the drawn Area keeps its place relative to the camera (the
+        // Stage's `CAMERA_BIND`), stays where it is (`CAMERA_UNBIND`), or is configured on the
+        // edit panel's Areas tab, in place of the old binding editor.
+        for (name, cmd) in [(BIND, command::CAMERA_BIND), (DETACH, command::CAMERA_UNBIND)] {
+            small(w, col, name, move |w| w.stage_command(cmd));
+        }
+        let tab = t.panel.tab;
+        small(w, col, EDIT_BINDING, move |w| w.set(tab, crate::edit::Tab::Areas));
     }
     // The readout: the size the Stage holds, the depth the scene holds.
     let facts = host.as_ref().map(|h| h.facts);

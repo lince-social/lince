@@ -182,21 +182,91 @@ pub fn background(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     area_fill(spec, size)
 }
 
-/// The old volume over every Area's shape: (128, 102, 217) at half opacity, drawn over the Area's
-/// own colour whatever it is (`topology::areas`: the shape's material, alpha 0.5).
-pub const VOLUME: [u8; 4] = [128, 102, 217, 128];
-
-/// An Area's fill on the canvas as the old interface showed it, in a box of `size`: the old
-/// volume over the Area's colour at its opacity (the default colour, [`super::page::DEFAULT_BACKGROUND`],
-/// when it has none), as one colour — the two layers composed — on a Square's box or a Circle's
-/// box rounded by half its smaller side. A drawn outline has no fill.
+/// An Area's fill on the canvas as the old interface showed it, in a box of `size`: the Area's
+/// colour at its opacity (`topology::areas::fill_color`; the default colour,
+/// [`super::page::DEFAULT_BACKGROUND`], when it has none) on a Square's box or a Circle's box
+/// rounded by half its smaller side. The old purple "volume" was its edge outline, drawn in edit
+/// mode only (the outline here). A drawn outline has no fill.
 pub fn area_fill(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     let radius = if spec.outline == Outline::Circle { size[0].min(size[1]).max(0.0) * 0.5 } else { 0.0 };
     if matches!(spec.outline, Outline::Drawn(_)) {
         return (0, radius);
     }
     let c = spec.background.unwrap_or(super::page::DEFAULT_BACKGROUND);
-    (over(VOLUME, c), radius)
+    (rgba(c[0], c[1], c[2], c[3]), radius)
+}
+
+/// [`area_fill`] as the old interface showed it over the canvas: the old renderer mixed the
+/// Area's colour and the canvas in linear light, so a teal at 22 % over Lince Dark's canvas is
+/// (41, 87, 107), not the (32, 51, 62) of a mix of sRGB values. Content mixes sRGB values; the
+/// fill keeps the Area's opacity (the grid shows through it as much as it did) and takes the
+/// premultiplied colour that gives the old mix over the theme's canvas background. Read in a
+/// tracked scope: it follows the theme.
+pub fn fill_on_canvas(w: &mut World, spec: &Spec, size: [f32; 2]) -> (u32, f32) {
+    let (fill, radius) = area_fill(spec, size);
+    if fill == 0 {
+        return (0, radius);
+    }
+    let themes = lince_controls::theme::themes(w);
+    themes.track(w);
+    let canvas = match themes.resolve(None, lince_controls::theme::Token::CanvasBackground).0 {
+        lince_controls::theme::TokenValue::Color([r, g, b, _]) => [r, g, b],
+        lince_controls::theme::TokenValue::Number(_) => return (fill, radius),
+    };
+    let c = spec.background.unwrap_or(super::page::DEFAULT_BACKGROUND);
+    (linear_over(c, canvas), radius)
+}
+
+/// Straight-alpha `c` mixed in linear light over the opaque `canvas`, as the premultiplied colour
+/// at `c`'s opacity that gives the same result when Content mixes it over that canvas.
+fn linear_over(c: [u8; 4], canvas: [u8; 3]) -> u32 {
+    let lin = |v: u8| {
+        let s = f32::from(v) / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    let srgb = |l: f32| {
+        let s = if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+        s * 255.0
+    };
+    let a = f32::from(c[3]) / 255.0;
+    let ch = |k: usize| {
+        let target = srgb(a * lin(c[k]) + (1.0 - a) * lin(canvas[k]));
+        (target - (1.0 - a) * f32::from(canvas[k])).round().clamp(0.0, 255.0) as u32
+    };
+    ch(0) | (ch(1) << 8) | (ch(2) << 16) | (u32::from(c[3]) << 24)
+}
+
+/// The old volume's colour: (128, 102, 217) at half opacity (`topology::areas`), the old Area's
+/// edge outline in edit mode; the behaviour rows take its tint.
+pub const VOLUME: [u8; 4] = [128, 102, 217, 128];
+
+/// A filter as the old summary read its matching rules: "Kind = task", "Slug = milk or Slug =
+/// eggs", "Text contains showoff-physics" — the conditions of a Protein filter in words, joined
+/// by "or" in an "any" group and "and" otherwise; a filter with none of those conditions is "a
+/// Protein filter"; one that is no Protein (the adapter's own matchers) as it is written.
+pub fn readable_filter(filter: &str) -> String {
+    let f = filter.trim();
+    if !f.starts_with('{') {
+        return f.to_string();
+    }
+    const WORDS: [(&str, &str); 6] = [("kind_eq", "Kind = "), ("slug_eq", "Slug = "), ("uid_eq", "UID = "), ("quantity_eq", "Quantity = "), ("text_contains", "Text contains "), ("record_eq", "Record = ")];
+    let mut parts: Vec<(usize, String)> = Vec::new();
+    for (key, word) in WORDS {
+        let pattern = format!("\"{key}\":\"");
+        let mut from = 0;
+        while let Some(i) = f[from..].find(&pattern) {
+            let start = from + i + pattern.len();
+            let Some(len) = f[start..].find('"') else { break };
+            parts.push((start, format!("{word}{}", &f[start..start + len])));
+            from = start + len;
+        }
+    }
+    if parts.is_empty() {
+        return "a Protein filter".to_string();
+    }
+    parts.sort_by_key(|p| p.0);
+    let join = if f.contains("\"any\"") { " or " } else { " and " };
+    parts.into_iter().map(|p| p.1).collect::<Vec<_>>().join(join)
 }
 
 /// The old behaviour summary's rows inside an Area (`topology::area_summary`): one per behaviour
@@ -207,7 +277,7 @@ pub fn behaviours(spec: &Spec) -> Vec<String> {
     if spec.hole {
         rows.push("Hole · workspace below".to_string());
     }
-    let filter = if spec.filter.trim().is_empty() { "general".to_string() } else { spec.filter.trim().to_string() };
+    let filter = if spec.filter.trim().is_empty() { "general".to_string() } else { readable_filter(&spec.filter) };
     if let Some(p) = spec.pull.filter(|p| p.strength > 0.0) {
         rows.push(format!("{} · {}", if p.repel { "Repels" } else { "Attracts" }, if spec.filter.trim().is_empty() { "choose properties" } else { &filter }));
     }
@@ -254,17 +324,6 @@ pub fn summary_scale(size: [f32; 2], rows: usize) -> f32 {
     (size[0] * 0.9 / desired[0]).min(size[1] * 0.9 / desired[1].max(1.0)).clamp(0.0, 1.0)
 }
 
-/// Straight-alpha `top` over straight-alpha `under`, as a premultiplied colour.
-fn over(top: [u8; 4], under: [u8; 4]) -> u32 {
-    let (at, au) = (f32::from(top[3]) / 255.0, f32::from(under[3]) / 255.0);
-    let a = at + au * (1.0 - at);
-    if a <= 0.0 {
-        return 0;
-    }
-    let ch = |i: usize| ((f32::from(top[i]) * at + f32::from(under[i]) * au * (1.0 - at)) / a).round().clamp(0.0, 255.0) as u8;
-    rgba(ch(0), ch(1), ch(2), (a * 255.0).round() as u8)
-}
-
 /// Where the target handle's corner is in a box of `size` for a target offset.
 fn handle_at(size: [f32; 2], target: Option<[f32; 2]>) -> [f32; 2] {
     let t = target.unwrap_or([0.0, 0.0]);
@@ -296,18 +355,23 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             // As the old interface drew them: the outline and the arrows in edit mode only; outside
             // it an Area is its colour.
             let strokes: Rc<[Stroke]> = if w.get(a.edit) { lines(&spec, size, selected).into() } else { Rc::from(Vec::new()) };
-            let (tint, radius) = area_fill(&spec, size);
+            let (tint, radius) = fill_on_canvas(w, &spec, size);
             w.untrack(|w| {
                 w.set_strokes(frame, strokes);
                 w.set_visual(frame, Visual { fill: tint, radius, ..Visual::NONE });
             });
         });
         // The old behaviour summary: a column of rows at the Area's middle, scaled to fit it,
-        // built again when the Area or its box changes.
-        let e = entry.clone();
+        // built again when the Area or its box changes; in edit mode only (the old drew it
+        // outside edit mode too, half hidden behind the Sands it moved: a suspected bug, review
+        // item 6 of the parity plan).
+        let (a, e) = (areas.clone(), entry.clone());
         w.effect(move |w| {
             let spec = w.get(e.spec);
             let size = w.item_size(item);
+            if !w.get(a.edit) {
+                return;
+            }
             let rows = behaviours(&spec);
             let k = summary_scale(size, rows.len());
             let (bw, rh, gap) = (ROW_W * k, ROW_H * k, ROW_GAP * k);
@@ -403,10 +467,29 @@ mod tests {
     }
 
     #[test]
-    fn ar_an_area_shows_the_old_volume_over_its_colour_and_its_behaviours() {
-        // The default colour under the old volume: the same purple at three quarters.
+    fn ar_an_area_shows_its_colour_and_its_behaviours() {
+        // The default colour at its own opacity (the old volume was the edit mode's outline).
         let s = Spec::new(Outline::Square);
-        assert_eq!(area_fill(&s, [320.0, 320.0]), (rgba(128, 102, 217, 192), 0.0));
+        assert_eq!(area_fill(&s, [320.0, 320.0]), (rgba(128, 102, 217, 128), 0.0));
+        let mut teal = s.clone();
+        teal.background = Some([80, 170, 210, 56]);
+        assert_eq!(area_fill(&teal, [320.0, 320.0]).0, rgba(80, 170, 210, 56));
+        // Mixed over the canvas as the old renderer mixed it (linear light): the old captures'
+        // teal over Lince Dark and Lince Light, the Kanban's purple over Lince Dark.
+        let mix = |c: [u8; 4], canvas: [u8; 3]| {
+            let p = linear_over(c, canvas);
+            let a = f32::from(c[3]) / 255.0;
+            [0, 8, 16].map(|s| ((p >> s) & 255) as f32 + (1.0 - a) * f32::from(canvas[(s / 8) as usize])).map(|v| v.round() as i32)
+        };
+        let near = |got: [i32; 3], old: [i32; 3]| got.iter().zip(old).all(|(g, o)| (g - o).abs() <= 1);
+        assert!(near(mix([80, 170, 210, 56], [18, 18, 20]), [41, 87, 107]), "{:?}", mix([80, 170, 210, 56], [18, 18, 20]));
+        assert!(near(mix([80, 170, 210, 56], [248, 250, 252]), [224, 235, 244]), "{:?}", mix([80, 170, 210, 56], [248, 250, 252]));
+        assert!(near(mix([128, 102, 217, 128], [18, 18, 20]), [94, 75, 160]), "{:?}", mix([128, 102, 217, 128], [18, 18, 20]));
+        // A filter reads as the old matching rules did.
+        assert_eq!(readable_filter(r#"{"source":"record","where":[{"any":[{"kind_eq":"task"}]}]}"#), "Kind = task");
+        assert_eq!(readable_filter(r#"{"source":"record","where":[{"any":[{"slug_eq":"a"},{"text_contains":"b"}]}]}"#), "Slug = a or Text contains b");
+        assert_eq!(readable_filter(r#"{"source":"record","where":[{"all":[{"slug_eq":"a"},{"quantity_eq":"1"}]}]}"#), "Slug = a and Quantity = 1");
+        assert_eq!(readable_filter(r#"{"source":"record"}"#), "a Protein filter");
         assert_eq!(area_fill(&Spec::new(Outline::Circle), [320.0, 200.0]).1, 100.0);
         assert_eq!(behaviours(&s), vec![NO_BEHAVIOURS.to_string()]);
         let mut s = s;

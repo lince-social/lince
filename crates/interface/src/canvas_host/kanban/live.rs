@@ -202,7 +202,7 @@ fn in_edit_mode(w:&mut World,item:ItemId,slot:usize,entry:&lince_tools_workspace
                 // Area's opacity in its own colour, did not show against it.
                 w.effect(move|w|{
                     let spec=w.get(spec);let size=w.item_size(i);
-                    let (fill,radius)=lince_tools_workspace::areas::view::background(&spec,size);
+                    let (fill,radius)=lince_tools_workspace::areas::view::fill_on_canvas(w,&spec,size);
                     w.untrack(|w|w.set_visual(frame,lince_content::style::Visual{fill,radius,..lince_content::style::Visual::NONE}));
                 });
             });

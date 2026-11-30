@@ -364,11 +364,11 @@ pub struct World {
     pub(crate) placed_sig: Option<crate::reactive::SignalId>,
     /// What the Stage said about items not declared yet (C-44).
     pub early: FxHashMap<ItemId, Early>,
+    /// Inert copies shown only as pictures ([`World::set_inert`]).
+    pub(crate) inert: rustc_hash::FxHashSet<ItemId>,
     /// Items declared with Live demand already given: Content queues their builds.
     pub wants_build: Vec<ItemId>,
     /// Named user operations: reported by tools, asked for or forbidden by the tutorial.
-    /// Inert copies shown only as pictures ([`World::set_inert`]).
-    pub(crate) inert: rustc_hash::FxHashSet<ItemId>,
     pub ops: Operations,
     /// Per item, the scope of what lives as long as the item and not only its rows (C-50).
     kept: FxHashMap<ItemId, ScopeId>,
@@ -759,11 +759,11 @@ impl World {
             dyn_out: Vec::new(),
             placed_sig: None,
             early: FxHashMap::default(),
+            inert: Default::default(),
             wants_build: Vec::new(),
             ops: Operations::default(),
             kept: FxHashMap::default(),
             scroll_sticks: FxHashMap::default(),
-            inert: Default::default(),
             area_status: FxHashMap::default(),
             area_sig: None,
             stage_focus: None,
@@ -828,11 +828,11 @@ impl World {
     pub fn add_item(&mut self, id: ItemId, title: &str, builder: Builder) {
         let mut it = Item::new(id, title);
         it.builder = Some(builder);
+        it.presentational = self.is_inert(id);
         // The Stage may have configured or demanded the placement already (C-44).
         if let Some(e) = self.early.remove(&id) {
             if let Some((serial, size, ppl)) = e.config {
                 it.size = size;
-        it.presentational = self.is_inert(id);
                 it.size_serial = serial;
                 it.px_per_logical = ppl;
                 it.serial_dirty = true;
@@ -951,10 +951,6 @@ impl World {
         }
     }
 
-    pub fn kept_scope(&mut self, item: ItemId) -> ScopeId {
-        if let Some(&s) = self.kept.get(&item)
-            && self.rt.scope_alive(s)
-        {
     /// Makes item `item` an inert copy, shown only as a picture (the store's gallery: a live
     /// miniature of each component, `World::preview_part`): left out of the accessibility tree,
     /// never given Content's focus, and its tool told so ([`World::is_inert`]) so that it starts
@@ -972,6 +968,10 @@ impl World {
         !self.inert.is_empty() && self.inert.contains(&item)
     }
 
+    pub fn kept_scope(&mut self, item: ItemId) -> ScopeId {
+        if let Some(&s) = self.kept.get(&item)
+            && self.rt.scope_alive(s)
+        {
             return s;
         }
         let root = self.rt.root();
@@ -1018,6 +1018,7 @@ impl World {
         self.items.remove(&id);
         self.items_gen += 1;
         self.early.remove(&id);
+        self.inert.remove(&id);
         self.immediate.remove(&id);
         self.items_dirty.remove(&id);
         self.wants_build.retain(|i| *i != id);
@@ -1033,7 +1034,6 @@ impl World {
     /// the removal itself as one undo group (stage DS-36): nothing else is sent or saved here.
     pub fn remove(&mut self, items: &[ItemId]) {
         if items.is_empty() {
-        self.inert.remove(&id);
             return;
         }
         for &i in items {
@@ -1744,6 +1744,10 @@ impl World {
         if to.is_some_and(|n| !self.gate_allows(n)) {
             return;
         }
+        // An inert copy (the store's gallery) never takes the focus.
+        if to.is_some_and(|n| self.rows.is_live(n) && self.is_inert(self.rows.item[n as usize])) {
+            return;
+        }
         let new = to.filter(|n| self.rows.is_live(*n)).map(|n| (self.rows.item[n as usize], n));
         if let Some((item, _)) = new
             && self.stage_focus != Some(item)
@@ -1757,10 +1761,6 @@ impl World {
                 self.focus_by_keyboard = by_keyboard;
                 self.repaint_focus_ring(new.map(|f| f.1));
             }
-            return;
-        }
-        // An inert copy (the store's gallery) never takes the focus.
-        if to.is_some_and(|n| self.rows.is_live(n) && self.is_inert(self.rows.item[n as usize])) {
             return;
         }
         // The ring leaves the old control and, by keyboard, comes to the new one.

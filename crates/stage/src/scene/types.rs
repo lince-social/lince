@@ -207,6 +207,9 @@ pub mod view_flags {
     /// A store miniature: every border drawn at least 0.6 device px (`prim.wgsl`'s
     /// `PREVIEW_LINES`, behind its gate).
     pub const PREVIEW_LINES: u32 = 64;
+    /// A store miniature: text drawn down to 1 device px per em (`prim.wgsl`'s `PREVIEW_TEXT`,
+    /// behind its gate).
+    pub const PREVIEW_TEXT: u32 = 128;
 }
 
 // ── glyph tables ──────────────────────────────────────────────────────────────────────────────

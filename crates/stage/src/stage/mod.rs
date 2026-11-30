@@ -2413,6 +2413,10 @@ impl<H: Host> Stage<H> {
                 if gliding || view_moving || force_ladder {
                     let scale = view.px_per_unit() as f32 * item_scale;
                     self.text.ensure_ladder(scale, uses, row, &mut self.tables.ladder_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
+                } else if view.gpu_flags & view_flags::PREVIEW_TEXT != 0 {
+                    // A store miniature's text under 3.5 px per em: the smallest ladder raster.
+                    let scale = view.px_per_unit() as f32 * item_scale;
+                    self.text.ensure_ladder_from(crate::text::exact::PREVIEW_MIN_PPEM, scale, uses, row, &mut self.tables.ladder_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
                 }
             }
         }

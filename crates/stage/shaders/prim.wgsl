@@ -183,6 +183,12 @@ const VF_NO_SHADOW: u32 = 32u;
 const VF_PREVIEW_LINES: u32 = 64u;
 const PREVIEW_MIN_LINE: f32 = 0.6;
 const PREVIEW_LINES: bool = false;
+// A store miniature's text drawn down to `PREVIEW_MIN_PPEM` device px per em (the old store copy
+// drew its ~3 px text): `PREVIEW_TEXT` is set where the source is translated, off while its gate is
+// closed (render's DR-89). Elsewhere glyphs under 3.5 px per em are culled.
+const VF_PREVIEW_TEXT: u32 = 128u;
+const PREVIEW_MIN_PPEM: f32 = 1.0;
+const PREVIEW_TEXT: bool = false;
 
 // Surface record flags (SurfaceGpu.tex >> 16).
 const SURF_SRGB: u32 = 1u;
@@ -511,12 +517,16 @@ fn glyph_select(prim: Prim, pen: vec2<f32>, s: f32, snap: bool, exactable: bool,
     let fi = font_insts[font_inst];
     let gi = glyph_info[slot];
     let ppem = fi.size * s;
-    if ppem < 3.5 {
+    let preview_text = PREVIEW_TEXT && (view.flags & VF_PREVIEW_TEXT) != 0u;
+    if ppem < 3.5 && !(preview_text && ppem >= PREVIEW_MIN_PPEM) {
         return g;
     }
+    // A store miniature's text under 3.5 px per em: the smallest ladder raster drawn smaller
+    // (soft, as the old copy's), never the curves (their coverage needs a pixel per feature).
+    let small = ppem < 3.5;
     let ctx = select(view.exact_ctx, view.label_ctx, screen_sized);
     var base = NONE;
-    if ppem <= 64.0 && ctx != NONE {
+    if ppem <= 64.0 && ctx != NONE && !small {
         base = exact_base[ctx * MAX_FONT_INST + font_inst];
     }
 
@@ -547,14 +557,24 @@ fn glyph_select(prim: Prim, pen: vec2<f32>, s: f32, snap: bool, exactable: bool,
         let j = u32(clamp(round(2.0 * log2(ppem / 5.656854)), 0.0, 7.0));
         let lb = ladder_base[fi.face * 8u + j];
         if lb != NONE {
-            let q = ladder_quad(raster_entries[lb + gi.g_local], LADDER_PPEM[j], upem);
+            var q = ladder_quad(raster_entries[lb + gi.g_local], LADDER_PPEM[j], upem);
             if q.ok {
+                if small {
+                    // Drawn smaller than its raster: the fragment averages the raster over each
+                    // pixel's footprint (`curve` marks it, `uv_size.x` the raster texels a px).
+                    q.curve = 1u;
+                    q.uv_size = vec2<f32>(LADDER_PPEM[j] / ppem, 0.0);
+                }
                 return q;
             }
         }
         if tm == TM_LADDER {
             return g;
         }
+    }
+
+    if small {
+        return g;
     }
 
     // CURVE: band-accelerated analytic coverage from the glyph's own curves.
@@ -983,6 +1003,11 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         // Curve mode: device px per font unit along the glyph's two axes.
         out.shape = vec4<f32>(length(f.bx) * u, length(f.by) * u, 0.0, 0.0);
         out.info = vec4<u32>(kind, g.mode, g.page, g.curve);
+        if PREVIEW_TEXT && g.mode == MODE_GLYPH_ATLAS && g.curve == 1u {
+            // A store miniature's glyph smaller than its raster: texels a px, and its texels.
+            out.shape.z = g.uv_size.x;
+            out.radii = vec4<f32>(min(g.var0, g.var1), max(g.var0, g.var1));
+        }
     } else if kind == KIND_LINE {
         let pa = f.o + f.bx * prim.a.x + f.by * prim.a.y;
         let pb = f.o + f.bx * prim.a.z + f.by * prim.a.w;
@@ -1359,7 +1384,24 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             colour = mix(in.colour2, in.colour, coverage(di * k));
         }
     } else if mode == MODE_GLYPH_ATLAS {
-        cov = glyph_weight(textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r, colour);
+        var c: f32;
+        if PREVIEW_TEXT && in.info.w == 1u {
+            // A store miniature's glyph smaller than its raster: the raster's coverage over the
+            // pixel's footprint (4 × 4 taps inside the glyph's texels), as a raster at that size
+            // would have it, faint where the old copy's text was faint.
+            let step = in.shape.z * 0.25;
+            c = 0.0;
+            for (var i = 0; i < 4; i++) {
+                for (var j = 0; j < 4; j++) {
+                    let at = clamp(in.local + (vec2<f32>(f32(i), f32(j)) - vec2<f32>(1.5, 1.5)) * step, in.radii.xy, in.radii.zw);
+                    c += textureSampleLevel(atlas, atlas_samp, at * ATLAS_INV, in.info.z, 0.0).r;
+                }
+            }
+            c *= 0.0625;
+        } else {
+            c = textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r;
+        }
+        cov = glyph_weight(c, colour);
     } else if mode == MODE_GLYPH_CURVE {
         cov = glyph_weight(curve_coverage(in.info.w, in.local, ppu), colour);
     } else if mode == MODE_PICKER {

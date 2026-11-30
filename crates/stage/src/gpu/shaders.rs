@@ -39,8 +39,14 @@ pub fn prim_source_for(spatial: bool, class: u32) -> String {
 /// The store miniatures' minimum line width (`PREVIEW_LINES` in `prim.wgsl`) switched on while its
 /// gate allows it (render's DR-89); the source as it is otherwise.
 fn preview_lines(src: String) -> String {
-    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
+    let src = if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
         src.replacen("const PREVIEW_LINES: bool = false;", "const PREVIEW_LINES: bool = true;", 1)
+    } else {
+        src
+    };
+    // Their text down to 1 px per em (`PREVIEW_TEXT`), likewise.
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT) {
+        src.replacen("const PREVIEW_TEXT: bool = false;", "const PREVIEW_TEXT: bool = true;", 1)
     } else {
         src
     }
@@ -199,6 +205,9 @@ fn first_frame_key() -> u64 {
     if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
         bytes.extend_from_slice(b"preview-lines");
     }
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT) {
+        bytes.extend_from_slice(b"preview-text");
+    }
     bytes.extend_from_slice(b"naga =30.0.2");
     // The gradient splice makes other SPIR-V (render's DR-89): nothing added while it is off, so
     // the key of a run without it is what it always was.
@@ -353,6 +362,7 @@ mod tests {
         assert!(src.contains(&format!("const EDGE_STRIP_FIRST: u32 = {}u;", t::EDGE_STRIP_FIRST)));
         assert!(src.contains(&format!("const CLASS_FIRST_RECTS: u32 = {}u;", t::CLASS_FIRST_RECTS)));
         assert!(src.contains(&format!("const RING_STRIP_FIRST: u32 = {}u;", t::RING_STRIP_FIRST)));
+        assert!(src.contains(&format!("const PREVIEW_MIN_PPEM: f32 = {:.1};", crate::text::exact::PREVIEW_MIN_PPEM)));
         assert!(src.contains(&format!("const CLASS_EDGES: u32 = {}u;", prim_class::EDGES)));
         assert!(src.contains(&format!("const CLASS_RECTS: u32 = {}u;", prim_class::RECTS)));
         let kinds = [
@@ -385,6 +395,8 @@ mod tests {
             ("VF_SCALING", t::view_flags::SCALING),
             ("VF_MOVING", t::view_flags::MOVING),
             ("VF_NO_SHADOW", t::view_flags::NO_SHADOW),
+            ("VF_PREVIEW_LINES", t::view_flags::PREVIEW_LINES),
+            ("VF_PREVIEW_TEXT", t::view_flags::PREVIEW_TEXT),
             ("PF_ROOT_DIRECT", t::prim_flags::ROOT_DIRECT),
             ("PF_ARROW_A", t::prim_flags::ARROW_A),
             ("PF_ARROW_B", t::prim_flags::ARROW_B),

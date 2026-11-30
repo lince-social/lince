@@ -83,9 +83,10 @@ fn look(kind: &str) -> lince_content::world::Builder {
     }
     Rc::new(|w: &mut World, _, root| {
         let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).pad(12.0), look::castle_visual());
-        // The old preview's card: its title in a row framed by the control border in the accent.
-        let card = w.node(page, NodeKind::Box, look::column_layout().pad(8.0), look::button_visual());
-        look::label(w, card, look::BODY, look::INK, "Connected Record");
+        // The old preview's card (`protein_area::preview_record`): its title in the old title
+        // editor — 22 px, padded 6, framed by the control border in the accent.
+        let card = w.node(page, NodeKind::Box, look::column_layout().pad(6.0), look::field_visual());
+        look::label(w, card, 22.0, look::INK, "Connected Record");
     })
 }
 

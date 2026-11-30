@@ -35,6 +35,8 @@ use std::collections::{HashMap, VecDeque};
 /// Above: a glyph image would be large; that range belongs to the curve path.
 pub const EXACT_PPEM_MIN: f32 = 3.5;
 pub const EXACT_PPEM_MAX: f32 = 64.0;
+/// A store miniature's least text size, device px per em (`prim.wgsl`'s `PREVIEW_MIN_PPEM`).
+pub const PREVIEW_MIN_PPEM: f32 = 1.0;
 /// Atlas pages the exact and ladder sets may use (budget: 16 + 8 MiB).
 pub const EXACT_MAX_PAGES: u32 = 6;
 /// Device px per em of the eight ladder buckets: `64 · 2^(−(7 − j)/2)` (C6.2).
@@ -606,12 +608,19 @@ impl ExactAtlas {
     /// per logical px: points `ladder_base` at the bucket sets of its font instances and requests
     /// the glyphs they lack, unhinted with one bin. O(unique glyphs of the chunk).
     pub fn ensure_ladder(&mut self, scale: f32, uses: &GlyphUses, row: Row, ladder_base: &mut Table<u32>, entries: &mut Table<RasterEntry>, out: &mut Vec<RasterRequest>) {
+        self.ensure_ladder_from(EXACT_PPEM_MIN, scale, uses, row, ladder_base, entries, out);
+    }
+
+    /// [`ExactAtlas::ensure_ladder`] for text down to `least` device px per em (a store
+    /// miniature's, `prim.wgsl`'s `PREVIEW_TEXT`): what is under the smallest bucket takes it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ensure_ladder_from(&mut self, least: f32, scale: f32, uses: &GlyphUses, row: Row, ladder_base: &mut Table<u32>, entries: &mut Table<RasterEntry>, out: &mut Vec<RasterRequest>) {
         for (font_inst, slots) in uses.iter() {
             let Some(Some(font)) = self.fonts.get(*font_inst as usize).copied() else {
                 continue;
             };
             let ppem = font.size * scale;
-            if !(EXACT_PPEM_MIN..=EXACT_PPEM_MAX * 1.2).contains(&ppem) {
+            if !(least..=EXACT_PPEM_MAX * 1.2).contains(&ppem) {
                 continue;
             }
             let j = ladder_bucket(ppem);

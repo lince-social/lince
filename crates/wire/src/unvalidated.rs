@@ -29,6 +29,10 @@ pub mod path {
     /// A store miniature's borders drawn at least 0.6 device px, as the old store's scaled copy
     /// drew them (`PREVIEW_LINES` in `crates/stage/shaders/prim.wgsl`).
     pub const PREVIEW_LINES: &str = "preview-lines";
+    /// A store miniature's text drawn down to 1 device px per em, as the old store's scaled copy
+    /// drew it (`PREVIEW_TEXT` in `crates/stage/shaders/prim.wgsl`; elsewhere text under 3.5 px is
+    /// not drawn).
+    pub const PREVIEW_TEXT: &str = "preview-text";
     /// A placement's opacity animated when it appears and when it takes the focus
     /// (`crates/stage/src/stage/appearance.rs`).
     pub const APPEARANCE_FADE: &str = "appearance-fade";
@@ -93,6 +97,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::EFFECT_INPUTS, "effect tile programs whose immediates are 80 bytes (the image's size, the time, eight numeric readings and their presence flags) and whose entry point passes them to the user's function; their pipelines' one push-constant range of that size"),
     (path::EFFECT_READBACK, "effect views of at most 256 px a side that no frame shows, and a slice of their own that copies a finished image into a host-readable buffer (two layout transitions and one copy), read by the CPU once the slice has completed"),
     (path::GLYPH_WEIGHT, "prim.wgsl's glyph fragment paths (atlas and curve) with their coverage passed through an sRGB decode and encode (two pow calls per fragment): other SPIR-V for every flat and spatial pipeline"),
+    (path::PREVIEW_TEXT, "prim.wgsl's glyph vertex path drawing glyphs of 1 to 3.5 device px per em (the curve path, or a ladder raster scaled down) in views flagged as store miniatures, where it culled them: other SPIR-V for every flat and spatial pipeline"),
 ];
 
 /// The paths of [`PATHS`] that passed validation and run in every process, gate or not.
@@ -130,10 +135,10 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 15);
+        assert_eq!(PATHS.len(), 16);
         for name in VALIDATED {
             assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
             assert!(allows(name), "{name} runs without the gate");

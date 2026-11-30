@@ -10,6 +10,7 @@
 //! | `{"action":"create-record","kind":"sand","head":…,"body":…}` | `CreateCustomComponent`: the Organ's component library saves a composition document (`body`, named `head`), which the engine checks, as a Sand Record |
 //! | `{"action":"create-record","kind":"plain","head":…,"body":…}` | `CreateRecord` of kind Plain |
 //! | `{"action":"sand-package","operation":"receive","package":<row id>}` | `SandPackage` `Receive`: the package a row of a contact's catalogue stands for (`packages`), kept private |
+//! | `{"action":"sand-package","operation":"save","kind":"sand"/"castle","license":…,"license_text":…,"credits":[…]}` on a Record | `SandPackage` `Save`: the Record, a component of this Organ's library, as a private package with that licence and those credits |
 //! | `{"action":"save-opening","namespace":…,"extension":{…}}` on a Record | `SetExtension` of an opening rule or a window's opening overrides, whole (`opening::Save`) |
 //! | `{"action":"save-effect","program":…,"text":…,"base":<revision>,"effect":…,"replace":…}` on a Record | `SetExtension` of `lince.wgsl`: the Record's stored effect with that one program replaced (`effects::Save`; F5's editor) |
 //!
@@ -27,6 +28,9 @@ pub enum Mapped {
     Engine(Action),
     /// Receive the package a catalogue row stands for (the adapter knows where it was listed).
     ReceivePackage { package: RecordId },
+    /// Save the action's Record (a component of this Organ's library) as a private package of
+    /// this kind with these licences and credits.
+    SavePackage { kind: nucleus::sand_package::Kind, licenses: Vec<nucleus::sand_package::License>, credits: Vec<String> },
     /// Save one program of the action's Record's effect (the adapter reads the stored extension).
     SaveEffect(super::effects::Save),
     /// Store an opening rule, or a window's opening overrides, on the action's Record.
@@ -48,6 +52,21 @@ pub fn parse(json: &str) -> Option<Result<Mapped, String>> {
 }
 
 fn sand_package(object: &Map<String, Value>) -> Result<Mapped, String> {
+    if object.get("operation").and_then(Value::as_str) == Some("save") {
+        only(object, &["action", "operation", "kind", "license", "license_text", "credits"])?;
+        let kind = match object.get("kind").and_then(Value::as_str) {
+            Some("sand") => nucleus::sand_package::Kind::Sand,
+            Some("castle") => nucleus::sand_package::Kind::Castle,
+            _ => return Err("kind must be sand or castle".into()),
+        };
+        let credits = match object.get("credits") {
+            None => Vec::new(),
+            Some(Value::Array(lines)) => lines.iter().map(|l| l.as_str().map(str::to_owned).ok_or("credits must be text")).collect::<Result<_, _>>()?,
+            Some(_) => return Err("credits must be a list of text".into()),
+        };
+        let licenses = vec![nucleus::sand_package::License { name: text(object, "license", true)?, text: text(object, "license_text", true)? }];
+        return Ok(Mapped::SavePackage { kind, licenses, credits });
+    }
     only(object, &["action", "operation", "package"])?;
     match object.get("operation").and_then(Value::as_str) {
         Some("receive") => {

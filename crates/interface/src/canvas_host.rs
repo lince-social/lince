@@ -8,6 +8,7 @@ mod snapshot;
 pub(crate) mod balloon;
 mod authoring;
 pub(crate) mod kanban;
+pub(crate) mod compose;
 pub(crate) mod native_parts;
 pub(crate) mod topology;
 
@@ -82,6 +83,7 @@ pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid
                     Input::Ui(topology::Job::Planar(job))=>kanban::gesture::handle(&mut host,job),
                     Input::Ui(topology::Job::Item(job))=>item::handle(&mut host,job),
                     Input::Ui(topology::Job::Kanban(job))=>kanban::arrange::handle(&mut host,job),
+                    Input::Ui(topology::Job::Compose(job))=>compose::handle(&mut host,job),
                     Input::Tick=>physical::tick(&mut host),
                     Input::Action(call) => {
                         let response = host.action(&call);

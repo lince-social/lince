@@ -12,13 +12,13 @@
 //! private), and added to the canvas from the list of the Organ's own components (C-100).
 
 use crate::composition::{self, MAX_BYTES};
-use lince_content::bus::{MutationId, RecordId, SubDemand, SubId};
+use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::store::ReceiptState;
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
+use lince_content::world::{Builder, ShellEvent, World};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -61,6 +61,46 @@ pub struct OrganDef {
 pub enum OrganOp {
     /// Place a composition item with this document at the camera's centre.
     Add { name: Arc<str>, body: Arc<str> },
+    /// Save the selection (these items) as a new component named `name` ("Save selection as new
+    /// component"): the Program makes its document and hands it to [`Organ::composed`].
+    Save { name: Arc<str>, items: Vec<ItemId> },
+    /// Replace component `record` with the selection, under `name` ("Replace with selection").
+    Replace { record: RecordId, name: Arc<str>, items: Vec<ItemId> },
+}
+
+/// What the library asks of another Organ, through the Program's connection to it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RemoteAsk {
+    /// Connect: the answer says whether it asks for a login (`{"login_required": bool}`).
+    Connect,
+    Login { username: String, password: String },
+    /// A Protein on that Organ: the answer is its rows.
+    Query(serde_json::Value),
+}
+
+/// The Program's connection to other Organs for the library (installed with `World::set_ext`):
+/// `ask(w, item, organ uid, what, answer)` runs `answer` with the reply (what fails is the
+/// library's status); `uid` names a Record of this Cell by its UID (an Organ contact).
+pub struct RemoteOrgan {
+    pub ask: Rc<dyn Fn(&mut World, ItemId, Arc<str>, RemoteAsk, Rc<dyn Fn(&mut World, &serde_json::Value)>)>,
+    pub uid: Rc<dyn Fn(&World, RecordId) -> Option<Arc<str>>>,
+}
+
+/// The Organ contacts, this Cell's Records of kind Organ, for the library's chooser.
+pub const CONTACTS: &str = r#"{"source":"record","where":[{"kind_eq":"organ"}],"fields":["uid","head","slug"],"order":[{"asc":"head"}],"limit":32}"#;
+
+/// Another Organ's components, asked of it once ("Refresh components" asks again).
+pub fn remote_query() -> serde_json::Value {
+    serde_json::json!({"source":"record","where":[{"kind_eq":"sand"},{"text_contains":composition::FORMAT}],"fields":["uid","head","body"],"order":[{"asc":"head"}],"limit":null})
+}
+
+/// Why a change cannot be made in another Organ's library from here.
+pub const REMOTE_READ_ONLY: &str = "Another Organ's components are added as local copies; switch to Local Organ to change components";
+
+/// The action that saves component `record` as a private package of `kind` ("sand" or "castle")
+/// with one licence and its credits.
+pub fn package_action(kind: &str, license: &str, text: &str, credits: &[String]) -> String {
+    serde_json::json!({"action":"sand-package","operation":"save","kind":kind,"license":license,"license_text":text,"credits":credits}).to_string()
 }
 
 /// What the library knows of an inspected component: its document's name, parts and origin, or
@@ -85,6 +125,19 @@ pub struct Organ {
     pub pending: Signal<Option<(MutationId, &'static str)>>,
     /// The package shown (its catalogue row id) and the subscription of its manifest.
     pub package: Signal<Option<(u64, SubId)>>,
+    /// The Organ the library shows: `None` this Cell's ("Local Organ"), else a contact's UID and
+    /// title.
+    pub source: Signal<Option<(Arc<str>, Arc<str>)>>,
+    /// That Organ's components (UID, name, document), once it answered.
+    pub remote: Signal<Option<Arc<Vec<(Arc<str>, Arc<str>, Arc<str>)>>>>,
+    /// The chosen one of them and what is known of it.
+    pub remote_open: Signal<Option<(Arc<str>, Inspected)>>,
+    /// That Organ asks for a login.
+    pub login: Signal<bool>,
+    /// The selection, as the Stage last said (`ShellEvent::Selection`).
+    pub selection: Signal<Vec<ItemId>>,
+    /// The library items built.
+    libraries: RefCell<Vec<ItemId>>,
     ops: RefCell<Vec<OrganOp>>,
 }
 
@@ -104,9 +157,35 @@ impl Organ {
     /// The model, in Content's root scope.
     pub fn new(w: &mut World) -> Rc<Organ> {
         let root = w.rt().root();
-        let o = w.within(root, |w| Organ { status: w.signal(None), open: w.signal(None), pending: w.signal(None), package: w.signal(None), ops: RefCell::new(Vec::new()) });
+        let o = w.within(root, |w| Organ {
+            status: w.signal(None),
+            open: w.signal(None),
+            pending: w.signal(None),
+            package: w.signal(None),
+            source: w.signal(None),
+            remote: w.signal(None),
+            remote_open: w.signal(None),
+            login: w.signal(false),
+            selection: w.signal(Vec::new()),
+            libraries: RefCell::new(Vec::new()),
+            ops: RefCell::new(Vec::new()),
+        });
         let o = Rc::new(o);
         w.set_ext(o.clone());
+        let heard = o.clone();
+        w.within(root, |w| {
+            w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
+                // The library is on the canvas, not in the edit panel as the old one was: pressing
+                // it selects it, and leaving edit mode to press its buttons clears the selection.
+                // What it saves is the last selection of other elements.
+                if let ShellEvent::Selection { items, .. } = ev
+                    && !items.is_empty()
+                    && !items.iter().any(|i| heard.libraries.borrow().contains(i))
+                {
+                    w.set(heard.selection, items.clone());
+                }
+            }))
+        });
         o
     }
 
@@ -160,9 +239,157 @@ impl Organ {
         );
     }
 
+    /// [`Organ::inspect`] for a component of another Organ, by its UID.
+    pub fn inspect_remote(self: &Rc<Self>, w: &mut World, uid: Arc<str>, body: Arc<str>) {
+        w.set(self.remote_open, Some((uid.clone(), Inspected::Checking)));
+        let me = self.clone();
+        let bytes = body.len();
+        w.job(
+            move || {
+                let origin = serde_json::from_str::<composition::Document>(&body).ok().and_then(|d| d.composition.origin).map(|o| Arc::<str>::from(format!("agent {} · conversation {}", o.agent, o.thread)));
+                composition::decode(&body).map(|c| (c.name.clone(), c.parts.len(), origin)).map_err(Arc::<str>::from)
+            },
+            move |w: &mut World, r: Result<Checked, Arc<str>>| {
+                if w.peek(me.remote_open).flatten().is_some_and(|(o, _)| o == uid) {
+                    let shown = match r {
+                        Ok((name, parts, origin)) => Inspected::Ok { name, parts, origin, bytes },
+                        Err(e) => Inspected::Rejected(e),
+                    };
+                    w.set(me.remote_open, Some((uid.clone(), shown)));
+                }
+            },
+        );
+    }
+
     /// Asks the Program to add a component to the canvas.
     pub fn add(&self, name: Arc<str>, body: Arc<str>) {
         self.ops.borrow_mut().push(OrganOp::Add { name, body });
+    }
+
+    /// Asks the Program for the selection's document, saved as a new component named `name`.
+    pub fn save_selection(&self, w: &mut World, name: &str) -> Result<(), Arc<str>> {
+        let name = crate::castles::check_name(name).map_err(|_| Arc::<str>::from("Use a component name of 1–80 characters"))?;
+        let items = w.peek(self.selection).unwrap_or_default();
+        if items.is_empty() {
+            return Err(Arc::from("Select Sands or a group on your canvas first"));
+        }
+        self.ops.borrow_mut().push(OrganOp::Save { name, items });
+        w.set(self.status, Some(Arc::from("Saving…")));
+        Ok(())
+    }
+
+    /// Asks the Program for the selection's document, to replace component `record` with.
+    pub fn replace(&self, w: &mut World, record: RecordId, name: &str) -> Result<(), Arc<str>> {
+        let name = crate::castles::check_name(name).map_err(|_| Arc::<str>::from("Use a component name of 1–80 characters"))?;
+        let items = w.peek(self.selection).unwrap_or_default();
+        if items.is_empty() {
+            return Err(Arc::from("Select Sands or a group on your canvas first"));
+        }
+        self.ops.borrow_mut().push(OrganOp::Replace { record, name, items });
+        w.set(self.status, Some(Arc::from("Saving…")));
+        Ok(())
+    }
+
+    /// Renames component `record` (its Record's title).
+    pub fn rename(&self, w: &mut World, record: RecordId, name: &str) -> Result<MutationId, Arc<str>> {
+        let name = crate::castles::check_name(name).map_err(|_| Arc::<str>::from("Use a component name of 1–80 characters"))?;
+        let head = w.schema.id("head").ok_or_else(|| Arc::<str>::from("Component names are unavailable"))?;
+        let id = w.mutate(record, head, Value::Text(name));
+        w.set(self.pending, Some((id, "Renamed")));
+        Ok(id)
+    }
+
+    /// The Program's answer to [`OrganOp::Save`] (`target` `None`) or [`OrganOp::Replace`]: the
+    /// selection's document, or why there is none.
+    pub fn composed(&self, w: &mut World, target: Option<RecordId>, name: &str, body: Result<String, String>) {
+        let body = match body {
+            Ok(b) => b,
+            Err(e) => return w.set(self.status, Some(Arc::from(e))),
+        };
+        let Some(record) = target else {
+            if let Err(e) = self.save(w, name, &body) {
+                w.set(self.status, Some(e));
+            }
+            return;
+        };
+        if let Err(e) = composition::decode(&body) {
+            return w.set(self.status, Some(Arc::from(e)));
+        }
+        if self.rename(w, record, name).is_err() {
+            return;
+        }
+        let Some(field) = w.schema.id("body") else { return };
+        let id = w.mutate(record, field, Value::Text(Arc::from(body)));
+        w.set(self.pending, Some((id, "Component replaced")));
+    }
+
+    /// Saves component `record` as a private package of `kind` ("sand" or "castle") with its
+    /// licence and credits (one a line).
+    pub fn save_package(&self, w: &mut World, record: RecordId, kind: &str, license: &str, text: &str, credits: &str) -> MutationId {
+        let credits: Vec<String> = credits.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
+        let id = w.action(Some(record), &package_action(kind, license.trim(), text, &credits));
+        w.set(self.pending, Some((id, "Package saved. Select it in your local library to review its publication and execution choices.")));
+        id
+    }
+
+    /// Shows the components of `organ` (`None`: this Cell's), connecting to it through the
+    /// Program.
+    pub fn choose(self: &Rc<Self>, w: &mut World, item: ItemId, organ: Option<(Arc<str>, Arc<str>)>) {
+        w.set(self.source, organ.clone());
+        w.set(self.remote, None);
+        w.set(self.remote_open, None);
+        w.set(self.open, None);
+        w.set(self.login, false);
+        self.refresh(w, item);
+    }
+
+    /// "Refresh components": this Cell's are live; another Organ is asked again.
+    pub fn refresh(self: &Rc<Self>, w: &mut World, item: ItemId) {
+        if w.peek(self.source).flatten().is_none() {
+            return w.set(self.status, Some(Arc::from("Components loaded")));
+        }
+        w.set(self.status, Some(Arc::from("Connecting…")));
+        self.remote_ask(w, item, RemoteAsk::Connect, move |me, w, v| {
+            if v["login_required"] == true {
+                w.set(me.login, true);
+                w.set(me.status, Some(Arc::from("Log in to this Organ to see its components")));
+            } else {
+                me.list(w, item);
+            }
+        });
+    }
+
+    /// Logs in to the Organ shown, then lists its components.
+    pub fn log_in(self: &Rc<Self>, w: &mut World, item: ItemId, username: String, password: String) {
+        w.set(self.status, Some(Arc::from("Logging in…")));
+        self.remote_ask(w, item, RemoteAsk::Login { username, password }, move |me, w, _| {
+            w.set(me.login, false);
+            me.list(w, item);
+        });
+    }
+
+    fn list(self: &Rc<Self>, w: &mut World, item: ItemId) {
+        self.remote_ask(w, item, RemoteAsk::Query(remote_query()), |me, w, v| {
+            let text = |r: &serde_json::Value, k: &str| r[k].as_str().map(Arc::<str>::from);
+            let rows = v.as_array().map(|rows| rows.iter().filter_map(|r| Some((text(r, "uid")?, text(r, "head").unwrap_or_else(|| Arc::from("Component")), text(r, "body").unwrap_or_else(|| Arc::from(""))))).collect()).unwrap_or_default();
+            w.set(me.remote, Some(Arc::new(rows)));
+            w.set(me.status, Some(Arc::from("Components loaded")));
+        });
+    }
+
+    /// Asks the Organ shown `ask` through the Program; `then` hears the answer while that Organ is
+    /// still the one shown.
+    fn remote_ask(self: &Rc<Self>, w: &mut World, item: ItemId, ask: RemoteAsk, then: impl Fn(&Rc<Self>, &mut World, &serde_json::Value) + 'static) {
+        let Some((uid, _)) = w.peek(self.source).flatten() else { return };
+        let Some(hook) = w.ext::<RemoteOrgan>() else {
+            return w.set(self.status, Some(Arc::from("Connecting to other Organs is not available here")));
+        };
+        let (me, asked) = (self.clone(), uid.clone());
+        (hook.ask)(w, item, uid, ask, Rc::new(move |w: &mut World, v: &serde_json::Value| {
+            if w.peek(me.source).flatten().is_some_and(|(u, _)| u == asked) {
+                then(&me, w, v);
+            }
+        }));
     }
 
     /// Shows package `package` (a catalogue row id) of library item `item`: its manifest is asked
@@ -261,7 +488,42 @@ fn packages(w: &mut World, item: ItemId, col: NodeIdx, organ: &Rc<Organ>) {
             o1.receive(w);
         });
     });
+    // A package made of a component of this Organ's library (the old `packages.rs`): its licence
+    // and credits, saved as a private snapshot.
+    w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), "Create a package from a component selected in the local Organ library below. Include its license text and any dependency licenses and credits. This saves an immutable private snapshot; publication is a separate choice.");
+    let license = crate::parts::field(w, col, "License name", "License name");
+    let license_text = text_area(w, col, "License text (include dependency licenses)");
+    let credits = text_area(w, col, "Credits (one per line)");
+    let controls = crate::parts::row(w, col);
+    for (caption, kind) in [("Save private Sand package", "sand"), ("Save private Castle package", "castle")] {
+        let o = organ.clone();
+        button(w, controls, caption, caption, move |w| {
+            if w.peek(o.source).flatten().is_some() {
+                return w.set(o.status, Some(Arc::from("Select a component in the local Organ library first")));
+            }
+            let Some((record, _)) = w.peek(o.open).flatten() else {
+                return w.set(o.status, Some(Arc::from("Select a saved local component first")));
+            };
+            let field = |w: &World, f: NodeIdx| w.field_text(f).unwrap_or_default().to_string();
+            let (l, t, c) = (field(w, license), field(w, license_text), field(w, credits));
+            o.save_package(w, record, kind, &l, &t, &c);
+        });
+    }
 }
+
+/// The old three-line editor of a package's licence text and credits: a 13 px caption over a
+/// field of 16 px lines in the accent border, scrolling past three lines, up to 65,536 characters.
+fn text_area(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
+    crate::parts::label(w, parent, crate::parts::CAPTION, caption);
+    let l = LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(AREA_LINES * crate::parts::INPUT * 1.25 + 2.0 * crate::parts::FIELD_PAD)).pad(crate::parts::FIELD_PAD).scroll_y();
+    let f = w.field(parent, l, crate::look::field_visual(), crate::parts::text(crate::parts::INPUT), lince_content::world::FieldBinding::Local, true);
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = 65_536;
+    }
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some(caption.to_string().into()), ..Default::default() });
+    f
+}
+const AREA_LINES: f32 = 3.0;
 
 /// Text on the old line height; the library's labels were 14 px and its title 18 px
 /// (`custom_castle/library/ui.rs` at `51684cbe`).
@@ -290,11 +552,48 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         w.open_query(item, sub, Arc::from(QUERY), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         let (head, body) = (w.schema.id("head"), w.schema.id("body"));
         // The old panel Sand's frame: the Sand's look, padded 10, 8 between its parts.
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).gap(crate::parts::GAP).clip(), crate::look::card_visual());
+        if !organ.libraries.borrow().contains(&item) {
+            organ.libraries.borrow_mut().push(item);
+        }
+        // The old library was a section of the store, as long as its rows; on its own item it
+        // scrolls inside the frame.
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).clip(), crate::look::card_visual());
+        let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        w.semantics(scroll, Semantics { role: Role::Group, name: Some("Organ library".into()), ..Default::default() });
+        let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(crate::parts::GAP), Visual::NONE);
         packages(w, item, col, &organ);
         let title = w.label(col, LayoutStyle::default(), text(18.0, INK), "Organ components");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Organ components".into()), ..Default::default() });
-        w.label(col, LayoutStyle::default(), text(14.0, INK), "Library: Local Organ");
+        let o = organ.clone();
+        let library = w.bound_label(col, LayoutStyle::default(), text(14.0, INK), move |w| Arc::from(format!("Library: {}", w.get(o.source).map_or_else(|| Arc::from("Local Organ"), |(_, title)| title))));
+        w.semantics(library, Semantics { role: Role::Label, name: Some("Library".into()), ..Default::default() });
+        // The Organ chooser: "Local Organ", then each Organ contact (the old library left out
+        // the one whose slug is "local-organ").
+        let organs = crate::parts::row(w, col);
+        let csub = w.own_sub();
+        let cfields: Vec<_> = ["head", "slug"].iter().filter_map(|f| w.schema.id(f)).collect();
+        w.open_query(item, csub, Arc::from(CONTACTS), SubDemand { live: true, window: 0..32, fields: cfields.into(), keys_only: false });
+        let slug = w.schema.id("slug");
+        let o = organ.clone();
+        w.effect(move |w| {
+            let keys = w.sub_keys(csub);
+            let o1 = o.clone();
+            button(w, organs, "Local Organ", "Local Organ", move |w| o1.choose(w, item, None));
+            let uid_of = w.ext::<RemoteOrgan>().map(|r| r.uid.clone());
+            for key in keys {
+                let Some(record) = w.sub_record(csub, key) else { continue };
+                if slug.is_some_and(|f| &*w.store.peek(record, f).display() == "local-organ") {
+                    continue;
+                }
+                let Some(uid) = uid_of.as_ref().and_then(|u| u(w, record)) else { continue };
+                let title = head.map(|f| w.store.peek(record, f).display()).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| uid.clone());
+                let o1 = o.clone();
+                let chosen = (uid, title.clone());
+                button(w, organs, &title, &format!("Organ {title}"), move |w| o1.choose(w, item, Some(chosen.clone())));
+            }
+        });
+        let o = organ.clone();
+        button(w, col, "Refresh components", "Refresh components", move |w| o.refresh(w, item));
         // What happened last: the newest save or deletion to its receipt, else the status.
         let o = organ.clone();
         let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| {
@@ -309,11 +608,82 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
             w.get(o.status).unwrap_or_else(|| Arc::from(""))
         });
         w.semantics(status, Semantics { role: Role::Label, live: Some(Live::Polite), ..Default::default() });
+        // The login, while the Organ shown asks for one.
+        let login = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(crate::parts::GAP), Visual::NONE);
+        let o = organ.clone();
+        w.effect(move |w| {
+            if !w.get(o.login) {
+                return;
+            }
+            let o = o.clone();
+            w.untrack(move |w| {
+                let user = crate::parts::field(w, login, "Username", "Username");
+                let password = crate::parts::field(w, login, "Password", "Password");
+                if let Some(f) = w.fields.get_mut(&password) {
+                    f.field.secret = true;
+                }
+                button(w, login, "Log in", "Log in", move |w| {
+                    let (u, p) = (w.field_text(user).unwrap_or_default().to_string(), w.field_text(password).unwrap_or_default().to_string());
+                    w.set_field_text(password, "");
+                    o.log_in(w, item, u, p);
+                });
+            });
+        });
+        w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), "Select Sands or a group on your canvas, then save a component to this Organ.");
+        let name = crate::parts::field(w, col, "Component name", "Component name");
+        if let Some(f) = w.fields.get_mut(&name) {
+            f.field.max_chars = 80;
+        }
+        // The chosen component's name in the field, as the old library put it there.
+        let o = organ.clone();
+        let chosen_name = w.memo(move |w| match (w.get(o.open), w.get(o.remote_open)) {
+            (Some((record, _)), _) => head.map(|f| w.cell(record, f).display()),
+            (_, Some((uid, _))) => w.get(o.remote).and_then(|rows| rows.iter().find(|r| r.0 == uid).map(|r| r.1.clone())),
+            _ => None,
+        });
+        w.effect(move |w| {
+            if let Some(n) = w.read(chosen_name) {
+                w.untrack(|w| w.set_field_text(name, &n));
+            }
+        });
+        let local = |w: &mut World, o: &Rc<Organ>| -> bool {
+            if w.peek(o.source).flatten().is_some() {
+                w.set(o.status, Some(Arc::from(REMOTE_READ_ONLY)));
+                return false;
+            }
+            true
+        };
+        let o = organ.clone();
+        button(w, col, "Save selection as new component", "Save selection as new component", move |w| {
+            if !local(w, &o) {
+                return;
+            }
+            let n = w.field_text(name).unwrap_or_default().to_string();
+            if let Err(e) = o.save_selection(w, &n) {
+                w.set(o.status, Some(e));
+            }
+        });
         let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(crate::parts::GAP), Visual::NONE);
         let o = organ.clone();
         // Buttons made again when the membership or the choice changes; names and bodies read
-        // from the cells.
+        // from the cells. Another Organ's: its rows as it answered.
         w.effect(move |w| {
+            if w.get(o.source).is_some() {
+                let rows = w.get(o.remote);
+                let chosen = w.get(o.remote_open).map(|(u, _)| u);
+                if rows.as_ref().is_none_or(|r| r.is_empty()) {
+                    if rows.is_some() {
+                        w.label(list, LayoutStyle::default(), text(14.0, INK), "No components in this Organ.");
+                    }
+                    return;
+                }
+                for (uid, name, doc) in rows.iter().flat_map(|r| r.iter()).cloned() {
+                    let caption = if chosen.as_ref() == Some(&uid) { format!("Selected: {name}") } else { name.to_string() };
+                    let o1 = o.clone();
+                    button(w, list, &caption, &format!("Select {name}"), move |w| o1.inspect_remote(w, uid.clone(), doc.clone()));
+                }
+                return;
+            }
             let keys = w.sub_keys(sub);
             let chosen = w.get(o.open).map(|(r, _)| r);
             if keys.is_empty() {
@@ -335,6 +705,12 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         let controls = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(crate::parts::ROW_GAP[0], crate::parts::ROW_GAP[1]), Visual::NONE);
         let o = organ.clone();
         button(w, controls, "Add independent local copy", "Add independent local copy", move |w| {
+            if let Some((uid, _)) = w.peek(o.remote_open).flatten() {
+                let Some((_, n, b)) = w.peek(o.remote).flatten().and_then(|rows| rows.iter().find(|r| r.0 == uid).cloned()) else { return };
+                o.add(n.clone(), b);
+                w.set(o.status, Some(Arc::from(format!("Added {n} as an independent local copy. Its controls use your local Organ authority."))));
+                return;
+            }
             let Some((record, _)) = w.peek(o.open).flatten() else {
                 w.set(o.status, Some(Arc::from("Select a component first")));
                 return;
@@ -344,8 +720,38 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
             o.add(n.clone(), b);
             w.set(o.status, Some(Arc::from(format!("Adding “{n}” to the canvas"))));
         });
+        // Rename and replace the chosen component of this Organ's library.
+        let o = organ.clone();
+        button(w, controls, "Rename", "Rename", move |w| {
+            if !local(w, &o) {
+                return;
+            }
+            let Some((record, _)) = w.peek(o.open).flatten() else {
+                return w.set(o.status, Some(Arc::from("Select a component first")));
+            };
+            let n = w.field_text(name).unwrap_or_default().to_string();
+            if let Err(e) = o.rename(w, record, &n) {
+                w.set(o.status, Some(e));
+            }
+        });
+        let o = organ.clone();
+        button(w, controls, "Replace with selection", "Replace with selection", move |w| {
+            if !local(w, &o) {
+                return;
+            }
+            let Some((record, _)) = w.peek(o.open).flatten() else {
+                return w.set(o.status, Some(Arc::from("Select a component first")));
+            };
+            let n = w.field_text(name).unwrap_or_default().to_string();
+            if let Err(e) = o.replace(w, record, &n) {
+                w.set(o.status, Some(e));
+            }
+        });
         let o = organ.clone();
         button(w, controls, "Delete component", "Delete component", move |w| {
+            if !local(w, &o) {
+                return;
+            }
             match w.peek(o.open).flatten() {
                 Some((record, _)) => o.delete(w, record),
                 None => w.set(o.status, Some(Arc::from("Select a component first"))),
@@ -354,7 +760,8 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         // The chosen component.
         let o = organ.clone();
         let shown = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| {
-            Arc::from(match w.get(o.open) {
+            let open = w.get(o.open).map(|(_, i)| i).or_else(|| w.get(o.remote_open).map(|(_, i)| i));
+            Arc::from(match open.map(|i| ((), i)) {
                 None => String::new(),
                 Some((_, Inspected::Checking)) => "Checking…".to_string(),
                 Some((_, Inspected::Ok { name, parts, origin, bytes })) => {

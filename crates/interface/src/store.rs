@@ -581,9 +581,57 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .collect()
 }
 
+/// The library's connection to other Organs (`organ::RemoteOrgan`): the sync tools' Organ
+/// connections (connect, log in, a Protein read there), one panel per library item; what fails
+/// becomes the library's status. A contact's UID is the adapter's for its Record.
+fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
+    use lince_components::organ::{RemoteAsk, RemoteOrgan};
+    use lince_tools_sync::workspace::Command;
+    type Panels = std::cell::RefCell<std::collections::BTreeMap<ItemId, (Rc<lince_tools_sync::Panel>, Rc<std::cell::Cell<bool>>)>>;
+    let panels: Rc<Panels> = Rc::default();
+    let ask = Rc::new(move |w: &mut World, item: ItemId, host: Arc<str>, ask: RemoteAsk, answer: Rc<dyn Fn(&mut World, &serde_json::Value)>| {
+        let known = panels.borrow().get(&item).cloned();
+        let (panel, answered) = known.unwrap_or_else(|| {
+            let root = w.rt.root();
+            let panel = w.within(root, |w| lince_tools_sync::Panel::new(w, item, lince_tools_sync::Page::Workspace));
+            let answered = Rc::new(std::cell::Cell::new(false));
+            let (status, o, heard) = (panel.status, organ.clone(), answered.clone());
+            // Only what is not an answer reaches the library: a refusal or a lost connection.
+            w.within(root, |w| {
+                w.effect(move |w| {
+                    let s = w.get(status);
+                    if heard.replace(false) || s.is_empty() || &*s == "Working…" {
+                        return;
+                    }
+                    w.untrack(|w| w.set(o.status, Some(s)));
+                })
+            });
+            panels.borrow_mut().insert(item, (panel.clone(), answered.clone()));
+            (panel, answered)
+        });
+        let host = host.to_string();
+        let request = match ask {
+            RemoteAsk::Connect => Command::Connect { host, catalogue: false },
+            RemoteAsk::Login { username, password } => Command::Login { host, username, password, catalogue: false },
+            RemoteAsk::Query(query) => Command::Protein { host, query },
+        };
+        panel.call(w, lince_tools_sync::Request::Workspace(request), move |w, v| {
+            answered.set(true);
+            answer(w, v);
+        });
+    });
+    let uid = Rc::new(|w: &World, record: lince_content::bus::RecordId| {
+        let ids = w.ext::<crate::canvas_host::balloon::LocalIds>()?;
+        let book = ids.0.lock().ok()?;
+        book.uid(record).map(|u| Arc::<str>::from(&**u))
+    });
+    w.set_ext(Rc::new(RemoteOrgan { ask, uid }));
+}
+
 /// Carries out the Organ library's outbox at the end of each Content turn: Add places a
 /// composition item with the component's document (CC13 through P-36).
 pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
+    remote_organs(w, organ.clone());
     w.on_turn_end(Rc::new(move |w: &mut World| {
         for op in organ.take_ops() {
             match op {
@@ -595,6 +643,18 @@ pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
                         settings: vec![(Text::from(COMPOSITION_BODY), Value::Text(Text::from(&*body)))],
                     };
                     add(w, vec![n]);
+                }
+                // The selection's document, made on the scene worker, saved as a component or
+                // put in place of one.
+                OrganOp::Save { name, items } => {
+                    let o = organ.clone();
+                    let named = name.clone();
+                    crate::canvas_host::compose::send(w, items, name.to_string(), Box::new(move |w, body| o.composed(w, None, &named, body)));
+                }
+                OrganOp::Replace { record, name, items } => {
+                    let o = organ.clone();
+                    let named = name.clone();
+                    crate::canvas_host::compose::send(w, items, name.to_string(), Box::new(move |w, body| o.composed(w, Some(record), &named, body)));
                 }
             }
         }

@@ -707,6 +707,15 @@ impl Adapter {
                             Some((None, _)) => Err(Arc::from("this package is already in this Organ's library")),
                             None => Err(Arc::from("unknown package: list the catalogue first")),
                         },
+                        // A library component saved as a private package (the old library's
+                        // "Save private Sand / Castle package").
+                        Ok(actions::Mapped::SavePackage { kind, licenses, credits }) => match record.and_then(|r| lock(&self.interner).uid(r).map(|u| u.to_string())) {
+                            Some(record) => {
+                                let request = nucleus::sand_package::Command::Save { record, kind, licenses, credits };
+                                self.act(engine::actions::Action::SandPackage { request }).await
+                            }
+                            None => Err(Arc::from("Select a saved local component first")),
+                        },
                         // One program of the Record's effect (`effects`; F5's editor).
                         Ok(actions::Mapped::SaveEffect(save)) => self.effect_save(record, save).await,
                         // An opening rule, or a window's opening overrides, stored whole (`opening`).

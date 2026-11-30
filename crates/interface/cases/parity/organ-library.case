@@ -46,3 +46,24 @@ settle 2
 click group "Organ"
 settle
 snapshot "07-clicked-centre"
+# 08–09 (by the old source, `custom_castle/library/ui.rs`): a Plain text placed beside the library
+# and selected, saved as a new component: listed, chosen ("Selected: Note"), its name in the field.
+edit on
+camera 700 0
+place "Plain text"
+settle
+click group "Plain text"
+settle
+edit off
+camera 0 0
+wheel group "Organ library" 12
+settle
+click field "Component name"
+type "Note"
+click button "Save selection as new component"
+settle 3
+snapshot "08-saved-selection"
+click button "Select Note"
+settle 2
+snapshot "09-component-chosen"
+edit off

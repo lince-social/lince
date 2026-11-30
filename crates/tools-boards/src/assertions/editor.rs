@@ -248,6 +248,11 @@ pub fn word_at(text: &str, caret: usize) -> Option<(usize, usize, Complete, bool
 
 /// An assertion editor in saved mode under `parent` (embeddable in a Record's card or form).
 pub fn editor(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>) {
+    editor_in(w, parent, def, outbox, 4.0);
+}
+
+/// [`editor`] with `gap` between its rows (the caption, the box, the suggestions, the notice).
+fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>, gap: f32) {
     if !w.store.subs.contains_key(&def.sub) {
         let ids: Vec<FieldId> = ROW_FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
         w.subscribe(def.sub, rows_query(def.record), SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
@@ -262,7 +267,7 @@ pub fn editor(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>
     });
     let saved = Saved { record: def.record, sub, outbox, pending: w.signal(Vec::new()), hidden, rows, undo: RefCell::new(Vec::new()), redo: RefCell::new(Vec::new()) };
     let st = state(w, Src::Saved(saved), def.completion);
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(gap), Visual::NONE);
     kit::label(w, col, 13.0, kit::INK, "Assertions");
     if !def.editable {
         read_only(w, col, &st);
@@ -276,7 +281,9 @@ pub fn editor(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>
 /// the full Record view): its queries are of Content's own range and end with the host's scope.
 pub fn hosted(w: &mut World, parent: NodeIdx, record: RecordId, editable: bool, outbox: Rc<Outbox>) {
     let (sub, completion) = (w.own_sub(), w.own_sub());
-    editor(w, parent, EditorDef { record, sub, completion, editable }, outbox);
+    // In a Record's card or full view the old editor's caption, box, suggestions and notice were
+    // rows of the property's own container, which had no gap: the box right under its caption.
+    editor_in(w, parent, EditorDef { record, sub, completion, editable }, outbox, 0.0);
     w.on_cleanup(move |w| {
         for s in [sub, completion] {
             if w.store.subs.remove(&s).is_some() {

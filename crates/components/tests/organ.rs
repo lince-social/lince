@@ -27,7 +27,8 @@ fn the_organ_lists_inspects_adds_deletes_and_saves() {
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4)]);
     let tools = Tools::install(d.w());
     d.w().add_item(1, "Organ", tools.builder(Kind::Organ(OrganDef { sub: 900 })));
-    d.place(1, [0.0, 0.0], [640.0, 480.0], Lod::Live);
+    // Tall enough for the old library's rows (the packages first, then the components).
+    d.place(1, [0.0, 0.0], [640.0, 1060.0], Lod::Live);
     d.pump();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: 900, query, .. } if &**query == QUERY)), "the Sand query");
     let row = Row { key: 5, record: 77, rev: 1, values: smallvec::smallvec![(1, Value::Text("Day counter".into())), (2, Value::Text(COUNTER.into()))] };

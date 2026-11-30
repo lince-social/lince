@@ -1,7 +1,8 @@
-//! The old text weight on the GPU (`glyph_weight` in `shaders/prim.wgsl`, gated path
-//! `glyph-weight`): with the gate open, glyph coverage is drawn as blending in linear light would
-//! draw it, as the old interface did — light text on a dark box heavier, dark text on a light box
-//! lighter — though everything blends in encoded space. The test plays Content: the same label,
+//! The old text weight on the GPU (`glyph_weight` in `shaders/prim.wgsl`, path `glyph-weight` of
+//! `lince_wire::unvalidated`, validated and on without the gate): glyph coverage is drawn as
+//! blending in linear light would draw it, as the old interface did — light text on a dark box
+//! heavier, dark text on a light box lighter — though everything blends in encoded space. The
+//! test plays Content: the same label,
 //! "Next texture preset" at 14 px, light on a dark item and dark on a light one; the share of the
 //! way from the box to the text that its pixels reach, summed, differs between the two by the
 //! linear-light weight (with plain encoded blending the two sums are equal: the same coverage).
@@ -37,9 +38,8 @@ fn ink(img: &[u8], [x0, y0, x1, y1]: [u32; 4], bg: f32, fg: f32) -> f32 {
 
 #[test]
 fn light_text_on_dark_is_drawn_heavier_than_dark_text_on_light() {
-    // SAFETY: set before anything of the test reads the environment (one test in this binary).
-    unsafe { std::env::set_var(lince_wire::unvalidated::ENV, "1") };
-    assert!(lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT), "the gate opens");
+    // Validated (29 November): on without the gate.
+    assert!(lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT), "glyph-weight runs without the gate");
     let (stage_ends, mut content, _dynamics) = lince_wire::channels().unwrap();
     let outputs = vec![HeadlessOutput { name: "M".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
     // Two items of 400 × 60: the dark one above the origin, the light one below it.

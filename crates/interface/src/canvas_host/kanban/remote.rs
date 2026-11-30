@@ -188,6 +188,78 @@ fn projected_query(raw:&str,cfg:&Json)->Result<Json,String>{
     serde_json::to_value(query).map_err(|e|e.to_string())
 }
 
+/// The source Areas of boards that read another Organ, by item: their board and that Organ (the
+/// edit panel's Protein section of a source Area finds its board here).
+#[derive(Default)]
+struct Sources(RefCell<BTreeMap<ItemId,(Pid,String)>>);
+
+/// The board and Organ of source Area `area`, when its board reads another Organ.
+pub(super) fn source_of(w:&World,area:ItemId)->Option<(Pid,String)>{
+    w.ext::<Sources>()?.0.borrow().get(&area).cloned()
+}
+
+/// The old Protein login (`protein_area/login.rs` at `51684cbe`, in the Area panel): in its own
+/// box (the panel colour, a 1 px accent border, padded 12, rows 8 apart, at most 400 wide) the
+/// state as a 20 px heading, "Organ: …", the connection's status, Username and Password with
+/// "Log in" and its note while the Organ asks for a login, and "Connect again". One login unlocks
+/// every board and Area reading that Organ: their feeds follow again.
+pub(super) fn login_form(w:&mut World,parent:NodeIdx,board:Pid,host:&str,name:&str){
+    let Some(state)=w.ext::<Boards>().and_then(|all|all.0.borrow().iter().find(|((_,pid,h),_)|*pid==board&&h==host).and_then(|(_,s)|s.upgrade()))else{return};
+    let item=w.rows.item[parent as usize];
+    let panel=Panel::new(w,item,ui::Page::Workspace);
+    let frame=w.node(parent,lince_content::rows::NodeKind::Box,LayoutStyle{max:[400.,f32::INFINITY],..LayoutStyle::column().w(Sizing::Fill(1.)).pad(12.).gap(8.)},lince_content::style::Visual{fill:look::SURFACE,border:1.,border_colour:look::ACCENT,..lince_content::style::Visual::NONE});
+    // Locked (asks for a login), signed in or not asked yet.
+    let locked=w.signal(None::<bool>);
+    let rows=state.rows;
+    w.bound_label(frame,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(20.,look::INK),move|w|Arc::from(match (w.get(locked),w.get(rows).is_some()){
+        (_,true)=>"Connected to Organ",(Some(true),_)=>"Protein locked · log in",(Some(false),_)=>"Loading remote Records…",(None,_)=>"Connecting to Organ",
+    }));
+    look::label(w,frame,14.,look::INK,&format!("Organ: {name}"));
+    let status=panel.status;
+    w.bound_label(frame,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(14.,look::INK),move|w|w.get(status));
+    let refresh=state.refresh;
+    let connect={let p=panel.clone();let host=host.to_owned();move|w:&mut World|{
+        if p.pending.get().is_some(){return;}
+        let next=w.peek(refresh).flatten().unwrap_or(0).wrapping_add(1);w.set(refresh,None);
+        p.call(w,ui::Request::Workspace(Command::Connect{host:host.clone(),catalogue:false}),move|w,response|{
+            let login=response["login_required"]==true;w.set(locked,Some(login));
+            if !login{w.set(refresh,Some(next));}
+        });
+    }};
+    let fields=w.node(frame,lince_content::rows::NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).gap(6.),lince_content::style::Visual::NONE);
+    let holder=fields;
+    let organ=host.to_owned();
+    w.effect(move|w|{
+        if w.get(locked)!=Some(true){return;}
+        let (panel,host)=(panel.clone(),organ.clone());
+        w.untrack(|w|{
+            let user=ui::field(w,holder,"Username","",256);
+            let password=ui::secret(w,holder,"Password");
+            let p=panel.clone();
+            login_button(w,holder,"Log in",move|w|{
+                if p.pending.get().is_some(){return;}
+                let credential=ui::value(w,password);w.set_field_text(password,"");
+                let next=w.peek(refresh).flatten().unwrap_or(0).wrapping_add(1);
+                p.call(w,ui::Request::Workspace(Command::Login{host:host.clone(),username:ui::value(w,user),password:credential,catalogue:false}),move|w,_|{
+                    w.set(locked,Some(false));w.set(refresh,Some(next));
+                });
+            });
+            look::paragraph(w,holder,14.,look::INK,"One login unlocks all Areas using this Organ. Passwords are not saved.");
+        });
+    });
+    let again=connect.clone();
+    login_button(w,frame,"Connect again",move|w|again(w));
+    // Asked once as the form opens: whether the Organ wants a login.
+    connect(w);
+}
+
+/// The old login form's button: the panel colour, a 1 px accent border, padded 8, a 16 px label.
+fn login_button(w:&mut World,parent:NodeIdx,label:&str,f:impl Fn(&mut World)+'static){
+    let b=w.node(parent,lince_content::rows::NodeKind::Box,LayoutStyle::row().pad(8.),lince_content::style::Visual{fill:look::SURFACE,border:1.,border_colour:look::ACCENT,..lince_content::style::Visual::NONE});
+    look::label(w,b,16.,look::INK,label);
+    look::make_button(w,b,Some(label.into()),f);
+}
+
 pub(super) fn declare(w:&mut World,item:ItemId,n:&NewItem,host:String)->bool{
     let state=shared(w,item,n.placement.pid,&host);let scope=w.kept_scope(item);
     let raw=text_setting(n,QUERY).map(Arc::from).unwrap_or_else(crate::tool_settings::kanban_query);
@@ -211,6 +283,14 @@ pub(super) fn declare(w:&mut World,item:ItemId,n:&NewItem,host:String)->bool{
         let rows=state.rows;w.on_cleanup(move|w|w.set(rows,None));
         (q,panel)
     });
+    crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))]));
+    // A store board's item is its first column's header Sand whatever the board reads, as the
+    // old owner Sand was; its Organ's login is in its source Area's Protein section.
+    if n.settings.iter().any(|(k,v)|k.as_ref()==HEADER_ITEMS&&*v==Value::Bool(true)){
+        let live=super::live::shared(w,n.placement.pid);
+        w.add_item(item,&n.placement.summary.title,super::headers::builder(live,true));
+        return true;
+    }
     w.add_item(item,&n.placement.summary.title,Rc::new(move|w,_,root|{
         ui::title(w,root,"Kanban");ui::remote::connection(w,root,&panel,&host,state.refresh);
         let current=w.peek(q).unwrap_or_default();
@@ -222,7 +302,6 @@ pub(super) fn declare(w:&mut World,item:ItemId,n:&NewItem,host:String)->bool{
         });
         cards(w,root,&panel,&state,&host,None);
     }));
-    crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))]));
     true
 }
 
@@ -234,6 +313,9 @@ pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&R
     let scope=w.kept_scope(item);let panel=w.within(scope,|w|{
         let panel=Panel::new(w,item,ui::Page::Workspace);
         if slot==0{
+            let sources=w.ext::<Sources>().unwrap_or_else(||{let s=Rc::new(Sources::default());w.set_ext(s.clone());s});
+            sources.0.borrow_mut().insert(item,(owner,host.clone()));
+            w.on_cleanup(move|_|{sources.0.borrow_mut().remove(&item);});
             let enabled=cfg["protein"]["enabled"]!=false;let flag=state.enabled;
             w.effect(move|w|{let active=w.with(spec,|s|s.enabled);w.set(flag,active&&enabled);});
             w.on_cleanup(move|w|w.set(flag,false));

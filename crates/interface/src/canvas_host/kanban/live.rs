@@ -60,15 +60,19 @@ pub(super) struct Live{
     master:RefCell<Members>,
     /// The board's Protein, as its item saves it (the source Area's Protein of the old board).
     query:RefCell<Option<Signal<Arc<str>>>>,
+    /// The board's item's persistent id.
+    pid:Pid,
 }
 #[derive(Default)]
 struct Boards(RefCell<BTreeMap<Pid,Weak<Live>>>);
 fn live(w:&mut World,owner:Pid)->Rc<Live>{
     let boards=w.ext::<Boards>().unwrap_or_else(||{let all=Rc::new(Boards::default());w.set_ext(all.clone());all});
     if let Some(shared)=boards.0.borrow().get(&owner).and_then(Weak::upgrade){return shared;}
-    let root=w.rt.root();let state=w.within(root,|w|Rc::new(Live{feed:w.signal(None),members:w.signal(Members::default()),master:RefCell::default(),query:RefCell::new(None)}));
+    let root=w.rt.root();let state=w.within(root,|w|Rc::new(Live{feed:w.signal(None),members:w.signal(Members::default()),master:RefCell::default(),query:RefCell::new(None),pid:owner}));
     boards.0.borrow_mut().retain(|_,old|old.strong_count()!=0);boards.0.borrow_mut().insert(owner,Rc::downgrade(&state));state
 }
+/// The shared state of board `owner` (its header Sands read it).
+pub(super) fn shared(w:&mut World,owner:Pid)->Rc<Live>{live(w,owner)}
 /// Changes the board's membership with `f` and publishes it whole.
 fn edit_members(w:&mut World,live:&Live,f:impl FnOnce(&mut Members)){
     let now={let mut m=live.master.borrow_mut();f(&mut m);m.clone()};
@@ -156,6 +160,7 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
     // The board's item is its first column's header when the others are items of their own, as
     // the old board's owner Sand was; otherwise the strip of all seven.
     w.add_item(item,&n.placement.summary.title,super::headers::builder(shared.clone(),saved(n,HEADER_ITEMS)==Some(&Value::Bool(true))));
+    if saved(n,HEADER_ITEMS)==Some(&Value::Bool(true)){w.within(scope,|w|follow_columns(w,&shared,n.placement.pid));}
     let spawn=shared.clone();
     crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|{
         let mut out=vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))];
@@ -168,6 +173,31 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
         out
     }));
     true
+}
+
+/// The old board laid its columns side by side, its headers centred over them and its source Area
+/// around them, whenever a column changed: once a column's size has changed (a resize from either
+/// edge, a size typed in the Layout panel) and stayed so for a moment, the scene worker lays board
+/// `board` out again as one undo step.
+fn follow_columns(w:&mut World,shared:&Rc<Live>,board:Pid){
+    const SETTLE_NS:u64=400_000_000;
+    let members=shared.members;
+    let columns=w.memo(move|w|w.with(members,|m|(1..8).filter_map(|slot|m.placements.get(&slot).copied()).collect::<Vec<_>>()));
+    let mut last:Option<Vec<[f32;2]>>=None;
+    let pending:Rc<std::cell::Cell<Option<lince_content::world::TimerId>>>=Rc::default();
+    w.effect(move|w|{
+        let sizes:Vec<[f32;2]>=w.read(columns).into_iter().map(|i|w.item_size(i)).collect();
+        if sizes.len()<7||sizes.iter().any(|s|s[0]<=0.||s[1]<=0.){return;}
+        let changed=last.as_ref().is_some_and(|l|*l!=sizes);
+        last=Some(sizes);
+        if !changed{return;}
+        let pending=pending.clone();
+        w.untrack(move|w|{
+            if let Some(t)=pending.take(){w.cancel_timer(t);}
+            let p=pending.clone();
+            pending.set(Some(w.after(SETTLE_NS,move|w|{p.set(None);super::arrange::send(w,board,super::arrange::Op::Arrange,None);})));
+        });
+    });
 }
 
 /// The board's own spawn placement, saved with its item: "Source", "MatchingAreas" or
@@ -316,6 +346,13 @@ fn find_board(w:&World,pick:impl Fn(&World,&Live)->bool)->Option<Rc<Live>>{
 /// "○"; none chosen is all of them), its status, and "Data" with the data source. False when
 /// `area` is not a board's source Area.
 pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,area:ItemId)->bool{
+    // A board reading another Organ: its Protein is read there; "Data" chooses the source.
+    if let Some((board,organ))=super::remote::source_of(w,area){
+        let col=look::column(w,parent,look::CASTLE_GAP);
+        look::label(w,col,18.,look::INK,"Protein");
+        data_source(w,col,board,Some(organ));
+        return true;
+    }
     let Some(board)=find_board(w,|w,b|w.peek(b.members).is_some_and(|m|m.placements.get(&0)==Some(&area)))else{return false};
     let col=look::column(w,parent,look::CASTLE_GAP);
     look::label(w,col,18.,look::INK,"Protein");
@@ -326,6 +363,7 @@ pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,ar
         w.emit(root,name,Rc::new(host));
     });
     spawn_controls(w,col,&board);
+    let pid=board.pid;
     let status=w.bound_label(col,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(14.,look::INK),move|w|{
         let running=w.get(board.members).source;
         let Some((host,sub))=w.get(board.feed)else{return Arc::from("Stopped")};
@@ -338,11 +376,56 @@ pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,ar
         }
     });
     w.semantics(status,lince_content::rows::Semantics{role:lince_content::rows::Role::Label,name:Some("Protein status".into()),..Default::default()});
-    look::label(w,col,14.,look::INK,"Data");
-    // A board reads this Cell's Records; one that reads another Organ's is authored so on the
-    // Canvas (its eight Areas are declared for that Organ), not switched here.
-    look::paragraph(w,col,14.,look::INK,lince_components::protein::panel::SOURCE_NOTE);
+    data_source(w,col,pid,None);
     true
+}
+
+/// The old Area panel's "Data" (`protein_area/ui.rs` at `51684cbe`): the "Data source" choice,
+/// Local or Organ; with an Organ, its captioned UID, the Organ contacts (each a choice, its UID as
+/// its tip) and, once one is chosen, its login. A choice declares the board's Areas again for
+/// that source (`arrange::Op::Source`); what fails shows under it.
+fn data_source(w:&mut World,col:lince_content::rows::NodeIdx,board:Pid,organ:Option<String>){
+    const CONTACTS:&str=r#"{"source":"record","where":[{"kind_eq":"organ"}],"fields":["head"],"order":[{"asc":"head"}],"limit":32}"#;
+    look::label(w,col,14.,look::INK,"Data");
+    let status=w.signal(Arc::<str>::from(""));
+    let remote=organ.is_some();
+    let choice=lince_controls::dropdown::dropdown(w,col,lince_controls::dropdown::DropdownDef{name:"Data source",placeholder:""},
+        |_|vec![Arc::from("Local"),Arc::from("Organ")],move|_|Some(usize::from(remote)),
+        move|w,i|if (i==1)!=remote{super::arrange::send(w,board,super::arrange::Op::Source((i==1).then(String::new)),Some(status));});
+    look::tip(w,choice,"Read local data or live data from another Organ using its login and permissions",false);
+    if let Some(organ)=organ{
+        let field=look::field(w,col,"Organ",&organ,128);
+        w.rows.handlers.entry(field).or_default().tooltip=Some(Arc::from("Known Organ UID"));
+        look::on_submit(w,field,move|w|{
+            let uid=look::field_text(w,field);
+            super::arrange::send(w,board,super::arrange::Op::Source(Some(uid)),Some(status));
+        });
+        // The Organ contacts: this Cell's Records of kind Organ.
+        let item=w.rows.item[col as usize];
+        let sub=w.own_sub();
+        let head=w.schema.id("head");
+        w.open_query(item,sub,Arc::from(CONTACTS),lince_content::bus::SubDemand{live:true,window:0..32,fields:head.into_iter().collect::<Vec<_>>().into(),keys_only:false});
+        w.on_cleanup(move|w|w.unsubscribe(sub));
+        let list=look::column(w,col,look::CASTLE_GAP);
+        let ids=w.ext::<super::super::balloon::LocalIds>();
+        w.effect(move|w|{
+            let keys=w.sub_keys(sub);
+            for key in keys{
+                let Some(record)=w.sub_record(sub,key)else{continue};
+                let Some(uid)=ids.as_ref().and_then(|ids|ids.0.lock().ok()?.uid(record).cloned())else{continue};
+                let title=head.map(|f|w.store.peek(record,f).display()).filter(|t|!t.trim().is_empty()).unwrap_or_else(||Arc::from(&*uid));
+                let pick=uid.to_string();
+                let b=look::text_button(w,list,&title,move|w|super::arrange::send(w,board,super::arrange::Op::Source(Some(pick.clone())),Some(status)));
+                look::tip(w,b,&uid,false);
+            }
+        });
+        if !organ.is_empty(){super::remote::login_form(w,col,board,&organ,&organ);}
+    }
+    let shown=w.memo(move|w|!w.get(status).is_empty());
+    w.effect(move|w|{
+        if !w.read(shown){return;}
+        w.untrack(|w|{look::status(w,col,"Data source status",move|w|w.get(status));});
+    });
 }
 
 /// The spawn placement of `board` and its destination Areas, built again when they change.

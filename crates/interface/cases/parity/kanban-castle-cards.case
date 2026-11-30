@@ -28,6 +28,14 @@ camera 0 0 zoom 0.4
 settle 5
 snapshot "10-fixture-zoomed-out"
 tree
+# 14: the WIP column's engine out of edit mode: edit mode opens on the Areas tab, the column chosen.
+camera 0 0 zoom 1
+click button "Configure the WIP column and all its behaviors"
+settle
+snapshot "14-engine-areas-tab"
+edit off
+camera 0 0 zoom 0.4
+settle
 edit on
 settle
 snapshot "11-cards-edit-mode"

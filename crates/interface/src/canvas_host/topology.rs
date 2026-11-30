@@ -8,9 +8,9 @@ use nucleus::terrain::{Preset,TopologyEffect};
 use std::rc::Rc;
 
 pub(crate) const ENTRY:crate::store::Entry=crate::store::Entry{kind:"spaces.topology",name:"Topology",description:"Rooms, object materials, lights, imports and the terrain of this workspace.",size:[720.,760.],group:lince_tools_workspace::model::StoreGroup::Castles};
-pub(crate) enum Job{Edit(Request),Physical(super::physical::Request),Planar(super::kanban::gesture::Request),Item(super::item::Request)}
+pub(crate) enum Job{Edit(Request),Physical(super::physical::Request),Planar(super::kanban::gesture::Request),Item(super::item::Request),Kanban(super::kanban::arrange::Request)}
 struct Service(tokio::sync::mpsc::Sender<Job>);
-pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::kanban::gesture::install(w,tx.clone());super::physical::install(w,tx.clone());super::item::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));w.set_ext(Rc::new(lince_tool_hosts::FloorEditor(Rc::new(floor_editor))));}
+pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::kanban::gesture::install(w,tx.clone());super::physical::install(w,tx.clone());super::item::install(w,tx.clone());super::kanban::arrange::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));w.set_ext(Rc::new(lince_tool_hosts::FloorEditor(Rc::new(floor_editor))));}
 
 /// The toolbar's "Edit floor topology" for Stage workspace `ws`: its Topology Castle, whose Floor
 /// editor it holds, shown and given the keyboard, or placed at the view's centre when the

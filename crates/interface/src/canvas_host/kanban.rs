@@ -9,6 +9,7 @@ mod region;
 mod live;
 mod headers;
 pub(super) mod gesture;
+pub(super) mod arrange;
 mod remote;
 pub(crate) use remote::boundary as remote_boundary;
 pub(super) use remote::remote_query;

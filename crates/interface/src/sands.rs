@@ -245,7 +245,7 @@ pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: 
                     Ok(bytes) => {
                         let kind = extension.clone();
                         w.job(move || store_model(&assets, &bytes, &kind), move |w, stored| match stored {
-                            Ok(asset) => add_model(w, &asset, &extension, &name, at),
+                            Ok(asset) => add_model(w, &asset, &extension, &name, at, true),
                             Err(why) => w.notices.push(Arc::from(why)),
                         });
                     }
@@ -288,9 +288,21 @@ fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Resul
     }
 }
 
+/// A GLB model the program carries (the Showoff's sculpture): written into the asset folder on a
+/// worker, then placed at `at` of the canvas's world as a dropped one is, without a word.
+pub(crate) fn place_model_bytes(w: &mut World, bytes: &'static [u8], name: &'static str, at: [f64; 2]) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let assets = i.assets.clone();
+    w.job(move || store_model(&assets, bytes, "glb"), move |w, stored| match stored {
+        Ok(asset) => add_model(w, &asset, "glb", name, Some(at), false),
+        Err(why) => w.notices.push(Arc::from(why)),
+    });
+}
+
 /// Adds the model of asset `asset` at `at` of the canvas's world (the centre of the view without
-/// one), as one user action: the placement and its 3D record in one batch.
-fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option<[f64; 2]>) {
+/// one), as one user action: the placement and its 3D record in one batch. `say`: a flat
+/// workspace says where it shows.
+fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option<[f64; 2]>, say: bool) {
     let Some(p) = w.ext::<crate::store::Placing>() else { return };
     let Some(adder) = p.adder.clone() else { return };
     let source = Text::from(asset);
@@ -308,7 +320,7 @@ fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option
     });
     // In a flat workspace the model is its card until the workspace is turned to 3D.
     let spatial = w.peek(p.workspace.model().spatial).is_some_and(|shown| shown.get(&p.canvas.get()).copied().unwrap_or(false));
-    if sent && !spatial {
+    if sent && !spatial && say {
         w.notices.push(Arc::from("The 3D model is placed. It shows when this workspace is in 3D."));
     }
 }

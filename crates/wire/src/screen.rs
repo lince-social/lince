@@ -98,6 +98,10 @@ pub enum CameraOp {
     /// the slots nearest the centre first, in the order the elements were made, the arrangement
     /// centred (CC19–CC21). The camera does not move; the moves are one undo step.
     BringHere,
+    /// The camera centred on the world rectangle `rect` (x, y, width, height, units), zoomed so
+    /// that it fits the view less `margin` logical px on each side, at most `max_zoom` (a new
+    /// workspace opened onto what it holds: the Showoff).
+    Frame { rect: [f64; 4], margin: f64, max_zoom: f64 },
 }
 
 /// Default stacking values (`05m` §10): an element of a higher layer is drawn above and hit

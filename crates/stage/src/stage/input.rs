@@ -2991,10 +2991,17 @@ impl<H: Host> Stage<H> {
             CameraOp::ZoomTo(z) => self.user_camera(view, cam.centre, zoom(z)),
             CameraOp::ResetZoom => self.user_camera(view, cam.centre, 1.0),
             CameraOp::BringHere => self.bring_here(view),
+            CameraOp::Frame { rect, margin, max_zoom } => {
+                let v = &self.shell.views[view as usize];
+                let px = f64::from(v.px_per_logical.max(0.01));
+                let size = [f64::from(v.target.x1 - v.target.x0) / px, f64::from(v.target.y1 - v.target.y0) / px];
+                let fit = ((size[0] - 2.0 * margin) / rect[2]).min((size[1] - 2.0 * margin) / rect[3]).min(max_zoom);
+                self.user_camera(view, [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5], zoom(fit));
+            }
         }
         // At rest at once: a centre the zoom does not move is quantised (text on the exact atlas).
         let v = &mut self.shell.views[view as usize];
-        v.set_centre(v.camera.centre, now_ns(), !matches!(op, CameraOp::Zoom(_) | CameraOp::ZoomTo(_) | CameraOp::ResetZoom));
+        v.set_centre(v.camera.centre, now_ns(), !matches!(op, CameraOp::Zoom(_) | CameraOp::ZoomTo(_) | CameraOp::ResetZoom | CameraOp::Frame { .. }));
     }
 
     /// Every element of the view's canvas workspace — not an owner's card, nothing without a

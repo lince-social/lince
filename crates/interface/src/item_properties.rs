@@ -8,11 +8,14 @@
 //! with the page. A uid is interned when it is attached (`adapter::rows::Interner`), so the
 //! adapter can name the Record; a uid that names no Record shows it unavailable.
 //!
-//! **Not kept across a restart yet:** the attachments live for the run. Saving them needs a
-//! setting per placement (`record-properties.uid`) for elements and the window profile Record
-//! for windows (`crates/interface/HANDOFF.md`).
+//! **An element's attachment is kept** as its placement's setting [`KEY`] (the old Sands kept
+//! their Record properties with them): restored when the element is declared ([`declared`]),
+//! saved as it changes, and named to the Stage as the element's Record, so the Areas the user
+//! draws move it when their filter allows that Record (R44, stage DS-130), as the old Areas'
+//! matching rules moved a Sand by its properties. A program window's attachment lives for the
+//! run (it needs the window profile Record, `crates/interface/HANDOFF.md`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,10 +24,11 @@ use lince_content::bus::{FieldId, SubDemand, SubId};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::vocab::Placed;
+use lince_content::vocab::{ItemId, Placed};
 use lince_content::world::World;
 use lince_controls::look::{self, INK, MUTED, SMALL};
-use lince_scene::{Content, Text, Value};
+use lince_scene::{Content, Pid, SceneOp, Text, Value};
+use lince_tools_workspace::item::properties::MAX_UID;
 use lince_tools_records::queries::RecordQuery;
 
 use crate::adapter::rows::Interner;
@@ -47,13 +51,48 @@ pub const NOT_A_UID: &str = "A Record UID has no spaces.";
 pub const LOADING: &str = "Loading the Record…";
 pub const MISSING: &str = "Record unavailable: no Record has this UID, or you may not see it.";
 
+/// A placement's setting that holds the uid of the Record attached to its element.
+pub const KEY: &str = "record-properties.uid";
+
 /// What is attached: the Record's id in this run and its uid.
 type Attached = HashMap<Placed, (u64, Arc<str>)>;
+
+/// The attachments and each declared element's placement, a World extension.
+struct Kept {
+    attached: Signal<Attached>,
+    uids: Arc<Mutex<Interner>>,
+    pids: RefCell<HashMap<ItemId, Pid>>,
+}
+
+/// An attachment of `target` changed to `uid` (`None`: detached): an element's is saved with its
+/// placement and named to the Stage as its Record.
+fn attached_changed(w: &mut World, target: Placed, record: Option<(u64, &str)>) {
+    let Placed::Item(item) = target else { return };
+    w.item_record(item, record.map(|(id, _)| id));
+    let pid = w.ext::<Kept>().and_then(|k| k.pids.borrow().get(&item).copied());
+    if let (Some(pid), Some(adder)) = (pid, w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone())) {
+        adder.record(vec![SceneOp::Setting { pid, key: Text::from(KEY), value: record.map(|(_, uid)| Value::Text(Text::from(uid))) }]);
+    }
+}
+
+/// An element was declared: the Record its placement keeps attached comes back with it.
+pub fn declared(w: &mut World, item: ItemId, pid: Pid, settings: &[(Text, Value)]) {
+    let Some(kept) = w.ext::<Kept>() else { return };
+    kept.pids.borrow_mut().insert(item, pid);
+    let uid = settings.iter().find(|(k, _)| &**k == KEY).and_then(|(_, v)| if let Value::Text(t) = v { Some(t.trim()) } else { None });
+    let Some(uid) = uid.filter(|u| !u.is_empty() && u.len() <= MAX_UID && !u.chars().any(char::is_whitespace)) else { return };
+    let id = kept.uids.lock().unwrap_or_else(PoisonError::into_inner).id(uid);
+    let mut all = w.peek(kept.attached).unwrap_or_default();
+    all.insert(Placed::Item(item), (id, Arc::from(uid)));
+    w.set(kept.attached, all);
+    w.item_record(item, Some(id));
+}
 
 /// Installs the attachments and the page's part in Content; `uids` is the adapter's map.
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
     let root = w.rt.root();
     let attached: Signal<Attached> = w.within(root, |w| w.signal(Attached::new()));
+    w.set_ext(Rc::new(Kept { attached, uids: uids.clone(), pids: RefCell::new(HashMap::new()) }));
     // One subscription serves the page: opened again with another Record's query when the
     // attachment or the subject changes.
     let sub: Rc<Cell<Option<SubId>>> = Rc::new(Cell::new(None));
@@ -69,12 +108,14 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
             let mut all = w.peek(attached).unwrap_or_default();
             all.insert(target, (id, Arc::from(uid)));
             w.set(attached, all);
+            attached_changed(w, target, Some((id, uid)));
             Ok(())
         }),
         detach: Rc::new(move |w: &mut World, target: Placed| {
             let mut all = w.peek(attached).unwrap_or_default();
             if all.remove(&target).is_some() {
                 w.set(attached, all);
+                attached_changed(w, target, None);
             }
         }),
         open: Rc::new(move |w: &mut World, target: Placed| {

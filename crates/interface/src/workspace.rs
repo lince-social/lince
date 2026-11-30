@@ -579,6 +579,16 @@ pub fn create(w: &mut World, name: &str, then: Created) -> Option<Pid> {
     Some(pid)
 }
 
+/// Saved workspace `pid`'s physics turned on or off, as its settings' "Physics" toggle does (the
+/// Showoff turns its own on, as the old workspaces ran). Without workspace settings files the
+/// Stage's default (on) holds.
+pub fn set_physics(w: &mut World, pid: Pid, on: bool) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    if sh.feed.borrow().config_files.is_some() {
+        config::request(w, &sh, pid, config::Change::Physics(on));
+    }
+}
+
 /// Saved workspace `pid` trashed for good (a lesson's discarded practice workspace, P-50): saved,
 /// out of the Stage's order and the panel's lists at once, purged at the next start.
 pub fn discard(w: &mut World, pid: Pid) {

@@ -1,0 +1,120 @@
+# Parity capture (.agents/parity-plan.md): the showoff workspace (.agents/parity/old/showoff/),
+# opened from the Laboratory's "Showoff workspace" as the old one was, then its physics frames
+# at the old capture's 45 % view (camera 0 80) and the four themes.
+# Run: .agents/parity/capture-new.sh showoff     -> .agents/parity/new/showoff/<state>.png
+case showoff
+tags parity
+output 1920x1080
+timeout 20
+continue
+
+# The Laboratory from the store, then its "Showoff workspace".
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+settle 2
+click field "Filter Sand store"
+wait for field "Filter Sand store" focused
+type "Laboratory"
+settle
+click button "Laboratory"
+wait for button "Showoff workspace"
+edit off
+click button "Showoff workspace"
+wait for group "Physics 1"
+sleep 1
+snapshot "01-opened"
+sleep 8
+settle 4
+snapshot "02-after-10s"
+
+# The old capture's view: 45 %, centred at (0, 80).
+camera 0 80 zoom 0.45
+settle 4
+snapshot "03-overview-45-percent"
+# At rest: the frames drawn in these 3 s are the report's measure of the cost at rest.
+sleep 3
+
+# Outside edit mode a press and drag on a pebble goes to its content: it does not move.
+drag group "Physics 2" to 32 -100
+settle
+snapshot "04-normal-drag-does-not-move"
+
+# Edit mode: Physics 1 dragged far outside the circle stays where it is dropped.
+edit on
+settle
+snapshot "08-edit-mode-overview"
+drag group "Physics 1" to 20 -165 to 375 -373
+sleep 0.4
+snapshot "05-edit-drag-out-b1"
+sleep 0.4
+snapshot "05-edit-drag-out-b2"
+sleep 3
+snapshot "05-edit-drag-out-c-settled"
+
+# Dropped just inside the circle's lower left edge, under Physics 3: it drifts in and nudges
+# the others (the old 0.65 s … 3.5 s frames, then +4 s and +20 s).
+drag group "Physics 1" to -343 504
+snapshot "09-drop-inside-area-edge-b1"
+sleep 0.1
+snapshot "09-drop-inside-area-edge-b2"
+sleep 0.1
+snapshot "09-drop-inside-area-edge-b3"
+sleep 0.1
+snapshot "09-drop-inside-area-edge-b4"
+sleep 0.1
+snapshot "09-drop-inside-area-edge-b5"
+sleep 0.1
+snapshot "09-drop-inside-area-edge-b6"
+sleep 3
+snapshot "09-drop-inside-area-edge-c-settled"
+sleep 12
+snapshot "09-drop-inside-area-edge-d-after-20s"
+
+# A press on the selected pebble drags it (the old panned the canvas: review).
+click group "Physics 2"
+drag group "Physics 2" to 32 -60
+snapshot "07-press-on-selected-pebble-b1"
+sleep 3
+snapshot "07-press-on-selected-pebble-c-settled"
+click button "Done editing"
+
+# The themes, switched on the Customization page as the owner does.
+key Escape
+camera 0 80 zoom 0.45
+settle 3
+snapshot "theme-lince-dark"
+edit on
+wait for group "Edit panel"
+click button "Customization"
+settle
+click button "Workspace, canvas and interface"
+wait for combo "Theme"
+settle
+snapshot "10-customization-panel"
+choose combo "Theme" "Lince Light"
+settle
+snapshot "13-customization-in-lince-light"
+click button "Done editing"
+settle
+snapshot "theme-lince-light"
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for combo "Theme"
+choose combo "Theme" "Comfy Pink"
+settle
+snapshot "14-customization-panel-comfy-pink"
+click button "Done editing"
+settle
+snapshot "theme-comfy-pink"
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for combo "Theme"
+choose combo "Theme" "Moss"
+settle
+snapshot "15-customization-panel-moss"
+click button "Done editing"
+settle
+snapshot "theme-moss"

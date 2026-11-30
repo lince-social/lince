@@ -13,7 +13,7 @@ fn fingerprint(key: &str) -> String {
     key.chars().take(8).collect::<String>().to_uppercase()
 }
 
-fn open_record(p: &Rc<Panel>, w: &mut W, uid: &str) {
+pub(super) fn open_record(p: &Rc<Panel>, w: &mut W, uid: &str) {
     let scope = w.items.get(&p.item).and_then(|i| i.scope).unwrap_or_else(|| w.rt.root());
     let name = w.rt.event_name(OPEN_RECORD_UID);
     w.emit(scope, name, Rc::new(Arc::<str>::from(uid)));
@@ -123,7 +123,7 @@ pub(super) fn organs(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>, 
 
 /// The old `qr::code`: the code (wrapping), the copy's answer, "Copy code", the QR black on white
 /// at its own size up to 400 px.
-fn qr_code(w: &mut W, parent: Node, code: &str) {
+pub(super) fn qr_code(w: &mut W, parent: Node, code: &str) {
     // The code on lines broken after its "|" separators, where the old label broke it.
     let mut shown = String::with_capacity(code.len() + 4);
     let mut chars = code.chars().peekable();

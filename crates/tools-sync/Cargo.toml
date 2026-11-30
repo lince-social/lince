@@ -18,6 +18,9 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # The old Organ Castle's dates (pickup windows) in RFC 3339.
 chrono.workspace = true
+# A fetched public profile image: its bytes and their hash, checked as the old Castle did.
+base64.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

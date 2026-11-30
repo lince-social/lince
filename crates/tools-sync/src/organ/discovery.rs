@@ -1,83 +1,24 @@
 //! The old Organ Castle's Discovery and Public profile pages (`organ_castle/social.rs`: `populate`,
-//! `compose`, `profile`): the old forms, each answering under its button. An answer shows, as the
-//! old ones did, a saved draft or the saved posts as their own announcement forms and the public
-//! profile as its form; the actions an answer offers (its retained document, cursor or message)
-//! open their review form under it.
-use super::forms::{F, Kind, Then, boolean, form_then, line};
+//! `compose`, `profile`): the old forms, each answering under its button with the answer's own
+//! view (`answers`, the old `social::result`).
+use super::answers::{action, choices, field, form, gated};
+use super::forms::{F, Kind, boolean, line};
 use super::*;
 
-fn action(command: Value) -> Value {
-    json!({"action":"social","request":command})
-}
-
-fn choices(values: &[&'static str]) -> Kind {
-    Kind::Choice(values.iter().map(|s| (*s, json!(s))).collect())
-}
-
-fn field(path: &'static str, caption: &str, kind: Kind, value: Value) -> F {
-    F(path, caption.into(), kind, value)
-}
-
-/// What an answer shows under it (the old `social::result` for drafts, posts and the profile),
-/// then the reviewed actions it offers.
-fn then(p: &Rc<Panel>, snap: Signal<Value>) -> Then {
-    let p = p.clone();
-    Rc::new(move |w, out, v| {
-        social::locations(&p, w, out, v);
-        super::public_routes(w, out, v, 0);
-        if v.get("source").is_some() && v.get("draft").is_some() {
-            line(w, out, v["status"].as_str().unwrap_or("Review the source fields"));
-            let mut draft = v["draft"].clone();
-            draft["source"] = v["source"].clone();
-            compose(&p, w, out, snap, None, &draft);
-        } else if let Some(posts) = v["posts"].as_array() {
-            for post in posts {
-                line(w, out, post["draft"]["title"].as_str().unwrap_or("Announcement"));
-                let mut draft = post["draft"].clone();
-                draft["source"] = post["source"].clone();
-                compose(&p, w, out, snap, post["record"].as_str(), &draft);
-                if let Some(error) = post["source_error"].as_str() {
-                    line(w, out, error);
-                }
-            }
-            if !v["profile"].is_null() {
-                profile(&p, w, out, snap, &v["profile"]);
-            }
-            if posts.is_empty() {
-                line(w, out, "No saved announcements yet. Compose one above.");
-            }
-        } else if let Some(draft) = v.get("profile_draft") {
-            line(w, out, v["status"].as_str().unwrap_or("Profile draft saved"));
-            profile(&p, w, out, snap, &json!({"editor":{"fields":draft["fields"],"can_edit":true},"destinations":draft["destinations"]}));
-        }
-        let catalog = w.peek(snap).unwrap_or_default();
-        let chosen = w.signal(Value::Null);
-        social::followups(w, out, v, &catalog, chosen);
-        super::reviewed(&p, w, out, snap, chosen);
-    })
-}
-
-/// A form of this page: the old `form`, its answer shown as above.
-#[expect(clippy::too_many_arguments, reason = "the old form's arguments")]
-fn form(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value>, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>) {
-    form_then(p, w, parent, caption, payload, fields, confirm, Some(then(p, snap)));
-}
-
 /// The Discovery page (the old `social::populate`).
-pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
+pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
     line(w, root, "Publish small Needs and Contributions, anonymously or with your Organ profile. Public copies may remain after withdrawal.");
     line(w, root, "A signature proves control of a posting key; it does not verify a person's name, skills or claims. Anonymous posts still expose their text and network activity to selected services.");
-    form(p, w, root, snap, "Refresh My posts and services", action(json!({"command":"overview"})), vec![], None);
-    form(p, w, root, snap, "Requests and private conversations", action(json!({"command":"requests"})), vec![], None);
-    compose(p, w, root, snap, None, &json!({}));
-    form(p, w, root, snap, "Inspect a social server", action(json!({"command":"inspect-service","endpoint":""})), vec![field("/request/endpoint", "Pinned server endpoint ID", Kind::Text, json!(""))], None);
-    form(p, w, root, snap, "Reset this device's live private messaging keys", action(json!({"command":"reset-private-sessions"})), vec![], Some("Reset live private keys on this Cell? History and owner authority remain, but old encrypted queues are held and fresh messaging keys need owner authorization."));
-    form(p, w, root, snap, "Prepare from a Need, Contribution or Transport", action(json!({"command":"prepare-from-record","source":""})), vec![field("/request/source", "Existing Record reference", Kind::Text, json!(""))], None);
+    form(p, w, root, "Refresh My posts and services", action(json!({"command":"overview"})), vec![], None);
+    form(p, w, root, "Requests and private conversations", action(json!({"command":"requests"})), vec![], None);
+    compose(p, w, root,None, &json!({}));
+    form(p, w, root, "Inspect a social server", action(json!({"command":"inspect-service","endpoint":""})), vec![field("/request/endpoint", "Pinned server endpoint ID", Kind::Text, json!(""))], None);
+    form(p, w, root, "Reset this device's live private messaging keys", action(json!({"command":"reset-private-sessions"})), vec![], Some("Reset live private keys on this Cell? History and owner authority remain, but old encrypted queues are held and fresh messaging keys need owner authorization."));
+    form(p, w, root, "Prepare from a Need, Contribution or Transport", action(json!({"command":"prepare-from-record","source":""})), vec![field("/request/source", "Existing Record reference", Kind::Text, json!(""))], None);
     form(
         p,
         w,
         root,
-        snap,
         "Search local announcements",
         action(json!({"command":"search","query":{"text":"","direction":null,"language":"","area":"","concept":"","unit":"","after":null},"services":[]})),
         vec![
@@ -92,7 +33,7 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
 
 /// The old `compose`: an announcement's form (a new one, or a saved one's `record`), with a
 /// transport's public areas and window and its search when the draft is a transport.
-fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value>, record: Option<&str>, saved: &Value) {
+pub(super) fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, record: Option<&str>, saved: &Value) {
     // `nucleus::social::PostDraft::default()`.
     let mut draft = json!({"title":"","text":"","direction":"need","mode":"anonymous","alias":"","quantity":null,"unit":null,"concept":null,"language":"","area":"","availability":"","redistribute":false,"destinations":[],"lifetime_days":null});
     for (key, value) in saved.as_object().into_iter().flatten() {
@@ -137,7 +78,6 @@ fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value>, record: 
             p,
             w,
             parent,
-            snap,
             "Find transport for these areas",
             action(json!({"command":"search","query":query,"services":[]})),
             vec![
@@ -153,13 +93,13 @@ fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value>, record: 
         );
     }
     let payload = action(json!({"command":"save-draft","record":record,"source":saved.get("source").cloned().unwrap_or(Value::Null),"draft":draft}));
-    form(p, w, parent, snap, "Save announcement draft", payload, fields, None);
+    form(p, w, parent, "Save announcement draft", payload, fields, None);
 }
 
 /// The Public profile page (the old `social::profile`), from a saved profile (`{}` before one
 /// is read: "Reload public profile" or "Refresh My posts and services" shows the saved one in
 /// its answer).
-pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value>, saved: &Value) {
+pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, saved: &Value) {
     if saved["editor"]["rotation_pending"] == true {
         line(w, parent, "Device membership changed. The owner device must replace the public editing authority; its publication worker will queue that change when available.");
     }
@@ -171,7 +111,7 @@ pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value
     // picker (a grant the Program reads), prepared, not published.
     let image = w.signal(String::new());
     let container = look::stack(w, parent);
-    form(p, w, container, snap, "Prepare public profile image", action(json!({"command":"import-profile-image","path":""})), vec![F("/request/path", String::new(), Kind::Hidden(image), Value::Null)], None);
+    gated(p, w, container, "Prepare public profile image", action(json!({"command":"import-profile-image","path":""})), vec![F("/request/path", String::new(), Kind::Hidden(image), Value::Null)], None, can_edit);
     picker(w, container, "Choose image…", p.item, FileMode::Read, FileScope::File, move |w, grant, _| w.set(image, grant.to_owned()));
     for draft in rows(&saved["editor"], "pending_drafts") {
         line(w, parent, "Profile changes and selected prepared images sync between your devices, waiting for owner authorization. The owner rechecks this editor's current permission before publishing.");
@@ -201,14 +141,16 @@ pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value
         }
     }
     let destinations = saved["destinations"].as_array().cloned().unwrap_or_default();
-    form(
+    // The claim snapshots the save signs: the saved ones, changed by the claims editor below.
+    let claims = w.signal(json!(rows(&fields, "claims")));
+    gated(
         p,
         w,
         parent,
-        snap,
         "Save shared public profile",
         action(json!({"command":"save-profile","fields":fields,"parents":heads,"destinations":destinations})),
         vec![
+            F("/request/fields/claims", String::new(), Kind::Value(claims), Value::Null),
             field("/request/fields/name", "Public display name", Kind::Text, fields["name"].clone()),
             field("/request/fields/description", "Public description", Kind::Text, fields["description"].clone()),
             field("/request/fields/area", "Declared city/region (optional)", Kind::Text, fields["area"].clone()),
@@ -218,11 +160,83 @@ pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, snap: Signal<Value
             field("/request/destinations", "Chosen profile host endpoint IDs, separated by commas", Kind::TextList, json!(destinations)),
         ],
         Some("Review these public profile fields and selected hosts before saving the signed update."),
+        can_edit,
     );
-    form(p, w, parent, snap, "Reload public profile", action(json!({"command":"overview"})), vec![], None);
-    if !saved["published"].is_null() {
-        form(p, w, parent, snap, "Change public editing authority", action(json!({"command":"rotate-profile-authority"})), vec![], Some("Change the public editing key on the owner device? Save your profile afterwards. Existing identified posts can be withdrawn and replaced. Hosts receive the revocation when online; earlier authority expires within seven days. Your anonymous posts keep their separate identities."));
-        line(w, parent, &format!("Current profile state: {}", saved["published"]["state"].as_str().unwrap_or("saved")));
-        form(p, w, parent, snap, "Withdraw public profile from its hosts", action(json!({"command":"withdraw-profile","parents":heads})), vec![], Some("End hosting for this public profile? Previously copied profiles may remain elsewhere."));
+    // The old `profile_claims::editor`, for an editor of a known Organ.
+    if can_edit && let Some(organ) = saved["editor"]["organ"].as_str().or_else(|| saved["published"]["authority"]["organ"].as_str()) {
+        claims_editor(p, w, parent, claims, organ);
     }
+    form(p, w, parent, "Reload public profile", action(json!({"command":"overview"})), vec![], None);
+    if !saved["published"].is_null() {
+        gated(p, w, parent, "Change public editing authority", action(json!({"command":"rotate-profile-authority"})), vec![], Some("Change the public editing key on the owner device? Save your profile afterwards. Existing identified posts can be withdrawn and replaced. Hosts receive the revocation when online; earlier authority expires within seven days. Your anonymous posts keep their separate identities."), can_edit && saved["editor"]["can_rotate"] != false);
+        line(w, parent, &format!("Current profile state: {}", saved["published"]["state"].as_str().unwrap_or("saved")));
+        gated(p, w, parent, "Withdraw public profile from its hosts", action(json!({"command":"withdraw-profile","parents":heads})), vec![], Some("End hosting for this public profile? Previously copied profiles may remain elsewhere."), can_edit);
+    }
+}
+
+/// The old `profile_claims::editor`: the draft's claim snapshots (at most four), each with
+/// "Remove claim from profile draft"; "Choose retained public claim snapshots" lists this Organ's
+/// current public ones (the Cell's retained claims, `Command::Claims`), each with "Select this
+/// public snapshot for profile review", which puts it in the draft in place of an earlier
+/// revision of the same claim; then the note. Choosing changes only the draft the save signs.
+fn claims_editor(p: &Rc<Panel>, w: &mut W, parent: Node, claims: Signal<Value>, organ: &str) {
+    let body = look::stack(w, parent);
+    w.effect(move |w| {
+        let chosen = w.get(claims);
+        w.untrack(|w| {
+            line(w, body, "Up to four public snapshots. Remove one before selecting another when the profile is full; total profile size is checked before publication.");
+            for (index, claim) in chosen.as_array().into_iter().flatten().enumerate() {
+                if claim["statement"].is_object() {
+                    line(w, body, &super::answers::claim_caption(claim));
+                    button(w, body, "Remove claim from profile draft", move |w| {
+                        let mut now = w.peek(claims).unwrap_or_default();
+                        if let Some(list) = now.as_array_mut().filter(|l| index < l.len()) {
+                            list.remove(index);
+                            w.set(claims, now);
+                        }
+                    });
+                }
+            }
+        });
+    });
+    let listing = w.signal(Value::Null);
+    let subject = organ.to_owned();
+    let panel = p.clone();
+    button(w, parent, "Choose retained public claim snapshots", move |w| {
+        panel.call(w, Request::Organ(Command::Claims { subject: subject.clone(), before: None }), move |w, v| w.set(listing, v.clone()));
+    });
+    // The listing under its button, as the old form's answer.
+    let choices = look::stack(w, parent);
+    let (panel, subject) = (p.clone(), organ.to_owned());
+    w.effect(move |w| {
+        let list = w.get(listing);
+        w.untrack(|w| {
+            for entry in rows(&list, "claims") {
+                let doc = entry["document"].clone();
+                line(w, choices, &super::answers::claim_caption(&doc));
+                button(w, choices, "Select this public snapshot for profile review", move |w| {
+                    let mut now = w.peek(claims).unwrap_or_default();
+                    if !now.is_array() {
+                        now = json!([]);
+                    }
+                    if let Some(list) = now.as_array_mut() {
+                        // One snapshot per claim series (its issuer and claim).
+                        let series = |c: &Value| (c["statement"]["issuer"].clone(), c["statement"]["claim"].clone());
+                        list.retain(|c| series(c) != series(&doc));
+                        if list.len() < 4 {
+                            list.push(doc.clone());
+                        }
+                    }
+                    w.set(claims, now);
+                });
+            }
+            if let Some(before) = list["next"].as_str() {
+                let (panel, subject, before) = (panel.clone(), subject.clone(), before.to_owned());
+                button(w, choices, "More retained claim snapshots", move |w| {
+                    panel.call(w, Request::Organ(Command::Claims { subject: subject.clone(), before: Some(before.clone()) }), move |w, v| w.set(listing, v.clone()));
+                });
+            }
+        });
+    });
+    line(w, parent, "Choose signed public claims about this Organ. Selection only changes this draft; review and save the profile to publish. Snapshots retain their original revision and expiry and do not update automatically with a recipe.");
 }

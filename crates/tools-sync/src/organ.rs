@@ -1,11 +1,11 @@
 //! Organ administration and social requests use the Cell's published form schemas.
 use super::*;
 use serde_json::json;
-mod social;
 mod identity;
 mod forms;
 mod pages;
 mod discovery;
+mod answers;
 pub enum Command{Identity{host:String},Share{host:String,record:String},Claims{subject:String,before:Option<String>},Act(Value),Nearby{node:String,name:String,pair:bool},ScanFile(String),ScanCamera(u32),Cameras,Qr(String)}
 /// The old Organ Castle's "Local settings" page: the Program builds the Configuration panel there
 /// for this Castle's item, as the old page held the Configuration Castle.
@@ -95,8 +95,8 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
                 3=>pages::add_contact(&p,w,body),
                 4=>pages::devices(&p,w,body,snap),
                 5=>pages::mail(&p,w,body),
-                6=>discovery::page(&p,w,body,snap),
-                _=>discovery::profile(&p,w,body,snap,&json!({})),
+                6=>discovery::page(&p,w,body),
+                _=>discovery::profile(&p,w,body,&json!({})),
             }
             // Back to this page: what was typed in it.
             for (k,n) in editors(w,body).into_iter().enumerate(){
@@ -106,50 +106,6 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
         });
     });
 }
-/// The action an answer offers, as the Cell's published request form for it with the answer's
-/// values: its fields, "Review request", then the reviewed request's own button.
-fn reviewed(panel:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,chosen:Signal<Value>){
-    let report=w.signal(Value::Null);
-    let p=panel.clone();w.effect(move|w|{
-        let s=w.get(chosen);if s.is_null(){return;}let target=Value::Null;let social=s["social"]==true;
-        let label=string(&s,"name");title(w,root,&label.replace('-'," "));let mut inputs=Vec::new();
-        for (key,prop) in s["properties"].as_object().into_iter().flatten(){
-            if key==if social{"command"}else{"action"}{continue;}
-            let ty=prop["type"].as_str().unwrap_or("json");let initial=s["defaults"].get(key).cloned().or_else(||prop.get("default").cloned()).unwrap_or_else(||if matches!(key.as_str(),"organ"|"target"|"organ_uid"){target["uid"].clone()}else{Value::Null});
-            let initial=if let Some(v)=initial.as_str(){v.into()}else if initial.is_null(){String::new()}else{initial.to_string()};
-            let n=field(w,root,&key.replace('_'," "),&initial,65536);let options=prop["enum"].as_array().cloned().unwrap_or_default();for o in options.iter().filter_map(Value::as_str){let o=o.to_owned();button(w,root,&o.clone(),move|w|w.set_field_text(n,&o));}
-            if matches!((label,key.as_str()),("root-key-export","destination")|("root-key-detach","copy_at")|("import-profile-image","path")){
-                let mode=if label=="root-key-export"{FileMode::Create}else{FileMode::Read};picker(w,root,"Choose file",p.item,mode,FileScope::File,move|w,g,_|w.set_field_text(n,g));
-            }
-            if label=="save-subscription"&&key=="filter"{social::subscription(w,root,n,&s["defaults"]["filter"]);}
-            if label=="save-profile"&&key=="fields"{social::claims(&p,w,root,n);}
-            if key=="choice"&&label=="set-ask-contact"{
-                let organ=field(w,root,"Contact Organ",string(&target,"uid"),128);let ask=toggle(w,root,"Ask this contact",false);let answer=toggle(w,root,"Answer this contact",false);let forward=toggle(w,root,"Forward questions from this contact",false);
-                button(w,root,"Use contact search consent",move|w|{let v=json!({"organ":value(w,organ),"ask":w.get(ask),"answer":w.get(answer),"forward":w.get(forward)});w.set_field_text(n,&pretty(&v));});
-            }
-            if matches!(key.as_str(),"fields"|"accept_fields"|"offer_fields")&&label!="save-profile"{
-                let named=field(w,root,"Named fields, separated by commas","",2048);
-                for label in ["All fields","Minimum only","Named fields"]{button(w,root,label,move|w|{let raw=match label{"All fields"=>"null".into(),"Minimum only"=>"[]".into(),_=>json!(value(w,named).split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>()).to_string()};w.set_field_text(n,&raw);});}
-            }
-            if let Some(desc)=prop["description"].as_str(){note(w,root,desc);}
-            if !matches!(ty,"string"|"integer"|"number"|"boolean")&&prop.get("properties").is_some(){info(w,root,prop);}
-            inputs.push((n,key.clone(),ty.to_owned(),s["required"].as_array().is_some_and(|a|a.contains(&json!(key)))));
-        }
-        let preview=w.signal(Value::Null);let build=Rc::new(move|w:&W|->Result<Value,String>{
-            let mut v=if social{json!({"command":s["name"]})}else{json!({"action":s["name"]})};
-            for (input,key,ty,required)in &inputs{let text=value(w,*input);if text.is_empty()&&!*required{continue;}
-                v[key]=if ty=="string"{json!(text)}else{serde_json::from_str(&text).map_err(|e|format!("{key}: {e}"))?};}
-            Ok(if social{json!({"action":"social","request":v})}else{v})
-        });
-        let prepare=build.clone();let p2=p.clone();button(w,root,"Review request",move|w|match prepare(w){Ok(v)=>w.set(preview,v),Err(e)=>w.set(p2.status,e.into())});
-        let p=p.clone();w.effect(move|w|{let reviewed=w.get(preview);if reviewed.is_null(){return;}info(w,root,&reviewed);let p=p.clone();let build=build.clone();
-            let name=operation(&reviewed).map_or("Submit reviewed request",|(label,_)|label);
-            button(w,root,name,move|w|{if build(w).ok().as_ref()!=Some(&reviewed){w.set(p.status,"Review the changed request first".into());return;}submit(&p,w,reviewed.clone(),report);});
-        });
-    });
-    let reader=panel.clone();w.effect(move|w|{let result=w.get(report);if !result.is_null(){info(w,root,&result);social::locations(&reader,w,root,&result);public_routes(w,root,&result,0);let catalog=w.peek(snap).unwrap_or_default();social::followups(w,root,&result,&catalog,chosen);}});
-}
-
 fn operation(payload:&Value)->Option<(&'static str,&'static str)>{
     match (payload["action"].as_str()?,payload["request"]["command"].as_str()){
         ("social",Some("search"))=>Some(("Search discovery","search discovery")),
@@ -182,12 +138,3 @@ fn submit(panel:&Rc<Panel>,w:&mut W,payload:Value,report:Signal<Value>){
     });
 }
 
-fn public_routes(w:&mut W,root:Node,v:&Value,depth:usize){
-    if depth>5{return;}
-    if let (Some(a),Some(expiry))=(v.get("transport"),v["expires_at"].as_i64()){
-        let area=|s:&str|->Option<(f64,f64,u32)>{let a=&a[s];Some((a["latitude_e5"].as_i64()? as f64/100000.,a["longitude_e5"].as_i64()? as f64/100000.,u32::try_from(a["radius_metres"].as_u64()?).ok()?))};
-        if let (Some(origin),Some(destination))=(area("origin"),area("destination")){button(w,root,"Map public transport areas",move|w|if let Some(h)=w.ext::<lince_tool_hosts::PublicMap>(){(h.0)(w,[origin,destination],expiry);});}
-    }
-    if let Some(items)=v.as_array(){for item in items.iter().take(100){public_routes(w,root,item,depth+1);}}
-    if let Some(props)=v.as_object(){for (key,item) in props{if matches!(key.as_str(),"document"|"announcements"|"search"|"results"|"social"|"entries"|"rows"){public_routes(w,root,item,depth+1);}}}
-}

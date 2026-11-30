@@ -9216,6 +9216,7 @@ dependencies = [
 name = "lince-tools-sync"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "image 0.25.10",
  "lince-components",
@@ -9225,6 +9226,7 @@ dependencies = [
  "lince-tool-hosts",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
 ]
 
 [[package]]

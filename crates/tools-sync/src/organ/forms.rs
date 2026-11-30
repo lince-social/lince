@@ -18,6 +18,8 @@ pub(super) enum Kind {
     Scope,
     /// No control: the value a signal holds (a chosen folder's grant).
     Hidden(Signal<String>),
+    /// No control: the JSON a signal holds (the profile's chosen claim snapshots).
+    Value(Signal<Value>),
 }
 
 /// A field: where its value goes in the payload, its caption, its kind and its first value.
@@ -55,24 +57,47 @@ enum Input {
     Choice(Signal<Value>),
     Scope(Signal<&'static str>, Node),
     Hidden(Signal<String>),
+    Value(Signal<Value>),
+}
+
+/// A button of a form; one the old greyed out (`disable_edit_form`: the form's buttons took
+/// `InteractionDisabled`, so they looked the same and did nothing) does nothing and is announced
+/// as unavailable.
+fn gated(w: &mut W, parent: Node, caption: &str, enabled: bool, f: impl Fn(&mut W) + 'static) {
+    let n = look::button(w, parent, caption, move |w| {
+        if enabled {
+            f(w);
+        }
+    });
+    if !enabled {
+        w.semantics(n, Semantics { role: Role::Button, name: Some(caption.into()), disabled: true, ..Default::default() });
+    }
 }
 
 /// A form sending `payload` with its fields' values in place, under the button `caption`;
 /// answers its text editors in the fields' order.
 pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>) -> Vec<Node> {
-    form_then(p, w, parent, caption, payload, fields, confirm, None)
+    form_then(p, w, parent, caption, payload, fields, confirm, None, true)
 }
 
-/// [`form`] whose answer `then` shows more of under it.
-#[expect(clippy::too_many_arguments, reason = "the old form's arguments and its answer's view")]
-pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>, then: Option<Then>) -> Vec<Node> {
+/// [`form`] whose answer `then` shows under it in place of the answer's text (the old social
+/// answers' own views); `enabled` false: its buttons do nothing (the old `disable_edit_form`).
+#[expect(clippy::too_many_arguments, reason = "the old form's arguments, its answer's view and whether it can act")]
+pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>, then: Option<Then>, enabled: bool) -> Vec<Node> {
     let container = look::stack(w, parent);
     let mut inputs = Vec::new();
     let mut editors = Vec::new();
     for F(path, caption, kind, value) in fields {
-        if let Kind::Hidden(s) = kind {
-            inputs.push((path, Input::Hidden(s)));
-            continue;
+        match kind {
+            Kind::Hidden(s) => {
+                inputs.push((path, Input::Hidden(s)));
+                continue;
+            }
+            Kind::Value(s) => {
+                inputs.push((path, Input::Value(s)));
+                continue;
+            }
+            _ => {}
         }
         let field = look::stack(w, container);
         match kind {
@@ -87,7 +112,7 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
                 w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
                 let row = look::wrap_row(w, field);
                 for (name, option) in options {
-                    button(w, row, name, move |w| w.set(chosen, option.clone()));
+                    gated(w, row, name, enabled, move |w| w.set(chosen, option.clone()));
                 }
                 inputs.push((path, Input::Choice(chosen)));
             }
@@ -101,7 +126,7 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
                 w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
                 let row = look::wrap_row(w, field);
                 for (name, m) in [("All fields", "all"), ("Named fields", "some"), ("Minimum only", "none")] {
-                    button(w, row, name, move |w| w.set(mode, m));
+                    gated(w, row, name, enabled, move |w| w.set(mode, m));
                 }
                 let text = crate::field(w, field, "Field names, separated by commas", &names.join(", "), 4096);
                 inputs.push((path, Input::Scope(mode, text)));
@@ -149,6 +174,7 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
                         _ => json!(crate::value(w, *n).split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>()),
                     },
                     Input::Hidden(s) => json!(w.peek(*s).unwrap_or_default()),
+                    Input::Value(s) => w.peek(*s).unwrap_or_default(),
                 };
                 *v.pointer_mut(path).ok_or("Invalid form field")? = got;
             }
@@ -156,7 +182,7 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
         }
     };
     let panel = p.clone();
-    button(w, container, caption, move |w| match build(w) {
+    gated(w, container, caption, enabled, move |w| match build(w) {
         Ok(v) if confirm.is_some() => w.set(asking, Some(v)),
         Ok(v) => super::submit(&panel, w, v, answer),
         Err(e) => w.set(panel.status, e.into()),
@@ -168,23 +194,32 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
         w.untrack(|w| {
             if let (Some(v), Some(q)) = (question, confirm) {
                 line(w, out, q);
-                // The old `profile_confirmation`: the profile fields about to be signed.
+                // The old `profile_confirmation`: the claim snapshots and the profile fields about
+                // to be signed, the chosen hosts, and what becomes public.
                 if v["action"] == "social" && v["request"]["command"] == "save-profile" {
-                    for key in ["name", "description", "area", "contact", "avatar", "banner"] {
-                        line(w, out, &format!("{key}: {}", v["request"]["fields"][key].as_str().unwrap_or("none")));
+                    let request = &v["request"];
+                    for claim in rows(&request["fields"], "claims") {
+                        line(w, out, &super::answers::claim_confirmation(claim));
                     }
+                    for key in ["name", "description", "area", "contact", "avatar", "banner"] {
+                        line(w, out, &format!("{key}: {}", request["fields"][key].as_str().unwrap_or("none")));
+                    }
+                    line(w, out, &format!("Chosen hosts: {}", request["destinations"]));
+                    line(w, out, "Exact addresses or personal contact details entered above become public. Previous public copies can remain.");
                 }
                 let (p, sent) = (panel.clone(), v.clone());
-                button(w, out, "Confirm", move |w| {
+                gated(w, out, "Confirm", enabled, move |w| {
                     w.set(asking, None);
                     super::submit(&p, w, sent.clone(), answer);
                 });
                 button(w, out, "Cancel", move |w| w.set(asking, None));
-            } else {
-                info(w, out, &result);
-                if let Some(then) = then.as_ref().filter(|_| !result.is_null()) {
+            } else if let Some(then) = then.as_ref() {
+                // A social answer shows as its own view only, as the old `social::result`.
+                if !result.is_null() {
                     then(w, out, &result);
                 }
+            } else {
+                info(w, out, &result);
             }
         });
     });

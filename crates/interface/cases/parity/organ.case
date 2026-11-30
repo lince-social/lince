@@ -67,6 +67,13 @@ settle
 snapshot "15-credits"
 click button "Licenses and credits" in "Organ Castle"
 settle
+# 16: Discovery's "Refresh My posts and services" answered as the old view (the service's
+# pages and roles, the profile, "No saved announcements yet"), not as the answer's text.
+click button "Discovery" in "Organ Castle"
+settle
+click button "Refresh My posts and services" in "Organ Castle"
+settle 3
+snapshot "16-my-posts-answer"
 # Back to the Organs page at its top for the states that follow.
 click button "Organs" in "Organ Castle"
 settle

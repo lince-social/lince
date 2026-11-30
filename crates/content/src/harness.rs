@@ -439,6 +439,12 @@ impl StageDouble {
         self.applied_turn = txn.turn;
         self.covered = self.covered.max(txn.covers_input);
         for up in std::mem::take(&mut txn.items) {
+            // What is left of an element the double no longer places (a removed item's chunks,
+            // `World::remove_item`) changes nothing: the Stage skips an update for an item with no
+            // placement.
+            if !self.items.contains_key(&up.item) && up.chunks.iter().all(|p| matches!(p, ChunkPatch::Remove { .. })) && up.props.iter().all(|p| matches!(p, PropPatch::Remove { .. } | PropPatch::RemoveClip { .. })) {
+                continue;
+            }
             let mut events = Vec::new();
             let it = self.items.entry(up.item).or_default();
             for p in up.chunks {

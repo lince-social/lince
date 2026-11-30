@@ -20,18 +20,26 @@
 //!   and the Area's filter takes the Records whose text contains "showoff-physics" (R44). The
 //!   workspace's physics is turned on, as the old workspaces ran (its settings' "Physics" toggle).
 //!
-//! **Not here, with the reason.** The Square's animated mesh: a shader effect is a Record's
-//! (`effects`) and its mesh path is behind the unvalidated GPU gate, so the Square shows its
-//! caption only. The sculpture is a 3D model: it shows when the workspace is in 3D (a flat
-//! canvas shows its card). The workbench's Room around the bracket and the gravity note's height
-//! above the canvas have no counterpart on this core's canvas items.
+//! - **The WGSL Square** shows the effect of a Record made with the workspace ("Showoff ·
+//!   animated WGSL mesh"), whose `lince.wgsl` extension is the old effect word for word (the
+//!   generated sphere, its deformation, the old colour program), named by the Square's appearance
+//!   (`shader.appearance`): on a flat canvas its mesh's picture in the Square
+//!   (`effects::mesh`), in 3D the Square's body. Drawn at time 0: the old bands moved with time.
+//! - **The sculpture** is the old model, placed as a dropped one is: from above on a flat canvas
+//!   (`model_picture`), the model itself in 3D.
+//! - **The workbench's Room**: the workbench note is the Room "Model workbench" (its home where
+//!   the note stands) and the bracket, with a Record identity attached as the old one, its member;
+//!   the gravity note stands 80 units above the canvas in a slab 10 deep. Both show in 3D and in
+//!   the Scene document's link, as the old; a flat canvas shows neither.
 
 use std::sync::Arc;
 
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::theme::{Token, TokenOverrides, TokenValue};
-use lince_scene::{Content, Text, Value};
+use lince_content::reactive::RtExt;
+use lince_content::store::ReceiptState;
+use lince_scene::{Content, IDENTITY, Pid, PlacementValue, Room, RoomMember, RoomRole, SceneOp, Text, Value};
 use lince_tools_records::actions::RecordAction;
 use lince_tools_sands::sand::{SandDef, TextArea};
 use lince_tools_workspace::areas::{Outline, Pull, Reach, Spec};
@@ -49,6 +57,19 @@ const GRAVITY: &str = "Gravity\nRaise Y and release.";
 const MESH: &str = "WGSL · generated, animated 3D geometry";
 const PLAYGROUND: &str = "showoff · physics playground";
 const SCULPTURE: &str = "Showoff sculpture";
+/// The Record whose effect the Square shows (the old named the Square "Showoff · animated WGSL
+/// mesh"), and the old effect: a generated sphere of 32 × 20 quads, deformed by at most 0.24,
+/// coloured by the old program (`MESH_SHADER` at 51684cbe, word for word).
+const MESH_RECORD: &str = "Showoff · animated WGSL mesh";
+const MESH_VERTICES: u32 = 32 * 20 * 6;
+const MESH_DISPLACEMENT: f32 = 0.24;
+const MESH_PROGRAM: &str = "showoff";
+const MESH_SHADER: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let bands = 0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time * f32(inputs.motion_allowed)); let color = mix(vec3<f32>(0.08, 0.55, 0.9), vec3<f32>(0.7, 0.25, 0.95), bands); let light = 0.35 + 0.65 * max(dot(normalize(point.normal), normalize(vec3<f32>(0.5, 0.8, 1.0))), 0.0); return vec4<f32>(color * light, 1.0); }";
+/// The workbench's Room (the old made the workbench note a Room of this name, the bracket its
+/// member), and the gravity note's height above the canvas and its slab's depth.
+const ROOM: &str = "Model workbench";
+const GRAVITY_ELEVATION: f64 = 80.0;
+const GRAVITY_DEPTH: f32 = 10.0;
 /// The old pebbles' property (`{"kind": "showoff-physics"}`), the word the playground looks for,
 /// and the description each pebble's Record holds.
 const KIND: &str = "showoff-physics";
@@ -142,19 +163,77 @@ fn map() -> Option<NewItem> {
     Some(n)
 }
 
+/// The old Square's effect (`mesh_effect` at 51684cbe) as a Record's extension: one effect, a
+/// mesh of the generated sphere with its deformation, coloured by [`MESH_SHADER`].
+fn mesh_extension() -> nucleus::shader_effect::Extension {
+    use nucleus::shader_effect::spatial::{DEFORM_SPHERE, Deformation, GENERATED_SPHERE, GeneratedGeometry, MeshSettings, Mode};
+    let effect = nucleus::shader_effect::Effect {
+        mode: Mode::Mesh(MeshSettings {
+            geometry: Some(GeneratedGeometry { source: GENERATED_SPHERE.into(), vertices: MESH_VERTICES }),
+            deformation: Some(Deformation { source: DEFORM_SPHERE.into(), max_displacement: MESH_DISPLACEMENT }),
+            ..MeshSettings::default()
+        }),
+        programs: std::collections::BTreeMap::from([(MESH_PROGRAM.into(), MESH_SHADER.into())]),
+        rules: Vec::new(),
+        fallback: MESH_PROGRAM.into(),
+        ..nucleus::shader_effect::Effect::default()
+    };
+    nucleus::shader_effect::Extension::single(1, effect)
+}
+
+/// The Square showing the effect of Record `mesh` (its appearance names the Record), with its
+/// caption.
+fn mesh_square(mesh: &str) -> NewItem {
+    let mut n = sand(crate::sands::SQUARE, MESH, false, [-230.0, -230.0], [400.0, 340.0]);
+    let appearance = lince_tools_spaces::shader::surface::Appearance { record: mesh.to_owned(), ..Default::default() };
+    if let Ok(json) = serde_json::to_string(&appearance) {
+        n.settings.push((Text::from(crate::spaces::tools::surface::KEY), Value::Text(Text::from(json.as_str()))));
+    }
+    n
+}
+
+/// The gravity note, standing [`GRAVITY_ELEVATION`] above the canvas in a slab
+/// [`GRAVITY_DEPTH`] deep, as the old one (`Spatial { elevation 80, depth 10 }`).
+fn gravity() -> NewItem {
+    let mut n = note(GRAVITY, false, [150.0, 220.0], [218.0, 120.0]);
+    n.placement.pos.offset[2] = GRAVITY_ELEVATION;
+    n.placement.depth = GRAVITY_DEPTH;
+    n
+}
+
+/// The bracket, with a Record identity attached as the old one had (`Attachment`, a new uid).
+fn bracket() -> NewItem {
+    let mut n = note(BRACKET, false, [-240.0, 640.0], [238.0, 114.0]);
+    n.settings.push((Text::from(crate::item_properties::KEY), Value::Text(Text::from(&*lince_tools_records::create::identity()))));
+    n
+}
+
 /// What a new Showoff workspace holds, bottom to top (the Area first, so the pebbles are above
-/// it), for the pebbles' Records `uids`.
-pub fn items(uids: &[Arc<str>; 3]) -> Vec<NewItem> {
+/// it), for the pebbles' Records `uids` and the Record `mesh` whose effect the Square shows.
+pub fn items(uids: &[Arc<str>; 3], mesh: &str) -> Vec<NewItem> {
     let mut out = vec![playground()];
     out.push(note(NOTE, true, [-650.0, -150.0], [340.0, 260.0]));
     out.extend(tool(crate::life::TIME_CASTLE, [640.0, -220.0], Some([360.0, 360.0])));
-    out.push(sand(crate::sands::SQUARE, MESH, false, [-230.0, -230.0], [400.0, 340.0]));
+    out.push(mesh_square(mesh));
     out.extend(map());
     out.push(note(WORKBENCH, false, [-740.0, 440.0], [375.0, 248.0]));
-    out.push(note(BRACKET, false, [-240.0, 640.0], [238.0, 114.0]));
-    out.push(note(GRAVITY, false, [150.0, 220.0], [218.0, 120.0]));
+    out.push(bracket());
+    out.push(gravity());
     out.extend((0..3).map(|i| pebble(i, &uids[i])));
     out
+}
+
+/// The workbench's Room as the old made it (`model_workbench`): the workbench note is the Room,
+/// its home where the note stands, and the bracket is a member of it. `workspace`: the new
+/// workspace; `items` as placed.
+fn workbench_room(workspace: Pid, items: &[NewItem]) -> Vec<SceneOp> {
+    let find = |first: &str| items.iter().find(|n| &*n.placement.summary.title == first).map(|n| &n.placement);
+    let (Some(bench), Some(bracket)) = (find(ROOM), find(BRACKET.lines().next().unwrap_or(BRACKET))) else { return Vec::new() };
+    let room = Room { pid: bench.pid, workspace, name: Text::from(ROOM), home: bench.pos, home_orient: IDENTITY, ambient: [1.0; 4], parent: None };
+    vec![
+        SceneOp::AddRoom { room: Box::new(room), settings: Vec::new() },
+        SceneOp::SetPlacement { pid: bracket.pid, value: PlacementValue::Room(Some(RoomMember { room: bench.pid, role: RoomRole::Content })) },
+    ]
 }
 
 /// The box of `items`, workspace units: x, y, width, height.
@@ -206,6 +285,37 @@ fn pebble_records(w: &mut World) -> [Arc<str>; 3] {
     uids
 }
 
+/// The Record whose effect the Square shows, made in the user's Cell under an identity chosen
+/// here, its effect ([`mesh_extension`]) stored on it once it exists (the Shader Castle's
+/// publication, checked by the backend as every effect is).
+fn mesh_record(w: &mut World) -> Arc<str> {
+    let uid = lince_tools_records::create::identity();
+    let action = RecordAction::Create {
+        identity: uid.clone(),
+        head: Arc::from(MESH_RECORD),
+        body: Arc::from(""),
+        slug: None,
+        quantity: None,
+        start: None,
+        due: None,
+        estimate: None,
+        assertions: Vec::new(),
+        assignees: Vec::new(),
+        logs: Vec::new(),
+    };
+    let id = w.action(None, &action.json());
+    w.on_receipt(id, move |w: &mut World, result: Result<(), Arc<str>>| {
+        let made = match (result, w.untrack(|w| w.receipt(id))) {
+            (Ok(()), Some(ReceiptState::Accepted { created: Some(record), .. })) => record,
+            _ => return w.notices.push(Arc::from("The Showoff's mesh Record could not be made.")),
+        };
+        if let Ok(body) = serde_json::to_string(&mesh_extension()) {
+            w.run(None, Some(made), &format!("{}{body}", lince_tools_spaces::shader::PUBLISH));
+        }
+    });
+    uid
+}
+
 /// The new workspace placed by the Stage (or not: `None`): shown, filled, and framed. The
 /// additions are carried out by the Stage thread after the show, into the workspace the canvas
 /// shows then, at the canvas's origin whatever the view's camera is.
@@ -219,10 +329,13 @@ fn placed(w: &mut World, stage: Option<u8>) {
     // Its physics on, as the old workspaces ran: the playground moves the pebbles from the start.
     crate::workspace::set_physics(w, pid, true);
     let uids = pebble_records(w);
-    let items = items(&uids);
+    let mesh = mesh_record(w);
+    let items = items(&uids, &mesh);
     let frame = bounds(&items);
     let Some(adder) = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone().map(|a| (a, p.view))) else { return };
     let kept = items.clone();
+    let room = workbench_room(pid, &items);
+    let saver = adder.0.clone();
     let sent = adder.0.send_at(Some([0.0, 0.0]), Request {
         items,
         groups: Vec::new(),
@@ -234,6 +347,10 @@ fn placed(w: &mut World, stage: Option<u8>) {
                 if let Some(item) = *id {
                     crate::store::declare(w, item, n);
                 }
+            }
+            // The workbench's Room, once its note and the bracket are saved.
+            if ids.iter().all(Option::is_some) {
+                saver.save(room);
             }
             // The camera frames what the workspace holds, as the old opened it.
             if let Some(item) = ids.iter().flatten().next() {
@@ -257,7 +374,7 @@ mod tests {
 
     #[test]
     fn the_showoff_places_the_old_items_where_the_old_did() {
-        let all = items(&uids());
+        let all = items(&uids(), "r_mesh");
         // The Area, the note, the Time Castle, the mesh's Square, the Map, the workbench, the
         // bracket, the gravity note and three pebbles (the sculpture follows as a model).
         assert_eq!(all.len(), 11);
@@ -272,12 +389,45 @@ mod tests {
         // The content's box: from the Map's left edge to Physics 2's right (placed where the old
         // placed it, before the Area pulls it in), the Time Castle's top to the bracket's bottom.
         assert_eq!(bounds(&all), [-1_970.0, -400.0, 2_842.0, 1_097.0]);
+        // The gravity note stands above the canvas; the bracket keeps a Record identity.
+        let gravity = all.iter().find(|n| &*n.placement.summary.title == "Gravity").expect("gravity");
+        assert_eq!((gravity.placement.pos.offset, gravity.placement.depth), ([150.0, 220.0, 80.0], 10.0));
+        let bracket = all.iter().find(|n| &*n.placement.summary.title == "Bracket").expect("bracket");
+        assert!(bracket.settings.iter().any(|(k, _)| &**k == crate::item_properties::KEY));
+        // The workbench is the Room, the bracket its member.
+        let ws = Pid(7);
+        let bench = all.iter().find(|n| &*n.placement.summary.title == ROOM).expect("workbench").placement.pid;
+        match workbench_room(ws, &all).as_slice() {
+            [SceneOp::AddRoom { room, .. }, SceneOp::SetPlacement { pid, value: PlacementValue::Room(Some(m)) }] => {
+                assert_eq!((room.pid, room.workspace, &*room.name, room.home.offset), (bench, ws, ROOM, [-740.0, 440.0, 0.0]));
+                assert_eq!((*pid, m.room, m.role), (bracket.placement.pid, bench, RoomRole::Content));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The Square names the mesh Record, and the Record's effect is the old one, which the
+    /// product's check takes.
+    #[test]
+    fn the_square_shows_the_old_mesh_effect_of_its_record() {
+        let all = items(&uids(), "r_mesh");
+        let square = all.iter().find(|n| n.placement.summary.title.starts_with("WGSL")).expect("the Square");
+        let saved = square.settings.iter().find(|(k, _)| &**k == crate::spaces::tools::surface::KEY).map(|(_, v)| v.clone()).expect("its appearance");
+        let Value::Text(t) = saved else { panic!("text") };
+        let a: lince_tools_spaces::shader::surface::Appearance = serde_json::from_str(&t).expect("an appearance");
+        assert!(a.valid() && a.record == "r_mesh" && a.organ.is_empty());
+        let ext = mesh_extension();
+        assert!(ext.bounded());
+        let effect = ext.selected(None).expect("its effect");
+        assert_eq!(effect.programs.get(MESH_PROGRAM).map(String::as_str), Some(MESH_SHADER));
+        effect.mode.validate().expect("the mode passes the product's check");
+        effect.mode.validate_program(MESH_SHADER).expect("the program passes the product's check");
     }
 
     #[test]
     fn the_playground_attracts_the_pebbles_records_only() {
         let u = uids();
-        let all = items(&u);
+        let all = items(&u, "r_mesh");
         let spec = crate::areas::from_saved(PLAYGROUND, [500.0, 500.0], all[0].area.as_ref(), &all[0].settings);
         assert_eq!(spec.pull, Some(Pull { repel: false, newtonian: false, strength: 180.0 }));
         assert_eq!(spec.reach, Reach::Shape(0.0));

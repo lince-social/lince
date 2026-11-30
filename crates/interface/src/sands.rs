@@ -244,8 +244,8 @@ pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: 
                 match got {
                     Ok(bytes) => {
                         let kind = extension.clone();
-                        w.job(move || store_model(&assets, &bytes, &kind), move |w, stored| match stored {
-                            Ok(asset) => add_model(w, &asset, &extension, &name, at, true),
+                        w.job(move || store_model(&assets, &bytes, &kind).map(|asset| (asset, (kind != "gcloud").then(|| crate::model_picture::footprint(&bytes, MODEL_SCALE)).flatten())), move |w, stored| match stored {
+                            Ok((asset, size)) => add_model(w, &asset, &extension, &name, at, true, size),
                             Err(why) => w.notices.push(Arc::from(why)),
                         });
                     }
@@ -288,26 +288,33 @@ fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Resul
     }
 }
 
+/// The data directory's asset folder, where models are kept.
+pub(crate) fn assets(w: &World) -> Option<std::path::PathBuf> {
+    w.ext::<Installed>().map(|i| i.assets.clone())
+}
+
 /// A GLB model the program carries (the Showoff's sculpture): written into the asset folder on a
 /// worker, then placed at `at` of the canvas's world as a dropped one is, without a word.
 pub(crate) fn place_model_bytes(w: &mut World, bytes: &'static [u8], name: &'static str, at: [f64; 2]) {
     let Some(i) = w.ext::<Installed>() else { return };
     let assets = i.assets.clone();
-    w.job(move || store_model(&assets, bytes, "glb"), move |w, stored| match stored {
-        Ok(asset) => add_model(w, &asset, "glb", name, Some(at), false),
+    w.job(move || store_model(&assets, bytes, "glb").map(|asset| (asset, crate::model_picture::footprint(bytes, MODEL_SCALE))), move |w, stored| match stored {
+        Ok((asset, size)) => add_model(w, &asset, "glb", name, Some(at), false, size),
         Err(why) => w.notices.push(Arc::from(why)),
     });
 }
 
 /// Adds the model of asset `asset` at `at` of the canvas's world (the centre of the view without
 /// one), as one user action: the placement and its 3D record in one batch. `say`: a flat
-/// workspace says where it shows.
-fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option<[f64; 2]>, say: bool) {
+/// workspace says where it shows. `size`: the model seen from above at its scale
+/// (`model_picture::footprint`), its element's size; the card's without one.
+fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option<[f64; 2]>, say: bool, size: Option<[f32; 2]>) {
     let Some(p) = w.ext::<crate::store::Placing>() else { return };
     let Some(adder) = p.adder.clone() else { return };
     let source = Text::from(asset);
     let content = if extension == "gcloud" { Content::Splat { source } } else { Content::Model { source } };
-    let placement = crate::adding::new_placement(content, [0.0, 0.0], MODEL_SIZE, name);
+    let placement = crate::adding::new_placement(content, [0.0, 0.0], size.filter(|s| s.iter().all(|v| v.is_finite() && *v >= 1.0)).unwrap_or(MODEL_SIZE), name);
+    let kept = NewItem { placement: placement.clone(), area: None, settings: Vec::new() };
     let record = (placement.pid, Spatial::Instance(InstanceSpec { scale: MODEL_SCALE, budget: None }));
     let sent = adder.send_at(at, Request {
         items: vec![NewItem { placement, area: None, settings: Vec::new() }],
@@ -315,8 +322,12 @@ fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option
         world: World3d { materials: Vec::new(), records: vec![record] },
         view: p.view,
         poster: w.poster(),
-        // A model has no rows of Content's: the Stage draws it.
-        done: Box::new(|_: &mut World, _: &[Option<ItemId>]| {}),
+        // The Stage draws it in 3D; a flat canvas shows its picture from above (`model_picture`).
+        done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+            if let Some(item) = ids.first().copied().flatten() {
+                crate::store::declare(w, item, &kept);
+            }
+        }),
     });
     // In a flat workspace the model is its card until the workspace is turned to 3D.
     let spatial = w.peek(p.workspace.model().spatial).is_some_and(|shown| shown.get(&p.canvas.get()).copied().unwrap_or(false));

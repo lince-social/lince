@@ -482,6 +482,12 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 crate::areas::declare(w, item, n, ws.unwrap_or(p.canvas.get()));
             }
         }
+        // A model: its picture from above on a flat canvas (`model_picture`).
+        Content::Model { source } => {
+            if let Some(assets) = crate::sands::assets(w) {
+                crate::model_picture::declare(w, item, &title, assets, source, n.placement.natural);
+            }
+        }
         _ => {}
     }
 }

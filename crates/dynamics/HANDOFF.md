@@ -59,6 +59,13 @@ that differed in flat worlds was the friction (0.3): now `Tuning::flat_friction`
 `tests/showoff.rs` holds the playground against the old capture's positions. The sleep speed stays
 2 units/s (D-59 says what 0.5 would cost). Run: `cargo test -p lince-dynamics --test showoff`.
 
+Its 3D pieces (29 November, the Program's files): the WGSL Square shows the old mesh effect from a
+Record made with the workspace (`driver/showoff.rs`; on a flat canvas the mesh's picture over the
+item, `effects/mesh/flat.rs`), a model on a flat canvas shows from above (`model_picture.rs`), the
+workbench note is a Room with the bracket its member, the gravity note stands 80 above the canvas.
+Left: the mesh's bands are drawn at time 0 (the old moved them with time; per-frame colour would be
+new GPU work behind `lince_wire::unvalidated`).
+
 ## State (27 November, round 7)
 
 What round 7 changed (decisions D-57, D-58; figures: DECISIONS.md "Round 7 measurements"):

@@ -5,7 +5,8 @@
 //! The geometry is made on the CPU by `lince_world::effect::mesh::build`, on a worker
 //! (`World::job`), from the product's texts as they are. It is shown two ways:
 //!
-//! - **As a picture in an item** ([`preview`]): the mesh drawn here, lit from the upper left,
+//! - **As a picture in an item** ([`preview`], and over its item on a flat canvas, [`flat`]):
+//!   the mesh drawn here in its colour stage's colours (a plain mesh lit from the upper left),
 //!   into an image Content shows like any other, with "Rotate 3D preview" under it (an eighth of
 //!   a turn about the vertical axis a press). A `wgsl` fence of a description whose text is a mesh
 //!   program shows it (`effect_preview::install`). One picture per text and per turn: nothing
@@ -37,6 +38,8 @@ use lince_world::effect::mesh::{self as geometry, Geometry, Recipe, Shape};
 use nucleus::shader_effect::spatial::MeshSettings;
 
 use super::{INPUTS_STRUCT, Inputs};
+
+mod flat;
 
 /// The declarations a stage's text is followed by, each left out of a text that makes its own.
 const PRELUDE: &[(&str, &str)] = &[
@@ -157,6 +160,8 @@ pub struct Bodies {
     wanted: RefCell<HashMap<ItemId, Plan>>,
     built: RefCell<HashMap<ItemId, Plan>>,
     ready: RefCell<HashMap<ItemId, Arc<Geometry>>>,
+    /// The same meshes as pictures in their items on a flat canvas ([`flat`]).
+    pictures: Rc<flat::Pictures>,
 }
 
 impl super::Installed {
@@ -201,6 +206,7 @@ impl Bodies {
                 self.ready.borrow_mut().remove(item);
             }
             if !gone.is_empty() {
+                self.pictures.gone(w, &gone.iter().map(|(item, _)| *item).collect::<Vec<_>>());
                 (to_stage.0)(gone);
             }
             for (item, plan) in wanted.iter() {
@@ -221,6 +227,9 @@ impl Bodies {
                         && e.bodies.built.borrow().get(&item) == Some(&landed) {
                         if let Some(geometry) = &g {
                             e.bodies.ready.borrow_mut().insert(item, geometry.clone());
+                            if e.floating.mesh_report(item).is_none() {
+                                e.bodies.pictures.landed(w, item, geometry.clone(), landed.inputs.size);
+                            }
                         }
                         (to_stage.0)(vec![(item, g)]);
                     }
@@ -231,8 +240,8 @@ impl Bodies {
 }
 
 /// `g` drawn into a PNG of `size` px (within [`PICTURE_MAX`]), the camera `turns` eighths of a
-/// turn about the vertical axis: every triangle, nearest first by a depth buffer, each vertex's
-/// colour lit by its normal. Bounded by the picture's size and [`PICTURE_WORK`].
+/// turn about the vertical axis: every triangle, nearest first by a depth buffer, each vertex in
+/// its colour stage's colour (a mesh without one in a plain colour lit by its normal). Bounded by the picture's size and [`PICTURE_WORK`].
 pub fn picture(g: &Geometry, size: [u32; 2], turns: u32) -> Result<Arc<[u8]>, String> {
     let image = picture_rgba(g, size, turns)?;
     let mut png = std::io::Cursor::new(Vec::new());
@@ -269,8 +278,10 @@ pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<i
             let p = turn(v.position);
             let n = turn(v.normal);
             let lit = 0.24 + 0.76 * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).abs().min(1.0);
-            let c = g.colours.get(i).map_or(PLAIN, |c| [c[0], c[1], c[2]]);
-            ([width as f32 * 0.5 + p[0] * scale, height as f32 * 0.5 - p[1] * scale, p[2]], [c[0] * lit, c[1] * lit, c[2] * lit])
+            // A colour stage's colour is the light it computed, in linear light (the old preview
+            // drew it so): shown as it is, encoded for the picture; a mesh without one is lit here.
+            let c = g.colours.get(i).map_or([PLAIN[0] * lit, PLAIN[1] * lit, PLAIN[2] * lit], |c| [c[0], c[1], c[2]].map(lince_world::math::linear_to_srgb));
+            ([width as f32 * 0.5 + p[0] * scale, height as f32 * 0.5 - p[1] * scale, p[2]], c)
         })
         .collect();
     let edge = |a: [f32; 3], b: [f32; 3], x: f32, y: f32| (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);

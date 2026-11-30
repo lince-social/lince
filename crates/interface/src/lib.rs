@@ -91,6 +91,7 @@ mod practice;
 mod practice_fixture;
 mod fiote;
 mod media;
+mod model_picture;
 mod licences;
 mod ide;
 mod insight;

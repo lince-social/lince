@@ -4,7 +4,7 @@ use super::*;
 use lince_content::reactive::Signal;
 use lince_tools_spaces::shader::surface::{self as ui, Appearance};
 use std::{cell::RefCell, collections::HashMap};
-const KEY:&str="shader.appearance";
+pub(crate) const KEY:&str="shader.appearance";
 const RECORD:&str="shader.appearance.record.";
 pub(super) const KIND:&str="spaces.surface-editor";
 

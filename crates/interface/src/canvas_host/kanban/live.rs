@@ -247,10 +247,21 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     let layout = region::declare_layout(w, item, n, &r);
     crate::areas::declare(w,item,n,ws);
     let Some(entry)=crate::areas::install(w).entry(item)else{return true;};
-    if remote::area(w,item,n,*owner,slot,&r,&entry){return true;}
+    let remote=remote::area(w,item,n,*owner,slot,&r,&entry);
     let spatial=super::spatial_region(&n.placement,&n.settings);
     let screen_pinned = n.placement.pin.is_some();
     in_edit_mode(w,item,slot,&entry);
+    if let Some(remote)=remote{
+        // A board reading another Organ: the same Record cards, from that Organ's rows.
+        let (scope,cfg)=(w.kept_scope(item),region::config(&r).unwrap_or_default());
+        let width=cfg["protein"]["width"].as_f64().unwrap_or(320.).clamp(80.,8000.) as f32;
+        let authored=r.layout.is_some()||saved(n,crate::containers::RULES_KEY).is_some();
+        w.within(scope,|w|{
+            region::arrange_cards(w,item,width,layout,slot!=0&&!spatial,spatial&&!screen_pinned,authored);
+            remote.place(w,item,width);
+        });
+        return true;
+    }
     if screen_pinned && let Some(builder)=w.items.get(&item).and_then(|p|p.builder.clone()){
         w.set_builder(item,Rc::new(move|w,i,root|{
             builder(w,i,root);

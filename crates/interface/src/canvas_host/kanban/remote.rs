@@ -1,7 +1,7 @@
 //! Remote task identity is (Cell, Organ, signed publication, Record UID). Only
 //! the authenticated peer publishes these rows and acknowledges property edits.
 use super::*;
-use lince_content::{reactive::{RtExt,Signal},rows::NodeIdx,style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
+use lince_content::{place::SpawnMode,reactive::{RtExt,Signal},rows::NodeIdx,style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
 use lince_controls::look;
 use lince_tools_sync::{self as ui,Panel,Request,workspace::Command};
 use std::{cell::RefCell,rc::{Rc,Weak}};
@@ -59,10 +59,13 @@ pub(crate) fn boundary(n:&NewItem)->(bool,bool){
 }
 
 #[derive(Clone,Default,PartialEq)]
-struct Publication{session:String,lease:String,rows:Vec<Json>}
+struct Publication{session:String,lease:String,rows:Vec<Json>,ids:Vec<u64>}
 impl Publication{
-    fn from(data:&Json)->Option<Arc<Self>>{
-        Some(Arc::new(Self{session:data["session"].as_str()?.to_owned(),lease:data["lease"].as_str()?.to_owned(),rows:data["rows"].as_array()?.clone()}))
+    /// The publication in `data`, its rows kept in the store as Records of their own (`ids`).
+    fn from(w:&mut World,board:ItemId,host:&str,data:&Json)->Option<Arc<Self>>{
+        let (lease,rows)=(data["lease"].as_str()?.to_owned(),data["rows"].as_array()?.clone());
+        let ids=super::remote_cards::publish(w,board,host,&lease,&rows);
+        Some(Arc::new(Self{session:data["session"].as_str()?.to_owned(),lease,rows,ids}))
     }
 }
 #[derive(Clone,PartialEq)]
@@ -277,8 +280,8 @@ pub(super) fn declare(w:&mut World,item:ItemId,n:&NewItem,host:String)->bool{
             if version.is_none()||!enabled||origin.is_empty(){return;}
             let settings=w.get(s.config);
             let query=match projected_query(&query,&settings){Ok(query)=>query,Err(e)=>{w.set(p.status,e.into());return;}};
-            let rows=s.rows;
-            p.follow(w,Request::Workspace(Command::BoardFeed{host:origin.clone(),query}),move|w,data|w.set(rows,Publication::from(data)));
+            let rows=s.rows;let from=origin.clone();
+            p.follow(w,Request::Workspace(Command::BoardFeed{host:origin.clone(),query}),move|w,data|{let feed=Publication::from(w,item,&from,data);w.set(rows,feed)});
         });
         let rows=state.rows;w.on_cleanup(move|w|w.set(rows,None));
         (q,panel)
@@ -300,14 +303,38 @@ pub(super) fn declare(w:&mut World,item:ItemId,n:&NewItem,host:String)->bool{
             if raw.len()<=65536&&projected_query(&raw,&w.peek(state_config).unwrap_or_default()).is_ok(){w.set(q,raw.into());}
             else{w.set(p.status,"Enter a valid board Protein".into());}
         });
-        cards(w,root,&panel,&state,&host,None);
+        // A board with its Areas shows the cards in them, as Record cards.
+        if !materialized{cards(w,root,&panel,&state,&host,None);}
     }));
     true
 }
 
-pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&Region,entry:&lince_tools_workspace::areas::Entry)->bool{
-    let Some(host)=text_setting(n,REMOTE)else{return false;};
-    if slot>7{return true;}
+/// The cards of one Area of a board reading another Organ: that Organ's published Records the
+/// Area holds, as the same Record cards a local board shows (`remote_cards`).
+pub(super) struct Cards(Option<(Rc<State>,usize)>);
+impl Cards{
+    pub(super) fn place(self,w:&mut World,item:ItemId,width:f32){
+        let Some((state,slot))=self.0 else{return};
+        let config=state.config;
+        super::remote_cards::place(w,item,width,move|w|{
+            let cfg=w.get(config);
+            if cfg["placement"]!="Physics"{return SpawnMode::AtSource;}
+            SpawnMode::AfterPhysics{ticks:cfg["settling_ticks"].as_u64().map_or(SpawnMode::DEFAULT_TICKS,|t|t.min(u64::from(SpawnMode::MAX_TICKS)) as u32)}
+        },move|w|{
+            let Some(feed)=w.get(state.rows)else{return Vec::new()};
+            let (columns,cfg)=(columns(w,&state),w.get(state.config));
+            feed.rows.iter().zip(&feed.ids).filter_map(|(row,&record)|{
+                let uid=row["uid"].as_str()?;
+                (slot_for(&columns,&cfg,&feed.session,uid,row)==Some(slot)).then(||(record,Arc::from(row["head"].as_str().filter(|s|!s.trim().is_empty()).unwrap_or(uid))))
+            }).collect()
+        });
+    }
+}
+
+/// `None` when `n`'s board reads this Cell.
+pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&Region,entry:&lince_tools_workspace::areas::Entry)->Option<Cards>{
+    let Some(host)=text_setting(n,REMOTE)else{return None;};
+    if slot>7{return Some(Cards(None));}
     let state=shared(w,item,owner,host);let cfg=region::config(r).unwrap_or_default();
     let host=host.to_owned();let id=r.id.clone();let spec=entry.spec;
     let scope=w.kept_scope(item);let panel=w.within(scope,|w|{
@@ -355,10 +382,11 @@ pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&R
         panel
     });
     if let Some(build)=w.items.get(&item).and_then(|it|it.builder.clone()){
+        let status=panel.status;
         w.set_builder(item,Rc::new(move|w,i,root|{
-            build(w,i,root);cards(w,root,&panel,&state,&host,Some(slot));
-            let status=panel.status;look::status(w,root,"Source Organ",move|w|w.get(status));
+            build(w,i,root);
+            look::status(w,root,"Source Organ",move|w|w.get(status));
         }));
     }
-    true
+    Some(Cards(Some((state,slot))))
 }

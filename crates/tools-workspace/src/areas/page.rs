@@ -64,13 +64,15 @@ pub const HOLE_OFF_AREA: &str = "The Area is off: its hole is closed.";
 pub const HOLE_TOO_THIN: &str = "This outline is too thin for a hole.";
 pub const HOLE_NOTHING_BELOW: &str = "No workspace below: the hole shows nothing.";
 
-/// The Area the page shows in Stage workspace `workspace`: the first selected one, else the
-/// chosen one, else none. Tracked.
+/// The Area the page shows in Stage workspace `workspace`: the chosen one while it is selected
+/// (a Kanban column's engine chose it, and its whole group is selected), else the first selected
+/// one, else the chosen one, else none. Tracked.
 pub fn subject(w: &mut World, areas: &Areas, workspace: u8) -> Option<ItemId> {
     w.get(areas.generation);
     let here = |i: ItemId| areas.entry(i).is_some_and(|e| e.workspace == workspace);
-    let selected = w.with(areas.selection, |s| s.iter().copied().find(|i| here(*i)));
-    selected.or_else(|| w.get(areas.chosen).filter(|i| here(*i)))
+    let chosen = w.get(areas.chosen).filter(|i| here(*i));
+    let selected = w.with(areas.selection, |s| if chosen.is_some_and(|c| s.contains(&c)) { chosen } else { s.iter().copied().find(|i| here(*i)) });
+    selected.or(chosen)
 }
 
 /// Builds the page under `page`, for the panel of Stage workspace `workspace`.

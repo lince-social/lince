@@ -173,6 +173,9 @@ fn configure(w: &mut World, shared: &Live, slot: usize) {
     let Some(placing) = w.ext::<crate::store::Placing>() else { return };
     let areas = crate::areas::install(w);
     w.set(areas.chosen, Some(item));
+    // The column alone selected: in edit mode the press selected its header (and the group), and
+    // the Areas tab shows the first selected Area.
+    w.select(vec![item]);
     w.set(placing.workspace.panel_state().tab, lince_tools_workspace::edit::Tab::Areas);
     placing.workspace.set_edit_mode(w, true);
     w.set_edit_mode(true);

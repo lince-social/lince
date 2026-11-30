@@ -43,8 +43,11 @@ snapshot "11-cards-edit-mode"
 # Protein", "Spawn placement", the destination Areas, the status, "Data"), then "After physics
 # steps" chosen.
 camera 0 0 zoom 1
+click button "General"
+settle
 click button "Configure the WIP column and all its behaviors"
 settle
+snapshot "15-engine-in-edit-mode"
 click button "Areas of influence"
 settle
 choose combo "Selected Area" "Kanban · Task spawning"

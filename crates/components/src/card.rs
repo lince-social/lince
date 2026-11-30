@@ -13,6 +13,7 @@ use lince_content::markdown;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
+use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -501,6 +502,41 @@ pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
     let t = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| head.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
     w.semantics(t, Semantics { role: Role::Label, name: Some("title".into()), ..Default::default() });
     w.label(frame, LayoutStyle::default(), text(12.0, MUTED), "Calls are not available here yet");
+}
+
+/// A relation view's Record card, as the old relation Castle's ("Title only", `hide_filled`, at
+/// `relation_castle.rs` of `51684cbe`): the card's frame and its title's editor alone, with no
+/// line under it; the old toolbar and actions did not show on a relation card. A colour rule's
+/// tint (`lince_content::tint::Tints`) colours its background, border and text.
+pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: ItemId) -> NodeIdx {
+    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(CARD_PAD), card_visual());
+    let Some(head) = w.schema.id("head") else { return frame };
+    let title = editor(w, frame, "title", record, head, true);
+    let body = w.schema.id("body");
+    w.drag_out(frame, Rc::new(move |w: &mut World, _| Some(lince_content::drag::DragOffer::text(&card_text(w, record, Some(head), body)))), None);
+    let tints = lince_content::tint::Tints::of(w, area);
+    let mut shown = lince_content::template::InstanceTint::default();
+    w.effect(move |w| {
+        let tint = w.get(tints).cards.get(&record).copied().unwrap_or_default();
+        if tint == shown {
+            return;
+        }
+        shown = tint;
+        w.untrack(|w| {
+            let mut v = card_visual();
+            v.fill = tint.background.unwrap_or(v.fill);
+            if let Some(c) = tint.border {
+                v.border_colour = c;
+                v.border = v.border.max(1.0);
+            }
+            w.set_visual(frame, v);
+            if let Some(f) = w.fields.get_mut(&title) {
+                f.field.style.colour = tint.text.unwrap_or(INK);
+            }
+            w.field_changed(title);
+        });
+    });
+    frame
 }
 
 /// The Record card's shape under `root`, for `record`: what [`record_card`] builds, and what a

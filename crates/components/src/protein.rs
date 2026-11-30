@@ -122,6 +122,9 @@ const ACTION_GAP: [f32; 2] = [8.0, 6.0];
 const ACTIONS_TITLE: f32 = 16.0;
 /// A Record card is spawned at this height: its own is known once it is built.
 pub const RECORD_CARD_H: f32 = 220.0;
+/// A relation view's "Title only" Record card: the old relation Castle's 320 wide, and its
+/// padding (12) around the title's editor (6, a 22 px line of 1.25, 6): 64 high.
+pub const TITLE_CARD: [f32; 2] = [320.0, 64.0];
 /// The ranges of an Area's numbers: the card's width, the columns, the gap, a property's side.
 pub const WIDTH: (f32, f32) = (80.0, 8_000.0);
 pub const COLUMNS: (f32, f32) = (1.0, 32.0);
@@ -708,7 +711,10 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
     let sub = def.sub;
     // Record cards are built by the Record card's own shape; without its view state (a program
     // that installed none) the Area shows template cards.
-    let views = if def.record_cards { views } else { None };
+    // A relation view shows Record cards in "Title only", as the old relation Castle did
+    // (turning relations on turned Record cards on).
+    let title_only = def.view == View::Relation;
+    let views = if def.record_cards || title_only { views } else { None };
     // The subscription: every member's keys; full rows for what the cards show (C13: summary
     // fields for every member, full rows for Live members — the window is the whole result
     // until the backend splits it). A Record card shows every field: no field named asks for
@@ -723,7 +729,8 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
     fields.extend(due);
     fields.sort_unstable();
     fields.dedup();
-    if views.is_some() {
+    // A "Title only" card needs its title (and the links its arrows follow): no more.
+    if views.is_some() && !title_only {
         fields.clear();
     }
     let keys_only = def.view == View::MatchOnly;
@@ -773,6 +780,10 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
             // The card's actions are inside its frame, after its properties, as the old card's.
             let (frame, inst) = match (&card_views, tpl) {
+                (Some(_), _) if title_only => {
+                    card::record_card_title(w, root, r, item);
+                    return;
+                }
                 (Some(views), _) => (card::record_card_body(w, root, r, views), None),
                 (None, Some(tpl)) => {
                     let (mut l, v) = card::frame_style(None);
@@ -829,7 +840,9 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
     // Cards are spawned at the template's natural size (no data needed) with their row of
     // actions, so the batch settles them at the size they are built at: no Resize when they are.
     // A Record card's height is its content's: it is spawned at an estimate.
-    let card_size = if views.is_some() {
+    let card_size = if views.is_some() && title_only {
+        TITLE_CARD
+    } else if views.is_some() {
         [def.card.width.clamp(WIDTH.0, WIDTH.1), RECORD_CARD_H]
     } else {
         let [width, height] = card::natural_size(&def.card, false);

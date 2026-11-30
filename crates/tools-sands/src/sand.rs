@@ -61,6 +61,8 @@ pub const MAX_NAME_BYTES: usize = 128;
 pub const INSET: f32 = 16.0;
 /// The text's size.
 pub const TEXT_SIZE: f32 = 22.0;
+/// The sizes an area's own text size may take.
+pub const TEXT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 4.0..=256.0;
 /// The least height of a Sand that grows with its text.
 pub const MIN_HEIGHT: f32 = 48.0;
 /// What a new Plain text and Editable text Sand from the store holds: its kind's name, as the old
@@ -102,13 +104,16 @@ pub struct TextArea {
     /// scrolls sideways.
     pub wrap: bool,
     pub overflow: TextOverflow,
+    /// Its text's size, logical px (scaled by the theme's font size as every text is). `None`:
+    /// [`TEXT_SIZE`], the size of every area the user makes.
+    pub text_size: Option<f32>,
     pub text: Arc<str>,
 }
 
 impl TextArea {
     /// A new area that fills the Sand.
     pub fn new(editable: bool, text: &str) -> TextArea {
-        TextArea { editable, rect: None, wrap: true, overflow: TextOverflow::Scroll, text: cut(text) }
+        TextArea { editable, rect: None, wrap: true, overflow: TextOverflow::Scroll, text_size: None, text: cut(text) }
     }
 
     /// A new area the text page adds at its starting place (S24).
@@ -120,6 +125,7 @@ impl TextArea {
     /// its text within [`MAX_CHARS`].
     pub fn valid(&self) -> bool {
         self.rect.is_none_or(|[x, y, w, h]| [x, y].iter().all(|v| v.is_finite() && (0.0..=100_000.0).contains(v)) && [w, h].iter().all(|v| v.is_finite() && (1.0..=100_000.0).contains(v)))
+            && self.text_size.is_none_or(|s| (TEXT_SIZE_RANGE).contains(&s))
             && !(self.text.len() > MAX_CHARS && self.text.chars().count() > MAX_CHARS)
             && !self.text.contains('\0')
     }
@@ -189,18 +195,22 @@ impl SandDef {
 }
 
 /// The areas as the saved scene holds them: a JSON array of
-/// `{"editable","rect","wrap","overflow","text"}`.
+/// `{"editable","rect","wrap","overflow","text"}`, with `"size"` for an area with its own text size.
 pub fn areas_json(areas: &[TextArea]) -> String {
     let list: Vec<serde_json::Value> = areas
         .iter()
         .map(|a| {
-            serde_json::json!({
+            let mut v = serde_json::json!({
                 "editable": a.editable,
                 "rect": a.rect.map(|r| r.to_vec()),
                 "wrap": a.wrap,
                 "overflow": match a.overflow { TextOverflow::Scroll => "scroll", TextOverflow::Grow => "grow" },
                 "text": &*a.text,
-            })
+            });
+            if let Some(size) = a.text_size {
+                v["size"] = serde_json::json!(size);
+            }
+            v
         })
         .collect();
     serde_json::Value::Array(list).to_string()
@@ -225,6 +235,7 @@ pub fn areas_from_json(json: &str) -> Vec<TextArea> {
                 rect,
                 wrap: v.get("wrap").and_then(serde_json::Value::as_bool).unwrap_or(true),
                 overflow: if v.get("overflow").and_then(serde_json::Value::as_str) == Some("grow") { TextOverflow::Grow } else { TextOverflow::Scroll },
+                text_size: v.get("size").and_then(serde_json::Value::as_f64).map(|s| s as f32),
                 text: Arc::from(v.get("text").and_then(serde_json::Value::as_str).unwrap_or("")),
             };
             area.valid().then_some(area)
@@ -496,7 +507,7 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea,
     }
     let line = LayoutStyle::default().w(Sizing::Fill(1.0));
     if a.editable {
-        let field = w.field(host, line, Visual::NONE, look::text(TEXT_SIZE, SAND_INK), FieldBinding::Local, true);
+        let field = w.field(host, line, Visual::NONE, look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK), FieldBinding::Local, true);
         w.semantics(field, Semantics { role: Role::TextInput, name: Some(EDITABLE_TEXT.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&field) {
             fs.field.max_chars = MAX_CHARS;
@@ -517,7 +528,7 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea,
             }
         });
     } else {
-        let text = w.label(host, line, look::text(TEXT_SIZE, SAND_INK), &a.text);
+        let text = w.label(host, line, look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK), &a.text);
         w.semantics(text, Semantics { role: Role::Label, name: Some(STATIC_TEXT.into()), ..Default::default() });
     }
 }
@@ -531,8 +542,11 @@ mod tests {
         let areas = vec![
             TextArea::new(false, "Plain \"text\"\nline two"),
             TextArea { wrap: false, overflow: TextOverflow::Grow, ..TextArea::placed(true) },
+            TextArea { text_size: Some(14.0), rect: Some([0.0, 0.0, 400.0, 40.0]), ..TextArea::new(false, "A caption") },
         ];
         assert_eq!(areas_from_json(&areas_json(&areas)), areas, "S26");
+        // A text size out of its range is left out with its area.
+        assert!(areas_from_json(r#"[{"text":"a","size":1000}]"#).is_empty());
         assert!(areas_from_json("not json").is_empty() && areas_from_json("{}").is_empty());
         // A place outside the bounds, a size under 1 px and a rect of three numbers are left out.
         let bad = r#"[{"rect":[-1,0,10,10],"text":"a"},{"rect":[0,0,0.5,10],"text":"b"},{"rect":[0,0,10],"text":"c"},{"text":"kept"}]"#;

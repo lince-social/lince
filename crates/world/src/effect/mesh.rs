@@ -17,8 +17,10 @@
 //!
 //! **What this form is not:** the deformation and the colour at a point are evaluated when the
 //! mesh is built, at one time — a deformation that reads the time is still until it is built
-//! again. C8's deform job (a compute pass writing a private vertex buffer each frame) is not
-//! built: it would be a new GPU path.
+//! again ([`Prepared`] builds it again at another time cheaply: its stages parsed once, the
+//! triangles kept when they do not move, each stage evaluated once per distinct vertex). C8's
+//! deform job (a compute pass writing a private vertex buffer each frame) is not built: it would
+//! be a new GPU path.
 //!
 //! **Never compiled or run** (28 November, code only). No GPU code here; the Program calls
 //! [`build`] only behind the gate `mesh-effect` (`lince_wire::unvalidated`).
@@ -215,6 +217,9 @@ pub struct Stage {
     module: Module,
     function: Handle<Function>,
     name: String,
+    /// Whether it may read the time: its text names it (`time`, `delta`) or the function takes a
+    /// float (the Stage's `t`).
+    timed: bool,
 }
 
 /// The stage `name` of `text` followed by the declarations of `prelude` it does not make itself.
@@ -242,7 +247,10 @@ pub fn stage(text: &str, prelude: &[(&str, &str)], name: &str) -> Result<Stage, 
     let Some(function) = module.functions.iter().find(|(_, f)| f.name.as_deref() == Some(name)).map(|(h, _)| h) else {
         return Err(vec![Diagnostic::plain(format!("No `{name}` function."))]);
     };
-    Ok(Stage { module, function, name: name.to_string() })
+    let f = &module.functions[function];
+    let float = f.arguments.iter().any(|a| matches!(module.types[a.ty].inner, TypeInner::Scalar(s) if s.kind == ScalarKind::Float));
+    let timed = float || text.contains("time") || text.contains("delta");
+    Ok(Stage { module, function, name: name.to_string(), timed })
 }
 
 /// What one call of a stage is given.
@@ -346,67 +354,193 @@ fn wrong_result(stage: &Stage) -> Vec<Diagnostic> {
 pub fn build(recipe: &Recipe<'_>, inputs: &Inputs) -> Result<Geometry, Vec<Diagnostic>> {
     let mut left = BUILD_FUEL;
     let mut g = match recipe.generate {
-        Some((text, count)) => {
-            if !(3..=MAX_VERTICES).contains(&count) || count % 3 != 0 {
-                return Err(vec![Diagnostic::plain(format!("Generated triangle lists use 3–{MAX_VERTICES} vertices in multiples of three."))]);
-            }
-            let stage = stage(text, recipe.prelude, "generate_vertex")?;
-            let mut machine = Machine::new(&stage.module);
-            let blank = MeshVertex { position: [0.0; 3], normal: [0.0, 0.0, 1.0], uv: [0.0; 2] };
-            let mut g = Geometry { vertices: Vec::with_capacity(count as usize), indices: (0..count).collect(), colours: Vec::new(), extent: 0.5 };
-            for index in 0..count {
-                let out = call(&mut machine, &stage, &Point { index, count, vertex: &blank, inputs }, &mut left)?;
-                let (p, n, uv) = vertex_of(&out).ok_or_else(|| wrong_result(&stage))?;
-                g.vertices.push(MeshVertex {
-                    position: if finite(p) { p.map(|x| x.clamp(-0.5, 0.5)) } else { [0.0; 3] },
-                    normal: n.and_then(direction).unwrap_or([0.0, 0.0, 1.0]),
-                    uv: uv.filter(|uv| finite(*uv)).map_or([0.0; 2], |uv| uv.map(|x| x.clamp(0.0, 1.0))),
-                });
-            }
-            g
-        }
+        Some((text, count)) => generated(&generate_stage(text, count, recipe.prelude)?, count, inputs, &mut left)?,
         None => shape(recipe.shape),
     };
-    let count = g.vertices.len() as u32;
     let mut limit = 0.0f32;
     if let Some((text, max)) = recipe.deform {
-        limit = if max.is_finite() { max.clamp(0.0, MAX_DISPLACEMENT) } else { 0.0 };
-        let name = if text.contains("fn deform_vertex(") { "deform_vertex" } else { "deform" };
-        let stage = stage(text, recipe.prelude, name)?;
-        let mut machine = Machine::new(&stage.module);
-        for index in 0..count {
-            let original = g.vertices[index as usize];
-            let out = call(&mut machine, &stage, &Point { index, count, vertex: &original, inputs }, &mut left)?;
-            let (p, n, uv) = vertex_of(&out).ok_or_else(|| wrong_result(&stage))?;
-            let delta = sub(p, original.position);
-            let delta = if finite(delta) { delta } else { [0.0; 3] };
-            let k = (limit / dot(delta, delta).sqrt().max(1.0e-6)).min(1.0);
-            g.vertices[index as usize] = MeshVertex {
-                position: add(original.position, [delta[0] * k, delta[1] * k, delta[2] * k]),
-                normal: n.and_then(direction).unwrap_or(original.normal),
-                uv: uv.filter(|uv| finite(*uv)).map_or(original.uv, |uv| uv.map(|x| x.clamp(0.0, 1.0))),
-            };
-        }
-        // A generated triangle list has no winding of its own to keep; a shape's is its normals'.
-        if recipe.generate.is_none() {
-            orient(&mut g);
-        }
+        limit = displacement(max);
+        deformed(&mut g, &deform_stage(text, recipe.prelude)?, limit, recipe.generate.is_none(), inputs, &mut left)?;
     }
     if let Some(text) = recipe.shade {
-        let name = if text.contains("fn shade_mesh(") { "shade_mesh" } else { "shade" };
-        let stage = stage(text, recipe.prelude, name)?;
-        let mut machine = Machine::new(&stage.module);
-        g.colours.reserve(count as usize);
-        for index in 0..count {
-            let vertex = g.vertices[index as usize];
-            let out = call(&mut machine, &stage, &Point { index, count, vertex: &vertex, inputs }, &mut left)?;
-            let raw = out.as_floats::<4>().ok_or_else(|| wrong_result(&stage))?;
-            let c = if finite(raw) { raw.map(|x| x.clamp(0.0, 1.0)) } else { [0.0; 4] };
-            g.colours.push([c[0], c[1], c[2], 1.0]);
-        }
+        shaded(&mut g, &shade_stage(text, recipe.prelude)?, inputs, &mut left)?;
     }
     g.extent = 0.5 + limit;
     Ok(g)
+}
+
+fn generate_stage(text: &str, count: u32, prelude: &[(&str, &str)]) -> Result<Stage, Vec<Diagnostic>> {
+    if !(3..=MAX_VERTICES).contains(&count) || count % 3 != 0 {
+        return Err(vec![Diagnostic::plain(format!("Generated triangle lists use 3–{MAX_VERTICES} vertices in multiples of three."))]);
+    }
+    stage(text, prelude, "generate_vertex")
+}
+
+fn deform_stage(text: &str, prelude: &[(&str, &str)]) -> Result<Stage, Vec<Diagnostic>> {
+    stage(text, prelude, if text.contains("fn deform_vertex(") { "deform_vertex" } else { "deform" })
+}
+
+fn shade_stage(text: &str, prelude: &[(&str, &str)]) -> Result<Stage, Vec<Diagnostic>> {
+    stage(text, prelude, if text.contains("fn shade_mesh(") { "shade_mesh" } else { "shade" })
+}
+
+fn displacement(max: f32) -> f32 {
+    if max.is_finite() { max.clamp(0.0, MAX_DISPLACEMENT) } else { 0.0 }
+}
+
+/// The triangles `stage` generates, `count` vertices.
+fn generated(stage: &Stage, count: u32, inputs: &Inputs, left: &mut u32) -> Result<Geometry, Vec<Diagnostic>> {
+    let mut machine = Machine::new(&stage.module);
+    let blank = MeshVertex { position: [0.0; 3], normal: [0.0, 0.0, 1.0], uv: [0.0; 2] };
+    let mut g = Geometry { vertices: Vec::with_capacity(count as usize), indices: (0..count).collect(), colours: Vec::new(), extent: 0.5 };
+    for index in 0..count {
+        let out = call(&mut machine, stage, &Point { index, count, vertex: &blank, inputs }, left)?;
+        let (p, n, uv) = vertex_of(&out).ok_or_else(|| wrong_result(stage))?;
+        g.vertices.push(MeshVertex {
+            position: if finite(p) { p.map(|x| x.clamp(-0.5, 0.5)) } else { [0.0; 3] },
+            normal: n.and_then(direction).unwrap_or([0.0, 0.0, 1.0]),
+            uv: uv.filter(|uv| finite(*uv)).map_or([0.0; 2], |uv| uv.map(|x| x.clamp(0.0, 1.0))),
+        });
+    }
+    Ok(g)
+}
+
+/// For each vertex, the first vertex equal to it, where `stage` gives equal vertices equal
+/// results — it reads no vertex index or count (an unsigned argument) — so each distinct vertex
+/// is evaluated once (a generated sphere repeats each corner up to six times). `None` otherwise.
+fn firsts(stage: &Stage, g: &Geometry) -> Option<Vec<u32>> {
+    let f = &stage.module.functions[stage.function];
+    if f.arguments.iter().any(|a| matches!(stage.module.types[a.ty].inner, TypeInner::Scalar(s) if s.kind == ScalarKind::Uint)) {
+        return None;
+    }
+    let mut seen: std::collections::HashMap<[u32; 8], u32> = std::collections::HashMap::with_capacity(g.vertices.len());
+    Some(
+        g.vertices
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let p = v.position.map(f32::to_bits);
+                let n = v.normal.map(f32::to_bits);
+                let uv = v.uv.map(f32::to_bits);
+                *seen.entry([p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1]]).or_insert(i as u32)
+            })
+            .collect(),
+    )
+}
+
+/// `g` deformed by `stage`, each vertex moved by `limit` at most; a shape's triangles wound by
+/// their normals again (`orient_shape`).
+fn deformed(g: &mut Geometry, stage: &Stage, limit: f32, orient_shape: bool, inputs: &Inputs, left: &mut u32) -> Result<(), Vec<Diagnostic>> {
+    let count = g.vertices.len() as u32;
+    let same = firsts(stage, g);
+    let mut machine = Machine::new(&stage.module);
+    for index in 0..count {
+        if let Some(first) = same.as_ref().map(|s| s[index as usize]).filter(|f| *f != index) {
+            g.vertices[index as usize] = g.vertices[first as usize];
+            continue;
+        }
+        let original = g.vertices[index as usize];
+        let out = call(&mut machine, stage, &Point { index, count, vertex: &original, inputs }, left)?;
+        let (p, n, uv) = vertex_of(&out).ok_or_else(|| wrong_result(stage))?;
+        let delta = sub(p, original.position);
+        let delta = if finite(delta) { delta } else { [0.0; 3] };
+        let k = (limit / dot(delta, delta).sqrt().max(1.0e-6)).min(1.0);
+        g.vertices[index as usize] = MeshVertex {
+            position: add(original.position, [delta[0] * k, delta[1] * k, delta[2] * k]),
+            normal: n.and_then(direction).unwrap_or(original.normal),
+            uv: uv.filter(|uv| finite(*uv)).map_or(original.uv, |uv| uv.map(|x| x.clamp(0.0, 1.0))),
+        };
+    }
+    // A generated triangle list has no winding of its own to keep; a shape's is its normals'.
+    if orient_shape {
+        orient(g);
+    }
+    Ok(())
+}
+
+/// A colour per vertex of `g` from `stage`.
+fn shaded(g: &mut Geometry, stage: &Stage, inputs: &Inputs, left: &mut u32) -> Result<(), Vec<Diagnostic>> {
+    let count = g.vertices.len() as u32;
+    let same = firsts(stage, g);
+    let mut machine = Machine::new(&stage.module);
+    g.colours.clear();
+    g.colours.reserve(count as usize);
+    for index in 0..count {
+        if let Some(first) = same.as_ref().map(|s| s[index as usize]).filter(|f| *f != index) {
+            let c = g.colours[first as usize];
+            g.colours.push(c);
+            continue;
+        }
+        let vertex = g.vertices[index as usize];
+        let out = call(&mut machine, stage, &Point { index, count, vertex: &vertex, inputs }, left)?;
+        let raw = out.as_floats::<4>().ok_or_else(|| wrong_result(stage))?;
+        let c = if finite(raw) { raw.map(|x| x.clamp(0.0, 1.0)) } else { [0.0; 4] };
+        g.colours.push([c[0], c[1], c[2], 1.0]);
+    }
+    Ok(())
+}
+
+/// A mesh built again at other times (a picture that moves with the time): its stages parsed
+/// once, its shape or generated triangles kept when they do not read the time, each stage
+/// evaluated once per distinct vertex where it can be. The same geometry as [`build`] at each
+/// time.
+pub struct Prepared {
+    shape: Shape,
+    generate: Option<(Stage, u32)>,
+    /// The shape or the generated triangles, where they do not move.
+    base: Option<Geometry>,
+    deform: Option<(Stage, f32)>,
+    shade: Option<Stage>,
+}
+
+impl Prepared {
+    /// `recipe` parsed, its triangles made with `inputs` where they do not read the time.
+    pub fn new(recipe: &Recipe<'_>, inputs: &Inputs) -> Result<Prepared, Vec<Diagnostic>> {
+        let generate = match recipe.generate {
+            Some((text, count)) => Some((generate_stage(text, count, recipe.prelude)?, count)),
+            None => None,
+        };
+        let deform = match recipe.deform {
+            Some((text, max)) => Some((deform_stage(text, recipe.prelude)?, displacement(max))),
+            None => None,
+        };
+        let shade = match recipe.shade {
+            Some(text) => Some(shade_stage(text, recipe.prelude)?),
+            None => None,
+        };
+        let mut left = BUILD_FUEL;
+        let base = match &generate {
+            Some((stage, count)) if !stage.timed => Some(generated(stage, *count, inputs, &mut left)?),
+            Some(_) => None,
+            None => Some(shape(recipe.shape)),
+        };
+        Ok(Prepared { shape: recipe.shape, generate, base, deform, shade })
+    }
+
+    /// Whether a stage may read the time: built at another time, it may differ.
+    pub fn moves(&self) -> bool {
+        self.generate.as_ref().is_some_and(|g| g.0.timed) || self.deform.as_ref().is_some_and(|d| d.0.timed) || self.shade.as_ref().is_some_and(|s| s.timed)
+    }
+
+    /// The mesh with `inputs` (their time).
+    pub fn at(&self, inputs: &Inputs) -> Result<Geometry, Vec<Diagnostic>> {
+        let mut left = BUILD_FUEL;
+        let mut g = match (&self.base, &self.generate) {
+            (Some(base), _) => base.clone(),
+            (None, Some((stage, count))) => generated(stage, *count, inputs, &mut left)?,
+            (None, None) => shape(self.shape),
+        };
+        let mut limit = 0.0f32;
+        if let Some((stage, max)) = &self.deform {
+            limit = *max;
+            deformed(&mut g, stage, limit, self.generate.is_none(), inputs, &mut left)?;
+        }
+        if let Some(stage) = &self.shade {
+            shaded(&mut g, stage, inputs, &mut left)?;
+        }
+        g.extent = 0.5 + limit;
+        Ok(g)
+    }
 }
 
 /// `g` as a mesh of the World's arena, one level; `None` for a geometry outside the limits
@@ -484,7 +618,26 @@ mod tests {
         // A result that is no number leaves the vertex where it was.
         let nan = "fn deform_vertex(vertex: MeshVertex, inputs: ShaderInputs) -> MeshVertex { return MeshVertex(vertex.position / vec3<f32>(inputs.quantity), vertex.normal, vertex.uv); }";
         let g = build(&Recipe { deform: Some((nan, 0.5)), ..recipe }, &Inputs::default()).expect("builds");
-        assert_eq!(g.vertices, shape(Shape::Sphere).vertices);
+        // (Its normal is the stage's, made a unit direction again: equal within rounding.)
+        let positions = |vs: &[MeshVertex]| vs.iter().map(|v| v.position).collect::<Vec<_>>();
+        assert_eq!(positions(&g.vertices), positions(&shape(Shape::Sphere).vertices));
+    }
+
+    /// A prepared mesh is the built one at every time, and knows whether it moves.
+    #[test]
+    fn a_prepared_mesh_is_the_built_one_at_each_time() {
+        let generate = "fn generate_vertex(index: u32, vertex_count: u32, inputs: ShaderInputs) -> MeshVertex { let cell = index / 6u; let corner = index % 6u; let u = f32(cell % 8u + u32(corner == 1u || corner == 2u || corner == 4u)) / 8.0; let v = f32(cell / 8u + u32(corner == 2u || corner == 4u || corner == 5u)) / 4.0; let n = vec3<f32>(sin(v * 3.14) * cos(u * 6.28), cos(v * 3.14), sin(v * 3.14) * sin(u * 6.28)); return MeshVertex(n * 0.5, n, vec2<f32>(u, v)); }";
+        let deform = "fn deform_vertex(vertex: MeshVertex, inputs: ShaderInputs) -> MeshVertex { return MeshVertex(vertex.position + vertex.normal * 0.04 * sin(vertex.position.y * 12.0 + inputs.time * 2.0), vertex.normal, vertex.uv); }";
+        let shade = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { return vec4<f32>(vec3<f32>(0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time)), 1.0); }";
+        let recipe = Recipe { shape: Shape::Sphere, generate: Some((generate, 8 * 4 * 6)), deform: Some((deform, 0.24)), shade: Some(shade), prelude: PRELUDE };
+        let prepared = Prepared::new(&recipe, &Inputs::default()).expect("prepares");
+        assert!(prepared.moves());
+        for time in [0.0, 0.7, 3.1] {
+            let inputs = Inputs { time, motion: true, ..Default::default() };
+            assert_eq!(prepared.at(&inputs).expect("at a time"), build(&recipe, &inputs).expect("builds"), "{time}");
+        }
+        let still = Recipe { deform: None, shade: Some("fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { return vec4<f32>(point.normal, 1.0); }"), ..recipe };
+        assert!(!Prepared::new(&still, &Inputs::default()).expect("prepares").moves());
     }
 
     #[test]

@@ -9,8 +9,9 @@
 //!   the mesh drawn here in its colour stage's colours (a plain mesh lit from the upper left),
 //!   into an image Content shows like any other, with "Rotate 3D preview" under it (an eighth of
 //!   a turn about the vertical axis a press). A `wgsl` fence of a description whose text is a mesh
-//!   program shows it (`effect_preview::install`). One picture per text and per turn: nothing
-//!   runs per frame, and a deformation that reads the time is drawn at time 0.
+//!   program shows it (`effect_preview::install`). One picture per text and per turn: a
+//!   deformation that reads the time is drawn at time 0 there; over its item on a flat canvas
+//!   the picture moves with the time while it shows ([`flat`]'s `Moving`).
 //! - **As the item's body in a 3D view** ([`Bodies`]): the Stage puts the mesh in the place of
 //!   the box behind the item's face (`Stage::set_effect_mesh`), where the World's passes light it
 //!   and let it cast and take shadows like any body; an effect whose colour is a function of the
@@ -113,35 +114,51 @@ impl Plan {
     /// The mesh, or the stages' findings as one text. Runs on a worker: bounded by the engine's
     /// fuel, never by the text.
     pub fn build(&self) -> Result<Geometry, String> {
-        let recipe = Recipe {
+        geometry::build(&self.recipe(), &self.inputs(0.0)).map_err(|found| findings(&found))
+    }
+
+    /// The mesh made ready to be built again at other times ([`geometry::Prepared`]): its stages
+    /// parsed, its triangles made where they do not move. On a worker.
+    pub fn prepare(&self) -> Result<geometry::Prepared, String> {
+        geometry::Prepared::new(&self.recipe(), &self.inputs(0.0)).map_err(|found| findings(&found))
+    }
+
+    fn recipe(&self) -> Recipe<'_> {
+        Recipe {
             shape: self.shape,
             generate: self.generate.as_ref().map(|(t, n)| (t.as_ref(), *n)),
             deform: self.deform.as_ref().map(|(t, d)| (t.as_ref(), *d)),
             shade: self.shade.as_deref(),
             prelude: PRELUDE,
-        };
-        let inputs = geometry::Inputs {
+        }
+    }
+
+    /// The stages' inputs at `time` (seconds).
+    pub fn inputs(&self, time: f32) -> geometry::Inputs {
+        geometry::Inputs {
             size: self.inputs.size,
-            time: 0.0,
+            time,
             quantity: self.inputs.quantity,
             numeric: self.inputs.numeric,
             numeric_present: self.inputs.numeric_present,
             task_state: self.inputs.mapped.task as u32,
             progress: self.inputs.mapped.progress,
             motion: !self.inputs.still,
-        };
-        geometry::build(&recipe, &inputs).map_err(|found| {
-            found
-                .iter()
-                .take(8)
-                .map(|d| match d.line {
-                    Some(line) => format!("Line {line}: {}", d.message),
-                    None => d.message.clone(),
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
+        }
     }
+}
+
+/// The stages' findings as one text: the first eight, each with its line.
+fn findings(found: &[lince_world::effect::Diagnostic]) -> String {
+    found
+        .iter()
+        .take(8)
+        .map(|d| match d.line {
+            Some(line) => format!("Line {line}: {}", d.message),
+            None => d.message.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Hands mesh effects' geometry to the Stage thread, by item (`None`: the box again): found in
@@ -228,7 +245,7 @@ impl Bodies {
                         if let Some(geometry) = &g {
                             e.bodies.ready.borrow_mut().insert(item, geometry.clone());
                             if e.floating.mesh_report(item).is_none() {
-                                e.bodies.pictures.landed(w, item, geometry.clone(), landed.inputs.size);
+                                e.bodies.pictures.landed(w, item, geometry.clone(), &landed);
                             }
                         }
                         (to_stage.0)(vec![(item, g)]);

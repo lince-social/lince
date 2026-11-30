@@ -587,6 +587,7 @@ impl Builder {
                     rect: Some([offset[0] as f32, offset[1] as f32, size[0] as f32, size[1] as f32]),
                     wrap: true,
                     overflow: if area.get("overflow").and_then(Json::as_str) == Some("Grow") { TextOverflow::Grow } else { TextOverflow::Scroll },
+                    text_size: None,
                     text: Arc::from(text),
                 };
                 a.valid().then_some(a)

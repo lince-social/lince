@@ -63,8 +63,15 @@ Its 3D pieces (29 November, the Program's files): the WGSL Square shows the old 
 Record made with the workspace (`driver/showoff.rs`; on a flat canvas the mesh's picture over the
 item, `effects/mesh/flat.rs`), a model on a flat canvas shows from above (`model_picture.rs`), the
 workbench note is a Room with the bracket its member, the gravity note stands 80 above the canvas.
-Left: the mesh's bands are drawn at time 0 (the old moved them with time; per-frame colour would be
-new GPU work behind `lince_wire::unvalidated`).
+Last leftovers: on a flat canvas the mesh's picture moves with the time as the old (its bands and
+its shape): drawn again on a worker from the mesh made ready once (`lince_world::effect::mesh::
+Prepared`: stages parsed once, the generated triangles kept, each distinct vertex evaluated once:
+4.0 ms a time for the Showoff's sphere in release, against 26 ms for a whole build), its pixels
+sent to the picture's slot (`World::set_image_pixels`), only while the picture shows, about 10
+times a second at 100 % and 4.5 at 45 % (`effects/mesh/flat.rs`); no GPU path. The Square's
+caption is the old 14 px label at its top left (a text area with its own size), and its fill the
+Sand background again (a picture with transparent parts no longer has its average colour under
+it). Left: in 3D the Square's body is the mesh at time 0.
 
 ## State (27 November, round 7)
 

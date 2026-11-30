@@ -3,9 +3,16 @@
 //! drawn over the item, wherever the view was not spatial).
 //!
 //! - **The picture** is the mesh's ([`super::picture`]): the geometry the item's body is built
-//!   from, drawn once on a worker when that geometry lands, at the item's size (within
-//!   [`super::PICTURE_MAX`]), transparent around the mesh. Nothing runs per frame: a deformation
-//!   or colour that reads the time is drawn at time 0.
+//!   from, drawn on a worker when that geometry lands, at the item's size (within
+//!   [`super::PICTURE_MAX`]), transparent around the mesh.
+//! - **Moving with the time** where its stages read it and motion is allowed (the old preview
+//!   moved): drawn again on a worker at the time since it landed ([`Moving`]: the stages parsed
+//!   once, the triangles kept, each distinct vertex evaluated once, about 4 ms a picture for the
+//!   Showoff's sphere), its pixels sent to the picture's slot. Only while a node shows the picture
+//!   — the item built, so in view, and its canvas flat —, [`RATE`] times a second at the item's
+//!   full size and in proportion to the size it is shown at (within [`RATE_LEAST`] and
+//!   [`RATE_MOST`]), never more often than four times the time a picture takes; nothing runs
+//!   otherwise.
 //! - **Shown** over the item's own content while its canvas is flat (in a 3D view the mesh is the
 //!   item's body), through its builder: the first picture wraps it once — the item's root holds
 //!   its own content, then the picture over it, both filling the root. An item no longer showing
@@ -19,6 +26,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use std::cell::Cell;
+
 use lince_content::image::{ImageFit, ImageKey};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeKind;
@@ -28,39 +37,132 @@ use lince_content::world::{Builder, World};
 use lince_controls::look;
 use lince_world::effect::mesh::Geometry;
 
+/// Pictures a second for a moving picture shown at its item's full size (logical px at scale
+/// 1), and the fewest and most at any size.
+pub const RATE: f32 = 10.0;
+pub const RATE_LEAST: f32 = 2.0;
+pub const RATE_MOST: f32 = 30.0;
+
 /// The pictures of the items that show a mesh effect, by item: what each shows (`None`: none
-/// now), in the item's kept scope.
+/// now), in the item's kept scope, and those that move with the time.
 #[derive(Default)]
 pub(crate) struct Pictures {
     shown: RefCell<HashMap<ItemId, Signal<Option<ImageKey>>>>,
+    moving: RefCell<HashMap<ItemId, Rc<Moving>>>,
+}
+
+/// A picture that moves with the time: its mesh made ready to be built at any time, drawn again
+/// while nodes show it.
+pub(crate) struct Moving {
+    item: ItemId,
+    key: ImageKey,
+    prepared: Arc<lince_world::effect::mesh::Prepared>,
+    plan: super::Plan,
+    px: [u32; 2],
+    started: std::time::Instant,
+    /// The nodes showing it, and whether its loop runs (a picture drawing or one due).
+    nodes: Cell<u32>,
+    running: Cell<bool>,
+}
+
+impl Moving {
+    /// A node shows it: its loop starts if it was not running.
+    fn show(self: &Rc<Self>, w: &mut World) {
+        self.nodes.set(self.nodes.get() + 1);
+        if !self.running.replace(true) {
+            self.tick(w);
+        }
+    }
+
+    fn hide(&self) {
+        self.nodes.set(self.nodes.get().saturating_sub(1));
+    }
+
+    /// The picture at this time drawn on a worker and sent; the next one after the period its
+    /// shown size asks for. Stops when no node shows it, or when it was replaced.
+    fn tick(self: &Rc<Self>, w: &mut World) {
+        let current = w.ext::<super::super::Installed>().is_some_and(|e| e.bodies.pictures.moving.borrow().get(&self.item).is_some_and(|m| Rc::ptr_eq(m, self)));
+        if self.nodes.get() == 0 || !current {
+            self.running.set(false);
+            return;
+        }
+        let (prepared, inputs, px) = (self.prepared.clone(), self.plan.inputs(self.started.elapsed().as_secs_f32()), self.px);
+        let me = self.clone();
+        let begun = std::time::Instant::now();
+        w.job(
+            move || {
+                let g = prepared.at(&inputs).map_err(|_| ())?;
+                super::picture_rgba(&g, px, 0).map_err(|_| ())
+            },
+            move |w: &mut World, drawn: Result<image::RgbaImage, ()>| {
+                let took = begun.elapsed().as_secs_f32();
+                if let Ok(img) = drawn {
+                    let size = [img.width(), img.height()];
+                    w.set_image_pixels(me.key, size, Arc::from(img.into_raw()));
+                }
+                let k = w.items.get(&me.item).map_or(1.0, |it| it.scale * it.px_per_logical);
+                let rate = (RATE * k).clamp(RATE_LEAST, RATE_MOST);
+                let period = (1.0 / rate).max(4.0 * took);
+                let next = me.clone();
+                w.after((period * 1.0e9) as u64, move |w| next.tick(w));
+            },
+        );
+    }
 }
 
 impl Pictures {
-    /// `item`'s mesh `g` landed, for an item of `size` logical px: its picture drawn on a worker
-    /// and shown.
-    pub(crate) fn landed(self: &Rc<Self>, w: &mut World, item: ItemId, g: Arc<Geometry>, size: [f32; 2]) {
-        let px = size.map(|s| if s.is_finite() { s.round().max(0.0) as u32 } else { 0 });
+    /// `item`'s mesh `g` landed, built from `plan`: its picture drawn on a worker and shown,
+    /// and drawn again with the time where it moves ([`Moving`]).
+    pub(crate) fn landed(self: &Rc<Self>, w: &mut World, item: ItemId, g: Arc<Geometry>, plan: &super::Plan) {
+        let px = plan.inputs.size.map(|s| if s.is_finite() { s.round().max(0.0) as u32 } else { 0 });
         if px[0] == 0 || px[1] == 0 {
             return;
         }
         let me = self.clone();
+        let plan = plan.clone();
+        let moves = !plan.inputs.still;
+        let ready = plan.clone();
         w.job(
-            move || super::picture(&g, px, 0),
-            move |w: &mut World, drawn: Result<Arc<[u8]>, String>| {
-                let Ok(bytes) = drawn else { return };
+            move || {
+                let bytes = super::picture(&g, px, 0)?;
+                let prepared = if moves { ready.prepare().ok().filter(|p| p.moves()).map(Arc::new) } else { None };
+                Ok::<_, String>((bytes, prepared))
+            },
+            move |w: &mut World, drawn: Result<(Arc<[u8]>, Option<Arc<lince_world::effect::mesh::Prepared>>), String>| {
+                let Ok((bytes, prepared)) = drawn else { return };
                 if !w.items.contains_key(&item) {
                     return;
                 }
                 let key = w.image_from_bytes(bytes);
+                match prepared {
+                    Some(prepared) => {
+                        let moving = Rc::new(Moving { item, key, prepared, plan: plan.clone(), px, started: std::time::Instant::now(), nodes: Cell::new(0), running: Cell::new(false) });
+                        me.moving.borrow_mut().insert(item, moving);
+                    }
+                    None => {
+                        me.moving.borrow_mut().remove(&item);
+                    }
+                }
                 let shown = me.signal(w, item);
                 w.set(shown, Some(key));
             },
         );
     }
 
+    /// The moving picture of `item` showing `key`, if it moves.
+    fn moving_for(&self, item: ItemId, key: ImageKey) -> Option<Rc<Moving>> {
+        self.moving.borrow().get(&item).filter(|m| m.key == key).cloned()
+    }
+
     /// These items show a mesh effect no more: their pictures go (after the matching that found
     /// it, never inside it).
     pub(crate) fn gone(&self, w: &mut World, items: &[ItemId]) {
+        {
+            let mut moving = self.moving.borrow_mut();
+            for item in items {
+                moving.remove(item);
+            }
+        }
         let gone: Vec<Signal<Option<ImageKey>>> = {
             let mut shown = self.shown.borrow_mut();
             items.iter().filter_map(|item| shown.remove(item)).collect()
@@ -112,7 +214,15 @@ fn with_picture(build: Builder, picture: Signal<Option<ImageKey>>) -> Builder {
             w,
             over,
             move |w| if flat(w) { w.get(picture).into_iter().collect() } else { Vec::new() },
-            |w, parent, key: &ImageKey| w.image(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, *key, ImageFit::Contain),
+            move |w, parent, key: &ImageKey| {
+                let n = w.image(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, *key, ImageFit::Contain);
+                // A picture that moves runs while this node shows it.
+                if let Some(m) = w.ext::<super::super::Installed>().and_then(|e| e.bodies.pictures.moving_for(item, *key)) {
+                    m.show(w);
+                    w.on_cleanup(move |_| m.hide());
+                }
+                n
+            },
         );
     })
 }

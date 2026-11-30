@@ -586,6 +586,23 @@ impl crate::world::World {
         n
     }
 
+    /// New pixels for picture `key` while it is shown (premultiplied sRGB RGBA8 of `size`, at most
+    /// its own size): sent to the slot it has, which the Stage swaps as it does a sharper version
+    /// — a picture that changes by itself (a mesh's picture that moves with the time) keeps its
+    /// slot, with no decode. A picture not shown (no slot) is left as it is: its next version is
+    /// decoded from its bytes. Sent more often than every [`DOWN_AFTER_NS`], it keeps its size.
+    pub fn set_image_pixels(&mut self, key: ImageKey, size: [u32; 2], pixels: Arc<[u8]>) {
+        let Some(e) = self.images.entries.get_mut(&key) else { return };
+        let (Some(slot), Some(natural)) = (e.slot, e.natural) else { return };
+        if e.users == 0 || size[0] > natural[0] || size[1] > natural[1] || pixels.len() != size[0] as usize * size[1] as usize * 4 {
+            return;
+        }
+        let old = e.sent.replace(size);
+        e.smaller_since = None;
+        self.images.resident = self.images.resident.saturating_sub(old.map_or(0, resident_bytes)) + resident_bytes(size);
+        self.shell.push(lince_wire::ShellRequest::Image { slot, width: size[0], height: size[1], pixels });
+    }
+
     /// A node showing picture `key` as a glyph: fitted in (`ImageFit::Contain`), its pixels
     /// multiplied by `tint` (a colour or a theme reference, such as an icon's Ink: a change of
     /// theme draws it in the new colour, as any style), with no placeholder under it. For
@@ -1016,9 +1033,11 @@ impl crate::world::World {
             }
             return out;
         }
-        if e.average >> 24 != 0 {
+        // The average colour only under an opaque picture: one with transparent parts shows what
+        // is behind it there (its average under it would tint them, as a whole box).
+        if e.average >> 24 == 0xFF {
             out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, e.average, 0, lince_wire::StyleId(0), node, clip));
-        } else if e.slot.is_none() && e.error.is_none() {
+        } else if e.average >> 24 == 0 && e.slot.is_none() && e.error.is_none() {
             // Nothing known yet (its bytes are on their way): a neutral placeholder.
             out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, self.styles.colour(PENDING), 0, lince_wire::StyleId(0), node, clip));
         }

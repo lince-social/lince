@@ -182,9 +182,15 @@ fn mesh_extension() -> nucleus::shader_effect::Extension {
 }
 
 /// The Square showing the effect of Record `mesh` (its appearance names the Record), with its
-/// caption.
+/// caption: the old 14 px label at the Square's top left corner (`edit_mode::label(…, 14.0)`),
+/// the Square's one text area, a line high with room for a larger theme font.
 fn mesh_square(mesh: &str) -> NewItem {
-    let mut n = sand(crate::sands::SQUARE, MESH, false, [-230.0, -230.0], [400.0, 340.0]);
+    const SIZE: [f32; 2] = [400.0, 340.0];
+    const CAPTION_SIZE: f32 = 14.0;
+    const CAPTION_HEIGHT: f32 = 40.0;
+    let caption = TextArea { rect: Some([0.0, 0.0, SIZE[0], CAPTION_HEIGHT]), text_size: Some(CAPTION_SIZE), ..TextArea::new(false, MESH) };
+    let def = SandDef { areas: vec![caption], ..SandDef::default() };
+    let mut n = NewItem { placement: new_placement(Content::Native { kind: Text::from(crate::sands::SQUARE) }, [-230.0, -230.0], SIZE, MESH), area: None, settings: crate::sands::sand_settings(&def) };
     let appearance = lince_tools_spaces::shader::surface::Appearance { record: mesh.to_owned(), ..Default::default() };
     if let Ok(json) = serde_json::to_string(&appearance) {
         n.settings.push((Text::from(crate::spaces::tools::surface::KEY), Value::Text(Text::from(json.as_str()))));
@@ -416,6 +422,10 @@ mod tests {
         let Value::Text(t) = saved else { panic!("text") };
         let a: lince_tools_spaces::shader::surface::Appearance = serde_json::from_str(&t).expect("an appearance");
         assert!(a.valid() && a.record == "r_mesh" && a.organ.is_empty());
+        // Its caption: the old 14 px label at its top left corner.
+        let Some((_, Value::Text(areas))) = square.settings.iter().find(|(k, _)| &**k == crate::sands::key::AREAS) else { panic!("its areas") };
+        let areas = lince_tools_sands::sand::areas_from_json(areas);
+        assert_eq!((areas.len(), &*areas[0].text, areas[0].text_size, areas[0].rect.map(|r| [r[0], r[1]])), (1, MESH, Some(14.0), Some([0.0, 0.0])));
         let ext = mesh_extension();
         assert!(ext.bounded());
         let effect = ext.selected(None).expect("its effect");

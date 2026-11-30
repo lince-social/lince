@@ -124,6 +124,49 @@ fn a_refused_version_is_sent_again_at_half_its_size() {
     assert_eq!(d.images[&slot].0, [256, 192], "half the refused size, same slot");
 }
 
+/// A picture with transparent parts (a mesh's picture over its Sand) shows what is behind it
+/// there: no box of its average colour under it.
+#[test]
+fn a_picture_with_transparent_parts_has_no_placeholder_under_it() {
+    let mut d = double();
+    let img = image::RgbaImage::from_fn(64, 64, |x, _| image::Rgba([200, 60, 220, if x < 16 { 255 } else { 0 }]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    let key = d.w().image_from_bytes(Arc::from(out.into_inner()));
+    d.w().add_item(1, "Mesh", Rc::new(move |w: &mut World, _, root| {
+        w.image(root, LayoutStyle::default().fixed(64.0, 64.0), Visual::NONE, key, ImageFit::Contain);
+    }));
+    d.place(1, [0.0, 0.0], [100.0, 100.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let prims = d.prims(1);
+    assert!(prims.iter().any(|(p, _)| p.kind_bits() == Kind::Image as u32), "the picture");
+    assert!(!prims.iter().any(|(p, _)| p.kind_bits() == Kind::Rect as u32), "nothing under it");
+}
+
+/// A picture that changes by itself: new pixels go to the slot it has, with no decode; a picture
+/// not shown takes none.
+#[test]
+fn new_pixels_of_a_shown_picture_go_to_its_slot() {
+    let mut d = double();
+    let key = d.w().image_from_bytes(png(64, 32));
+    let unshown = d.w().image_from_bytes(png(64, 32));
+    d.w().add_item(1, "Moving", Rc::new(move |w: &mut World, _, root| {
+        w.image(root, LayoutStyle::default().fixed(64.0, 32.0), Visual::NONE, key, ImageFit::Contain);
+    }));
+    d.place(1, [0.0, 0.0], [100.0, 100.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let (&slot, _) = d.images.iter().next().expect("its slot");
+    let pixels: Arc<[u8]> = Arc::from(vec![7u8; 64 * 32 * 4]);
+    d.w().set_image_pixels(key, [64, 32], pixels.clone());
+    d.w().set_image_pixels(unshown, [64, 32], pixels.clone());
+    d.w().set_image_pixels(key, [128, 32], Arc::from(vec![1u8; 128 * 32 * 4]));
+    d.pump();
+    assert_eq!(d.images.len(), 1, "the same slot, nothing for the picture not shown");
+    assert_eq!((d.images[&slot].0, &*d.images[&slot].1), ([64, 32], &*pixels), "the new pixels; none larger than the picture");
+}
+
 #[test]
 fn a_picture_that_is_not_one_draws_its_placeholder_only() {
     let mut d = double();

@@ -32,8 +32,18 @@ snapshot "02-after-10s"
 camera 0 80 zoom 0.45
 settle 4
 snapshot "03-overview-45-percent"
-# At rest: the frames drawn in these 3 s are the report's measure of the cost at rest.
+# At rest: the frames drawn in these 3 s are the report's measure of the cost at rest (the
+# WGSL Square's picture moves with the time, as the old: a few pictures a second at 45 %).
 sleep 3
+
+# The WGSL Square at 100 %: its bands and its shape move with the time, 1.5 s apart.
+camera -230 -230 zoom 1
+sleep 2
+snapshot "16-wgsl-square-a"
+sleep 1.5
+snapshot "16-wgsl-square-b"
+camera 0 80 zoom 0.45
+sleep 2
 
 # Outside edit mode a press and drag on a pebble goes to its content: it does not move.
 drag group "Physics 2" to 32 -100

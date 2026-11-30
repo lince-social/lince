@@ -563,8 +563,10 @@ mod tests {
         assert_eq!(bell.layer, lince_wire::screen::layer::CORNER);
         assert_eq!(bell.visibility, Visibility::Reveal { trigger: corner, hide_ms: 1_000 });
         assert_eq!(bell_pid(&s, ws), Some(bell.pid));
-        // After the toolbar's last control (Edit 40 + eight controls and their gaps + padding).
-        assert_eq!(bell_pin().offset, [507.0, -4.0]);
+        // A control's gap after the toolbar's last control, level with its controls: the toolbar's
+        // box less its right padding, whatever controls it holds.
+        use lince_tools_workspace::toolbar::{GAP, PAD, SIZE};
+        assert_eq!(bell_pin().offset, [SIZE[0] - PAD + GAP, -PAD]);
         // The open panel's card ends 8 px above the bell's button, wherever the bell's pin puts it.
         assert_eq!((notifications::BELL_BOTTOM, BELL_SIZE[1]), (-bell_pin().offset[1], 48.0));
         let panel = native(&s, ws, PANEL);
@@ -846,7 +848,10 @@ mod tests {
             r.settle("at start");
             let (w, h) = (f64::from(OUT[0]), f64::from(OUT[1]));
             let (bell, panel, toasts) = (r.item(BELL), r.item(PANEL), r.item(TOASTS));
-            let bell_at = [507.0 + 24.0, h - 4.0 - 24.0];
+            // The bell's pin follows the toolbar's width (`bell_pin`, checked against the toolbar's
+            // box by the seeding test).
+            let x = f64::from(bell_pin().offset[0]);
+            let bell_at = [x + 24.0, h - 4.0 - 24.0];
             assert_eq!(r.item_box(bell), Some((bell_at, BELL_SIZE)), "the bell after the toolbar's controls");
             // The panel covers the output and lays its card out from 12 px below the top to 8 px
             // above the bell, 16 px from the right (N7, as the product's).
@@ -854,7 +859,7 @@ mod tests {
             assert_eq!(r.item_box(toasts), Some(([16.0 + 188.0, h - 64.0 - 240.0], TOASTS_SIZE)), "the toasts at the bottom left");
             // The bell's button (40 × 40 at the item's (0, 8)): hidden, so a click there opens
             // nothing; once the corner mark is pointed at, it shows and a click opens the panel.
-            let button = [507.0 + 20.0, h - 4.0 - 48.0 + 8.0 + 20.0];
+            let button = [x + 20.0, h - 4.0 - 48.0 + 8.0 + 20.0];
             r.click(button);
             r.settle("a click where the hidden bell is");
             let c = f64::from(lince_tools_workspace::toolbar::CORNER) / 2.0;

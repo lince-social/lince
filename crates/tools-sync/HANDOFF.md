@@ -10,7 +10,9 @@ The old tabbed panel (`native/organ_castle*` at `51684cbe`): `organ.rs` mounts "
 (Local settings, Organs, Nearby, Add contact, My devices, Mail, Discovery, Public profile),
 "Reconnect" and one "Licenses and credits" (the old showed two, review item 4), the 14 px status,
 then the chosen tab's page, scrolling under them (the frame padding 10, gap 8, as
-`sand_panel::frame`). "Organs" shows first.
+`sand_panel::frame`), and the credits opening under the page. "Organs" shows first. Text typed in
+a page's own editors is kept when another page is shown (taken when a tab is pressed, put back
+when the page is built again: nothing per keystroke).
 
 - The data is the old Castle's own four subscriptions, already in the Organs page's snapshot
   (`adapter/sync/organ.rs::snapshot`: "organs" with contacts and conversations, "pairing" with
@@ -25,10 +27,17 @@ then the chosen tab's page, scrolling under them (the frame padding 10, gap 8, a
   `organ/forms.rs` (14 px caption over the captioned editor, choices captioned with the chosen
   value, the answer above the button, questions with Confirm / Cancel).
 - Local settings: the Configuration panel, built by the Program for this Castle's item
-  (`organ::LocalSettings`, installed in `crates/interface/src/sync.rs`), then the rebuild's Organ
-  switch ("Switch to Organ", "Inspect this Organ").
-- Discovery and Public profile keep the rebuild's schema-driven request forms under the old
-  intro lines (the old social pages, `organ_castle/social*`, are not rebuilt).
+  (`organ::LocalSettings`, installed in `crates/interface/src/sync.rs`), filling the page (it
+  scrolls its own pages: inside another scroll its clipped boxes drew past the Castle, as
+  Content keeps only the nearest clip). The rebuild's Organ switch ("Switch to Organ", "Inspect
+  this Organ") is at the end of the Organs page.
+- Discovery and Public profile (`organ/discovery.rs`): the old `social::populate`, `compose` and
+  `profile` forms (refresh, requests, the announcement draft, inspect a server, reset the private
+  keys, prepare from a Record, search; the profile image, the profile fields with their
+  confirmation, reload, change authority, withdraw). An answer shows a saved draft or the saved
+  posts as announcement forms and the saved profile as its form (the old `social::result` for
+  those); the actions an answer offers open the Cell's published request form for them under it
+  (`reviewed`).
 - Paths are grants only: File Sync's directory is a folder chosen with the picker, the root key's
   files and QR images likewise; the Program keeps a saved directory when none is chosen.
 - The Program's allowlist (`GROUPS`) has an "Organ pages" group for the old pages' actions;
@@ -37,6 +46,8 @@ then the chosen tab's page, scrolling under them (the frame padding 10, gap 8, a
 - Practice steps (`crates/interface/src/instinct.rs`) name the old controls: "Add known contact",
   "Refresh device status and waiting visitors", "Refresh outgoing mail".
 
-Left: drafts typed in a page go when another tab is chosen (pages are built when shown); the old
-social pages; "Shared workspaces" connects to the contact's catalogue rather than opening the old
+Left: the old social answers' own views (servers, gossip, asks, subscriptions, reports, moderation,
+the operator's health, private delivery: shown as the answer's text and its reviewed actions); the
+profile's signed claims editor; disabled forms where the profile cannot be edited (shown, refused by
+the Cell); "Shared workspaces" connects to the contact's catalogue rather than opening the old
 workspace list.

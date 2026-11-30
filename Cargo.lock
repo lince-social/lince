@@ -9216,6 +9216,7 @@ dependencies = [
 name = "lince-tools-sync"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "image 0.25.10",
  "lince-components",
  "lince-content",

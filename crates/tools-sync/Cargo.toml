@@ -16,6 +16,8 @@ lince-components = { path = "../components" }
 image = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+# The old Organ Castle's dates (pickup windows) in RFC 3339.
+chrono.workspace = true
 
 [lints]
 workspace = true

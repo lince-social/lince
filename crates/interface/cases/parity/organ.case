@@ -35,7 +35,7 @@ snapshot "08-pairing-qr"
 click button "Add contact" in "Organ Castle"
 settle
 snapshot "09-add-contact"
-# 10: "Local settings" (the Configuration panel, then the Organ switch).
+# 10: "Local settings" (the Configuration panel filling the page).
 click button "Local settings" in "Organ Castle"
 settle 2
 snapshot "10-local-settings"
@@ -43,6 +43,30 @@ snapshot "10-local-settings"
 click button "My devices" in "Organ Castle"
 settle 2
 snapshot "11-my-devices"
+# 12: "Discovery" (the old social forms).
+click button "Discovery" in "Organ Castle"
+settle
+snapshot "12-discovery"
+# 13: "Public profile" (the old profile form).
+click button "Public profile" in "Organ Castle"
+settle
+snapshot "13-public-profile"
+# 14: text typed in "Add contact" kept while another page was shown.
+click button "Add contact" in "Organ Castle"
+settle
+click field "Local contact name" in "Organ Castle"
+type "Draft kept"
+click button "Mail" in "Organ Castle"
+settle
+click button "Add contact" in "Organ Castle"
+settle
+snapshot "14-draft-kept"
+# 15: "Licenses and credits" opened: under the page.
+click button "Licenses and credits" in "Organ Castle"
+settle
+snapshot "15-credits"
+click button "Licenses and credits" in "Organ Castle"
+settle
 # Back to the Organs page at its top for the states that follow.
 click button "Organs" in "Organ Castle"
 settle

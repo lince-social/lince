@@ -6,6 +6,12 @@ use super::*;
 
 pub(super) enum Kind {
     Text,
+    /// The old `OptionalText`: empty is `null`.
+    OptionalText,
+    /// The old `TextList`: names separated by commas or lines.
+    TextList,
+    /// The old `DateTime`: a date, time and timezone, sent as seconds; empty is `null`.
+    DateTime,
     Number,
     Choice(Vec<(&'static str, Value)>),
     /// The old `Kind::Scope`: all fields (`null`), named ones (a list) or the minimum (`[]`).
@@ -31,8 +37,21 @@ pub(super) fn line(w: &mut W, p: Node, s: &str) {
     look::paragraph(w, p, look::BODY, look::INK, s);
 }
 
+/// What the old `Kind::parse` made of a text editor's text.
+#[derive(Clone, Copy)]
+enum Parse {
+    Text,
+    Optional,
+    List,
+    Time,
+    Number,
+}
+
+/// Shows more of an answer under it (the old social answers' own views).
+pub(super) type Then = Rc<dyn Fn(&mut W, Node, &Value)>;
+
 enum Input {
-    Text(Node, bool),
+    Text(Node, Parse),
     Choice(Signal<Value>),
     Scope(Signal<&'static str>, Node),
     Hidden(Signal<String>),
@@ -41,6 +60,12 @@ enum Input {
 /// A form sending `payload` with its fields' values in place, under the button `caption`;
 /// answers its text editors in the fields' order.
 pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>) -> Vec<Node> {
+    form_then(p, w, parent, caption, payload, fields, confirm, None)
+}
+
+/// [`form`] whose answer `then` shows more of under it.
+#[expect(clippy::too_many_arguments, reason = "the old form's arguments and its answer's view")]
+pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>, then: Option<Then>) -> Vec<Node> {
     let container = look::stack(w, parent);
     let mut inputs = Vec::new();
     let mut editors = Vec::new();
@@ -83,10 +108,15 @@ pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payloa
             }
             kind => {
                 line(w, field, &caption);
-                let initial = value.as_str().map_or_else(|| if value.is_null() { String::new() } else { value.to_string() }, str::to_owned);
+                let initial = match &kind {
+                    Kind::DateTime => value.as_i64().and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|t| t.to_rfc3339()).unwrap_or_default(),
+                    Kind::TextList => value.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
+                    _ => value.as_str().map_or_else(|| if value.is_null() { String::new() } else { value.to_string() }, str::to_owned),
+                };
                 let n = crate::field(w, field, &caption, &initial, 8192);
                 editors.push(n);
-                inputs.push((path, Input::Text(n, matches!(kind, Kind::Number))));
+                let parse = match kind { Kind::Number => Parse::Number, Kind::OptionalText => Parse::Optional, Kind::TextList => Parse::List, Kind::DateTime => Parse::Time, _ => Parse::Text };
+                inputs.push((path, Input::Text(n, parse)));
             }
         }
     }
@@ -100,9 +130,17 @@ pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payloa
             let mut v = payload.clone();
             for (path, input) in inputs.iter() {
                 let got = match input {
-                    Input::Text(n, number) => {
+                    Input::Text(n, parse) => {
                         let text = crate::value(w, *n);
-                        if *number { serde_json::from_str(text.trim()).map_err(|_| format!("Enter a number for {}", path.trim_start_matches('/')))? } else { json!(text) }
+                        match parse {
+                            Parse::Number => serde_json::from_str(text.trim()).map_err(|_| format!("Enter a number for {}", path.trim_start_matches('/')))?,
+                            Parse::Optional if text.trim().is_empty() => Value::Null,
+                            Parse::Optional => json!(text.trim()),
+                            Parse::List => json!(text.split([',', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>()),
+                            Parse::Time if text.trim().is_empty() => Value::Null,
+                            Parse::Time => json!(chrono::DateTime::parse_from_rfc3339(text.trim()).map_err(|_| "Use a date, time and timezone, for example 2026-10-17T15:00:00-03:00")?.timestamp()),
+                            Parse::Text => json!(text),
+                        }
                     }
                     Input::Choice(s) => w.peek(*s).unwrap_or_default(),
                     Input::Scope(mode, n) => match w.peek(*mode).unwrap_or("all") {
@@ -130,6 +168,12 @@ pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payloa
         w.untrack(|w| {
             if let (Some(v), Some(q)) = (question, confirm) {
                 line(w, out, q);
+                // The old `profile_confirmation`: the profile fields about to be signed.
+                if v["action"] == "social" && v["request"]["command"] == "save-profile" {
+                    for key in ["name", "description", "area", "contact", "avatar", "banner"] {
+                        line(w, out, &format!("{key}: {}", v["request"]["fields"][key].as_str().unwrap_or("none")));
+                    }
+                }
                 let (p, sent) = (panel.clone(), v.clone());
                 button(w, out, "Confirm", move |w| {
                     w.set(asking, None);
@@ -138,6 +182,9 @@ pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payloa
                 button(w, out, "Cancel", move |w| w.set(asking, None));
             } else {
                 info(w, out, &result);
+                if let Some(then) = then.as_ref().filter(|_| !result.is_null()) {
+                    then(w, out, &result);
+                }
             }
         });
     });

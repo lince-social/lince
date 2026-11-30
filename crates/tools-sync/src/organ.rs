@@ -5,6 +5,7 @@ mod social;
 mod identity;
 mod forms;
 mod pages;
+mod discovery;
 pub enum Command{Identity{host:String},Share{host:String,record:String},Claims{subject:String,before:Option<String>},Act(Value),Nearby{node:String,name:String,pair:bool},ScanFile(String),ScanCamera(u32),Cameras,Qr(String)}
 /// The old Organ Castle's "Local settings" page: the Program builds the Configuration panel there
 /// for this Castle's item, as the old page held the Configuration Castle.
@@ -25,16 +26,41 @@ const CREDITS:&[lince_components::parts::Credit]=&[
     ("vodozemac","The Matrix.org Foundation and contributors",include_str!("../licenses/organ/vodozemac-Apache-2.0.txt")),
 ];
 
+/// Text typed in a page's editors while another page is shown (the old pages stayed built, only
+/// hidden): by page and the editor's place among the page's editors, with its name.
+type Drafts=Rc<RefCell<std::collections::HashMap<(usize,usize),(Option<Arc<str>>,String)>>>;
+
+/// A page's own editors (not a Record's), in order.
+fn editors(w:&W,root:Node)->Vec<Node>{
+    let mut found=Vec::new();let mut stack=vec![root];
+    while let Some(n)=stack.pop(){
+        if w.fields.get(&n).is_some_and(|f|matches!(f.binding,lince_content::world::FieldBinding::Local)){found.push(n);}
+        let kids:Vec<Node>=w.rows.children(n).collect();stack.extend(kids.into_iter().rev());
+    }
+    found
+}
+fn name(w:&W,n:Node)->Option<Arc<str>>{w.rows.semantics.get(&n).and_then(|s|s.name.clone())}
+
 /// The old Organ Castle (`native/organ_castle.rs`): "Organ", the tabs, "Reconnect" and "Licenses
-/// and credits" in one wrapping row, the 14 px status, then the chosen tab's page.
+/// and credits" in one wrapping row, the 14 px status, then the chosen tab's page; the credits
+/// open under the page.
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     title(w,root,"Organ");
     let page=w.signal(ORGANS);let generation=w.signal(0u32);
+    let drafts:Drafts=Rc::default();let shown_body=Rc::new(Cell::new(None::<Node>));
     let tabs=look::wrap_row(w,root);
-    for (i,name) in TABS.into_iter().enumerate(){button(w,tabs,name,move|w|w.set(page,i));}
+    for (i,name) in TABS.into_iter().enumerate(){
+        let (drafts,shown_body)=(drafts.clone(),shown_body.clone());
+        button(w,tabs,name,move|w|{
+            // What was typed in the page shown is kept for when it shows again.
+            if let (Some(body),Some(was))=(shown_body.get(),w.peek(page)){
+                for (k,n) in editors(w,body).into_iter().enumerate(){drafts.borrow_mut().insert((was,k),(self::name(w,n),value(w,n)));}
+            }
+            w.set(page,i);
+        });
+    }
     // "Reconnect" subscribes to the Organs' data again.
     button(w,tabs,"Reconnect",move|w|{let n=w.peek(generation).unwrap_or(0);w.set(generation,n.wrapping_add(1));});
-    lince_components::parts::credits(w,tabs,root,CREDITS);
     w.set(panel.status,"Connecting to the local Organ…".into());
     let status=panel.status;
     let n=w.bound_label(root,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(look::BODY,look::INK),move|w|w.get(status));
@@ -49,44 +75,43 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
         }));
     });
     let selected=w.signal(None::<String>);
+    // The pages' place: the chosen page fills it; the credits open under it.
+    let place=w.node(root,NodeKind::Box,look::column_layout().h(Sizing::Fill(1.)),Visual::NONE);
+    lince_components::parts::credits(w,tabs,root,CREDITS);
     let p=panel.clone();w.effect(move|w|{
         let shown=w.get(page);
-        // The page scrolls under the tabs and the status, each page from its top, as the old ones.
-        let body=w.node(root,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().gap(look::PANEL_GAP),Visual::NONE);
-        w.untrack(|w|match shown{
-            0=>{
-                if let Some(host)=w.ext::<LocalSettings>(){let part=look::stack(w,body);(host.0)(w,p.item,part);}
-                identity::mount(&p,w,body);
+        w.untrack(|w|{
+            // Local settings is the Configuration panel filling the page (it scrolls its own
+            // pages); the others scroll under the tabs and the status, each from its top.
+            let body=if shown==0{
+                w.node(place,NodeKind::Box,look::column_layout().h(Sizing::Fill(1.)),Visual::NONE)
+            }else{
+                w.node(place,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().gap(look::PANEL_GAP),Visual::NONE)
+            };
+            match shown{
+                0=>if let Some(host)=w.ext::<LocalSettings>(){(host.0)(w,p.item,body);},
+                1=>{pages::organs(&p,w,body,snap,selected);identity::mount(&p,w,body);}
+                2=>pages::nearby(&p,w,body,snap,selected,page),
+                3=>pages::add_contact(&p,w,body),
+                4=>pages::devices(&p,w,body,snap),
+                5=>pages::mail(&p,w,body),
+                6=>discovery::page(&p,w,body,snap),
+                _=>discovery::profile(&p,w,body,snap,&json!({})),
             }
-            1=>pages::organs(&p,w,body,snap,selected),
-            2=>pages::nearby(&p,w,body,snap,selected,page),
-            3=>pages::add_contact(&p,w,body),
-            4=>pages::devices(&p,w,body,snap),
-            5=>pages::mail(&p,w,body),
-            6=>{
-                forms::line(w,body,"Publish small Needs and Contributions, anonymously or with your Organ profile. Public copies may remain after withdrawal.");
-                forms::line(w,body,"A signature proves control of a posting key; it does not verify a person's name, skills or claims. Anonymous posts still expose their text and network activity to selected services.");
-                local(&p,w,body,snap,&["Discovery","Ask contacts","Saved searches","Operator"]);
+            // Back to this page: what was typed in it.
+            for (k,n) in editors(w,body).into_iter().enumerate(){
+                if let Some((was,text))=drafts.borrow().get(&(shown,k))&&*was==name(w,n)&&*text!=value(w,n){w.set_field_text(n,text);}
             }
-            _=>{
-                forms::line(w,body,"One public profile for this Organ. Authorized saves sync to your devices and queue updates to the hosts you choose.");
-                local(&p,w,body,snap,&["Public profile"]);
-            }
+            shown_body.set(Some(body));
         });
     });
 }
-/// A page of the Cell's published request forms (the rebuild's schema-driven sections), for the
-/// old tabs whose own controls are not rebuilt yet (Discovery, Public profile).
-fn local(panel:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,groups:&'static [&'static str]){
-    let selected=w.signal(Value::Null);let chosen=w.signal(Value::Null);let report=w.signal(Value::Null);
-    let group=w.signal(groups[0].to_owned());if groups.len()>1{choice(w,root,groups.iter().map(|s|((*s).into(),(*s).into())).collect(),group);}
-    w.effect(move|w|{
-        let g=w.get(group);let v=w.get(snap);
-        let descriptors=&v["commands"][&g];for schema in descriptors.as_array().into_iter().flatten(){let s=schema.clone();button(w,root,string(schema,"name").replace('-'," ").as_str(),move|w|w.set(chosen,s.clone()));}
-    });
-    w.effect(move|w|{let row=w.get(selected);if !row.is_null(){info(w,root,&row);}});
+/// The action an answer offers, as the Cell's published request form for it with the answer's
+/// values: its fields, "Review request", then the reviewed request's own button.
+fn reviewed(panel:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,chosen:Signal<Value>){
+    let report=w.signal(Value::Null);
     let p=panel.clone();w.effect(move|w|{
-        let s=w.get(chosen);if s.is_null(){return;}let target=w.get(selected);let social=s["social"]==true;
+        let s=w.get(chosen);if s.is_null(){return;}let target=Value::Null;let social=s["social"]==true;
         let label=string(&s,"name");title(w,root,&label.replace('-'," "));let mut inputs=Vec::new();
         for (key,prop) in s["properties"].as_object().into_iter().flatten(){
             if key==if social{"command"}else{"action"}{continue;}

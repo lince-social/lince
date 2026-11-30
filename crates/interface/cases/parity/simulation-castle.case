@@ -7,6 +7,8 @@ tags parity
 output 1920x1080
 timeout 10
 continue
+# A Record to capture into a base (10).
+record plain "Simulation subject" slug "sim-subject" quantity 2
 
 # 01: edit mode, the Sand store filtered to the component.
 edit on
@@ -46,6 +48,9 @@ settle 2
 click group "Simulation Castle"
 settle
 snapshot "07-clicked-centre"
+# The "Current database" preset (a base of this Cell can be captured in 10).
+click button "Current database" in "Simulation Castle"
+settle 2
 # 08: the checks as the old ones (the quantity basis, "New quantity check", each check's
 # evaluation, the old form), scrolled to.
 wheel group "Simulation Castle" 12
@@ -57,3 +62,16 @@ settle
 wheel group "Simulation Castle" 6
 settle
 snapshot "09-record-changes"
+# 10: the fixture's slug captured into a base: the old Record buttons, field buttons, captured
+# value and proposed value's editors; then the limits' row.
+click field "Record UID or slug" in "Simulation Castle"
+type "sim-subject"
+click button "Capture Record from base" in "Simulation Castle"
+wait for button "Quantity" in "Simulation Castle"
+settle 2
+wheel group "Simulation Castle" 4
+settle
+snapshot "10-record-captured"
+click button "Quantity" in "Simulation Castle"
+settle
+snapshot "11-record-quantity"

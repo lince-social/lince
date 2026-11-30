@@ -13,9 +13,10 @@
 //! only their copies are built, and Content releases a copy 2 s after its row leaves. The
 //! copies are ordinary items: they follow the theme, and nothing is drawn while nothing changes.
 //!
-//! Not in the gallery (their rows keep an empty box): the Kanban and the Relation Castle, which
-//! the store places as Areas of influence (a Kanban's columns, a Relation's circle) that would
-//! act on the gallery's workspace.
+//! The Kanban and the Relation Castle, which the store places as Areas of influence (a Kanban's
+//! columns, a Relation's circle) that would act on the gallery's workspace, have a still picture
+//! of their look there instead ([`look`]): no Area, no query, no force — the old miniatures (the
+//! Kanban's seven headers over its purple columns, the Relation's 320 × 120 preview card).
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,15 +47,46 @@ pub const COLUMNS: usize = 8;
 /// Marks that the gallery was asked for (once a run).
 struct Asked;
 
-/// Whether the store's kind `e` has a copy in the gallery.
-fn shown(e: &Entry) -> bool {
-    e.kind != "kanban" && e.kind != crate::records::RELATION
+/// Whether the store's kind `e` is shown in the gallery as a still picture of its look ([`look`]).
+fn pictured(e: &Entry) -> bool {
+    e.kind == "kanban" || e.kind == crate::records::RELATION
 }
 
-/// The copy of kind `e` at gallery place `k`: the store's own placement of it, centred there.
+/// The copy of kind `e` at gallery place `k`: the store's own placement of it, centred there (a
+/// pictured kind at its picture's size).
 fn copy(e: &Entry, k: usize) -> NewItem {
     let at = [(k % COLUMNS) as f64 * CELL, (k / COLUMNS) as f64 * CELL];
-    NewItem { placement: adding::new_placement(Content::Native { kind: lince_scene::Text::from(e.kind) }, at, e.size, e.name), area: None, settings: store::starting_settings(e.kind) }
+    let size = if e.kind == crate::records::RELATION { RELATION_CARD } else { e.size };
+    NewItem { placement: adding::new_placement(Content::Native { kind: lince_scene::Text::from(e.kind) }, at, size, e.name), area: None, settings: store::starting_settings(e.kind) }
+}
+
+/// The old Relation Castle's store preview: a 320 × 120 box on the panel colour.
+const RELATION_CARD: [f32; 2] = [320.0, 120.0];
+
+/// The still picture of a pictured kind: the Kanban's seven columns, each its header (the
+/// Surface, as the old header Sands) over its column (the old Area's default colour); the
+/// Relation's preview, the panel colour padded 12 round the "Connected Record" card.
+fn look(kind: &str) -> lince_content::world::Builder {
+    use lince_content::rows::NodeKind;
+    use lince_content::style::{LayoutStyle, Sizing, Visual};
+    use lince_controls::look;
+    if kind == "kanban" {
+        return Rc::new(|w: &mut World, _, root| {
+            let row = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+            let [width, height] = crate::canvas_host::kanban::COLUMN;
+            for _ in 0..7 {
+                let column = w.node(row, NodeKind::Box, LayoutStyle::column().fixed(width, height + crate::canvas_host::kanban::HEADER), Visual::NONE);
+                w.node(column, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(crate::canvas_host::kanban::HEADER)), look::castle_visual());
+                w.node(column, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: lince_components::protein::AREA_FILL, ..Visual::NONE });
+            }
+        });
+    }
+    Rc::new(|w: &mut World, _, root| {
+        let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).pad(12.0), look::castle_visual());
+        // The old preview's card: its title in a row framed by the control border in the accent.
+        let card = w.node(page, NodeKind::Box, look::column_layout().pad(8.0), look::button_visual());
+        look::label(w, card, look::BODY, look::INK, "Connected Record");
+    })
 }
 
 /// The world rectangle (x, y, w, h) item `n` covers in the gallery.
@@ -73,7 +105,7 @@ pub fn open(w: &mut World) {
     let Some(p) = w.ext::<Placing>() else { return };
     let Some(adder) = p.adder.clone() else { return };
     w.set_ext(Rc::new(Asked));
-    let kinds: Vec<(Arc<str>, NewItem)> = store::KINDS.iter().filter(|e| shown(e)).enumerate().map(|(k, e)| (Arc::from(e.kind), copy(e, k))).collect();
+    let kinds: Vec<(Arc<str>, NewItem)> = store::KINDS.iter().enumerate().map(|(k, e)| (Arc::from(e.kind), copy(e, k))).collect();
     let items: Vec<NewItem> = kinds.iter().map(|(_, n)| n.clone()).collect();
     adder.gallery(
         items,
@@ -83,7 +115,11 @@ pub fn open(w: &mut World) {
             for ((kind, n), id) in kinds.iter().zip(ids) {
                 let Some(item) = id else { continue };
                 w.set_inert(item);
-                store::declare_in(w, item, n, Some(ws));
+                if store::KINDS.iter().any(|e| *e.kind == **kind && pictured(e)) {
+                    w.add_item(item, &n.placement.summary.title.to_string(), look(kind));
+                } else {
+                    store::declare_in(w, item, n, Some(ws));
+                }
                 parts.push((kind.clone(), part(n)));
             }
             let Some(p) = w.ext::<Placing>() else { return };
@@ -113,13 +149,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn copies_lie_apart_on_their_own_places_and_the_boards_areas_are_left_out() {
-        let kinds: Vec<&Entry> = store::KINDS.iter().filter(|e| shown(e)).collect();
-        assert!(!kinds.iter().any(|e| e.kind == "kanban" || e.kind == crate::records::RELATION));
+    fn copies_lie_apart_on_their_own_places_and_the_boards_areas_are_pictured() {
+        let kinds: Vec<&Entry> = store::KINDS.iter().collect();
+        assert_eq!(kinds.iter().filter(|e| pictured(e)).count(), 2, "the Kanban and the Relation Castle");
         let parts: Vec<[f32; 4]> = kinds.iter().enumerate().map(|(k, e)| part(&copy(e, k))).collect();
         for (k, (a, e)) in parts.iter().zip(&kinds).enumerate() {
-            // Its own size, centred on its place.
-            assert_eq!([a[2], a[3]], e.size);
+            // Its own size (the Relation's preview card's), centred on its place.
+            assert_eq!([a[2], a[3]], if e.kind == crate::records::RELATION { RELATION_CARD } else { e.size });
             assert_eq!([f64::from(a[0] + a[2] * 0.5), f64::from(a[1] + a[3] * 0.5)], [(k % COLUMNS) as f64 * CELL, (k / COLUMNS) as f64 * CELL]);
             // Smaller than the room a place keeps clear for it.
             assert!(a[2].max(a[3]) <= 6_000.0, "{}", e.name);

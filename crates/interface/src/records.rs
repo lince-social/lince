@@ -63,6 +63,9 @@ pub const SEEDED: &str = "records.seeded";
 /// views keep per Record (RV27, RV82): only its title shown, its accordion open.
 const RECORD: &str = "record.id";
 pub(crate) const UID: &str = "record.uid";
+/// Another Organ's Record (a card of a Kanban reading that Organ): that Organ, saved with the uid,
+/// so a later run shows that Organ's Record again (its Organ connection, not a practice Cell).
+const ORGAN: &str = "record.organ";
 pub(crate) const DELETE: &str = "record.delete";
 const SCHEMA: &str = "extensions.schema";
 const FIELD: &str = "extensions.field";
@@ -693,8 +696,12 @@ fn add(w: &mut World, kind: &str, record: u64, size: [f32; 2], title: &str) {
     let uid = w.ext::<Installed>().and_then(|i| i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned());
     let placement = crate::adding::new_placement(Content::Native { kind: Text::from(kind) }, [0.0, 0.0], size, title);
     let mut settings = vec![(Text::from(RECORD), Value::Int(record as i64))];
+    // A practice Cell's Record keeps its Cell; another Organ's, its Organ.
     if let Some(source) = w.ext::<Installed>().and_then(|i| i.uids.lock().unwrap_or_else(PoisonError::into_inner).source(record).cloned()) {
-        settings.push((crate::practice::KEY.into(), Value::Text(source)));
+        match source.strip_prefix("organ/") {
+            Some(organ) => settings.push((Text::from(ORGAN), Value::Text(Text::from(organ)))),
+            None => settings.push((crate::practice::KEY.into(), Value::Text(source))),
+        }
     }
     if let Some(uid) = uid {
         settings.push((Text::from(UID), Value::Text(uid)));
@@ -778,6 +785,12 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
     s
 }
 
+/// The source of another Organ's Record that saved `settings` name ("organ/…"): its Organ, or a
+/// save that named it as a practice Cell.
+fn organ_source(settings: &[(Text, Value)]) -> Option<Arc<str>> {
+    text(settings, ORGAN).map(|organ| Arc::from(format!("organ/{organ}"))).or_else(|| text(settings, crate::practice::KEY).filter(|s| s.starts_with("organ/")).map(|s| Arc::from(&**s)))
+}
+
 /// The Record of saved `settings`, as this run's id: its uid interned when saved, else its id.
 fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64, Option<Text>)> {
     match text(settings, UID) {
@@ -803,8 +816,8 @@ fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
 /// the tools are installed). A Record view without a Record is not declared.
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(i) = w.ext::<Installed>() else { return false };
-    let record = if let Some(source) = w.cell_source(item) {
-        text(settings, UID).map(|uid| (i.uids.lock().unwrap_or_else(PoisonError::into_inner).scoped_id(source, uid), Some(uid.clone())))
+    let record = if let Some(source) = w.cell_source(item).cloned().or_else(|| organ_source(settings)) {
+        text(settings, UID).map(|uid| (i.uids.lock().unwrap_or_else(PoisonError::into_inner).scoped_id(&source, uid), Some(uid.clone())))
     } else { record_of(&i.uids, settings) };
     let kind = match kind {
         RECORD_VIEW => {
@@ -885,7 +898,12 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             let record = record_in(&kind);
             let uid = record.and_then(|r| uid_of(&installed, item, r));
             let state = record.map_or((false, false), |r| installed.records.views().saved(w, r));
-            settings_of(&kind, uid.as_ref(), state)
+            let mut s = settings_of(&kind, uid.as_ref(), state);
+            let organ = record.and_then(|r| installed.uids.lock().unwrap_or_else(PoisonError::into_inner).source(r).and_then(|s| s.strip_prefix("organ/")).map(Text::from));
+            if let (Some(organ), Some(_)) = (organ, uid) {
+                s.push((Text::from(ORGAN), Value::Text(organ)));
+            }
+            s
         }),
     );
     w.add_item(item, title, i.records.builder(kind));
@@ -907,6 +925,19 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_organs_record_comes_back_by_its_organ_never_as_a_practice_cell() {
+        // An editor or view of a Kanban card reading Organ "organ-b" is saved with that Organ;
+        // a save that named it as a practice Cell ("practice.cell" "organ/organ-b") reads the same.
+        let t = |k: &str, v: &str| (Text::from(k), Value::Text(Text::from(v)));
+        assert_eq!(organ_source(&[t(ORGAN, "organ-b"), t(UID, "r_A")]).as_deref(), Some("organ/organ-b"));
+        assert_eq!(organ_source(&[t(crate::practice::KEY, "organ/organ-b")]).as_deref(), Some("organ/organ-b"));
+        assert_eq!(organ_source(&[t(crate::practice::KEY, "g_practice")]), None, "a practice Cell is not an Organ");
+        assert_eq!(organ_source(&[t(UID, "r_A")]), None);
+        assert_eq!(crate::practice::item_source_of(&[t(crate::practice::KEY, "organ/organ-b")]), None, "no practice Cell of an Organ");
+        assert_eq!(crate::practice::item_source_of(&[t(crate::practice::KEY, "g_practice")]).as_deref(), Some("g_practice"));
+    }
 
     #[test]
     fn a_record_comes_back_by_its_uid() {

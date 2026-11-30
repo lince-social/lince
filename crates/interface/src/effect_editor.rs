@@ -61,6 +61,9 @@ pub const SEEDED: &str = "effects.seeded";
 const RECORD: &str = "effect.record";
 const ID: &str = "effect.id";
 const PROGRAM: &str = "effect.program";
+/// Another Organ's Record (its card on a Kanban reading that Organ): that Organ, saved with the
+/// uid, so a later run opens the editor on that Organ's Record again.
+const ORGAN: &str = "effect.organ";
 
 /// The program a Record with no effect starts from, and its name: the product's contract
 /// (`shade(uv, inputs)`), so the engine's check takes it, written over a few lines to edit.
@@ -178,19 +181,29 @@ fn lock(uids: &Mutex<Interner>) -> std::sync::MutexGuard<'_, Interner> {
 }
 
 /// The Record of saved `settings`, as this run's id: its uid interned when saved (the adapter can
-/// then name it from the first request), else its id.
+/// then name it from the first request), scoped to its Organ for another Organ's Record, else its
+/// id.
 fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(RecordId, Option<Text>)> {
-    match text(settings, RECORD) {
-        Some(uid) => Some((lock(uids).id(uid), Some(uid.clone()))),
-        None => settings.iter().find(|(k, _)| &**k == ID).and_then(|(_, v)| if let Value::Int(i) = v { Some((*i as u64, None)) } else { None }),
+    match (text(settings, RECORD), text(settings, ORGAN)) {
+        (Some(uid), Some(organ)) => Some((lock(uids).scoped_id(&Arc::from(format!("organ/{organ}")), uid), Some(uid.clone()))),
+        (Some(uid), None) => Some((lock(uids).id(uid), Some(uid.clone()))),
+        (None, _) => settings.iter().find(|(k, _)| &**k == ID).and_then(|(_, v)| if let Value::Int(i) = v { Some((*i as u64, None)) } else { None }),
     }
 }
 
+/// The Organ of `record` when it is another Organ's (the adapter's map scopes it to "organ/…").
+fn organ_of(uids: &Mutex<Interner>, record: RecordId) -> Option<Text> {
+    lock(uids).source(record).and_then(|s| s.strip_prefix("organ/")).map(Text::from)
+}
+
 /// The settings to save of an editor of `record` (keys in a fixed order).
-fn settings_of(record: RecordId, uid: Option<&Text>, program: Option<&str>) -> Settings {
+fn settings_of(record: RecordId, uid: Option<&Text>, program: Option<&str>, organ: Option<&Text>) -> Settings {
     let mut s = vec![(Text::from(ID), Value::Int(record as i64))];
     if let Some(uid) = uid {
         s.push((Text::from(RECORD), Value::Text(uid.clone())));
+        if let Some(organ) = organ {
+            s.push((Text::from(ORGAN), Value::Text(organ.clone())));
+        }
     }
     if let Some(program) = program {
         s.push((Text::from(PROGRAM), Value::Text(Text::from(program))));
@@ -276,7 +289,8 @@ pub fn add(w: &mut World, record: RecordId) {
     let name = w.untrack(|w| w.cell(record, crate::fields::HEAD).display());
     let title = if name.is_empty() { "Effect".to_string() } else { format!("Effect of {name}") };
     let placement = crate::adding::new_placement(Content::Native { kind: Text::from(KIND) }, [0.0, 0.0], SIZE, &title);
-    crate::store::add(w, vec![NewItem { placement, area: None, settings: settings_of(record, uid.as_ref(), None) }]);
+    let organ = organ_of(&ed.uids, record);
+    crate::store::add(w, vec![NewItem { placement, area: None, settings: settings_of(record, uid.as_ref(), None, organ.as_ref()) }]);
 }
 
 /// Declares item `item` of the kind, the placement `pid` with `settings`: its builder, its
@@ -386,7 +400,7 @@ impl Editors {
             *shown.uid.borrow_mut() = lock(&self.uids).uid(shown.record).cloned();
         }
         let open = self.open.borrow().get(&shown.record).map(|o| o.name.clone());
-        settings_of(shown.record, shown.uid.borrow().as_ref(), open.as_deref().or(shown.program.as_deref()))
+        settings_of(shown.record, shown.uid.borrow().as_ref(), open.as_deref().or(shown.program.as_deref()), organ_of(&self.uids, shown.record).as_ref())
     }
 
     /// The mark of a document that `changed` against what is saved.
@@ -415,7 +429,7 @@ impl Editors {
     fn sync(&self, w: &mut World, item: ItemId, record: RecordId) -> Phase {
         let Some(fx) = w.ext::<effects::Installed>() else { return Phase::Waiting };
         // Another Organ's Record (its card on a Kanban reading that Organ): what that Organ holds.
-        let held = crate::canvas_host::kanban::remote_effect(w, record).unwrap_or_else(|| fx.held(w, record));
+        let held = crate::canvas_host::kanban::remote_effect(w, record, Some(item)).unwrap_or_else(|| fx.held(w, record));
         let existing = self.open.borrow().get(&record).cloned();
         if let Some(open) = existing {
             self.follow(w, record, &open, &held);
@@ -502,7 +516,7 @@ impl Editors {
         }
         // Back on the saved text: if what is saved moved meanwhile, the document follows it now.
         if !changed {
-            let held = w.untrack(|w| crate::canvas_host::kanban::remote_effect(w, record).unwrap_or_else(|| fx.held(w, record)));
+            let held = w.untrack(|w| crate::canvas_host::kanban::remote_effect(w, record, None).unwrap_or_else(|| fx.held(w, record)));
             self.follow(w, record, open, &held);
         }
     }
@@ -563,7 +577,7 @@ mod tests {
     fn an_editor_comes_back_by_its_records_uid_on_the_same_program() {
         let uids = Mutex::new(Interner::default());
         let id = lock(&uids).id("r_A");
-        let saved = settings_of(id, Some(&Text::from("r_A")), Some("high"));
+        let saved = settings_of(id, Some(&Text::from("r_A")), Some("high"), None);
         assert_eq!(saved, [(Text::from(ID), Value::Int(id as i64)), (Text::from(RECORD), Value::Text(Text::from("r_A"))), (Text::from(PROGRAM), Value::Text(Text::from("high")))]);
         // A later run: the adapter has not seen the uid; declaring interns it.
         let later = Mutex::new(Interner::default());
@@ -572,9 +586,28 @@ mod tests {
         assert_eq!(lock(&later).uid(id).map(|u| &**u), Some("r_A"), "the adapter can now name the Record of a save");
         assert_eq!(text(&saved, PROGRAM).map(|p| &**p), Some("high"));
         // Before any result named the Record, its id alone is kept.
-        assert_eq!(record_of(&later, &settings_of(7, None, None)), Some((7, None)));
+        assert_eq!(record_of(&later, &settings_of(7, None, None, None)), Some((7, None)));
         assert_eq!(record_of(&later, &[]), None, "no Record, no editor");
         assert!(is_kind(KIND) && !is_kind("editor") && !is_default(KIND));
+    }
+
+    #[test]
+    fn an_editor_of_another_organs_record_comes_back_on_that_organs_record() {
+        // Opened from a Kanban card reading Organ "organ-b": saved with that Organ, so a later
+        // run's editor is of that Organ's Record, not of this Cell's Record of the same uid.
+        let uids = Mutex::new(Interner::default());
+        let id = lock(&uids).scoped_id(&Arc::from("organ/organ-b"), "r_A");
+        let organ = organ_of(&uids, id);
+        assert_eq!(organ.as_deref(), Some("organ-b"));
+        let saved = settings_of(id, Some(&Text::from("r_A")), None, organ.as_ref());
+        assert_eq!(text(&saved, ORGAN).map(|o| &**o), Some("organ-b"));
+        let later = Mutex::new(Interner::default());
+        let (record, uid) = record_of(&later, &saved).expect("its Record");
+        assert_eq!(uid.as_deref(), Some("r_A"));
+        assert_eq!(lock(&later).source(record).map(|s| &**s), Some("organ/organ-b"), "that Organ's Record");
+        let local = lock(&later).id("r_A");
+        assert_ne!(record, local, "not this Cell's");
+        assert_eq!(organ_of(&later, local), None, "a Record of this Cell has no Organ");
     }
 
     #[test]
@@ -625,7 +658,7 @@ mod tests {
         d.w().add_item(1, "Card", Rc::new(|_: &mut World, _, _| {}));
         d.w().items.get_mut(&1).expect("the card").record = Some(7);
         d.place(1, [800.0, 0.0], [320.0, 96.0], Lod::Live);
-        assert!(declare(d.w(), 2, KIND, "Effect", &settings_of(7, None, None), Pid(9), 0));
+        assert!(declare(d.w(), 2, KIND, "Effect", &settings_of(7, None, None, None), Pid(9), 0));
         d.place(2, [0.0, 0.0], SIZE, Lod::Live);
         d.pump();
         assert!(ed.open.borrow().is_empty(), "nothing opens before the effects query answers");
@@ -640,7 +673,7 @@ mod tests {
         assert_eq!(d.w().peek(open.mark), Some(Mark::Saved));
         assert_eq!(tools.docs.doc(&editor::effect_doc(7)).expect("in the tools' store").borrow().text(), low);
         assert_eq!(sent.borrow().as_slice(), [effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }], "the card shows the saved program, once");
-        assert_eq!(ed.settings(2), settings_of(7, None, Some("low")), "saved on the program it opened");
+        assert_eq!(ed.settings(2), settings_of(7, None, Some("low"), None), "saved on the program it opened");
 
         // Typing: the card takes the typed text as its candidate, reported for that text.
         let view = *d.c.w.code_views.keys().find(|v| d.c.w.rows.item[**v as usize] == 2).expect("the editor's code view");

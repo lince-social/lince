@@ -53,6 +53,9 @@ struct Mirror{
     /// What the Organ holds of a published Record's shader effect, for the effect editor ("WGSL
     /// effect…" on its card): read when an editor first asks, again after each save.
     effects:RefCell<HashMap<RecordId,lince_content::reactive::Signal<crate::effects::Held>>>,
+    /// Who asks the Organ about a Record no board published (an effect editor restored before a
+    /// board read that Organ): that editor's item.
+    askers:RefCell<HashMap<RecordId,ItemId>>,
 }
 
 /// Whether Content's action is the effect editor's save of one program ("save-effect"): the
@@ -64,10 +67,18 @@ fn saves_effect(action:&str)->bool{
 /// What Organ `host` holds of published Record `record`'s shader effect (its `lince.wgsl`
 /// extension) for the effect editor, tracked; `None` for a Record of this Cell. Read through the
 /// Organ connection when first asked: waiting until the Organ answers; an answer that does not
-/// read leaves an effect that does not read (the editor says so and edits nothing).
-pub(crate) fn effect(w:&mut World,record:RecordId)->Option<crate::effects::Held>{
-    let m=w.ext::<Mirror>()?;
-    if !m.records.borrow().contains_key(&record){return None}
+/// read leaves an effect that does not read (the editor says so and edits nothing). Another
+/// Organ's Record no board published yet (an editor saved with its Organ, opened again in a
+/// later run) is asked about by `asker`, the editor's item.
+pub(crate) fn effect(w:&mut World,record:RecordId,asker:Option<ItemId>)->Option<crate::effects::Held>{
+    let published=w.ext::<Mirror>().is_some_and(|m|m.records.borrow().contains_key(&record));
+    let m=if published{w.ext::<Mirror>()?}else{
+        organ_record(w,record)?;
+        let m=mirror(w);
+        if let Some(a)=asker{m.askers.borrow_mut().entry(record).or_insert(a);}
+        if !m.askers.borrow().contains_key(&record){return None}
+        m
+    };
     let known=m.effects.borrow().get(&record).copied();
     let held=match known{
         Some(s)=>s,
@@ -88,9 +99,20 @@ pub(crate) fn effect_saved(w:&mut World,record:RecordId){
     if let Some(m)=w.ext::<Mirror>()&&m.effects.borrow().contains_key(&record){read_effect(w,&m,record);}
 }
 
-/// Asks the Organ for published Record `record`'s `lince.wgsl` extension and quantity.
+/// Another Organ's Record as the adapter's map names it: its Organ and uid.
+fn organ_record(w:&World,record:RecordId)->Option<(String,String)>{
+    let ids=w.ext::<crate::canvas_host::balloon::LocalIds>()?;
+    let ids=ids.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let host=ids.source(record)?.strip_prefix("organ/")?.to_owned();
+    Some((host,ids.uid(record)?.to_string()))
+}
+
+/// Asks the Organ for published Record `record`'s `lince.wgsl` extension and quantity: through
+/// the board that published it, else through the editor that asked.
 fn read_effect(w:&mut World,m:&Rc<Mirror>,record:RecordId){
-    let asked=m.records.borrow().get(&record).map(|r|(r.owner,r.host.clone(),r.uid.clone()));
+    let published=m.records.borrow().get(&record).map(|r|(r.owner,r.host.clone(),r.uid.clone()));
+    let asker=m.askers.borrow().get(&record).copied();
+    let asked=published.or_else(||asker.and_then(|a|organ_record(w,record).map(|(host,uid)|(a,host,uid))));
     let (Some((owner,host,uid)),Some(signal))=(asked,m.effects.borrow().get(&record).copied())else{return};
     let query=serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","quantity"],"include":{"extension":{"namespace":nucleus::shader_effect::NAMESPACE}},"limit":1});
     let unreadable=crate::effects::Held::Effect{extension:Arc::from(""),quantity:None};
@@ -400,18 +422,18 @@ mod tests {
         assert!(d.find(Role::Button,"Simulate").is_none(),"a local Record's only");
 
         // The effect editor asks: read in the Organ, waiting until it answers.
-        assert_eq!(effect(d.w(),record),Some(crate::effects::Held::Waiting));
+        assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Waiting));
         let (run,host,query)=read.borrow().first().cloned().expect("the effect read in the Organ");
         assert_eq!((host.as_str(),query["where"][0]["uid_eq"].as_str(),query["include"]["extension"]["namespace"].as_str()),("organ-b",Some(UID),Some(nucleus::shader_effect::NAMESPACE)));
         answer(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":{"revision":1}}]));
-        assert_eq!(effect(d.w(),record),Some(crate::effects::Held::Effect{extension:Arc::from(r#"{"revision":1}"#),quantity:Some(Arc::from("2"))}));
+        assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Effect{extension:Arc::from(r#"{"revision":1}"#),quantity:Some(Arc::from("2"))}));
         assert_eq!(read.borrow().len(),1,"read once");
         // Saved: read again.
         effect_saved(d.w(),record);
         let (run,..)=read.borrow().last().cloned().expect("read again");
         answer(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":null}]));
-        assert_eq!(effect(d.w(),record),Some(crate::effects::Held::Absent));
-        assert_eq!(effect(d.w(),0),None,"not another Organ's Record");
+        assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Absent));
+        assert_eq!(effect(d.w(),0,None),None,"not another Organ's Record");
 
         // The editor's save passes on to the Program; another action stays refused here.
         let _=send_out(&mut d);
@@ -422,6 +444,27 @@ mod tests {
         assert!(!passed.iter().any(|r|matches!(r,Request::Action{action,..} if action.contains("other"))));
         d.pump();
         assert!(matches!(d.w().receipt(other),Some(lince_content::store::ReceiptState::Refused(_))));
+    }
+
+    /// An effect editor saved with another Organ's Record, opened again in a later run before any
+    /// board read that Organ: it reads that Organ's Record, asked for by the editor's item.
+    #[test]
+    fn a_restored_effect_editor_reads_its_organs_record_before_any_board_publishes_it(){
+        let (mut d,_,read)=double();
+        d.attach();
+        let ids=d.w().ext::<crate::canvas_host::balloon::LocalIds>().expect("the map");
+        let record=ids.0.lock().unwrap().scoped_id(&Arc::from("organ/organ-b"),UID);
+        let local=ids.0.lock().unwrap().id("r_01JQ7Z8X9Y0ABCDEFGHJKMNPQS");
+        let editor=5;
+        d.w().add_item(editor,"Effect",Rc::new(|_:&mut World,_,_|{}));
+        assert_eq!(effect(d.w(),record,Some(editor)),Some(crate::effects::Held::Waiting));
+        let (run,host,query)=read.borrow().first().cloned().expect("the effect read in the Organ");
+        assert_eq!((host.as_str(),query["where"][0]["uid_eq"].as_str()),("organ-b",Some(UID)));
+        answer(&mut d,run,json!([{"uid":UID,"quantity":3,"extension":{"revision":2}}]));
+        assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Effect{extension:Arc::from(r#"{"revision":2}"#),quantity:Some(Arc::from("3"))}));
+        effect_saved(d.w(),record);
+        assert_eq!(read.borrow().len(),2,"read again after a save, through the editor");
+        assert_eq!(effect(d.w(),local,Some(editor)),None,"a Record of this Cell is not another Organ's");
     }
 
     /// Content's way out, as its loop sends it: through the route; what passes reaches this Cell.

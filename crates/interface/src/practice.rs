@@ -621,11 +621,16 @@ pub fn keep(w: &mut World, pid: Pid, done: Done) {
 }
 
 pub fn item_source(w: &World, workspace: Pid, settings: &[(Text, Value)]) -> Option<Source> {
+    item_source_of(settings).or_else(|| source(w, workspace))
+}
+
+/// The practice Cell an item's own settings name. Another Organ's Record is no practice Cell's
+/// (an earlier save named its Organ so).
+pub(crate) fn item_source_of(settings: &[(Text, Value)]) -> Option<Source> {
     settings
         .iter()
         .find_map(|(key, v)| match v {
-            Value::Text(s) if &**key == KEY => Some(s.clone()),
+            Value::Text(s) if &**key == KEY && !s.starts_with("organ/") => Some(s.clone()),
             _ => None,
         })
-        .or_else(|| source(w, workspace))
 }

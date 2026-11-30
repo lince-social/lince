@@ -261,3 +261,30 @@ fn an_assistive_click_on_the_pickers_open_control_is_a_confirm_gesture() {
     assert_eq!(gestures(&mut stage), vec![], "no session, no choice");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn keys_typed_right_after_the_picker_opens_reach_it_before_its_focus_is_applied() {
+    let (mut stage, mut content, [card, picker, _other]) = start();
+    open(&mut content, 2, card, picker);
+    applied(&stage, 2);
+    // Content has given the picker no focus yet: nothing has the keyboard.
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: picker, reply: tx });
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "no focus yet");
+    // The user types at once: the picker takes the keys (it is modal), none is dropped.
+    for (keysym, code, text) in [('n' as u32, 49, "n"), ('o' as u32, 24, "o")] {
+        stage.send(StageCtl::KeyEvent { keysym, code, pressed: true, repeat: false, mods: Mods::default(), text: Some(text.into()), t_dev: lince_wire::now_ns() });
+    }
+    let mut typed = Vec::new();
+    let deadline = Instant::now() + PATIENCE;
+    while typed.len() < 2 && Instant::now() < deadline {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Key { item, pressed: true, text: Some(t), .. } = e {
+                typed.push((item, t.to_string()));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(typed, vec![(picker, "n".to_string()), (picker, "o".to_string())], "both keys reach the picker");
+    stage.stop().expect("clean stop");
+}

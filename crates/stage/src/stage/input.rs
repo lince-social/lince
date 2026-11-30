@@ -3216,7 +3216,8 @@ impl<H: Host> Stage<H> {
     /// then to the keyboard focus. A press bound to native content feeds the compose state and
     /// arms the repeat (programs repeat for themselves).
     pub fn raw_key(&mut self, code: u32, pressed: bool, t_dev: Ns) {
-        let native = self.seat.router.focus().is_native();
+        // A capturing or modal element takes the keys before the focus, as in `key_event`.
+        let native = self.key_owner().is_some() || self.seat.router.focus().is_native();
         let r = self.seat.keyboard.key(code, pressed, native);
         if pressed && native {
             self.seat.keyboard.arm_repeat(code, now_ns());
@@ -3698,7 +3699,7 @@ impl<H: Host> Stage<H> {
         self.links.ui_tx.flush();
         self.links.dyn_cmd.flush();
         if self.seat.keyboard.repeat_due().is_some_and(|d| now_ns() >= d) {
-            if !self.seat.router.focus().is_native() {
+            if self.key_owner().is_none() && !self.seat.router.focus().is_native() {
                 self.seat.keyboard.cancel_repeat();
             } else if let Some((r, due)) = self.seat.keyboard.take_repeat(now_ns()) {
                 self.route_key(InputClass::Key, r.keysym, r.code, true, true, r.mods, r.text, due);

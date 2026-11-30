@@ -1583,7 +1583,9 @@ impl<H: Host> Stage<H> {
             self.input_seq += 1;
             return;
         }
-        if self.seat.router.focus() == input::Target::None {
+        // Nobody to take it: no focus, and no capturing or modal element (a picker takes the keys
+        // from the turn it opens, before Content's focus for it is applied).
+        if self.seat.router.focus() == input::Target::None && self.key_owner().is_none() {
             self.input_seq += 1;
             self.counters.inputs_dropped += 1;
             return;

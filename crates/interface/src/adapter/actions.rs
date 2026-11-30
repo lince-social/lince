@@ -145,6 +145,11 @@ mod tests {
         assert!(matches!(plain, Some(Ok(Mapped::Engine(Action::CreateRecord { kind: nucleus::RecordKind::Plain, ref head, ref body, .. }))) if head == "Milk" && body.is_empty()));
         let receive = parse(r#"{"action":"sand-package","operation":"receive","package":42}"#);
         assert!(matches!(receive, Some(Ok(Mapped::ReceivePackage { package: 42 }))));
+        // The library's package of a component, as `organ::package_action` writes it.
+        let save = parse(&lince_components::organ::package_action("castle", "MIT", "Permission is granted.", &["Ana".into()]));
+        assert!(matches!(save, Some(Ok(Mapped::SavePackage { kind: nucleus::sand_package::Kind::Castle, ref licenses, ref credits }))
+            if licenses[0].name == "MIT" && licenses[0].text == "Permission is granted." && credits == &["Ana".to_string()]));
+        assert!(matches!(parse(r#"{"action":"sand-package","operation":"save","kind":"tool","license":"","license_text":""}"#), Some(Err(_))));
         // A revision is any u64: it is read exactly.
         let effect = parse(r#"{"action":"save-effect","program":"high","text":"fn shade() {}","base":18446744073709551615}"#);
         assert!(matches!(effect, Some(Ok(Mapped::SaveEffect(ref s))) if *s == crate::adapter::effects::Save { effect: None, program: "high".into(), text: "fn shade() {}".into(), base: Some(u64::MAX), replace: false }));

@@ -86,3 +86,37 @@ pub(super) fn document(scene:&Scene,pids:&[Pid],name:&str)->Result<String,String
     comp::decode(&body)?;
     Ok(body)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_scene::{NewPlacement,NewWorkspace,Placement,Workspace,WorldPos,ZAt};
+
+    fn add(s:&mut Scene,ws:Pid,kind:&str,at:[f64;2],size:[f32;2],settings:Vec<(Text,Value)>)->Pid{
+        let mut p=Placement::new(Pid::generate(),ws,Content::Native{kind:kind.into()},WorldPos::from_units([at[0],at[1],0.]),size);
+        p.summary.title="Part".into();
+        let pid=p.pid;
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement{placement:p,at:ZAt::Top,area:None,settings}))).expect("a part");
+        pid
+    }
+
+    /// A Plain text and a Karma Castle side by side become a text part and a Karma part, placed
+    /// from the selection's centre at their sizes; a kind with no component is refused by name.
+    #[test]
+    fn the_selection_becomes_a_composition_of_its_parts(){
+        let mut s=Scene::new();
+        let ws=Pid::generate();
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace{workspace:Workspace::new(ws,"Canvas",0),settings:Vec::new()}))).expect("a workspace");
+        let text=add(&mut s,ws,crate::sands::TEXT,[-200.,0.],[248.,184.],vec![(crate::sands::key::AREAS.into(),Value::Text(r#"[{"text":"Hello"}]"#.into()))]);
+        let karma=add(&mut s,ws,crate::life::KARMA,[200.,0.],[248.,184.],vec![(crate::life::key::KARMA_FILTER.into(),Value::Text("rent".into()))]);
+        let body=document(&s,&[text,karma],"Pair").expect("a document");
+        let doc:Document=serde_json::from_str(&body).expect("it reads");
+        assert_eq!(doc.composition.name,"Pair");
+        assert_eq!(doc.composition.parts[0].component,Component::Text{text:"Hello".into()});
+        assert_eq!(doc.composition.parts[1].component,Component::Karma{search:"rent".into()});
+        assert_eq!((doc.composition.parts[0].position,doc.composition.parts[1].size),([-200,0],[248,184]));
+        let odd=add(&mut s,ws,"todo",[0.,400.],[248.,184.],Vec::new());
+        assert_eq!(document(&s,&[text,odd],"Pair"),Err("“Part” cannot be part of a component.".into()));
+        assert!(document(&s,&[],"Pair").is_err());
+    }
+}

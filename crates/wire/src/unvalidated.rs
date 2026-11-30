@@ -26,6 +26,9 @@ pub const ENV: &str = "LINCE_UNVALIDATED_GPU";
 pub mod path {
     /// `Kind::Gradient` drawn by the ubershader (`crates/stage/src/gpu/gradient.rs`).
     pub const GRADIENT: &str = "gradient";
+    /// A store miniature's borders drawn at least 0.6 device px, as the old store's scaled copy
+    /// drew them (`PREVIEW_LINES` in `crates/stage/shaders/prim.wgsl`).
+    pub const PREVIEW_LINES: &str = "preview-lines";
     /// A placement's opacity animated when it appears and when it takes the focus
     /// (`crates/stage/src/stage/appearance.rs`).
     pub const APPEARANCE_FADE: &str = "appearance-fade";
@@ -76,6 +79,7 @@ pub mod path {
 /// Every gated path: its name and what runs on the GPU when the gate is on.
 pub const PATHS: &[(&str, &str)] = &[
     (path::GRADIENT, "prim.wgsl with the gradient kind and fragment mode spliced in: other SPIR-V for every flat and spatial pipeline"),
+    (path::PREVIEW_LINES, "prim.wgsl's rect vertex path with its border widths raised to 0.6 device px in views flagged as store miniatures: other SPIR-V for every flat and spatial pipeline"),
     (path::APPEARANCE_FADE, "placement roots written with an opacity below 1 while an item fades in"),
     (path::OVER_EFFECT, "an item's chunks drawn after its effect's Surface prim in the same list"),
     (path::VOLUME_EFFECT, "the volume tile program (a march loop around the user's function) in effect slices"),
@@ -104,6 +108,7 @@ pub const VALIDATED: &[&str] = &[
     path::BACKDROP_BLUR,
     path::EFFECT_INPUTS,
     path::EFFECT_READBACK,
+    path::GLYPH_WEIGHT,
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -124,15 +129,15 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 14);
+        assert_eq!(PATHS.len(), 15);
         for name in VALIDATED {
             assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
             assert!(allows(name), "{name} runs without the gate");
         }
-        assert_eq!(VALIDATED.len(), 11);
+        assert_eq!(VALIDATED.len(), 12);
         assert_eq!(allows(path::WINDOW_UNMAP), on(), "window-unmap waits for the gate");
     }
 }

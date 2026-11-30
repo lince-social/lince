@@ -204,6 +204,9 @@ pub mod view_flags {
     pub const MOVING: u32 = 16;
     /// Flat governor tier ≥ 3: shadow prims are culled. DECISIONS.md D-18.
     pub const NO_SHADOW: u32 = 32;
+    /// A store miniature: every border drawn at least 0.6 device px (`prim.wgsl`'s
+    /// `PREVIEW_LINES`, behind its gate).
+    pub const PREVIEW_LINES: u32 = 64;
 }
 
 // ── glyph tables ──────────────────────────────────────────────────────────────────────────────

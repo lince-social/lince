@@ -656,6 +656,10 @@ impl View {
         if t_present.saturating_sub(self.last_move_ns) < thresholds::SETTLE_NS && self.last_move_ns != 0 {
             flags |= view_flags::MOVING;
         }
+        // A store miniature's lines at least 0.6 px, as the old store copy's (behind its gate).
+        if self.preview && self.builds && lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
+            flags |= view_flags::PREVIEW_LINES;
+        }
         self.gpu_flags = flags;
         // device = viewport centre + R(−rot) · rel · ppu, y down; clip = device / (viewport / 2) − 1.
         let (kx, ky) = ((2.0 * ppu / vw) as f32, (2.0 * ppu / vh) as f32);

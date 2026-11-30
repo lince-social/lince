@@ -177,6 +177,12 @@ const VF_CAPTURE: u32 = 4u;
 const VF_SCALING: u32 = 8u;
 const VF_MOVING: u32 = 16u;
 const VF_NO_SHADOW: u32 = 32u;
+// A store miniature (a preview that builds its part): every border at least `PREVIEW_MIN_LINE`
+// device px, as the old store's scaled copy drew them. `PREVIEW_LINES` is set where the source is
+// translated, off while its gate is closed (render's DR-89).
+const VF_PREVIEW_LINES: u32 = 64u;
+const PREVIEW_MIN_LINE: f32 = 0.6;
+const PREVIEW_LINES: bool = false;
 
 // Surface record flags (SurfaceGpu.tex >> 16).
 const SURF_SRGB: u32 = 1u;
@@ -1009,6 +1015,9 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
             mode = MODE_SHADOW;
         } else {
             out.border = style.border * smin;
+            if PREVIEW_LINES && (view.flags & VF_PREVIEW_LINES) != 0u {
+                out.border = select(out.border, max(out.border, vec4<f32>(PREVIEW_MIN_LINE)), style.border > vec4<f32>(0.0));
+            }
         }
         var l = (corner * 2.0 - vec2<f32>(1.0, 1.0)) * (half + grow);
         if ring {

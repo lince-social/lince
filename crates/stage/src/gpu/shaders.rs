@@ -33,7 +33,17 @@ pub fn prim_source(spatial: bool) -> String {
 /// the gradient kind spliced in when the gate of unvalidated GPU paths is open (render's DR-89,
 /// `super::gradient`), else exactly the file.
 pub fn prim_source_for(spatial: bool, class: u32) -> String {
-    super::gradient::applied(prim_source_for_file(spatial, class))
+    super::gradient::applied(preview_lines(prim_source_for_file(spatial, class)))
+}
+
+/// The store miniatures' minimum line width (`PREVIEW_LINES` in `prim.wgsl`) switched on while its
+/// gate allows it (render's DR-89); the source as it is otherwise.
+fn preview_lines(src: String) -> String {
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
+        src.replacen("const PREVIEW_LINES: bool = false;", "const PREVIEW_LINES: bool = true;", 1)
+    } else {
+        src
+    }
 }
 
 /// `prim.wgsl` as it is in the file, with its `SPATIAL` and `PRIM_CLASS` constants set.
@@ -186,6 +196,9 @@ fn first_frame_key() -> u64 {
     let mut bytes = Vec::with_capacity(PRIM_WGSL.len() + GRID_WGSL.len() + 64);
     bytes.extend_from_slice(PRIM_WGSL.as_bytes());
     bytes.extend_from_slice(GRID_WGSL.as_bytes());
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
+        bytes.extend_from_slice(b"preview-lines");
+    }
     bytes.extend_from_slice(b"naga =30.0.2");
     // The gradient splice makes other SPIR-V (render's DR-89): nothing added while it is off, so
     // the key of a run without it is what it always was.

@@ -13,6 +13,8 @@ pub const ACCESS:Entry=Entry{size:[520.,540.],..entry("sync.access","Access Cont
 pub const TRANSFERS:Entry=Entry{size:[1140.,820.],..entry("sync.transfers","Transfer Castle","Prepare and review transfers, deliveries and receipts.")};
 pub const ORGAN:Entry=Entry{size:[520.,540.],..entry("sync.organs","Organ Castle","Manage nearby Organs, pairing, discovery and social activity.")};
 pub const LOCATION:Entry=entry("sync.location","Location","Manage saved places, location sessions and invitations.");
+/// The Organ whose shared workspaces a Sync Castle opens on.
+const SHARED_HOST:&str="sync.shared-host";
 const fn entry(kind:&'static str,name:&'static str,description:&'static str)->Entry{
     Entry{kind,name,description,size:[780.,660.],group:StoreGroup::Castles}
 }
@@ -21,6 +23,8 @@ pub const TOOLS:ToolKinds=ToolKinds{is_kind:|kind|page(kind).is_some(),is_defaul
 fn declare(w:&mut World,item:ItemId,kind:&str,title:&str,saved:&[(Text,Value)],pid:Pid,_:u8)->bool{
     let Some(page)=page(kind)else{return false};
     let kept=w.kept_scope(item);let panel=w.within(kept,|w|ui::Panel::new(w,item,page));
+    // A Sync Castle the Organ Castle opened on an Organ's shared workspaces.
+    if let Some(host)=saved.iter().find_map(|(k,v)|match v{Value::Text(t) if &**k==SHARED_HOST=>Some(t.to_string()),_=>None}){*panel.shared_host.borrow_mut()=Some(host);}
     if page==Page::Transfers{
         let setting=|name:&str|saved.iter().find_map(|(k,v)|match v{Value::Text(t) if &**k==name=>Some(&**t),_=>None});
         let initial=setting("transfer.workspace").and_then(|s|serde_json::from_str(s).ok()).unwrap_or_default();
@@ -67,6 +71,11 @@ pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::Gran
         crate::store::add(w,vec![crate::adding::NewItem{placement,area:None,settings}]);
     }))));
     w.set_ext(Rc::new(ui::transfer::OpenTrust(Rc::new(|w|{crate::store::add_item(w,crate::trust::CASTLE);}))));
+    // The Organ Castle's "Shared workspaces": a Sync Castle at the view's centre on that Organ.
+    w.set_ext(Rc::new(ui::workspace::OpenSharedWorkspaces(Rc::new(|w,host|{
+        let placement=crate::adding::new_placement(lince_scene::Content::Native{kind:SYNC.kind.into()},[0.,0.],SYNC.size,SYNC.name);
+        crate::store::add(w,vec![crate::adding::NewItem{placement,area:None,settings:vec![(SHARED_HOST.into(),Value::Text(host.into()))]}]);
+    }))));
     // The Organ Castle's "Local settings": the Configuration panel, as the old page held it.
     w.set_ext(Rc::new(ui::organ::LocalSettings(Rc::new(|w,item,parent|{let panel=lince_tools_spaces::configuration::Panel::new(w,item);(panel.builder())(w,item,parent);}))));
     w.set_ext(Rc::new(lince_tool_hosts::RemoteProtein(Rc::new(ui::remote::mount))));

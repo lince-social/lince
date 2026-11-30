@@ -27,6 +27,13 @@ const CAPTION:f32=10.;const TITLE:f32=22.;const NUMBER:f32=24.;const SMALL:f32=1
 const PAGE:usize=40;
 /// What "Trust and contact paths" does: the Program places a Trust Sand (the old `OpenHere`).
 pub struct OpenTrust(pub Rc<dyn Fn(&mut W)>);
+/// Asks for a Trust Castle opened for `opening` (the old Trust controls given a subject: a claim,
+/// an Organ's permitted Transfer experience, its owner identity); the Program adds it focused.
+pub fn open_trust_for(w:&mut W,opening:&lince_tools_trust::Opening){
+    let text:Arc<str>=opening.to_text().into();
+    let (name,root)=(w.rt.event_name(lince_tools_trust::OPEN),w.rt.root());
+    w.emit(root,name,Rc::new(text));
+}
 
 /// The old Transfer Castle (`native/transfer_castle.rs`): "COMMITMENTS" over "Transfers", "+ New
 /// transfer", "Use preset…", "Search transfers" and "Refresh"; the controls (Transport, the

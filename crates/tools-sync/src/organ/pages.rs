@@ -87,12 +87,10 @@ pub(super) fn organs(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>, 
             }
             let uid = string(&row, "uid").to_owned();
             line(w, detail, &format!("{} · {uid}", string(&row, "head")));
-            // The old Trust Castle's root controls for this Organ: a Trust Sand at the view's centre.
-            button(w, detail, "Compare or recover Organ owner identity", |w| {
-                if let Some(open) = w.ext::<crate::transfer::OpenTrust>() {
-                    (open.0)(w);
-                }
-            });
+            // The old Trust Castle's root controls for this Organ: a Trust Sand at the view's
+            // centre, focused on this Organ's owner identity.
+            let root = lince_tools_trust::Opening::OrganRoot(uid.as_str().into());
+            button(w, detail, "Compare or recover Organ owner identity", move |w| crate::transfer::open_trust_for(w, &root));
             let pairing = look::stack(w, detail);
             w.effect(move |w| {
                 let (invite, key) = w.get(code);
@@ -171,7 +169,12 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         None => "Login access has not been checked. Reconnect to refresh it.",
     });
     let (panel, host) = (p.clone(), uid.clone());
-    button(w, parent, "Shared workspaces", move |w| panel.send(w, Request::Workspace(crate::workspace::Command::Connect { host: host.clone(), catalogue: true })));
+    // A Sync Castle opened on this Organ's shared workspaces, as the old; without the Program's
+    // key, a connection to its catalogue.
+    button(w, parent, "Shared workspaces", move |w| match w.ext::<crate::workspace::OpenSharedWorkspaces>() {
+        Some(open) => (open.0)(w, &host),
+        None => panel.send(w, Request::Workspace(crate::workspace::Command::Connect { host: host.clone(), catalogue: true })),
+    });
     let (panel, host) = (p.clone(), uid.clone());
     button(w, parent, "Sign out of live Organ", move |w| panel.send(w, Request::Workspace(crate::workspace::Command::Logout { host: host.clone() })));
     line(w, parent, &format!("Verify by fingerprint: {}\nNodeId: {}", fingerprint(string(c, "node_id")), string(c, "node_id")));
@@ -551,4 +554,26 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
     }
     form(p, w, root, "Answer carrying request", json!({"action":"mailbox-answer-request","organ_uid":"","accept":false}), vec![text("/organ_uid", "Requesting Organ UID", ""), F("/accept", "Accept request".into(), boolean(), json!(false))], None);
     form(p, w, root, "Use carrying invite", json!({"action":"mailbox-use-invite","code":""}), vec![text("/code", "Mailbox invitation (lincemail1|)", "")], None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::organ::testing::double;
+
+    #[test]
+    fn shared_workspaces_opens_a_sync_castle_on_the_contact_organ() {
+        // The old `workspace_sync::open_organ`: a Sync Sand placed, its host the contact.
+        let opened: Rc<RefCell<Vec<String>>> = Rc::default();
+        let o = opened.clone();
+        let mut d = double(move |w, item, root| {
+            let o = o.clone();
+            w.set_ext(Rc::new(crate::workspace::OpenSharedWorkspaces(Rc::new(move |_, host| o.borrow_mut().push(host.to_owned())))));
+            let p = Panel::new(w, item, Page::Organs);
+            contact(&p, w, root, &json!({"uid":"r_contact","head":"Shop","contact":{}}));
+        });
+        d.click(Role::Button, "Shared workspaces").unwrap();
+        d.pump();
+        assert_eq!(*opened.borrow(), vec!["r_contact".to_owned()]);
+    }
 }

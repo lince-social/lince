@@ -72,7 +72,14 @@ when the page is built again: nothing per keystroke).
 - Test: `organ::answers::tests` (the claim caption and confirmation, delivery stages). Picture:
   `new/organ/16-my-posts-answer` (Discovery's "Refresh My posts and services" answered).
 
-Left: "Shared workspaces" connects to the contact's catalogue rather than opening the old
-workspace list; the "Inspect and independently check this claim" and "Inspect permitted Transfer
-experience" buttons open the Trust Castle at the view's centre, not focused on that claim or Organ
-(`transfer::OpenTrust` takes no subject); "Choose image…" stays pressable where the old greyed it.
+- Final sweep (30 November): "Inspect and independently check this claim", "Inspect permitted
+  Transfer experience" and "Compare or recover Organ owner identity" open the Trust Castle focused
+  on that claim, that Organ or its owner identity, as the old `open_view` with a subject
+  (`transfer::open_trust_for` emits the Trust tools' "trust-open" with an `Opening`); "Choose
+  image…" is greyed with its form where the profile cannot be edited (inert, announced as
+  unavailable; the old `disable_edit_form`); "Shared workspaces" places a Sync Castle on that Organ,
+  its "Host Organ" typed and connected, as the old `workspace_sync::open_organ`
+  (`workspace::OpenSharedWorkspaces`, installed by the Program; the Organ is the Sync Castle's
+  setting `sync.shared-host`). Tests: `organ::answers::trust_tests`, `organ::discovery::tests`,
+  `organ::pages::tests`, `workspace::tests`. Not photographed: no contact Organ or fetched
+  profile in a capture.

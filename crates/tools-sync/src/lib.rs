@@ -51,10 +51,13 @@ pub struct Panel{
     /// The Organ Castle's remembered social servers, from its newest "servers" answer (the old
     /// `ServerChoices`): the endpoints its search, mailbox and publication forms start with.
     pub servers:RefCell<Vec<Value>>,
+    /// The Organ whose shared workspaces a Sync Castle opens on (the Organ Castle's "Shared
+    /// workspaces", the old `workspace_sync::open_organ`): its host typed and connected at once.
+    pub shared_host:RefCell<Option<String>>,
 }
 impl Panel{
     pub fn new(w:&mut W,item:ItemId,page:Page)->Rc<Self>{
-        Rc::new(Self{item,transfer:w.signal(Default::default()),discussion:w.signal(None),page:w.signal(page),status:w.signal("".into()),pending:Default::default(),servers:Default::default()})
+        Rc::new(Self{item,transfer:w.signal(Default::default()),discussion:w.signal(None),page:w.signal(page),status:w.signal("".into()),pending:Default::default(),servers:Default::default(),shared_host:Default::default()})
     }
     pub fn call(self:&Rc<Self>,w:&mut W,req:Request,end:impl Fn(&mut W,&Value)+'static){
         if self.pending.get().is_some(){w.set(self.status,"Wait for the current request".into());return;}

@@ -12,6 +12,8 @@ lince-controls = { path = "../controls" }
 lince-tool-hosts = { path = "../tool-hosts" }
 # The old "Licenses and credits" (`parts::credits`).
 lince-components = { path = "../components" }
+# The Trust Castle opened focused on a claim, an Organ or its owner identity ("trust-open").
+lince-tools-trust = { path = "../tools-trust" }
 # The pairing code's QR as a picture.
 image = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

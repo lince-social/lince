@@ -112,7 +112,13 @@ pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, saved: &Value) {
     let image = w.signal(String::new());
     let container = look::stack(w, parent);
     gated(p, w, container, "Prepare public profile image", action(json!({"command":"import-profile-image","path":""})), vec![F("/request/path", String::new(), Kind::Hidden(image), Value::Null)], None, can_edit);
-    picker(w, container, "Choose image…", p.item, FileMode::Read, FileScope::File, move |w, grant, _| w.set(image, grant.to_owned()));
+    if can_edit {
+        picker(w, container, "Choose image…", p.item, FileMode::Read, FileScope::File, move |w, grant, _| w.set(image, grant.to_owned()));
+    } else {
+        // Greyed with its form, as the old (`disable_edit_form`): inert, announced as unavailable.
+        let n = look::button(w, container, "Choose image…", |_| {});
+        w.semantics(n, Semantics { role: Role::Button, name: Some("Choose image…".into()), disabled: true, ..Default::default() });
+    }
     for draft in rows(&saved["editor"], "pending_drafts") {
         line(w, parent, "Profile changes and selected prepared images sync between your devices, waiting for owner authorization. The owner rechecks this editor's current permission before publishing.");
         if let Some(error) = draft["error"].as_str() {
@@ -239,4 +245,32 @@ fn claims_editor(p: &Rc<Panel>, w: &mut W, parent: Node, claims: Signal<Value>, 
         });
     });
     line(w, parent, "Choose signed public claims about this Organ. Selection only changes this draft; review and save the profile to publish. Snapshots retain their original revision and expiry and do not update automatically with a recipe.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::organ::testing::double;
+
+    fn choose_image(can_edit: bool) -> (lince_content::harness::StageDouble, bool) {
+        let d = double(move |w, item, root| {
+            let p = Panel::new(w, item, Page::Organs);
+            profile(&p, w, root, &json!({"editor":{"can_edit":can_edit}}));
+        });
+        let b = d.find(Role::Button, "Choose image…").expect("Choose image…");
+        let disabled = d.c.w.rows.semantics.get(&b).is_some_and(|s| s.disabled);
+        (d, disabled)
+    }
+
+    #[test]
+    fn choose_image_is_greyed_with_its_form_where_the_profile_cannot_be_edited() {
+        // The old `disable_edit_form` took "Choose image…" with the import form.
+        let (mut d, disabled) = choose_image(false);
+        assert!(disabled, "announced as unavailable");
+        d.click(Role::Button, "Choose image…").unwrap();
+        d.pump();
+        assert!(d.c.w.ext::<crate::Pickers>().is_none_or(|p| p.0.borrow().is_empty()), "no file is asked for");
+        let (_d, disabled) = choose_image(true);
+        assert!(!disabled, "an editable profile's picker is offered");
+    }
 }

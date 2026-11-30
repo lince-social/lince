@@ -117,13 +117,9 @@ pub(super) fn claim_confirmation(doc: &Value) -> String {
     )
 }
 
-/// Opens the Trust Castle (the old Trust controls on a claim or an Organ).
-fn trust(w: &mut W, parent: Node, caption: &str) {
-    button(w, parent, caption, |w| {
-        if let Some(open) = w.ext::<crate::transfer::OpenTrust>() {
-            (open.0)(w);
-        }
-    });
+/// Opens the Trust Castle focused on `opening` (the old Trust controls on a claim or an Organ).
+fn trust(w: &mut W, parent: Node, caption: &str, opening: lince_tools_trust::Opening) {
+    button(w, parent, caption, move |w| crate::transfer::open_trust_for(w, &opening));
 }
 
 /// The old `social::result`: the answer's own view.
@@ -1022,10 +1018,10 @@ fn fetched_profile(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, profile: &Val
             line(w, out, "Expired snapshot; request a newer signed revision before checking current support.");
         }
         line(w, out, "Publisher statement. Its amount and signing identity have not been independently checked here. A snapshot may be expired or superseded; opening it makes no remote request.");
-        trust(w, out, "Inspect and independently check this claim");
+        trust(w, out, "Inspect and independently check this claim", lince_tools_trust::Opening::Claim(claim.to_string().into()));
     }
-    if profile["authority"]["organ"].is_string() {
-        trust(w, out, "Inspect permitted Transfer experience");
+    if let Some(organ) = profile["authority"]["organ"].as_str() {
+        trust(w, out, "Inspect permitted Transfer experience", lince_tools_trust::Opening::Subject { organ: true, uid: organ.into() });
     }
 }
 
@@ -1044,5 +1040,32 @@ mod tests {
     fn delivery_stages_read_as_the_old_ones() {
         assert_eq!(delivery("mailbox-stored", &json!([{"stored":1},{"stored":2}])), "2 mailboxes confirmed storage. The recipient has not confirmed receipt");
         assert_eq!(delivery("held", &Value::Null), "Delivery paused; review current device keys and permissions");
+    }
+}
+
+#[cfg(test)]
+mod trust_tests {
+    use super::*;
+    use crate::organ::testing::{double, trust_openings};
+
+    #[test]
+    fn a_fetched_profiles_trust_buttons_open_the_trust_castle_on_the_claim_and_the_organ() {
+        // The old `claim_controls` (OpenSnapshot of the document) and `subject_controls` (the
+        // profile's Organ): a Trust Castle focused on what the button names.
+        let claim = json!({"statement":{"title":"Deliveries","revision":1,"as_of":1,"expires_at":4_000_000_000_i64,"issuer":{"kind":"person","uid":"r_1"},"descriptor":{}}});
+        let profile = json!({"authority":{"organ":"r_organ"},"fields":{"name":"Shop","claims":[claim.clone()]}});
+        let mut d = double(move |w, item, root| {
+            let p = Panel::new(w, item, Page::Organs);
+            fetched_profile(&p, w, root, &json!({}), &profile);
+        });
+        let heard = trust_openings(&mut d);
+        d.click(Role::Button, "Inspect and independently check this claim").unwrap();
+        d.pump();
+        d.click(Role::Button, "Inspect permitted Transfer experience").unwrap();
+        d.pump();
+        let heard = heard.borrow();
+        assert_eq!(heard.len(), 2, "{heard:?}");
+        assert_eq!(lince_tools_trust::Opening::parse(&heard[0]), Some(lince_tools_trust::Opening::Claim(claim.to_string().into())));
+        assert_eq!(heard[1], "subject:organ:r_organ");
     }
 }

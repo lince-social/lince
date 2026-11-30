@@ -15,13 +15,19 @@ pub enum Command{
     /// a new component, a component's name or document, its deletion; the adapter refuses the rest.
     Component{host:String,action:Value},
 }
+/// What the Organ Castle's "Shared workspaces" does: the Program places a Sync Castle opened on
+/// that Organ's shared workspaces (the old `workspace_sync::open_organ`).
+pub struct OpenSharedWorkspaces(pub Rc<dyn Fn(&mut W,&str)>);
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     section(w,root,"Shared workspaces");let host=field(w,root,"Host Organ (empty for local)","",128);let username=field(w,root,"Username","",256);let password=secret(w,root,"Password");
     let destination=w.signal(String::new());let catalogue=w.signal(Value::Null);let selection=w.signal(None::<(String,String)>);
     let result=w.signal(Value::Null);let draft=w.signal(Value::Null);
-    let p=panel.clone();button(w,root,"Connect",move|w|{let host=value(w,host);w.set(destination,host.clone());w.set(selection,None);w.set(catalogue,Value::Null);w.set(result,Value::Null);
+    let p=panel.clone();let connect=move|w:&mut W|{let host=value(w,host);w.set(destination,host.clone());w.set(selection,None);w.set(catalogue,Value::Null);w.set(result,Value::Null);
         p.call(w,Request::Workspace(Command::Connect{host,catalogue:true}),move|w,v|w.set(catalogue,v.clone()));
-    });
+    };
+    // Opened on an Organ ("Shared workspaces"): its host typed and connected, as the old.
+    let organ=panel.shared_host.borrow().clone();if let Some(organ)=organ{w.set_field_text(host,&organ);connect(w);}
+    button(w,root,"Connect",connect);
     let p=panel.clone();button(w,root,"Sign in",move|w|{let host=w.get(destination);let username=value(w,username);let pw=value(w,password);w.set_field_text(password,"");
         p.call(w,Request::Workspace(Command::Login{host,username,password:pw,catalogue:true}),move|w,v|w.set(catalogue,v.clone()));
     });
@@ -118,4 +124,32 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
             let id=string(d,"uid").to_owned();let p=p.clone();button(w,root,"Discard draft",move|w|p.send(w,Request::Workspace(Command::Operation{host:String::new(),op:json!({"operation":"discard_draft","uid":id})})));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::organ::testing::double;
+
+    #[test]
+    fn a_sync_castle_opened_on_an_organ_types_its_host_and_connects() {
+        // The old `open_organ`: the host field filled and Connect applied.
+        let sent: Rc<RefCell<Vec<(String, bool)>>> = Rc::default();
+        let s = sent.clone();
+        let d = double(move |w, item, root| {
+            let s = s.clone();
+            w.set_ext(Rc::new(Host(Rc::new(move |_, _, req| {
+                if let Request::Workspace(Command::Connect { host, catalogue }) = req {
+                    s.borrow_mut().push((host, catalogue));
+                }
+                Ok(1)
+            }))));
+            let p = Panel::new(w, item, Page::Workspace);
+            *p.shared_host.borrow_mut() = Some("r_organ".into());
+            mount(&p, w, root);
+        });
+        assert_eq!(*sent.borrow(), vec![("r_organ".to_owned(), true)]);
+        let host = d.find(Role::TextInput, "Host Organ (empty for local)").expect("the host field");
+        assert_eq!(d.c.w.field_text(host), Some("r_organ"));
+    }
 }

@@ -138,3 +138,46 @@ fn submit(panel:&Rc<Panel>,w:&mut W,payload:Value,report:Signal<Value>){
     });
 }
 
+
+/// What the Organ Castle's tests share: a headless Content over the stage double, an item whose
+/// rows `build` makes in a column, laid out on a tall box.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+    use lince_content::harness::{StageDouble, headless_content};
+    use lince_content::vocab::Lod;
+
+    const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+
+    pub(crate) fn double(build: impl Fn(&mut W, ItemId, Node) + 'static) -> StageDouble {
+        let mut db = lince_content::text::FontDb::default();
+        db.push(lince_content::text::face_from_bytes(Arc::new(LATO.to_vec()), 0).expect("Lato loads"));
+        let (c, block) = headless_content(Arc::new(db)).expect("headless content");
+        let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
+        d.w().add_item(1, "Organ Castle", Rc::new(move |w: &mut W, item, root| {
+            w.set_layout(root, look::column_layout().h(Sizing::Fit));
+            build(w, item, root);
+        }));
+        d.place(1, [0.0, 0.0], [520.0, 1000.0], Lod::Live);
+        d.pump();
+        d.attach();
+        d.pump();
+        d
+    }
+
+    /// The texts of the "trust-open" events heard from now on.
+    pub(crate) fn trust_openings(d: &mut StageDouble) -> Rc<RefCell<Vec<String>>> {
+        let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+        let h = heard.clone();
+        let w = d.w();
+        let (name, root) = (w.rt.event_name(lince_tools_trust::OPEN), w.rt.root());
+        w.within(root, |w| {
+            w.listen(name, move |_, msg| {
+                if let Some(t) = msg.payload.downcast_ref::<Arc<str>>() {
+                    h.borrow_mut().push(t.to_string());
+                }
+            });
+        });
+        heard
+    }
+}

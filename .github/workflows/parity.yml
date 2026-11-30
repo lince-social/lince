@@ -265,7 +265,11 @@ jobs:
                           location = found.group(1)
                           break
                   compile_errors.append({"error": (match.group(1) or "") + " " + text, "location": location})
-              crates = [m.group(1) + " (" + m.group(2) + ")" for m in (re.match(r"^error: could not compile `(.+?)` \((.+?)\)", l) for l in lines) if m]
+              crates = list(dict.fromkeys(m.group(1) + " (" + m.group(2) + ")" for m in (re.match(r"^error: could not compile `(.+?)` \((.+?)\)", l) for l in lines) if m))
+              unique_errors = {}
+              for error in compile_errors:
+                  unique_errors.setdefault((error["error"], error["location"]), error)
+              compile_errors = list(unique_errors.values())
           else:
               crates = []
 
@@ -355,7 +359,7 @@ jobs:
           code_failures = [f for f in failures if not f["environment"]]
           status_file = out / "test.status"
           test_status = int(status_file.read_text().strip() or 0) if status_file.exists() else None
-          unexplained = bool(test_status) and not (failures or crashes or incomplete)
+          unexplained = bool(test_status) and not (failures or crashes or incomplete or crates)
           summary = {
               "group": group,
               "kind": os.environ["KIND"],
@@ -464,7 +468,11 @@ jobs:
               for f in code:
                   by_crate.setdefault(f["package"], []).append(f"**{f['test']}** — {f['message']}")
               for c in s["failed_crates"]:
-                  by_crate.setdefault(c.split(" ")[0], []).append(f"did not compile ({c})")
+                  crate = c.split(" ")[0]
+                  if f"did not compile ({c})" not in by_crate.get(crate, []):
+                      by_crate.setdefault(crate, []).append(f"did not compile ({c})")
+                      by_crate[crate] += [f"  {e['error'].strip()} — `{e['location']}`" for e in s["compile_errors"][:8]
+                                          if f"  {e['error'].strip()} — `{e['location']}`" not in by_crate[crate]]
               for c in s["crashes"]:
                   by_crate.setdefault(c["package"], []).append(f"`{c['rerun']}` crashed {c['cause']}")
               if s.get("unexplained"):

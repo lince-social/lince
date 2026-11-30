@@ -3,42 +3,85 @@ use super::*;
 use serde_json::json;
 mod social;
 mod identity;
+mod forms;
+mod pages;
 pub enum Command{Identity{host:String},Share{host:String,record:String},Claims{subject:String,before:Option<String>},Act(Value),Nearby{node:String,name:String,pair:bool},ScanFile(String),ScanCamera(u32),Cameras,Qr(String)}
+/// The old Organ Castle's "Local settings" page: the Program builds the Configuration panel there
+/// for this Castle's item, as the old page held the Configuration Castle.
+pub struct LocalSettings(pub Rc<dyn Fn(&mut W,ItemId,Node)>);
+
+/// The old tabs, in order; "Organs" shows first.
+const TABS:[&str;8]=["Local settings","Organs","Nearby","Add contact","My devices","Mail","Discovery","Public profile"];
+const ORGANS:usize=1;
+/// The old Castle's "Licenses and credits": its QR libraries and its social ones (the old showed
+/// them as two buttons of the same name, review item 4: one button here).
+const CREDITS:&[lince_components::parts::Credit]=&[
+    ("nokhwa","l1npengtul and contributors",include_str!("../licenses/organ/nokhwa-Apache-2.0.txt")),
+    ("qrcode-rust","Kenneth Yip and contributors",include_str!("../licenses/organ/qrcode-MIT.txt")),
+    ("rqrr","Wanja B. (WanzenBug), Daniel Beer, and contributors",include_str!("../licenses/organ/rqrr-LICENSES.txt")),
+    ("image","The image-rs developers",include_str!("../licenses/organ/image-MIT.txt")),
+    ("rfd","The rfd contributors",include_str!("../licenses/organ/rfd-MIT.txt")),
+    ("base64","Marshall Pierce and contributors",include_str!("../licenses/organ/base64-MIT.txt")),
+    ("vodozemac","The Matrix.org Foundation and contributors",include_str!("../licenses/organ/vodozemac-Apache-2.0.txt")),
+];
+
+/// The old Organ Castle (`native/organ_castle.rs`): "Organ", the tabs, "Reconnect" and "Licenses
+/// and credits" in one wrapping row, the 14 px status, then the chosen tab's page.
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     title(w,root,"Organ");
-    identity::mount(panel,w,root);
-}
-pub(super) fn local(panel:&Rc<Panel>,w:&mut W,root:Node){
-    let selected=w.signal(Value::Null);let chosen=w.signal(Value::Null);let report=w.signal(Value::Null);let invite=field(w,root,"Pairing or enrolment code","",8192);
-    button(w,root,"Copy invitation",move|w|{let code=value(w,invite);if !code.is_empty(){w.copy_text(&code);}});
-    let name=field(w,root,"Contact name","",256);
-    let accept=toggle(w,root,"I reviewed this invitation and its Organ",false);
-    let p=panel.clone();button(w,root,"Add known Organ",move|w|{if w.get(accept)&&w.operation_allowed("pair a contact"){let item=p.item;let v=json!({"action":"add-known-organ","name":value(w,name),"invite":value(w,invite)});p.call(w,Request::Organ(Command::Act(v)),move|w,v|{w.set(report,v.clone());if v["paired"].is_string(){w.report_operation(item,"pair a contact");}});}});
-    let host=field(w,root,"Recipient Organ UID","",256);let record=field(w,root,"Record to inspect at recipient","",256);
-    let p=panel.clone();button(w,root,"Sync and inspect shared Record",move|w|{
-        if !w.operation_allowed("share Records"){return;}
-        let item=p.item;let host=value(w,host);let record=value(w,record);
-        p.call(w,Request::Organ(Command::Share{host,record}),move|w,v|{
-            w.set(report,v.clone());if v["shared_record"]["uid"].is_string(){w.report_operation(item,"share Records");}
+    let page=w.signal(ORGANS);let generation=w.signal(0u32);
+    let tabs=look::wrap_row(w,root);
+    for (i,name) in TABS.into_iter().enumerate(){button(w,tabs,name,move|w|w.set(page,i));}
+    // "Reconnect" subscribes to the Organs' data again.
+    button(w,tabs,"Reconnect",move|w|{let n=w.peek(generation).unwrap_or(0);w.set(generation,n.wrapping_add(1));});
+    lince_components::parts::credits(w,tabs,root,CREDITS);
+    w.set(panel.status,"Connecting to the local Organ…".into());
+    let status=panel.status;
+    let n=w.bound_label(root,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(look::BODY,look::INK),move|w|w.get(status));
+    w.semantics(n,Semantics{role:Role::Label,name:Some("Status".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
+    let snap=w.signal(Value::Null);
+    let p=panel.clone();w.effect(move|w|{
+        w.get(generation);
+        w.untrack(|w|p.watch(w,Page::Organs,move|w,v|{
+            if v.is_null(){return;}
+            w.set(snap,v.clone());
+            w.set(status,"Connected · drafts change only when you select or reload an Organ".into());
+        }));
+    });
+    let selected=w.signal(None::<String>);
+    let p=panel.clone();w.effect(move|w|{
+        let shown=w.get(page);
+        // The page scrolls under the tabs and the status, each page from its top, as the old ones.
+        let body=w.node(root,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().gap(look::PANEL_GAP),Visual::NONE);
+        w.untrack(|w|match shown{
+            0=>{
+                if let Some(host)=w.ext::<LocalSettings>(){let part=look::stack(w,body);(host.0)(w,p.item,part);}
+                identity::mount(&p,w,body);
+            }
+            1=>pages::organs(&p,w,body,snap,selected),
+            2=>pages::nearby(&p,w,body,snap,selected,page),
+            3=>pages::add_contact(&p,w,body),
+            4=>pages::devices(&p,w,body,snap),
+            5=>pages::mail(&p,w,body),
+            6=>{
+                forms::line(w,body,"Publish small Needs and Contributions, anonymously or with your Organ profile. Public copies may remain after withdrawal.");
+                forms::line(w,body,"A signature proves control of a posting key; it does not verify a person's name, skills or claims. Anonymous posts still expose their text and network activity to selected services.");
+                local(&p,w,body,snap,&["Discovery","Ask contacts","Saved searches","Operator"]);
+            }
+            _=>{
+                forms::line(w,body,"One public profile for this Organ. Authorized saves sync to your devices and queue updates to the hosts you choose.");
+                local(&p,w,body,snap,&["Public profile"]);
+            }
         });
     });
-    for (name,action) in [("Inspect devices","roster-status"),("Inspect outgoing mail","mailbox-outbound")]{
-        let p=panel.clone();button(w,root,name,move|w|submit(&p,w,json!({"action":action}),report));
-    }
-    let p=panel.clone();picker(w,root,"Read QR image",p.item,FileMode::Read,FileScope::File,move|w,g,_|p.call(w,Request::Organ(Command::ScanFile(g.into())),move|w,v|w.set_field_text(invite,string(v,"scanned"))));
-    let cams=w.signal(Vec::<Value>::new());let p=panel.clone();button(w,root,"Choose QR camera",move|w|p.call(w,Request::Organ(Command::Cameras),move|w,v|w.set(cams,v.as_array().cloned().unwrap_or_default())));
-    let p=panel.clone();w.effect(move|w|{for cam in w.get(cams){let p=p.clone();let Some(index)=cam["index"].as_u64().and_then(|n|u32::try_from(n).ok())else{continue;};button(w,root,string(&cam,"name"),move|w|p.call(w,Request::Organ(Command::ScanCamera(index)),move|w,v|w.set_field_text(invite,string(v,"scanned"))));}});
-    let p=panel.clone();let qr=w.signal(Vec::<u8>::new());button(w,root,"Display invitation QR",move|w|{let text=value(w,invite);p.call(w,Request::Organ(Command::Qr(text)),move|w,v|if let Ok(bytes)=serde_json::from_value(v.clone()){w.set(qr,bytes);});});
-    w.effect(move|w|{let png=w.get(qr);if !png.is_empty(){let key=w.image_from_bytes(png.into());w.image(root,LayoutStyle::default().fixed(224.,224.),Visual::NONE,key,lince_content::image::ImageFit::Contain);}});
-    let group=w.signal("Contacts".to_owned());choice(w,root,["Contacts","Device roster","Pairing","Nearby","Mail","Discovery","Public profile","Local settings","Ask contacts","Saved searches","Operator"].into_iter().map(|s|(s.into(),s.into())).collect(),group);
-    let snap=w.signal(Value::Null);panel.watch(w,Page::Organs,move|w,v|w.set(snap,v.clone()));
-    let p=panel.clone();w.effect(move|w|{
+}
+/// A page of the Cell's published request forms (the rebuild's schema-driven sections), for the
+/// old tabs whose own controls are not rebuilt yet (Discovery, Public profile).
+fn local(panel:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,groups:&'static [&'static str]){
+    let selected=w.signal(Value::Null);let chosen=w.signal(Value::Null);let report=w.signal(Value::Null);
+    let group=w.signal(groups[0].to_owned());if groups.len()>1{choice(w,root,groups.iter().map(|s|((*s).into(),(*s).into())).collect(),group);}
+    w.effect(move|w|{
         let g=w.get(group);let v=w.get(snap);
-        for entry in rows(&v,match g.as_str(){"Contacts"=>"organs","Device roster"=>"roster","Nearby"=>"nearby","Pairing"=>"pairing",_=>"social"}){
-            if g=="Nearby"{let node=string(entry,"node_id").to_owned();note(w,root,entry["name"].as_str().unwrap_or(&node));
-                for (label,pair) in [("Pair nearby Organ",true),("Open nearby conversation",false)]{let p=p.clone();let node=node.clone();button(w,root,label,move|w|{if pair&&!w.operation_allowed("pair a contact"){return;}let item=p.item;let name=value(w,name);p.call(w,Request::Organ(Command::Nearby{node:node.clone(),name,pair}),move|w,v|{w.set(report,v.clone());if pair&&v["paired"].is_string(){w.report_operation(item,"pair a contact");}});});}
-            }else{let e=entry.clone();button(w,root,entry["head"].as_str().or(entry["name"].as_str()).unwrap_or("Details"),move|w|w.set(selected,e.clone()));}
-        }
         let descriptors=&v["commands"][&g];for schema in descriptors.as_array().into_iter().flatten(){let s=schema.clone();button(w,root,string(schema,"name").replace('-'," ").as_str(),move|w|w.set(chosen,s.clone()));}
     });
     w.effect(move|w|{let row=w.get(selected);if !row.is_null(){info(w,root,&row);}});

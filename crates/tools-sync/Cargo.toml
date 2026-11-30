@@ -10,6 +10,10 @@ lince-presentation-models = { path = "../presentation-models" }
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
 lince-tool-hosts = { path = "../tool-hosts" }
+# The old "Licenses and credits" (`parts::credits`).
+lince-components = { path = "../components" }
+# The pairing code's QR as a picture.
+image = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 

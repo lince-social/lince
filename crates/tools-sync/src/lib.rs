@@ -101,8 +101,11 @@ impl Panel{
             // over no fill of its own); its children as wide as it, as the old columns'.
             let frame=w.node(root,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).clip(),if sand{look::sand_visual()}else{look::castle_visual()});
             // The Transfer Castle had padding 14 and 10 between its parts.
-            let (pad,gap)=if matches!(w.peek(p.page),Some(Page::Transfers)){(14.,10.)}else{(12.,8.)};
-            let body=w.node(frame,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().pad(pad).gap(gap),Visual::NONE);
+            // The Organ Castle was the old `sand_panel::frame`: padding 10, 8 between its parts.
+            let (pad,gap)=match w.peek(p.page){Some(Page::Transfers)=>(14.,10.),Some(Page::Organs)=>(look::PANEL_PAD,look::PANEL_GAP),_=>(12.,8.)};
+            // The Organ Castle keeps its title, tabs and status in place and scrolls its page only.
+            let body=if matches!(w.peek(p.page),Some(Page::Organs)){w.node(frame,NodeKind::Box,look::column_layout().h(Sizing::Fill(1.)).pad(pad).gap(gap).clip(),Visual::NONE)}
+                else{w.node(frame,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().pad(pad).gap(gap),Visual::NONE)};
             look::block_input(w,body);
             p.mount(w,body,full_sync);
         })
@@ -130,7 +133,7 @@ impl Panel{
             return;
         }
         // Access Control says how it stands under its tabs, as the old one.
-        if !matches!(w.peek(self.page),Some(Page::Access|Page::Transfers)){let status=self.status;look::status(w,body,"Status",move|w|w.get(status));}
+        if !matches!(w.peek(self.page),Some(Page::Access|Page::Transfers|Page::Organs)){let status=self.status;look::status(w,body,"Status",move|w|w.get(status));}
         let p=self.clone();w.effect(move|w|{
             let page=w.get(p.page);w.untrack(|w|match page{
                 Page::Directory=>directory::mount(&p,w,body),

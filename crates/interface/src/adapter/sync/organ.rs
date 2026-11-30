@@ -6,7 +6,27 @@ const GROUPS:&[(&str,&[&str])]=&[
     ("Device roster",&["roster-status","roster-create-organ","roster-enrol-token","roster-join-organ","roster-rename-cell","roster-revoke-cell","roster-set-karma-execution","root-key-export","root-key-detach"]),
     ("Mail",&["mailbox-outbound"]),
     ("Pairing",&["add-known-organ","mailbox-requests","mailbox-answer-request","mailbox-retry-saved","mailbox-set-copies","mailbox-use-invite","mailbox-issue-invite"]),
+    // The old Castle's own pages: an Organ Record's name, address and deletion, its File Sync, the
+    // Karma runtime of this Cell, the incoming sharing limit and the carrying of mail
+    // (`allowed` narrows the general ones to those).
+    ("Organ pages",&["set-contact-accept-scope","edit-record-text","delete-record","set-extension","set-cell-config","mailbox-status","mailbox-saved-status","mailbox-pickup-points","mailbox-collect-now","mailbox-carry-for","mailbox-ask-carry","mailbox-add-pickup","mailbox-mail-now","mailbox-stop-carrying","mailbox-remove-pickup"]),
 ];
+/// The old Castle's general actions only for what its pages did with them: an Organ Record's text
+/// or deletion, an Organ's File Sync, this Cell's Karma runtime.
+async fn allowed(cell:&CellRuntime,payload:&Value)->Result<(),String>{
+    let organ=|uid:&str|{let uid=uid.to_owned();async move{
+        let row=query(cell,json!({"source":"record","where":[{"all":[{"uid_eq":uid},{"kind_eq":"organ"}]}],"fields":["uid"],"limit":1})).await?;
+        if row.is_empty(){Err("Choose an Organ".to_string())}else{Ok(())}
+    }};
+    match payload["action"].as_str().unwrap_or(""){
+        "edit-record-text"|"delete-record"=>organ(payload["target"].as_str().unwrap_or("")).await,
+        "set-extension" if payload["namespace"]=="lince.file_sync"=>organ(payload["target"].as_str().unwrap_or("")).await,
+        "set-extension"=>Err("Unknown Organ operation".into()),
+        "set-cell-config" if payload["namespace"]=="lince.karma-runtime"=>Ok(()),
+        "set-cell-config"=>Err("Unknown Organ operation".into()),
+        _=>Ok(()),
+    }
+}
 fn variants(schema:&Value)->&[Value]{schema["oneOf"].as_array().or(schema["anyOf"].as_array()).map(Vec::as_slice).unwrap_or_default()}
 fn resolve<'a>(schema:&'a Value,v:&'a Value)->&'a Value{
     v["$ref"].as_str().and_then(|r|r.strip_prefix('#')).and_then(|r|schema.pointer(r)).unwrap_or(v)
@@ -99,6 +119,7 @@ pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:Command,phy
         Command::Act(mut payload)=>{let action=payload["action"].as_str().ok_or("Missing Organ operation")?;
             if action!="social"&&!GROUPS.iter().any(|(_,names)|names.contains(&action)){return Err("Unknown Organ operation".into());}
             let pairing=action=="add-known-organ";
+            let set_extension=action=="set-extension";
             let file=match action{
                 "root-key-export"=>Some(("/destination",Mode::Create)),"root-key-detach"=>Some(("/copy_at",Mode::Read)),
                 "social" if payload["request"]["command"]=="import-profile-image"=>Some(("/request/path",Mode::Read)),
@@ -108,6 +129,20 @@ pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:Command,phy
                 if !physical{return Err("File access requires the primary Cell".into());}
                 let key=payload.pointer(ptr).and_then(Value::as_str).ok_or("Choose a file")?;
                 let path=granted(cell,key,mode,Some(Scope::File))?;*payload.pointer_mut(ptr).ok_or("File selection unavailable")?=json!(path);
+            }
+            allowed(cell,&payload).await?;
+            // An Organ's File Sync directory: a folder chosen with the picker (a grant); none
+            // chosen keeps the saved one (no element names a path).
+            if set_extension{
+                let chosen=payload["fds"]["path"].as_str().unwrap_or("").to_owned();
+                let path=if chosen.is_empty(){
+                    let target=payload["target"].as_str().unwrap_or("");
+                    store::records::get_extension(&cell.store.pool,target,"lince.file_sync").await.map_err(strerr)?.and_then(|e|e["path"].as_str().map(str::to_owned)).unwrap_or_default()
+                }else{
+                    if !physical{return Err("File access requires the primary Cell".into());}
+                    granted(cell,&chosen,Mode::ReadWrite,Some(Scope::Folder))?.into_os_string().into_string().map_err(|_|"Choose a UTF-8 directory".to_string())?
+                };
+                payload["fds"]["path"]=json!(path);
             }
             let result=act(cell,serde_json::from_value(payload).map_err(strerr)?).await?;
             if pairing{

@@ -38,7 +38,6 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
                     });
                 });
                 w.effect(move|w|{let data=w.get(identity);info(w,root,&data);});
-                super::local(&p,w,root);
             });
             return;
         }

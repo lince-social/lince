@@ -27,6 +27,25 @@ snapshot "02-placed-in-edit-mode"
 edit off
 settle
 snapshot "03-placed-default"
+# 08: the Organs page scrolled to the pairing code's QR and the local note.
+wheel group "Organ Castle" 3
+settle
+snapshot "08-pairing-qr"
+# 09: "Add contact" (the old registration form and the QR readers).
+click button "Add contact" in "Organ Castle"
+settle
+snapshot "09-add-contact"
+# 10: "Local settings" (the Configuration panel, then the Organ switch).
+click button "Local settings" in "Organ Castle"
+settle 2
+snapshot "10-local-settings"
+# 11: "My devices".
+click button "My devices" in "Organ Castle"
+settle 2
+snapshot "11-my-devices"
+# Back to the Organs page at its top for the states that follow.
+click button "Organs" in "Organ Castle"
+settle
 # 04: edit mode, the component selected (a press on it).
 edit on
 click group "Organ Castle"

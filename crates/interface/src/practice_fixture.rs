@@ -321,7 +321,7 @@ async fn second_party(
     let invite = wire.pairing_invite().await.map_err(text)?;
     let mut values = vec![
         format!("Organ UID: {peer_uid}"),
-        format!("Pairing or enrolment code: {}", invite.encode()),
+        format!("Pairing code: {}", invite.encode()),
     ];
     if paired(subject) {
         primary_wire

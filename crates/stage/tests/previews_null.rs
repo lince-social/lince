@@ -140,7 +140,7 @@ fn a_preview_shows_a_workspace_fitted_into_an_elements_rectangle_and_follows_it(
     // A clip over the element's top 150 px cuts it: the part that shows keeps the fitted mapping.
     let clip = lince_wire::slots::CLIP;
     send(&mut content, 3, |t| {
-        t.items.push(ItemUpdate { item: overview, props: vec![PropPatch::AddClip { slot: clip, node: 0, rect: [0.0, 0.0, 600.0, 150.0], radii: [0.0; 4] }], ..Default::default() });
+        t.items.push(ItemUpdate { item: overview, props: vec![PropPatch::AddClip { slot: clip, node: 0, rect: [0.0, 0.0, 600.0, 150.0], radii: [0.0; 4], parent: 0 }], ..Default::default() });
         t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [50.0, 50.0, 400.0, 200.0], clip, workspace: Some(b) });
     });
     until(&mut stage, "the preview cut by its clip", |p| shows_at(p, b, IRect::new(50, 50, 450, 150)));

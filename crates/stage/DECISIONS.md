@@ -102,7 +102,7 @@ differently from what it says; **interim** something that stands in until a late
 - **D-36 — Clips: one corner radius, no parent chain, no mask** (interim). `ClipGpu` has four
   radii, a parent and a mask entry. The shader evaluates a rectangle or a rounded rectangle
   with `radii.x`. Both clip levels exist (item-level through `prim.clip`, placement-level
-  through `root.m0.w`).
+  through `root.m0.w`). The parent chain since DR-116.
 
 - **D-29 — Edge and line geometry constants** (gap). C5 gives the construction but not the
   numbers: a line narrower than one device pixel keeps one pixel and loses alpha, with a floor
@@ -6427,6 +6427,34 @@ differently from what it says; **interim** something that stands in until a late
   themes, crosses drawn in Comfy Pink and Moss) with the layer loaded on instance and device: no
   validation message at all. Then the same six suites on the real GPU under the hang watcher: all
   pass, no hang.
+
+- **DR-116 — Clip chains: a clip is cut by the clips around it, walked in the vertex stage**
+  (parity, 29 November; ends D-36's "no parent chain"; gate `clip-chain`). A prim names one clip,
+  and the shader evaluated only that one and the placement's: a box that clips inside a scroll area
+  (a field, the Organ Castle's Local settings page) drew past the area's viewport once scrolled half
+  out of it. Content now fills `ClipGpu::parent` (`PropPatch::AddClip`'s `parent`): a clipping
+  box's clip names the clip in force around the box (`node_clip`), a scroll viewport's the clip
+  around the area (`publish_item`, after the chunks around it are encoded); a new parent is the
+  same record sent again, so nothing is drawn again for it. The Stage only writes the field.
+  **Why the GPU and not the CPU:** the viewport's rectangle against the field's moves with the
+  scroll offset and with the Stage's spins and eases, each of which writes `InnerGpu` on its own;
+  the vertex stage reads what the frame draws with, so nothing is recomputed on any frame, at rest
+  or moving.
+  **How:** with `CLIP_CHAIN`, a prim whose clip has a parent (`clip_chain`) takes the parent's
+  rectangle cut by each clip further out (at most eight in all), each taken as its bounding box in
+  the parent's node space — exact while those nodes are not turned against each other, as a card's
+  are; a turned one cuts by its bounding box, never more than it should — the parent's corner
+  radius kept while nothing cut it, an empty cut as a negative size. It goes to a third clip
+  (`clip_pos_c`, `clip_c`: two more varyings, six components) evaluated in the fragment stage as the
+  other two, with its own scale from derivatives in a spatial view. Cost: one clip and one inner
+  record read per vertex of a prim whose clip has a parent, and four corners per further clip; one
+  more `sd_rrect` per fragment (an early return for prims without a chain). The glyph cull before
+  selection (D-17) still looks at the prim's own clip only. Hit testing is unchanged (a region and
+  the regions around it, DS-26). Tests: Content's
+  `a_clipping_box_scrolled_half_out_of_its_area_draws_nothing_past_it` (the stage double walks the
+  chain too, `StageDouble::clip_shows`), and `gated_gpu`'s
+  `a_clip_scrolled_half_out_of_its_viewport_draws_nothing_past_it`. Validation: "Gated GPU paths"
+  in HANDOFF.
 
 ## Design issues found
 

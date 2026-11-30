@@ -1,8 +1,8 @@
 //! The GPU paths behind `lince_wire::unvalidated` (render's DR-89 to DR-114), each drawn through a
 //! headless Stage with the gate open: a gradient, an appearance fade, the shadows, the overlay
 //! streams, an item over its effect, a volume effect, an embedded preview, an effect taking its
-//! numeric readings, an effect read back, a mesh effect's body, a placement cut by its Sand, and
-//! the backdrop blur. (`window-unmap` needs the nested host's window: not here.)
+//! numeric readings, an effect read back, a mesh effect's body, a placement cut by its Sand, the
+//! backdrop blur, and a clip cut by the scroll viewport around it. (`window-unmap` needs the nested host's window: not here.)
 //!
 //! Each test opens the gate for its process (`LINCE_UNVALIDATED_GPU=1`) before anything reads it.
 //! Needs a Vulkan device; without one each test reports that and passes. Lavapipe with validation
@@ -453,6 +453,40 @@ fn a_member_is_cut_by_the_box_of_its_sand() {
     let outside = px(&img, at(100.0, 0.0).0, H / 2);
     assert!(near(inside, RED, 3), "the member inside its Sand: {inside:?}");
     assert!(!near(outside, RED, 40), "nothing of it past the Sand's box: {outside:?}");
+    stop(stage);
+}
+
+/// `clip-chain`: a box that clips inside a scroll area (a field), scrolled half out of the area's
+/// viewport, draws nothing past the viewport: its clip names the viewport's as its parent.
+#[test]
+fn a_clip_scrolled_half_out_of_its_viewport_draws_nothing_past_it() {
+    let Some((mut stage, mut content, item)) = start(&["clip-chain"], |s| {
+        let (ws, _) = canvas(s);
+        s.set_appearance(AppearanceSettings { shadow_radius: 0.0, ..AppearanceSettings::default() }).unwrap();
+        s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 100.0, 0.0], 0xFF20_2020, Authority::Authored).unwrap()
+    }) else {
+        return;
+    };
+    // The item's 200 × 200 box from canvas (-100, -100); a scroll area over its upper half, its
+    // content 400 px tall; the field's box at content y 130–190, scrolled 60 px: shown at item y
+    // 70–130, canvas y -30–30, the viewport ending at canvas y 0.
+    let (area, viewport, field) = (slots::INNER + 1, slots::CLIP, slots::CLIP + 1);
+    let prims = [Prim::rect(Kind::Rect, [0.0, 130.0, 200.0, 60.0], colour(RED), 0, StyleId(0), area, field)];
+    let mut upd = content.chunk(item, &prims, [200.0, 200.0], 0);
+    upd.props.extend([
+        PropPatch::Add { slot: area, parent: slots::INNER, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 },
+        PropPatch::Scroll { slot: area, viewport: [0.0, 0.0, 200.0, 100.0], content: [200.0, 400.0] },
+        PropPatch::AddClip { slot: viewport, node: slots::INNER, rect: [0.0, 0.0, 200.0, 100.0], radii: [0.0; 4], parent: 0 },
+        PropPatch::AddClip { slot: field, node: area, rect: [0.0, 130.0, 200.0, 60.0], radii: [6.0; 4], parent: viewport },
+        PropPatch::ScrollTo { slot: area, rect: [0.0, 60.0, 200.0, 100.0] },
+    ]);
+    content.push(vec![upd], vec![]);
+    std::thread::sleep(Duration::from_millis(100));
+    let img = settled(&mut stage, "clip_chain");
+    let inside = px(&img, W / 2, at(0.0, -15.0).1);
+    let past = px(&img, W / 2, at(0.0, 15.0).1);
+    assert!(near(inside, RED, 3), "the field inside the viewport: {inside:?}");
+    assert!(!near(past, RED, 40), "nothing of it past the viewport: {past:?}");
     stop(stage);
 }
 

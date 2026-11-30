@@ -189,6 +189,11 @@ const PREVIEW_LINES: bool = false;
 const VF_PREVIEW_TEXT: u32 = 128u;
 const PREVIEW_MIN_PPEM: f32 = 1.0;
 const PREVIEW_TEXT: bool = false;
+// A prim's clip cut by the clips around it (`ClipGpu.parent`: a box that clips inside a scroll
+// area, cut by the area's viewport too), at most `CLIP_CHAIN_MAX` of them: `CLIP_CHAIN` is set
+// where the source is translated, off while its gate is closed (render's DR-89).
+const CLIP_CHAIN: bool = false;
+const CLIP_CHAIN_MAX: u32 = 8u;
 
 // Surface record flags (SurfaceGpu.tex >> 16).
 const SURF_SRGB: u32 = 1u;
@@ -237,6 +242,9 @@ struct VsOut {
     @location(8) @interpolate(flat) clip_b: vec4<f32>,
     // x: kind, y: mode, z: atlas page, w: spare.
     @location(9) @interpolate(flat) info: vec4<u32>,
+    // The clips around the item-level one (`CLIP_CHAIN`): px from their centre, and as `clip_a`.
+    @location(10) clip_pos_c: vec2<f32>,
+    @location(11) @interpolate(flat) clip_c: vec4<f32>,
 }
 
 // Device frame of a node: where its origin lands and what one local unit is, in device px
@@ -298,6 +306,42 @@ fn clip_coords(dev: vec2<f32>, f: Frame, rect: vec4<f32>) -> vec2<f32> {
 fn clip_params(f: Frame, clip: ClipGpu) -> vec4<f32> {
     let s = vec2<f32>(length(f.bx), length(f.by));
     return vec4<f32>(clip.rect.zw * 0.5 * s, clip.radii.x * min(s.x, s.y), 1.0);
+}
+
+// The clips around a prim's own (`CLIP_CHAIN`), from clip slot `first` (its own clip's parent)
+// outward: `first` with its rectangle cut by every clip further out, each taken as its bounding box
+// in `first`'s node space (exact for nodes that are not turned against each other, as a card's
+// are), its corner radius kept while nothing further out cuts it. Empty: a negative size, so
+// nothing passes.
+fn clip_chain(first: u32) -> ClipGpu {
+    var c = clips[first];
+    let fi = inners[c.node];
+    let lo0 = c.rect.xy;
+    let hi0 = c.rect.xy + c.rect.zw;
+    var lo = lo0;
+    var hi = hi0;
+    var next = c.parent;
+    for (var i = 1u; i < CLIP_CHAIN_MAX && next != 0u; i++) {
+        let a = clips[next];
+        let ai = inners[a.node];
+        var blo = vec2<f32>(3.0e38, 3.0e38);
+        var bhi = vec2<f32>(-3.0e38, -3.0e38);
+        for (var k = 0u; k < 4u; k++) {
+            let l = a.rect.xy + a.rect.zw * vec2<f32>(f32(k & 1u), f32(k >> 1u));
+            let b = affine_inverse(fi.c0, fi.c1, fi.t, ai.t + ai.c0 * l.x + ai.c1 * l.y);
+            blo = min(blo, b);
+            bhi = max(bhi, b);
+        }
+        lo = max(lo, blo);
+        hi = min(hi, bhi);
+        next = a.parent;
+    }
+    let eps = vec2<f32>(0.001, 0.001);
+    if any(lo > lo0 + eps) || any(hi < hi0 - eps) {
+        c.rect = select(vec4<f32>(lo, hi - lo), vec4<f32>(lo, -1.0e6, -1.0e6), any(hi <= lo));
+        c.radii = vec4<f32>(0.0);
+    }
+    return c;
 }
 
 fn culled() -> VsOut {
@@ -875,6 +919,16 @@ fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32
         }
         cp = vec4<f32>(cq - (c.rect.xy + c.rect.zw * 0.5), cp.zw);
         out.clip_a = vec4<f32>(c.rect.zw * 0.5, c.radii.x, 1.0);
+        if CLIP_CHAIN && c.parent != 0u && (pflags & PF_ROOT_DIRECT) == 0u {
+            let pc = clip_chain(c.parent);
+            var pq = q;
+            if pc.node != 0u {
+                let pi = inners[pc.node];
+                pq = affine_inverse(pi.c0, pi.c1, pi.t, q);
+            }
+            out.clip_pos_c = pq - (pc.rect.xy + pc.rect.zw * 0.5);
+            out.clip_c = vec4<f32>(pc.rect.zw * 0.5, pc.radii.x, 1.0);
+        }
     }
     let root_clip = bitcast<u32>(root.m0.w);
     if root_clip != 0u {
@@ -1116,6 +1170,18 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         let xy = clip_coords(dev, cf, c.rect);
         cp = vec4<f32>(xy, cp.zw);
         out.clip_a = clip_params(cf, c);
+        if CLIP_CHAIN && c.parent != 0u && (pflags & PF_ROOT_DIRECT) == 0u {
+            let pc = clip_chain(c.parent);
+            var pf = f;
+            if pc.node != prim.node {
+                let pi = inners[pc.node];
+                pf.o = rf.o + rf.bx * pi.t.x + rf.by * pi.t.y;
+                pf.bx = rf.bx * pi.c0.x + rf.by * pi.c0.y;
+                pf.by = rf.bx * pi.c1.x + rf.by * pi.c1.y;
+            }
+            out.clip_pos_c = clip_coords(dev, pf, pc.rect);
+            out.clip_c = clip_params(pf, pc);
+        }
         // A glyph wholly outside its clip was culled before its path was chosen
         // (`glyph_outside_clip`, D-17, DR-28).
     }
@@ -1353,11 +1419,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var k = 1.0;
     var ka = 1.0;
     var kb = 1.0;
+    var kc = 1.0;
     var ppu = in.shape.xy;
     if SPATIAL {
         k = px_per_unit_of(in.local);
         ka = px_per_unit_of(in.clip_pos.xy);
         kb = px_per_unit_of(in.clip_pos.zw);
+        if CLIP_CHAIN {
+            kc = px_per_unit_of(in.clip_pos_c);
+        }
         let lx = length(vec2<f32>(dpdx(in.local.x), dpdy(in.local.x)));
         let ly = length(vec2<f32>(dpdx(in.local.y), dpdy(in.local.y)));
         ppu = vec2<f32>(1.0 / max(lx, 1e-6), 1.0 / max(ly, 1e-6));
@@ -1465,5 +1535,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     cov = cov * clip_coverage(in.clip_pos.xy, in.clip_a, ka) * clip_coverage(in.clip_pos.zw, in.clip_b, kb);
+    if CLIP_CHAIN {
+        cov = cov * clip_coverage(in.clip_pos_c, in.clip_c, kc);
+    }
     return colour * cov;
 }

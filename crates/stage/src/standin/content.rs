@@ -554,7 +554,7 @@ impl Content {
             let flags = if look.live_text { 0 } else { inner_flags::SCREEN_SIZED };
             props.push(PropPatch::Add { slot: label, parent: lince_wire::gpu::NONE, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags, opacity: 1.0 });
             // The box, in the space of the identity node.
-            props.push(PropPatch::AddClip { slot: clip, node: identity, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4] });
+            props.push(PropPatch::AddClip { slot: clip, node: identity, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4], parent: 0 });
         }
         let glyph_uses: Option<GlyphUses> =
             if self.slots_scratch.is_empty() { None } else { Some(vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())].into_boxed_slice()) };

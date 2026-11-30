@@ -2793,3 +2793,60 @@ fn a_field_inside_clipping_boxes_draws_its_text_and_border() {
         assert!(d.hit(centre).is_some_and(|h| h.1 .0 == n), "{name} takes a press where it is drawn");
     }
 }
+
+/// A box that clips inside a scroll area (a field's box, as on the Organ Castle's Local settings
+/// page) is cut by the area's viewport too: its clip names the viewport's as the clip around it, so
+/// scrolled half out of the area nothing it holds draws past the viewport. The Stage applied only
+/// the nearest clip, so a field half scrolled out drew over what lies below the area.
+#[test]
+fn a_clipping_box_scrolled_half_out_of_its_area_draws_nothing_past_it() {
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let nodes: Rc<Cell<(NodeIdx, NodeIdx)>> = Rc::default();
+    let n2 = nodes.clone();
+    d.w().add_item(1, "Settings", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        w.set_visual(root, panel());
+        let area = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(100.0)).scroll_y(), Visual::NONE);
+        w.node(area, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(130.0)), Visual::NONE);
+        let boxed = w.node(area, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(60.0)).clip(), panel());
+        let edge = Visual { fill: rgba(200, 202, 210, 255), border: 1.0, border_colour: rgba(20, 22, 28, 255), ..Visual::NONE };
+        let f = w.field(boxed, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(60.0)).pad(4.0), edge, ink(16.0), FieldBinding::Local, false);
+        w.set_field_text(f, "Local name");
+        w.node(area, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(300.0)), Visual::NONE);
+        w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Below the area");
+        n2.set((area, boxed));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 300.0], Lod::Live);
+    d.pump();
+    let (area, boxed) = nodes.get();
+    // 60 px down: the box (content y 130–190) shows at 70–130, the viewport ends at 100.
+    d.wheel([150.0, 50.0], 60.0);
+    d.pump();
+    assert_eq!(d.scroll_offset(1, d.c.w.rows.inner[area as usize]), Some(60.0));
+    let viewport = d.c.w.owners[&area].clip;
+    let clip = d.c.w.enc.clips[&boxed].slot;
+    assert_ne!(viewport, 0);
+    assert_eq!(d.items[&1].clips[&clip].2, viewport, "the box's clip is cut by the area's viewport");
+    let vp = d.node_rect(area).unwrap();
+    let (mut shown, mut past) = (0, 0);
+    for (p, o) in d.prims(1) {
+        if p.clip != clip || p.kind_bits() != lince_wire::Kind::Rect as u32 {
+            continue;
+        }
+        let r = [o[0] + p.a[0], o[1] + p.a[1], p.a[2], p.a[3]];
+        for i in 0..=20 {
+            for j in 0..=20 {
+                let q = [r[0] + r[2] * (i as f32 + 0.5) / 21.5, r[1] + r[3] * (j as f32 + 0.5) / 21.5];
+                let inside = q[0] >= vp[0] && q[0] < vp[0] + vp[2] && q[1] >= vp[1] && q[1] < vp[1] + vp[3];
+                past += usize::from(!inside);
+                if d.clip_shows(1, p.clip, q) {
+                    shown += 1;
+                    assert!(inside, "drawn at {q:?}, past the viewport {vp:?}");
+                }
+            }
+        }
+    }
+    assert!(past > 0, "the box reaches past the viewport");
+    assert!(shown > 0, "its part inside the viewport shows");
+}

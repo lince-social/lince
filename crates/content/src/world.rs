@@ -91,6 +91,8 @@ pub struct Owner {
     /// Clip slot the owner's content is clipped by (a scroll viewport), 0 = none.
     pub clip: u32,
     pub clip_rect: [f32; 4],
+    /// A scroll area's: the clip around it its viewport clip was last sent under.
+    pub clip_parent: u32,
     /// Scroll viewport and content size last sent.
     pub scroll: Option<([f32; 4], [f32; 2])>,
     /// The turn the Stage gives the node (`World::spin`), and the one last sent.

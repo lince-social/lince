@@ -66,7 +66,8 @@ pub struct StageItem {
     /// The two newest hit maps with the turn that produced them, newest last.
     pub hit: Vec<(Arc<HitMap>, u64)>,
     pub nodes: FxHashMap<u32, Inner>,
-    pub clips: FxHashMap<u32, (u32, [f32; 4])>,
+    /// Inner node, rectangle in its space, the clip around it.
+    pub clips: FxHashMap<u32, (u32, [f32; 4], u32)>,
     pub level: Lod,
     /// The scale the last `Demand` named.
     pub demand_scale: f32,
@@ -501,8 +502,8 @@ impl StageDouble {
                         it.nodes.remove(&slot);
                         self.to_free.push(FreeMsg::Inner(slot));
                     }
-                    PropPatch::AddClip { slot, node, rect, .. } => {
-                        it.clips.insert(slot, (node, rect));
+                    PropPatch::AddClip { slot, node, rect, parent, .. } => {
+                        it.clips.insert(slot, (node, rect, parent));
                     }
                     PropPatch::RemoveClip { slot } => {
                         it.clips.remove(&slot);
@@ -665,12 +666,35 @@ impl StageDouble {
     }
 
     fn clip_contains(&self, item: ItemId, clip: u32, p_item: [f32; 2]) -> bool {
-        let Some(&(node, r)) = self.items.get(&item).and_then(|it| it.clips.get(&clip)) else {
+        let Some(&(node, r, _)) = self.items.get(&item).and_then(|it| it.clips.get(&clip)) else {
             return true;
         };
         let o = self.node_origin(item, node);
         let q = [p_item[0] - o[0], p_item[1] - o[1]];
         q[0] >= r[0] && q[0] < r[0] + r[2] && q[1] >= r[1] && q[1] < r[1] + r[3]
+    }
+
+    /// Whether a prim under clip `clip` draws at item point `p_item`, as the Stage draws it: inside
+    /// the clip and every clip around it (`PropPatch::AddClip`'s `parent`). A clip the Stage was
+    /// never given draws against whatever its table holds there: nothing shows.
+    pub fn clip_shows(&self, item: ItemId, clip: u32, p_item: [f32; 2]) -> bool {
+        let Some(it) = self.items.get(&item) else {
+            return false;
+        };
+        let mut c = clip;
+        for _ in 0..64 {
+            if c == 0 {
+                return true;
+            }
+            let Some(&(_, _, parent)) = it.clips.get(&c) else {
+                return false;
+            };
+            if !self.clip_contains(item, c, p_item) {
+                return false;
+            }
+            c = parent;
+        }
+        false
     }
 
     /// The hit map a press on `item` is tested against: the newest whose content has flipped.
@@ -1141,7 +1165,7 @@ impl StageDouble {
                     }
                     // A clip slot the Stage was never given draws against whatever its table
                     // holds there: nothing to count on, so nothing shows.
-                    if p.clip != 0 && (!self.items.get(&item).is_some_and(|it| it.clips.contains_key(&p.clip)) || !self.clip_contains(item, p.clip, [px - pos[0], py - pos[1]])) {
+                    if !self.clip_shows(item, p.clip, [px - pos[0], py - pos[1]]) {
                         continue;
                     }
                     unclipped += 1;

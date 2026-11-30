@@ -202,8 +202,11 @@ pub enum PropPatch {
     SetOpacity { slot: u32, opacity: f32 },
     Remove { slot: u32 },
     /// An item-level clip: a rectangle (x, y, w, h) in the space of inner node `node`, with
-    /// corner radii (top-left, top-right, bottom-right, bottom-left).
-    AddClip { slot: u32, node: u32, rect: [f32; 4], radii: [f32; 4] },
+    /// corner radii (top-left, top-right, bottom-right, bottom-left). `parent`: the clip around
+    /// it (0: none) — a box that clips inside a scroll area names the area's viewport — so what
+    /// it cuts is also cut by every clip further out. Sent again for the same slot to give it
+    /// another parent.
+    AddClip { slot: u32, node: u32, rect: [f32; 4], radii: [f32; 4], parent: u32 },
     RemoveClip { slot: u32 },
     /// Makes node `slot` the content of a Stage-owned scroller (02c §6.2, L4): its translation is
     /// its local one minus the scroll offset, which the Stage owns, clamps to

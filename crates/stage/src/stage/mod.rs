@@ -2132,9 +2132,10 @@ impl<H: Host> Stage<H> {
                         items[upd.item as usize].inner_slots.retain(|&s| s != slot);
                         self.retire_to_content(FreeMsg::Inner(slot));
                     }
-                    PropPatch::AddClip { slot, node, rect, radii } => {
+                    PropPatch::AddClip { slot, node, rect, radii, parent } => {
                         let kind = u32::from(radii.iter().any(|&r| r > 0.0));
-                        tables.clips.write(slot, ClipGpu { rect, radii, node, parent: 0, kind, mask: 0 });
+                        // The clips around it are walked by the vertex stage (`CLIP_CHAIN`).
+                        tables.clips.write(slot, ClipGpu { rect, radii, node, parent, kind, mask: 0 });
                         // Hit testing reads it too: a region is hit only where its clip shows it.
                         seat.clips.insert(slot, (node, rect, radii));
                     }

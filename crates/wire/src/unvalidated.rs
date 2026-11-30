@@ -78,6 +78,9 @@ pub mod path {
     /// Glyph coverage weighted as blending in linear light would draw it, the old interface's
     /// text weight (`glyph_weight` in `crates/stage/shaders/prim.wgsl`).
     pub const GLYPH_WEIGHT: &str = "glyph-weight";
+    /// A clip cut by the clips around it (`ClipGpu::parent`): a box that clips inside a scroll
+    /// area cut by the area's viewport too (`CLIP_CHAIN` in `crates/stage/shaders/prim.wgsl`).
+    pub const CLIP_CHAIN: &str = "clip-chain";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -98,6 +101,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::EFFECT_READBACK, "effect views of at most 256 px a side that no frame shows, and a slice of their own that copies a finished image into a host-readable buffer (two layout transitions and one copy), read by the CPU once the slice has completed"),
     (path::GLYPH_WEIGHT, "prim.wgsl's glyph fragment paths (atlas and curve) with their coverage passed through an sRGB decode and encode (two pow calls per fragment): other SPIR-V for every flat and spatial pipeline"),
     (path::PREVIEW_TEXT, "prim.wgsl's glyph vertex path drawing glyphs of 1 to 3.5 device px per em (the curve path, or a ladder raster scaled down) in views flagged as store miniatures, where it culled them: other SPIR-V for every flat and spatial pipeline"),
+    (path::CLIP_CHAIN, "prim.wgsl's vertex paths walking a prim's clip records outward (at most eight, `ClipGpu::parent`) into a third clip of the fragment stage: other SPIR-V for every flat and spatial pipeline"),
 ];
 
 /// The paths of [`PATHS`] that passed validation and run in every process, gate or not.
@@ -135,10 +139,10 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT, path::CLIP_CHAIN] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 16);
+        assert_eq!(PATHS.len(), 17);
         for name in VALIDATED {
             assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
             assert!(allows(name), "{name} runs without the gate");

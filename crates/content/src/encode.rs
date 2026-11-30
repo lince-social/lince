@@ -181,6 +181,8 @@ pub struct ClipRec {
     pub slot: u32,
     pub node: u32,
     pub rect: [f32; 4],
+    /// The clip around it, which the Stage cuts it by too (0: none).
+    pub parent: u32,
 }
 
 /// Counters.
@@ -645,24 +647,26 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
 }
 
 /// The clip slot a node with `overflow: Clip` applies to its descendants (its box, in its owner's
-/// space), made or moved as needed.
-fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) -> u32 {
+/// space, cut by `parent`, the clip around the node), made or moved as needed; a new clip around
+/// it only re-parents the record.
+fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId, parent: u32) -> u32 {
     let b = w.rows.lbox[n as usize];
     let (pos, bw, bh) = snap_box(pos, b.w, b.h, snap_of(w, item));
     let rect = [pos[0], pos[1], bw, bh];
     match w.enc.clips.get(&n).copied() {
-        Some(c) if c.rect == rect && c.node == slot => c.slot,
+        Some(c) if c.rect == rect && c.node == slot && c.parent == parent => c.slot,
         old => {
-            let s = w.enc.alloc_clip();
+            let same = old.filter(|c| c.rect == rect && c.node == slot);
+            let s = same.map_or_else(|| w.enc.alloc_clip(), |c| c.slot);
             let radius = w.styles.v(w.rows.vstyle[n as usize]).radius;
             if let Some(it) = w.items.get_mut(&item) {
-                if let Some(o) = old {
+                if let Some(o) = old.filter(|_| same.is_none()) {
                     it.props.push(PropPatch::RemoveClip { slot: o.slot });
                 }
-                it.props.push(PropPatch::AddClip { slot: s, node: slot, rect, radii: [radius; 4] });
+                it.props.push(PropPatch::AddClip { slot: s, node: slot, rect, radii: [radius; 4], parent });
                 w.items_dirty.insert(item);
             }
-            w.enc.clips.insert(n, ClipRec { slot: s, node: slot, rect });
+            w.enc.clips.insert(n, ClipRec { slot: s, node: slot, rect, parent });
             s
         }
     }
@@ -696,7 +700,7 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
     if !scroll {
         emit_node(w, owner, [0.0, 0.0], slot, base_clip, true, &mut out);
     }
-    let own_clip = if !scroll && w.styles.l(w.rows.lstyle[owner as usize]).overflow[0] == Overflow::Clip { node_clip(w, owner, [0.0, 0.0], slot, item) } else { base_clip };
+    let own_clip = if !scroll && w.styles.l(w.rows.lstyle[owner as usize]).overflow[0] == Overflow::Clip { node_clip(w, owner, [0.0, 0.0], slot, item, base_clip) } else { base_clip };
     // Depth-first over the owner's subtree; nested owners are drawn by their own chunk.
     let mut stack: Vec<(NodeIdx, [f32; 2], u32)> = Vec::with_capacity(32);
     let at = stack.len();
@@ -715,7 +719,7 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
         if is_scroll {
             continue;
         }
-        let clip = if w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip { node_clip(w, n, pos, slot, item) } else { clip };
+        let clip = if w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip { node_clip(w, n, pos, slot, item, clip) } else { clip };
         let at = stack.len();
         stack.extend(w.rows.children(n).map(|c| {
             let b = w.rows.lbox[c as usize];
@@ -825,7 +829,9 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
                 props.push(PropPatch::RemoveClip { slot: o.clip });
             }
             let c = w.enc.alloc_clip();
-            props.push(PropPatch::AddClip { slot: c, node: if parent_slot == NONE { 0 } else { parent_slot }, rect: viewport, radii: [0.0; 4] });
+            // Under the clip around the area as last known (`publish_item` re-parents it once the
+            // chunks around it are encoded).
+            props.push(PropPatch::AddClip { slot: c, node: if parent_slot == NONE { 0 } else { parent_slot }, rect: viewport, radii: [0.0; 4], parent: o.clip_parent });
             o2.clip = c;
             o2.clip_rect = viewport;
             // Everything drawn inside must name the new clip.
@@ -1046,7 +1052,7 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         let c = w.enc.alloc_clip();
         let radius = w.styles.theme(w.styles.scope_of(item)).length(SUMMARY_RADIUS);
         let radii = if rounded { [radius; 4] } else { [0.0; 4] };
-        up.props.push(PropPatch::AddClip { slot: c, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii });
+        up.props.push(PropPatch::AddClip { slot: c, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii, parent: 0 });
         if old_clip != NONE {
             up.props.push(PropPatch::RemoveClip { slot: old_clip });
         }
@@ -1310,6 +1316,21 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
                 rec.clip = c;
                 w.paint_dirty.insert(o);
                 w.hit_dirty.insert(item);
+            }
+        } else {
+            // A scroll area's viewport is cut by the clip around the area: the same record under
+            // a new parent, nothing drawn again.
+            let c = inherited_clip(w, o);
+            if let Some(rec) = w.owners.get_mut(&o)
+                && rec.clip != 0
+                && rec.clip_parent != c
+            {
+                rec.clip_parent = c;
+                let node = if rec.parent_slot == NONE { 0 } else { rec.parent_slot };
+                let up = PropPatch::AddClip { slot: rec.clip, node, rect: rec.clip_rect, radii: [0.0; 4], parent: c };
+                if let Some(it) = w.items.get_mut(&item) {
+                    it.props.push(up);
+                }
             }
         }
         let is_new = reordered || (!same && !old_set.contains(&o));

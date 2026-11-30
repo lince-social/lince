@@ -45,8 +45,14 @@ fn preview_lines(src: String) -> String {
         src
     };
     // Their text down to 1 px per em (`PREVIEW_TEXT`), likewise.
-    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT) {
+    let src = if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT) {
         src.replacen("const PREVIEW_TEXT: bool = false;", "const PREVIEW_TEXT: bool = true;", 1)
+    } else {
+        src
+    };
+    // A clip cut by the clips around it (`CLIP_CHAIN`), likewise.
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::CLIP_CHAIN) {
+        src.replacen("const CLIP_CHAIN: bool = false;", "const CLIP_CHAIN: bool = true;", 1)
     } else {
         src
     }
@@ -207,6 +213,9 @@ fn first_frame_key() -> u64 {
     }
     if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT) {
         bytes.extend_from_slice(b"preview-text");
+    }
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::CLIP_CHAIN) {
+        bytes.extend_from_slice(b"clip-chain");
     }
     bytes.extend_from_slice(b"naga =30.0.2");
     // The gradient splice makes other SPIR-V (render's DR-89): nothing added while it is off, so

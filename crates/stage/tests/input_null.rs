@@ -534,7 +534,7 @@ fn a_row_scrolled_out_of_its_viewport_is_never_hit_and_the_press_falls_through()
             props: vec![
                 PropPatch::Add { slot: 300, parent: 0, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 },
                 PropPatch::Scroll { slot: 300, viewport: [0.0, 0.0, 200.0, 100.0], content: [200.0, 600.0] },
-                PropPatch::AddClip { slot: clip, node: 0, rect: [0.0, 0.0, 200.0, 100.0], radii: [0.0; 4] },
+                PropPatch::AddClip { slot: clip, node: 0, rect: [0.0, 0.0, 200.0, 100.0], radii: [0.0; 4], parent: 0 },
             ],
             hit: Some(Arc::new(HitMap::new(regions))),
             ..Default::default()

@@ -57,3 +57,12 @@ settle
 click button "Graph layout: Off"
 settle 2
 snapshot "09-graph-layout"
+# 10 (no old picture: the old binding by its source): Item controls' "Bind Area to camera" on the
+# selected Area, then the camera moved 600 to the right: the Area keeps its place in the view.
+click tab "Controls"
+settle
+click button "Bind Area to camera"
+settle
+camera 600 0
+settle 2
+snapshot "10-bound-to-camera"

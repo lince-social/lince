@@ -1120,6 +1120,35 @@ fn coverage(d: f32) -> f32 {
     return clamp(0.5 - d, 0.0, 1.0);
 }
 
+// sRGB encoding → linear light, one channel.
+fn srgb_decode1(c: f32) -> f32 {
+    return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+}
+
+// Linear light → sRGB encoding, one channel.
+fn srgb_encode1(c: f32) -> f32 {
+    return select(1.055 * pow(max(c, 0.0031308), 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
+}
+
+// A glyph's coverage `c` as blending in linear light would draw it — the old interface's text
+// weight (light text heavier on dark, dark text lighter on light) — though everything blends in
+// encoded space: worked out against the opposite extreme of the text's own lightness (black
+// behind light text, white behind dark), as the fraction of the way from that background to
+// the text that linear light reaches. `colour` is premultiplied. `GLYPH_WEIGHT` (set where the
+// source is translated) is off while its gate is closed: the coverage as it is.
+fn glyph_weight(c: f32, colour: vec4<f32>) -> f32 {
+    if !GLYPH_WEIGHT {
+        return c;
+    }
+    let f = dot(colour.rgb / max(colour.a, 1e-6), vec3<f32>(0.2126, 0.7152, 0.0722));
+    let b = select(1.0, 0.0, f >= 0.5);
+    if abs(f - b) < 0.001 {
+        return c;
+    }
+    let o = srgb_encode1(mix(srgb_decode1(b), srgb_decode1(f), c));
+    return clamp((o - b) / (f - b), 0.0, 1.0);
+}
+
 // `k`: device px per unit of `p` (1 in a flat view, where everything is in px already).
 fn clip_coverage(p: vec2<f32>, c: vec4<f32>, k: f32) -> f32 {
     if c.w == 0.0 {
@@ -1321,9 +1350,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             colour = mix(in.colour2, in.colour, coverage(di * k));
         }
     } else if mode == MODE_GLYPH_ATLAS {
-        cov = textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r;
+        cov = glyph_weight(textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r, colour);
     } else if mode == MODE_GLYPH_CURVE {
-        cov = curve_coverage(in.info.w, in.local, ppu);
+        cov = glyph_weight(curve_coverage(in.info.w, in.local, ppu), colour);
     } else if mode == MODE_PICKER {
         let d = sd_rrect(in.local, in.shape.xy, in.radii);
         cov = coverage(d * k);

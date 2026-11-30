@@ -38,7 +38,9 @@ pub fn prim_source_for(spatial: bool, class: u32) -> String {
 
 /// `prim.wgsl` as it is in the file, with its `SPATIAL` and `PRIM_CLASS` constants set.
 pub fn prim_source_for_file(spatial: bool, class: u32) -> String {
-    PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};\nconst PRIM_CLASS: u32 = {class}u;"), 1)
+    // The old text weight (`glyph_weight`) while its gate allows it (render's DR-89).
+    let weight = lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT);
+    PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};\nconst PRIM_CLASS: u32 = {class}u;\nconst GLYPH_WEIGHT: bool = {weight};"), 1)
 }
 
 /// SPIR-V of the pipelines the first frame needs: the flat ubershader and the background. The
@@ -189,6 +191,9 @@ fn first_frame_key() -> u64 {
     // the key of a run without it is what it always was.
     if super::gradient::drawn() {
         bytes.extend_from_slice(b"gradient");
+    }
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT) {
+        bytes.extend_from_slice(b"glyph-weight");
     }
     for size in [size_of::<t::Prim>(), size_of::<t::Style>(), size_of::<t::ViewGpu>(), size_of::<t::RootGpu>(), size_of::<t::InnerGpu>(), size_of::<t::ClipGpu>(), size_of::<t::GlyphInfo>(), size_of::<t::FontInstGpu>(), size_of::<t::SurfaceGpu>()] {
         bytes.extend_from_slice(&(size as u64).to_le_bytes());

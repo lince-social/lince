@@ -566,6 +566,19 @@ mod tests {
             let g = s.lock().unwrap();
             g.0.is_some() && g.1 == 1
         }));
+        // The user presses keys on a picker they see: wait until the Stage has applied Content's
+        // transactions up to the listing — the picker on the screen with its list, and the keys.
+        // Content lists the folder before the Stage applies what it sent (on a loaded machine,
+        // well before): keys sent then reached a Stage with no keyboard focus yet, which drops
+        // them, and the grant never came.
+        let picker = seen.lock().unwrap().0.expect("the picker");
+        let st = &mut stage;
+        wait("the Stage shows the picker and gives it the keys", Box::new(move || {
+            let (tx, rx) = mpsc::channel();
+            st.send(StageCtl::HitProbe { item: picker, reply: tx });
+            let p = rx.recv_timeout(Duration::from_secs(30)).expect("the Stage answers");
+            p.focus_item == Some(picker) && p.maps.first().is_some_and(|&(turn, _)| p.flipped_turn.iter().all(|&f| f >= turn))
+        }));
         // Down chooses the file, Return confirms it on the picker: the Stage's gesture.
         for (keysym, code) in [(0xff54, 108), (0xff0d, 28)] {
             for pressed in [true, false] {

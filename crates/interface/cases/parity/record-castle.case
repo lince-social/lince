@@ -97,3 +97,20 @@ snapshot "17-task-castle"
 click button "Undo presentation"
 settle
 snapshot "18-presentation-undone"
+# 19: the card scrolls in its box: the wheel over it brings its lower properties (the actions,
+# the Threads) into view, as the old card scrolled.
+click field "Title"
+click button "Show properties"
+click button "Show filled properties"
+settle
+wheel group "Record" 30
+settle
+snapshot "19-card-scrolled"
+# 20: a new thread ("+"), then its "×": the old full-screen deletion question.
+click button "+"
+wait for button "Delete Thread 1"
+settle
+click button "Delete Thread 1"
+wait for label "Delete this thread?"
+settle
+snapshot "20-thread-deletion"

@@ -415,10 +415,13 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
     let rs = store.record(w, def.record);
     let (record, sub) = (def.record, def.sub);
     let home = w.current_scope();
-    // The card grows with its content up to 1,000 px, then scrolls inside (RV7); the item reports
-    // its natural height and the Stage sizes the placement.
-    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).scroll_y();
+    // The card grows with its content up to 1,000 px, then scrolls inside (RV7). A card a view
+    // places reports its natural height and the Stage sizes it; a placement of its own (the
+    // Record Castle, an opened Record) keeps the size it was given, so the card scrolls within
+    // it, as the old card scrolled in its box.
+    let free = w.items.get(&item).is_none_or(|it| it.owner.is_none());
+    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(if free { Sizing::Fill(1.0) } else { Sizing::Fit }));
+    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y();
     sl.max[1] = MAX_HEIGHT;
     let scroll = w.node(root, NodeKind::Scroll, sl, Visual::NONE);
     // The card: 12 px inside; its parts carry the 8 px between them, so a part with nothing to

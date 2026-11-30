@@ -532,3 +532,29 @@ fn a_field_change_runs_a_bounded_number_of_computations() {
     }
     assert!(worst <= 12, "{worst} computations for one title change");
 }
+
+#[test]
+fn a_placed_card_taller_than_its_box_scrolls_within_it() {
+    // RV7: the card a placement of its own shows (the Record Castle, an opened Record) keeps the
+    // placement's size and scrolls inside it, so its lower parts ("Record actions", the threads)
+    // can be reached, as the old card scrolled in its box.
+    let (mut d, r) = setup();
+    d.w().add_item(1, "Record", r.builder(Kind::RecordView(ViewDef::new(R, SUB))));
+    d.place(1, [0.0, 0.0], [520.0, 240.0], Lod::Live);
+    d.pump();
+    d.attach();
+    snapshot(&mut d, SUB, 1, vec![milk()]);
+    d.pump();
+    let card = d.find(Role::Group, "Record").expect("the card");
+    let viewport = d.c.w.rows.parent[card as usize];
+    let vr = d.node_rect(viewport).expect("its scroll area");
+    assert!(vr[3] <= 240.0, "the scroll area stays within the 240 px box: {vr:?}");
+    assert!(d.node_rect(card).unwrap()[3] > 240.0, "the card is taller than the box");
+    let actions = d.find(Role::Label, "Record actions").expect("the actions");
+    let before = d.node_rect(actions).unwrap()[1];
+    assert!(before > 240.0, "the actions start below the box");
+    assert!(d.wheel([260.0, 120.0], 400.0), "the wheel over the card is caught");
+    d.pump();
+    let after = d.node_rect(actions).unwrap()[1];
+    assert!(after < before, "the wheel scrolls the card: {before} → {after}");
+}

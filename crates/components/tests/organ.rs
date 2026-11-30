@@ -96,3 +96,60 @@ fn a_contacts_package_shows_what_it_asks_for_before_it_is_received() {
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Action { record: None, action, .. } if **action == *receive_action(12))), "{:?}", d.c.w.store.out);
     assert_eq!(asks_for("[]"), "It asks for no permissions.");
 }
+
+/// Another Organ's library is changed there (through the Program's connection, `RemoteOrgan`):
+/// a component renamed, the selection saved as a new one, a component deleted, each a change of
+/// that Organ's components, then its list asked for again.
+#[test]
+fn another_organs_components_are_renamed_saved_and_deleted_there() {
+    use lince_components::organ::{RemoteAsk, RemoteOrgan};
+    use lince_content::reactive::RtExt;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let mut db = lince_content::text::FontDb::default();
+    db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
+    d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4)]);
+    let tools = Tools::install(d.w());
+    let asked: Rc<RefCell<Vec<(Arc<str>, RemoteAsk)>>> = Rc::default();
+    let log = asked.clone();
+    d.w().set_ext(Rc::new(RemoteOrgan {
+        ask: Rc::new(move |w, _item, organ, ask, answer| {
+            let reply = match &ask {
+                RemoteAsk::Connect => serde_json::json!({"login_required": false}),
+                RemoteAsk::Query(_) => serde_json::json!([{"uid": "r_counter", "head": "Day counter", "body": COUNTER}]),
+                _ => serde_json::json!({}),
+            };
+            log.borrow_mut().push((organ, ask));
+            answer(w, &reply);
+        }),
+        uid: Rc::new(|_, _| None),
+    }));
+    d.w().add_item(1, "Organ", tools.builder(Kind::Organ(OrganDef { sub: 900 })));
+    d.place(1, [0.0, 0.0], [640.0, 1060.0], Lod::Live);
+    d.pump();
+    tools.organ.choose(d.w(), 1, Some(("r_other".into(), "Other Organ".into())));
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Select Day counter").expect("chosen");
+    d.pump();
+    d.attach();
+    let acts = |asked: &Rc<RefCell<Vec<(Arc<str>, RemoteAsk)>>>| asked.borrow().iter().filter_map(|(o, a)| match a { RemoteAsk::Act(v) => Some((o.clone(), v.clone())), _ => None }).collect::<Vec<_>>();
+    d.click(Role::Button, "Rename").expect("rename");
+    assert_eq!(acts(&asked), vec![("r_other".into(), serde_json::json!({"action":"edit-record-text","target":"r_counter","head":"Day counter"}))]);
+    // The selection, composed by the Program, saved there as a new component.
+    d.w().set(tools.organ.selection, vec![7]);
+    d.click(Role::Button, "Save selection as new component").expect("save");
+    assert!(matches!(tools.organ.take_ops().as_slice(), [OrganOp::Save { .. }]));
+    tools.organ.composed(d.w(), None, "Day counter 2", Ok(COUNTER.to_string()));
+    let last = acts(&asked).pop().expect("a change").1;
+    assert_eq!((&last["action"], &last["kind"], &last["head"]), (&serde_json::json!("create-record"), &serde_json::json!("sand"), &serde_json::json!("Day counter 2")));
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Select Day counter").expect("chosen again");
+    d.click(Role::Button, "Delete component").expect("delete");
+    assert_eq!(acts(&asked).pop().expect("a change").1, serde_json::json!({"action":"delete-record","target":"r_counter"}));
+    // Each change is followed by the list asked for again.
+    assert!(asked.borrow().iter().filter(|(_, a)| matches!(a, RemoteAsk::Query(_))).count() >= 4);
+}

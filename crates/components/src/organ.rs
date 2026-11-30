@@ -76,6 +76,10 @@ pub enum RemoteAsk {
     Login { username: String, password: String },
     /// A Protein on that Organ: the answer is its rows.
     Query(serde_json::Value),
+    /// A change to that Organ's components: a new one ([`create_action`]), a component's name or
+    /// document (`edit-record-text`), its deletion (`delete-record`); the Program refuses
+    /// anything else, and a change to what is not one of its components.
+    Act(serde_json::Value),
 }
 
 /// The Program's connection to other Organs for the library (installed with `World::set_ext`):
@@ -94,8 +98,6 @@ pub fn remote_query() -> serde_json::Value {
     serde_json::json!({"source":"record","where":[{"kind_eq":"sand"},{"text_contains":composition::FORMAT}],"fields":["uid","head","body"],"order":[{"asc":"head"}],"limit":null})
 }
 
-/// Why a change cannot be made in another Organ's library from here.
-pub const REMOTE_READ_ONLY: &str = "Another Organ's components are added as local copies; switch to Local Organ to change components";
 
 /// The action that saves component `record` as a private package of `kind` ("sand" or "castle")
 /// with one licence and its credits.
@@ -138,6 +140,9 @@ pub struct Organ {
     pub selection: Signal<Vec<ItemId>>,
     /// The library items built.
     libraries: RefCell<Vec<ItemId>>,
+    /// A selection being composed for another Organ's library: the library item, and the
+    /// component it replaces (`None`: a new one).
+    remote_compose: RefCell<Option<(ItemId, Option<Arc<str>>)>>,
     ops: RefCell<Vec<OrganOp>>,
 }
 
@@ -168,6 +173,7 @@ impl Organ {
             login: w.signal(false),
             selection: w.signal(Vec::new()),
             libraries: RefCell::new(Vec::new()),
+            remote_compose: RefCell::new(None),
             ops: RefCell::new(Vec::new()),
         });
         let o = Rc::new(o);
@@ -301,11 +307,26 @@ impl Organ {
 
     /// The Program's answer to [`OrganOp::Save`] (`target` `None`) or [`OrganOp::Replace`]: the
     /// selection's document, or why there is none.
-    pub fn composed(&self, w: &mut World, target: Option<RecordId>, name: &str, body: Result<String, String>) {
+    pub fn composed(self: &Rc<Self>, w: &mut World, target: Option<RecordId>, name: &str, body: Result<String, String>) {
+        let remote = self.remote_compose.borrow_mut().take();
         let body = match body {
             Ok(b) => b,
             Err(e) => return w.set(self.status, Some(Arc::from(e))),
         };
+        // For another Organ's library: saved there, or put in place of its component.
+        if let Some((item, replaced)) = remote {
+            if body.len() > MAX_BYTES {
+                return w.set(self.status, Some(Arc::from("A component is at most 256 KiB")));
+            }
+            if let Err(e) = composition::decode(&body) {
+                return w.set(self.status, Some(Arc::from(e)));
+            }
+            let (action, done) = match replaced {
+                None => (serde_json::from_str(&create_action(name, &body)).unwrap_or_default(), "Saved to the Organ"),
+                Some(uid) => (serde_json::json!({"action":"edit-record-text","target":&*uid,"head":name,"body":body}), "Component replaced"),
+            };
+            return self.remote_change(w, item, action, done);
+        }
         let Some(record) = target else {
             if let Err(e) = self.save(w, name, &body) {
                 w.set(self.status, Some(e));
@@ -374,6 +395,37 @@ impl Organ {
             let rows = v.as_array().map(|rows| rows.iter().filter_map(|r| Some((text(r, "uid")?, text(r, "head").unwrap_or_else(|| Arc::from("Component")), text(r, "body").unwrap_or_else(|| Arc::from(""))))).collect()).unwrap_or_default();
             w.set(me.remote, Some(Arc::new(rows)));
             w.set(me.status, Some(Arc::from("Components loaded")));
+        });
+    }
+
+    /// Saves the selection as a new component of the Organ shown (`replaced` `None`), or puts it
+    /// in place of that Organ's component `replaced`: composed by the Program first.
+    pub fn save_selection_remote(&self, w: &mut World, item: ItemId, name: &str, replaced: Option<Arc<str>>) -> Result<(), Arc<str>> {
+        let previous = self.remote_compose.replace(Some((item, replaced)));
+        self.save_selection(w, name).inspect_err(|_| {
+            self.remote_compose.replace(previous);
+        })
+    }
+
+    /// Renames component `uid` of the Organ shown.
+    pub fn rename_remote(self: &Rc<Self>, w: &mut World, item: ItemId, uid: &str, name: &str) -> Result<(), Arc<str>> {
+        let name = crate::castles::check_name(name).map_err(|_| Arc::<str>::from("Use a component name of 1–80 characters"))?;
+        self.remote_change(w, item, serde_json::json!({"action":"edit-record-text","target":uid,"head":&*name}), "Renamed");
+        Ok(())
+    }
+
+    /// Deletes component `uid` of the Organ shown.
+    pub fn delete_remote(self: &Rc<Self>, w: &mut World, item: ItemId, uid: &str) {
+        w.set(self.remote_open, None);
+        self.remote_change(w, item, serde_json::json!({"action":"delete-record","target":uid}), "Deleted");
+    }
+
+    /// `action` on the Organ shown, then its components listed again.
+    fn remote_change(self: &Rc<Self>, w: &mut World, item: ItemId, action: serde_json::Value, done: &'static str) {
+        w.set(self.status, Some(Arc::from("Saving…")));
+        self.remote_ask(w, item, RemoteAsk::Act(action), move |me, w, _| {
+            w.set(me.status, Some(Arc::from(done)));
+            me.list(w, item);
         });
     }
 
@@ -646,20 +698,13 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
                 w.untrack(|w| w.set_field_text(name, &n));
             }
         });
-        let local = |w: &mut World, o: &Rc<Organ>| -> bool {
-            if w.peek(o.source).flatten().is_some() {
-                w.set(o.status, Some(Arc::from(REMOTE_READ_ONLY)));
-                return false;
-            }
-            true
-        };
+        // Another Organ's library is changed there, through the Program's connection to it.
+        let remote = |w: &mut World, o: &Rc<Organ>| w.peek(o.source).flatten().is_some();
         let o = organ.clone();
         button(w, col, "Save selection as new component", "Save selection as new component", move |w| {
-            if !local(w, &o) {
-                return;
-            }
             let n = w.field_text(name).unwrap_or_default().to_string();
-            if let Err(e) = o.save_selection(w, &n) {
+            let saved = if remote(w, &o) { o.save_selection_remote(w, item, &n, None) } else { o.save_selection(w, &n) };
+            if let Err(e) = saved {
                 w.set(o.status, Some(e));
             }
         });
@@ -723,7 +768,14 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         // Rename and replace the chosen component of this Organ's library.
         let o = organ.clone();
         button(w, controls, "Rename", "Rename", move |w| {
-            if !local(w, &o) {
+            if remote(w, &o) {
+                let Some((uid, _)) = w.peek(o.remote_open).flatten() else {
+                    return w.set(o.status, Some(Arc::from("Select a component first")));
+                };
+                let n = w.field_text(name).unwrap_or_default().to_string();
+                if let Err(e) = o.rename_remote(w, item, &uid, &n) {
+                    w.set(o.status, Some(e));
+                }
                 return;
             }
             let Some((record, _)) = w.peek(o.open).flatten() else {
@@ -736,7 +788,14 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         });
         let o = organ.clone();
         button(w, controls, "Replace with selection", "Replace with selection", move |w| {
-            if !local(w, &o) {
+            if remote(w, &o) {
+                let Some((uid, _)) = w.peek(o.remote_open).flatten() else {
+                    return w.set(o.status, Some(Arc::from("Select a component first")));
+                };
+                let n = w.field_text(name).unwrap_or_default().to_string();
+                if let Err(e) = o.save_selection_remote(w, item, &n, Some(uid)) {
+                    w.set(o.status, Some(e));
+                }
                 return;
             }
             let Some((record, _)) = w.peek(o.open).flatten() else {
@@ -749,7 +808,11 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         });
         let o = organ.clone();
         button(w, controls, "Delete component", "Delete component", move |w| {
-            if !local(w, &o) {
+            if remote(w, &o) {
+                match w.peek(o.remote_open).flatten() {
+                    Some((uid, _)) => o.delete_remote(w, item, &uid),
+                    None => w.set(o.status, Some(Arc::from("Select a component first"))),
+                }
                 return;
             }
             match w.peek(o.open).flatten() {

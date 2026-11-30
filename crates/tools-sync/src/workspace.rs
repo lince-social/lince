@@ -11,6 +11,9 @@ pub enum Command{
     Follow{host:String,workspace:String,permitted:bool},
     Connect{host:String,catalogue:bool},Login{host:String,username:String,password:String,catalogue:bool},Logout{host:String},
     Operation{host:String,op:Value},Protein{host:String,query:Value},
+    /// A change to another Organ's components from the Organ library (`organ::RemoteAsk::Act`):
+    /// a new component, a component's name or document, its deletion; the adapter refuses the rest.
+    Component{host:String,action:Value},
 }
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     section(w,root,"Shared workspaces");let host=field(w,root,"Host Organ (empty for local)","",128);let username=field(w,root,"Username","",256);let password=secret(w,root,"Password");

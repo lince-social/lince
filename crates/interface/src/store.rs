@@ -620,6 +620,7 @@ fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
             RemoteAsk::Connect => Command::Connect { host, catalogue: false },
             RemoteAsk::Login { username, password } => Command::Login { host, username, password, catalogue: false },
             RemoteAsk::Query(query) => Command::Protein { host, query },
+            RemoteAsk::Act(action) => Command::Component { host, action },
         };
         panel.call(w, lince_tools_sync::Request::Workspace(request), move |w, v| {
             answered.set(true);

@@ -113,10 +113,32 @@ pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:ui::workspa
             if catalogue{c.action(ws::Command::List).await}else{Ok(json!({"login_required":false}))}
         }
         Operation{host,op}=>{let cmd=parse(op)?;if host.is_empty(){act(cell,action(cmd)).await}else{get(sessions,&host).await?.action(cmd).await}}
+        Component{host,action}=>component(sessions,&host,action).await,
         Protein{host,query:q}=>if host.is_empty(){Ok(json!(query(cell,q).await?))}else{let protein=serde_json::from_value(q).map_err(strerr)?;get(sessions,&host).await?.once(move|id|ClientMessage::Subscribe{id,protein},true).await},
         EditBoardField{host,lease,uid,field,baseline,value}=>edit_board_field(sessions,&host,&lease,uid,field,baseline,value).await,
         Follow{..}|FollowProtein{..}|BoardFeed{..}=>Err("Workspace subscriptions require a mounted reader".into()),
     }
+}
+/// The Organ library's change to another Organ's components, over the connection to it: a new
+/// component (a Sand Record holding a composition), a component's name or document, its deletion.
+/// Nothing else, and a name, document or deletion only for one of that Organ's components; what
+/// that Organ allows its login is its own decision.
+async fn component(sessions:&Sessions,host:&str,a:Value)->Answer{
+    let format=lince_components::composition::FORMAT;
+    let c=get(sessions,host).await?;
+    match a["action"].as_str().unwrap_or(""){
+        "create-record" if a["kind"]=="sand"&&a["body"].as_str().is_some_and(|b|b.contains(format))&&a.get("slug").is_none()=>{}
+        "edit-record-text"|"delete-record" if a["body"].as_str().is_none_or(|b|b.contains(format))=>{
+            let target=a["target"].as_str().ok_or("Choose a component")?.to_owned();
+            let q=json!({"source":"record","where":[{"uid_eq":target},{"kind_eq":"sand"},{"text_contains":format}],"fields":["uid"],"limit":1});
+            let protein=serde_json::from_value(q).map_err(strerr)?;
+            let rows=c.once(move|id|ClientMessage::Subscribe{id,protein},true).await?;
+            if rows.as_array().is_none_or(|r|r.is_empty()){return Err("Choose a component of this Organ".into());}
+        }
+        _=>return Err("Unknown Organ library operation".into()),
+    }
+    let action:Action=serde_json::from_value(a).map_err(strerr)?;
+    c.once(move|id|ClientMessage::Act{id,action},false).await
 }
 pub(super) async fn follow(cell:&CellRuntime,sessions:&Sessions,host:String,workspace:String,permitted:bool,ctx:RunCtx)->Outcome{
     let emit=|v|ctx.progress(Progress{partial:Some(Reply::new(ui::Data(Arc::new(v)))),..Default::default()});

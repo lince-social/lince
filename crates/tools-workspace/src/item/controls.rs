@@ -26,12 +26,13 @@ use std::sync::Arc;
 
 /// The element's stored title and the panel's heading.
 pub const TITLE: &str = "Item controls";
-/// The panel's width (EM86) and the height it is declared with: room for its title, its pages'
-/// row and [`MAX_BODY`] of scrolling content. Its card fits its content and only the card takes
-/// presses (the box beside it shows the canvas): the Stage does not resize a pinned element to its
-/// content, so a box shorter than the card left the card's lower part pressing the canvas.
-pub const SIZE: [f32; 2] = [300.0, 680.0];
-pub const MAX_BODY: f32 = 560.0;
+/// The panel's width (EM86) and the height it is declared with: taller than any output, so the
+/// Stage keeps the pinned element as tall as the usable rectangle (it clamps a pinned element to
+/// it) and the panel follows the output's height. Its card fits its content up to the old panel's
+/// bottom, 8 px above the toolbar's controls ([`crate::edit::RESERVE`], as the edit panel's), and
+/// its page scrolls inside it beyond that; only the card takes presses (below it the canvas shows
+/// and is pressed).
+pub const SIZE: [f32; 2] = [300.0, 100_000.0];
 /// Its inset from the right and the top of the usable rectangle (EM86).
 pub const INSET: f32 = 12.0;
 /// Where it is pinned.
@@ -186,10 +187,11 @@ fn builder(t: Rc<ItemTools>) -> Builder {
             it.body = BodyHit::None;
         }
         let st = &t.controls;
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+        // The usable rectangle's height: the card from INSET below its top to the old bottom.
+        w.set_layout(root, LayoutStyle { padding: [0.0, INSET, 0.0, crate::edit::RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         // The old "Item controls" panel: the panel background, a 1 px accent line around it, 8 px
-        // of padding, 4 px between its rows.
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(4.0), Visual { fill: look::PANEL, border: 1.0, border_colour: look::ACCENT, radius: 0.0, shadow: None });
+        // of padding, 4 px between its rows; as tall as its content, at most the room above.
+        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(8.0).gap(4.0), Visual { fill: look::PANEL, border: 1.0, border_colour: look::ACCENT, radius: 0.0, shadow: None });
         w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
         // The card is the element's body: in edit mode a press on the title moves the panel.
         look::block_input(w, card);
@@ -209,7 +211,8 @@ fn builder(t: Rc<ItemTools>) -> Builder {
             w.rows.handlers.entry(toggle).or_default().tooltip = Some(name.clone());
             w.semantics(toggle, Semantics { role: Role::Button, name: Some(name), ..Default::default() });
         });
-        let holder = look::column(w, card, 8.0);
+        // The pages take what the card has below its title.
+        let holder = w.node(card, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         let t = t.clone();
         w.effect(move |w| {
             let st = &t.controls;
@@ -234,10 +237,8 @@ fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemTools>, target: Placed, page:
         look::make_button(w, b, Some(p.name().into()), move |w| w.set(signal, p));
         w.semantics(b, Semantics { role: Role::Tab, name: Some(p.name().into()), selected: Some(p == page), ..Default::default() });
     }
-    // The page scrolls inside the panel when it is taller than the panel may be.
-    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).scroll_y();
-    sl.max[1] = MAX_BODY;
-    let scroll = w.node(holder, NodeKind::Scroll, sl, Visual::NONE);
+    // The page scrolls inside the panel when it is taller than the room the panel has.
+    let scroll = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
     let content = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0), Visual::NONE);
     match page {
         Page::Controls => controls(w, content, t, target),

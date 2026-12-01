@@ -220,6 +220,9 @@ pub struct Handlers {
     /// What hears a press held on the control: its start, the pointer's travel, its end
     /// (`World::on_held`).
     pub held: Option<crate::held::HeldFn>,
+    /// The focus ring shows whenever the control has the focus, not only when the keyboard
+    /// brought it (the old Overview's buttons).
+    pub focus_ring: bool,
 }
 
 impl std::fmt::Debug for Handlers {

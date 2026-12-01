@@ -241,8 +241,15 @@ fn ov_cards_titles_items_and_the_keyboard() {
     assert!(rig.has(Role::Label, "Overview · Monitor 1"));
     assert!(rig.has(Role::Button, "1 · Home · Current") && rig.has(Role::Button, "2 · Lab"));
     assert!(rig.has(Role::Button, "Notes") && rig.has(Role::Button, "Item"));
-    // OV18: the keyboard starts on the focused item of the active workspace.
+    // OV18: the keyboard starts on the focused item of the active workspace, outlined by the
+    // focus ring however Overview was opened (the old Overview's buttons), and so is every stop.
     assert!(rig.focused_is(Role::Button, "Notes"));
+    let w = &rig.d.c.w;
+    for name in ["Notes", "Item", "1 · Home · Current", "2 · Lab", "Terminal"] {
+        let n = rig.d.find(Role::Button, name).unwrap();
+        assert!(w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring), "{name} shows its ring when focused");
+    }
+    assert!(!w.focus_by_keyboard, "opened without the keyboard");
     // OV19: Right along the card, Down to the next card's title, Up back.
     rig.press(keysym::RIGHT);
     assert!(rig.focused_is(Role::Button, "Item"));

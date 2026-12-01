@@ -407,12 +407,16 @@ fn backdrop(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -> Bu
 /// The column both elements are laid out from, node for node: the heading and Back, the help
 /// line, and the list of cards (a title, then the preview's box). The controls add the buttons,
 /// the keyboard and the names; the backdrop adds the surface, the cards' canvas and the previews.
-/// A card's title, the old Overview's workspace row: as wide as the card, its text in the interface
-/// colour inside the accent border.
+/// A card's title, the old Overview's workspace row: as wide as the card, its 14 px text in the
+/// interface colour, padding 8 × 5.
 fn title_layout() -> LayoutStyle {
-    LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) }
+    LayoutStyle { padding: [8.0, 5.0, 8.0, 5.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) }
 }
-const TITLE_VISUAL: Visual = Visual { fill: 0, border: look::EDGE, border_colour: ACCENT, radius: look::RADIUS, shadow: None };
+/// The old Overview's buttons (its workspace rows and Back): a 1 px line in "Sand border", square
+/// (they kept their own geometry, outside the shared button border and roundness).
+const TITLE_VISUAL: Visual = Visual { fill: 0, border: look::LINE, border_colour: look::SAND_EDGE, radius: 0.0, shadow: None };
+/// Between a card's title and its preview (the old card's row gap).
+const CARD_GAP: f32 = 4.0;
 
 fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: NodeIdx, monitor: Option<u32>, part: Part) {
     let controls = part == Part::Controls;
@@ -443,7 +447,8 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             None => look::tr(look::Tr::OverviewKeys).into(),
         }
     });
-    let list = w.node(root, NodeKind::Scroll, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(16.0).scroll_y() }, Visual::NONE);
+    // The old list: the cards 12 apart.
+    let list = w.node(root, NodeKind::Scroll, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(12.0).scroll_y() }, Visual::NONE);
     // One offset for both lists, Content's: the wheel over Overview's moves both, the backdrop's
     // follows it and takes no input (C-113).
     if controls {
@@ -462,7 +467,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         let spaces = w.get(m.overview_spaces);
         if !controls {
             for r in &rows {
-                let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+                let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(CARD_GAP), Visual::NONE);
                 let t = w.label(card, title_layout(), look::text(look::BODY, 0), &card_title(r));
                 // The same border as Overview's own row, drawn in no colour: the layouts agree.
                 w.set_visual(t, Visual { border_colour: 0, ..TITLE_VISUAL });
@@ -481,7 +486,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         let mut first_focus = None;
         let mut moved_focus = None;
         for r in &rows {
-            let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+            let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(CARD_GAP), Visual::NONE);
             w.semantics(card, Semantics { role: Role::ListItem, ..Default::default() });
             let (mm, id, ss) = (m.clone(), r.id, s.clone());
             let t = card_title(r);
@@ -582,6 +587,10 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
                     true
                 });
             }
+        }
+        // The old Overview outlined its focused button however it had the focus.
+        for &n in stops.iter().flatten() {
+            w.rows.handlers.entry(n).or_default().focus_ring = true;
         }
         if let Some(f) = first_focus {
             w.untrack(|w| {

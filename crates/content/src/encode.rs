@@ -460,8 +460,9 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             out.push(Prim::line(a, b, w.styles.colour(s.colour), 0, style, slot, clip), r);
         }
     }
-    // The focus ring around a control the keyboard focused (`05d` §14), outside its box.
-    if own_box && w.focus_by_keyboard && w.focus.is_some_and(|f| f.1 == n) {
+    // The focus ring around a control the keyboard focused (`05d` §14), outside its box; around
+    // one that asks for it, however it was focused (`Handlers::focus_ring`).
+    if own_box && w.focus.is_some_and(|f| f.1 == n) && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring)) {
         let ring = Visual { radius: v.radius + w.focus_ring.border, ..w.focus_ring };
         let id = w.styles.intern_visual(ring);
         let (ring_style, _) = w.styles.visual_gpu[id.0 as usize];

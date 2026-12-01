@@ -135,8 +135,12 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
             s.into()
         });
         w.semantics(line, Semantics { role: Role::Label, name: Some("Windows to close".into()), ..Default::default() });
+        // The old dialog's buttons: across the card, at least 40 high, padding 16 × 8, the panel
+        // background inside the accent control border, the 14 px caption centred.
         let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| {
-            look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)) }, s, f)
+            let b = look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad_xy(16.0, 8.0) }, s, f);
+            w.set_visual(b, Visual { fill: look::PANEL, ..look::button_visual() });
+            b
         };
         let s = st.clone();
         let cancel = button(w, look::tr(look::Tr::Cancel), Box::new(move |w| close(w, &s)));

@@ -80,3 +80,24 @@ settle
 click button "Depth +"
 settle 2
 snapshot "10-item-controls-at-work"
+# 11: the tooltip of the action bar's Delete (no old picture: the old tooltip by its code — on
+# the panel background inside a 1 px accent line, "Tooltip roundness", padding 8, 14 px).
+hover button "Delete"
+settle
+snapshot "11-tooltip"
+# 12: Delete pressed: the deletion dialog (the old one by its code — the screen dimmed, the
+# panel background, square, padding 16, 22 px question, 14 px line, Cancel and Delete).
+click button "Delete"
+settle
+snapshot "12-deletion-dialog"
+key Escape
+settle
+# 13: the Operation palette (Ctrl+K) with "/" typed: the old 22 px editor over the old square
+# suggestions popup (padding 8, its suggestions the old buttons, the first marked "› ").
+key Ctrl+K
+settle
+type "/"
+settle
+snapshot "13-operation-palette"
+key Escape
+settle

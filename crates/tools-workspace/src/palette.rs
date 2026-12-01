@@ -10,7 +10,7 @@
 //! it, and the Stage gives the keyboard back to what had it.
 
 use crate::edit::{PanelState, Tab};
-use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SELECTED, SMALL};
+use lince_controls::look::{self, ACCENT, BODY, INK};
 use crate::model::{Model, Op};
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Memo, RtExt, Signal};
@@ -35,8 +35,8 @@ pub const FIELD_TEXT: f32 = 22.0;
 pub const MAX_RECORDS: usize = 6;
 /// The suggestions panel's greatest height (OP18).
 pub const PANEL_MAX_H: f32 = 280.0;
-/// A suggestion's row.
-pub const ROW_H: f32 = 30.0;
+/// The suggestions panel's padding while it shows something (the old feedback panel's).
+pub const PANEL_PAD: f32 = 8.0;
 
 pub const LOADING: &str = "Loading Records…";
 pub const NO_MATCHES: &str = "No matches. Enter an exact @slug or /command.";
@@ -209,8 +209,9 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         // The field, and beside it its help's info mark while the tooltip setting is on (OP7).
         let frow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
         // The old Operation field (`text_editor`): 6 px of padding, 22 px text, the panel
-        // background inside the accent border.
-        let f = w.field(frow, LayoutStyle { padding: [6.0; 4], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, Visual { fill: look::PANEL, border: look::EDGE, border_colour: ACCENT, radius: look::RADIUS, shadow: None }, look::text(FIELD_TEXT, INK), FieldBinding::Local, false);
+        // background inside the accent control border, square (the old editors took no button
+        // roundness).
+        let f = w.field(frow, LayoutStyle { padding: [6.0; 4], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, Visual { fill: look::PANEL, ..look::field_visual() }, look::text(FIELD_TEXT, INK), FieldBinding::Local, false);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&f) {
             fs.field.max_chars = 1024;
@@ -248,7 +249,7 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
             });
         });
         // The panel under the field: the suggestions, then the status (OP18).
-        let panel_node = w.node(col, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)) }, Visual::NONE);
+        let panel_node = w.node(col, NodeKind::Box, panel_layout(false), Visual::NONE);
         // The suggestions' surface is opaque and shown outside edit mode: a press on it (the status
         // line, the border) stays with the palette, never reaching what it hides.
         look::block_input(w, panel_node);
@@ -269,35 +270,20 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
             };
             if v.is_empty() && line.is_empty() {
                 w.set_visual(panel_node, Visual::NONE);
+                w.set_layout(panel_node, panel_layout(false));
                 return;
             }
-            // The old suggestions popup: the panel background, a 1 px accent border, square corners.
-            w.set_visual(panel_node, Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, radius: 0.0, shadow: None });
-            let rows_h = (v.len() as f32 * ROW_H).min(PANEL_MAX_H - 30.0);
-            let list = w.node(panel_node, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(rows_h)).scroll_y(), Visual::NONE);
-            w.semantics(list, Semantics { role: Role::List, name: Some("Operation suggestions".into()), ..Default::default() });
-            let n = v.len() as u32;
-            for (i, s) in v.iter().enumerate() {
-                let h = s2.highlight;
-                let row = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(6.0).align(Align::Start, Align::Centre), Visual::NONE);
-                let caption = s.row.clone();
-                w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| if w.get(h) == i { format!("› {caption}").into() } else { caption.clone() });
-                w.effect(move |w| {
-                    let on = w.get(h) == i;
-                    w.set_visual(row, Visual { fill: if on { SELECTED } else { 0 }, ..Visual::NONE });
-                    if let Some(sem) = w.rows.semantics.get_mut(&row) {
-                        sem.checked = Some(on);
-                    }
-                    w.sem_dirty.insert(row);
-                });
-                let (st3, completion) = (s2.clone(), s.text.clone());
-                look::make_button(w, row, Some(s.row.clone()), move |w| complete(w, &st3, &completion));
-                if let Some(sem) = w.rows.semantics.get_mut(&row) {
-                    sem.set = Some((i as u32 + 1, n));
-                }
+            // The old suggestions popup: the panel background inside a 1 px accent line, square,
+            // padding 8, 4 between its rows.
+            w.set_visual(panel_node, Visual { fill: look::PANEL, border: look::LINE, border_colour: ACCENT, radius: 0.0, shadow: None });
+            w.set_layout(panel_node, panel_layout(true));
+            if !v.is_empty() {
+                let list = w.node(panel_node, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H - 2.0 * (PANEL_PAD + look::LINE)], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).scroll_y() }, Visual::NONE);
+                w.semantics(list, Semantics { role: Role::List, name: Some("Operation suggestions".into()), ..Default::default() });
+                suggestion_rows(w, &s2, list, &v);
             }
             if !line.is_empty() {
-                let l = w.label(panel_node, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), look::text(SMALL, MUTED), &line);
+                let l = w.label(panel_node, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &line);
                 w.semantics(l, Semantics { role: Role::Label, name: Some("Operation status".into()), live: Some(Live::Polite), ..Default::default() });
             }
         });
@@ -333,6 +319,35 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         w.on_cleanup(move |_w| s5.field.set(lince_content::rows::NIL));
         w.set_focus(Some(f));
     })
+}
+
+/// The suggestions panel's layout: padded only while it shows something.
+fn panel_layout(shown: bool) -> LayoutStyle {
+    LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).pad(if shown { PANEL_PAD } else { 0.0 }) }
+}
+
+/// The suggestions in `list`: each one of the old buttons (padding 6, its 14 px caption across),
+/// the highlighted one marked "› " (the old palette had no other highlight).
+fn suggestion_rows(w: &mut World, st: &Rc<PaletteState>, list: NodeIdx, v: &[Suggestion]) {
+    let n = v.len() as u32;
+    for (i, s) in v.iter().enumerate() {
+        let h = st.highlight;
+        let row = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0).align(Align::Start, Align::Centre), look::button_visual());
+        let caption = s.row.clone();
+        w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| if w.get(h) == i { format!("› {caption}").into() } else { caption.clone() });
+        w.effect(move |w| {
+            let on = w.get(h) == i;
+            if let Some(sem) = w.rows.semantics.get_mut(&row) {
+                sem.checked = Some(on);
+            }
+            w.sem_dirty.insert(row);
+        });
+        let (st3, completion) = (st.clone(), s.text.clone());
+        look::make_button(w, row, Some(s.row.clone()), move |w| complete(w, &st3, &completion));
+        if let Some(sem) = w.rows.semantics.get_mut(&row) {
+            sem.set = Some((i as u32 + 1, n));
+        }
+    }
 }
 
 /// Tab or a click: the text becomes the suggestion, the caret at its end, the keyboard in the

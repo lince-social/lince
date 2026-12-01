@@ -13,10 +13,10 @@
 //! timer; help for ordinary controls shows through info marks only while the tooltip setting is
 //! on (`look::help`, TT4–TT8).
 
-use lince_controls::look::{self, ACCENT, INK};
+use lince_controls::look::{self, INK};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, Role, Semantics, NIL};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, World};
 use std::cell::Cell;
@@ -140,8 +140,9 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
             let max = if max > 0.0 { max } else { MAX_WIDTH };
             w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [max, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         });
-        // The old tooltip: the panel background ("Panel background"), the accent border.
-        w.set_visual(root, Visual { fill: look::PANEL, border: look::EDGE, border_colour: ACCENT, radius: look::length(lince_controls::theme::Token::TooltipRoundness), shadow: None });
+        // The old tooltip: the panel background ("Panel background") inside a 1 px accent line,
+        // its corners "Tooltip roundness".
+        w.set_visual(root, look::tip_visual());
         let text = st.text;
         let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), style(), move |w| w.get(text));
         w.semantics(l, Semantics { role: Role::Label, name: Some("Tooltip".into()), ..Default::default() });

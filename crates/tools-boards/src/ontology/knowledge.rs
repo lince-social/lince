@@ -14,7 +14,10 @@
 //! The tab's form is the old editor's, in its order, with the old choosers (the local Concept of
 //! a meaning mapping, the Organ that keeps references and saved knowledge, the saved Record).
 //!
-//! Not built: "Open local knowledge file" (the package is pasted).
+//! "Open local knowledge file", as the old (`ontology.rs` at `51684cbe`, `KnowledgeLoadFile`): a
+//! file chosen in the interface's picker (a grant; no path is named here) is read whole, the
+//! package field shows "Loaded <name> (N bytes)" and the file's text is what the package buttons
+//! send while the field still shows that line.
 
 use super::more::{ask, rows};
 use super::{say, O};
@@ -25,7 +28,9 @@ use lince_content::bus::{RecordId, SubId, Value};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::world::World;
+use lince_content::vocab::{FileMode, FileScope};
+use lince_content::world::{ShellEvent, World};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -50,6 +55,14 @@ pub const PACKAGE_FIELD: &str = "Archive, dump selection, or portable knowledge 
 pub const NO_PACKAGE: &str = "Paste an archive, a dump or a portable knowledge package first";
 pub const PACKAGE_TOO_LONG: &str = "Archives, dumps and packages hold at most 4 MiB";
 pub const NO_SAVED: &str = "Name a saved knowledge or reference Record by its identity";
+pub const OPEN_FILE: &str = "Open local knowledge file";
+pub const FILE_READY: &str = "Knowledge file ready to inspect or import";
+/// The old reading's refusal of a file that is not text (`read_to_string`).
+pub const NOT_TEXT: &str = "stream did not contain valid UTF-8";
+
+/// The file "Open local knowledge file" loaded (the old `knowledge_file`): the line shown in the
+/// package field and the file's text.
+type Loaded = Rc<RefCell<Option<(Arc<str>, Arc<str>)>>>;
 
 /// A change of the knowledge sources or of saved knowledge (O66, O71): the text of
 /// `outbox::Action::Knowledge`, typed at both ends.
@@ -197,8 +210,12 @@ fn question(w: &mut World, answer: SubId, read: KnowledgeRead) {
 }
 
 /// The package field's text, when it holds one of an allowed length; else the status says why not.
-fn package_text(w: &mut World, o: &Rc<O>, package: NodeIdx) -> Option<Arc<str>> {
-    let text: Arc<str> = w.field_text(package).map(Arc::from).unwrap_or_else(|| Arc::from(""));
+/// While it shows the line of a loaded file, the file's text (the old `knowledge_package`).
+fn package_text(w: &mut World, o: &Rc<O>, package: NodeIdx, loaded: &Loaded) -> Option<Arc<str>> {
+    let mut text: Arc<str> = w.field_text(package).map(Arc::from).unwrap_or_else(|| Arc::from(""));
+    if let Some((_, raw)) = loaded.borrow().as_ref().filter(|(label, _)| *label == text) {
+        text = raw.clone();
+    }
     if text.trim().is_empty() {
         say(w, o, NO_PACKAGE);
         return None;
@@ -208,6 +225,64 @@ fn package_text(w: &mut World, o: &Rc<O>, package: NodeIdx) -> Option<Arc<str>> 
         return None;
     }
     Some(text)
+}
+
+/// "Open local knowledge file" (the old `KnowledgeLoadFile`): one file chosen in the interface's
+/// picker at a time, read whole (at most the package's 4 MiB); the package field then shows
+/// "Loaded <name> (N bytes)" and the status "Knowledge file ready to inspect or import". A closed
+/// picker changes nothing; a refusal or a file that does not read is said in the status.
+fn open_file(w: &mut World, body: NodeIdx, o: &Rc<O>, package: NodeIdx, loaded: &Loaded) {
+    let busy = Rc::new(Cell::new(false));
+    let reading: Signal<Option<(u64, Arc<str>)>> = w.signal(None);
+    let (item, b2) = (o.item, busy.clone());
+    crate::ontology::panel_button(w, body, OPEN_FILE, move |w| {
+        if !b2.replace(true) {
+            // Refused at once (no picker), the refusal is heard in the next turn.
+            w.pick_file(item, FileMode::Read, FileScope::File, false);
+        }
+    });
+    let (o2, b2) = (o.clone(), busy.clone());
+    w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+        ShellEvent::FileGranted { item, grants } if *item == o2.item && b2.get() => match grants.first() {
+            Some(g) => {
+                let id = w.fetch(&g.source, PACKAGE_MAX as u64);
+                w.set(reading, Some((id, Arc::from(&*g.name))));
+            }
+            None => b2.set(false),
+        },
+        ShellEvent::FileRefused { item, reason } if *item == o2.item && b2.replace(false) => {
+            if &**reason != lince_content::files::CANCELLED {
+                say(w, &o2, reason);
+            }
+        }
+        _ => {}
+    }));
+    let (o2, loaded) = (o.clone(), loaded.clone());
+    w.effect(move |w| {
+        let Some((id, name)) = w.get(reading) else { return };
+        let Some(result) = w.fetched(id) else { return };
+        w.untrack(|w| {
+            w.cancel_fetch(id);
+            w.set(reading, None);
+            busy.set(false);
+            match result.map(|bytes| String::from_utf8(bytes.to_vec())) {
+                Ok(Ok(text)) => {
+                    let label: Arc<str> = Arc::from(format!("Loaded {name} ({} bytes)", text.len()));
+                    w.set_field_text(package, &label);
+                    *loaded.borrow_mut() = Some((label, Arc::from(text)));
+                    say(w, &o2, FILE_READY);
+                }
+                Ok(Err(_)) => say(w, &o2, NOT_TEXT),
+                Err(reason) => say(w, &o2, &reason),
+            }
+        });
+    });
+    // A file still being read when the tab closes is no longer wanted.
+    w.on_cleanup(move |w| {
+        if let Some((id, _)) = w.peek(reading).flatten() {
+            w.cancel_fetch(id);
+        }
+    });
 }
 
 /// The value of `field` in the first row of kind `kind` that `sub` holds, if it is not blank.
@@ -256,6 +331,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let chosen: Signal<Vec<Arc<str>>> = w.signal(vec![Arc::from(EXAMPLE)]);
     let reading: Signal<Option<(Arc<str>, Arc<str>)>> = w.signal(None);
+    let loaded: Loaded = Rc::default();
     let field = crate::ontology::field(w, body, "Search local Records and selected knowledge sources", 1024);
     // O67: local Records whose head holds the text, as it is typed (not while composing).
     w.effect(move |w| {
@@ -272,7 +348,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         Cancel,
         Clear,
     }
-    let o2 = o.clone();
+    let (o2, l2) = (o.clone(), loaded.clone());
     buttons(w, body, &[("List sources", Find::List), ("Search selected sources", Find::Search), ("Cancel loading", Find::Cancel), ("Clear my temporary content", Find::Clear)], move |w, f| match f {
         Find::List => list_sources(w, sources),
         Find::Search => {
@@ -287,14 +363,18 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         Find::Cancel => ask(w, search, None, &[]),
         Find::Clear => {
             change(w, &o2, KnowledgeChange::ClearCache);
+            // The old forgot the loaded file with the temporary content.
+            l2.borrow_mut().take();
             list_sources(w, sources);
         }
     });
-    // O66: the package, the old one-line editor (pasted, it keeps its text whole).
+    // O66: the package, the old one-line editor (pasted, it keeps its text whole), or a file
+    // opened with the picker.
     let package = crate::ontology::field(w, body, PACKAGE_FIELD, PACKAGE_MAX);
-    let o2 = o.clone();
+    open_file(w, body, o, package, &loaded);
+    let (o2, l2) = (o.clone(), loaded.clone());
     crate::ontology::panel_button(w, body, "Add offline source", move |w| {
-        let Some(package) = package_text(w, &o2, package) else { return };
+        let Some(package) = package_text(w, &o2, package, &l2) else { return };
         change(w, &o2, KnowledgeChange::InstallArchive { package });
         list_sources(w, sources);
     });
@@ -307,7 +387,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         Replace,
         Portable,
     }
-    let o2 = o.clone();
+    let (o2, l2) = (o.clone(), loaded.clone());
     let organ = o.st.organ;
     buttons(w, body, &[("Import Wikidata JSON selection", Import::Wikidata), ("Import Wikipedia XML selection", Import::Wikipedia), ("Replace selected offline archive", Import::Replace), ("Import portable knowledge", Import::Portable)], move |w, i| {
         let c = match i {
@@ -316,15 +396,15 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                 let picked = w.peek(chosen).unwrap_or_default();
                 let offline = rows(w, sources).into_iter().find(|r| &*t(w, *r, "kind") == "offline" && picked.contains(&t(w, *r, "name")));
                 let Some(source) = offline.map(|r| t(w, r, "source")) else { return say(w, &o2, "Select the offline source to replace") };
-                let Some(package) = package_text(w, &o2, package) else { return };
+                let Some(package) = package_text(w, &o2, package, &l2) else { return };
                 KnowledgeChange::ReplaceArchive { source, package }
             }
             Import::Portable => {
-                let Some(package) = package_text(w, &o2, package) else { return };
+                let Some(package) = package_text(w, &o2, package, &l2) else { return };
                 KnowledgeChange::Import { package, organ: w.peek(organ).flatten() }
             }
             Import::Wikidata | Import::Wikipedia => {
-                let Some(text) = package_text(w, &o2, package) else { return };
+                let Some(text) = package_text(w, &o2, package, &l2) else { return };
                 let tag = kit::field_text(w, language);
                 let format = if matches!(i, Import::Wikidata) { "wikidata_json" } else { "wikipedia_xml" };
                 KnowledgeChange::ImportDump { format: format.into(), text, language: Arc::from(if tag.is_empty() { "en" } else { tag.as_str() }) }

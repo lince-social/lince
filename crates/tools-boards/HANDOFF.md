@@ -17,9 +17,20 @@ tabs' as the old slots were: "Local Concept for an explicit source meaning mappi
 references and saved knowledge" (`st.organ`: `KeepReference`, `Import` and `PreviewSave` take it,
 else this Cell's Organ) and "Saved knowledge or reference Record" (`st.history`: `KnowledgeRead`'s
 Saved / Export / Review name it by id; the adapter names it by uid, `KnowledgeRead::record`). The
-lists and answers sit under the form, as the old list under its editor. Not built: "Open local
-knowledge file". Test: `tests/ontology.rs::the_knowledge_tab_is_the_old_form_with_its_choosers`;
-pictures `new/ontology/08-knowledge-sources`, `09-knowledge-choosers` (no old picture of the tab).
+lists and answers sit under the form, as the old list under its editor. Test:
+`tests/ontology.rs::the_knowledge_tab_is_the_old_form_with_its_choosers`; pictures
+`new/ontology/08-knowledge-sources`, `09-knowledge-choosers` (no old picture of the tab).
+
+"Open local knowledge file" (1 December), as the old `KnowledgeLoadFile`: the interface's picker
+(one file, read only; `World::pick_file`, the Stage mints the grant), the granted file fetched whole
+through its token (`file:<token>`, at most the package's 4 MiB; no path is named), the package field
+showing "Loaded <name> (N bytes)" and the status "Knowledge file ready to inspect or import"; the
+package buttons send the file's text while the field still shows that line (the old
+`knowledge_package`), "Clear my temporary content" forgets it. One pick at a time; a closed picker
+changes nothing; a file that is not UTF-8 says the old reason. Differences: the line names the
+file, not its path (a grant says nothing of where the file is); the picker has no "Knowledge
+archives" filter (json, jsonl, xml): the Stage's picker filters nothing. Test:
+`tests/ontology.rs::open_local_knowledge_file_reads_the_picked_file_into_the_package`.
 
 ## State (28 November, end of round 4)
 

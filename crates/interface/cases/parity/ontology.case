@@ -55,3 +55,9 @@ snapshot "08-knowledge-sources"
 wheel group "Ontology" 12
 settle
 snapshot "09-knowledge-choosers"
+# 10: back up, "Open local knowledge file": the interface's picker opens (one file, read only).
+wheel group "Ontology" -12
+settle
+click button "Open local knowledge file"
+settle
+snapshot "10-open-knowledge-file"

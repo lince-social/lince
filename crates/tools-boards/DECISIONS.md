@@ -502,5 +502,6 @@ at once.
   - *Changed:* a saved or reference Record is named by its identity typed in a field (the product had a
     chooser); a portable package exported lands in the package field; the product's one row of buttons is
     grouped by what they act on, and removing or replacing an offline source is beside that source.
-  - *Not built:* "Open local knowledge file" (the package is pasted), meaning mapping ("Map as a predicate",
-    "Map as a unit"), related item ids offered from the item read (they are typed).
+  - *Not built:* meaning mapping ("Map as a predicate", "Map as a unit"), related item ids offered from
+    the item read (they are typed). (Both later built, with "Open local knowledge file": a file chosen in
+    the interface's picker, read through its grant; `HANDOFF.md`.)

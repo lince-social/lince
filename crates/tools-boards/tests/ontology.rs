@@ -378,3 +378,78 @@ fn the_knowledge_tab_is_the_old_form_with_its_choosers() {
     press(&mut d, Role::Button, "Map as a predicate");
     d.wait(Wait::Value(Role::Label, "status".into(), "Read the source item before mapping a meaning".into()), 3).unwrap();
 }
+
+/// "Open local knowledge file", as the old: a file chosen in the interface's picker (a grant, no
+/// path) is read; the package field shows "Loaded <name> (N bytes)" and the package buttons send
+/// the file's text while it does; a closed picker changes nothing, a file that is not text is
+/// said in the status, one pick at a time.
+#[test]
+fn open_local_knowledge_file_reads_the_picked_file_into_the_package() {
+    use lince_content::bus::{Body, Envelope};
+    use lince_content::vocab::{FileGrant, FileMode, FileScope};
+    use lince_content::world::ShellEvent;
+    let (mut d, b) = common::setup();
+    let opened = std::rc::Rc::new(std::cell::Cell::new(0));
+    let o = opened.clone();
+    d.w().set_file_picker(std::rc::Rc::new(move |_, ask| {
+        assert!(ask.mode == FileMode::Read && ask.scope == FileScope::File, "one file, read only");
+        o.set(o.get() + 1);
+        // A picker of its own each time (the double answers for the Stage, which ends each one).
+        Some(76 + o.get())
+    }));
+    place(&mut d, &b);
+    tab(&mut d, "Knowledge sources");
+    d.pump();
+    // In the old order: under the package field, over "Add offline source".
+    let top = |d: &StageDouble, role: Role, name: &str| d.node_rect(d.find(role, name).unwrap()).unwrap()[1];
+    let open = top(&d, Role::Button, "Open local knowledge file");
+    assert!(top(&d, Role::TextInput, "Archive, dump selection, or portable knowledge package") < open && open < top(&d, Role::Button, "Add offline source"));
+    // A closed picker: nothing changes.
+    press(&mut d, Role::Button, "Open local knowledge file");
+    assert_eq!(opened.get(), 1);
+    d.w().shell_event(&ShellEvent::FileRefused { item: 1, reason: lince_content::files::CANCELLED.into() });
+    d.pump();
+    let package = d.find(Role::TextInput, "Archive, dump selection, or portable knowledge package").unwrap();
+    assert_eq!(d.c.w.field_text(package), Some(""));
+    // A file chosen: read through its grant, at most the package's 4 MiB.
+    press(&mut d, Role::Button, "Open local knowledge file");
+    press(&mut d, Role::Button, "Open local knowledge file");
+    assert_eq!(opened.get(), 2, "one pick at a time");
+    d.w().shell_event(&ShellEvent::FileGranted { item: 1, grants: vec![FileGrant { source: "file:00ff".into(), name: "dump.json".into(), mode: FileMode::Read, scope: FileScope::File }] });
+    d.pump();
+    let id = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::Fetch { id, source, max_bytes } if &**source == "file:00ff" => Some((*id, *max_bytes)),
+        _ => None,
+    });
+    let (id, max) = id.expect("the granted file is read");
+    assert_eq!(max, 4 * 1024 * 1024);
+    let text = r#"{"entities":{"Q42":{}}}"#;
+    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Fetched { id, result: Ok(Arc::from(text.as_bytes())) } });
+    d.pump();
+    d.wait(Wait::Value(Role::Label, "status".into(), "Knowledge file ready to inspect or import".into()), 3).unwrap();
+    let label = format!("Loaded dump.json ({} bytes)", text.len());
+    assert_eq!(d.c.w.field_text(package), Some(label.as_str()));
+    // The package buttons send the file's text while the field shows its line.
+    press(&mut d, Role::Button, "Import Wikidata JSON selection");
+    let Action::Knowledge { change } = last(&b) else { panic!("a knowledge change") };
+    let sent: serde_json::Value = serde_json::from_str(&change).unwrap();
+    assert_eq!(sent["import_dump"]["text"], text);
+    // Typed over, the field's own text is sent.
+    d.w().set_field_text(package, "pasted");
+    d.pump();
+    press(&mut d, Role::Button, "Add offline source");
+    let Action::Knowledge { change } = last(&b) else { panic!("a knowledge change") };
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&change).unwrap()["install_archive"]["package"], "pasted");
+    // A file that is not text: said in the status, the field unchanged.
+    press(&mut d, Role::Button, "Open local knowledge file");
+    d.w().shell_event(&ShellEvent::FileGranted { item: 1, grants: vec![FileGrant { source: "file:0100".into(), name: "photo.png".into(), mode: FileMode::Read, scope: FileScope::File }] });
+    d.pump();
+    let id = d.c.w.store.out.iter().rev().find_map(|r| match r {
+        Request::Fetch { id, source, .. } if &**source == "file:0100" => Some(*id),
+        _ => None,
+    });
+    d.c.bus.push_back(Envelope { stamp: 3, body: Body::Fetched { id: id.unwrap(), result: Ok(Arc::from(&[0xffu8, 0xfe][..])) } });
+    d.pump();
+    d.wait(Wait::Value(Role::Label, "status".into(), "stream did not contain valid UTF-8".into()), 3).unwrap();
+    assert_eq!(d.c.w.field_text(package), Some("pasted"));
+}

@@ -10,6 +10,18 @@ tables at its end, one per round); how it does it, and every departure from the 
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
+## Final sweep (30 November)
+
+- **The card scrolls in its box** (`view.rs`): a Record view of a placement of its own (the Record
+  Castle, an opened Record) fills the placement and its card scrolls inside it (up to 1,000 px),
+  so Record actions and the Threads are reached; a card a view places (an owner's card) still
+  reports its natural height. Test `view::a_placed_card_taller_than_its_box_scrolls_within_it`;
+  pictures `new/record-castle/19-card-scrolled`, `20-thread-deletion`.
+- **The form stays within the castle** (`create.rs`): as tall as its content up to 1,000 px and
+  never past the placement (the item's size, tracked); its fields scroll, the status and Create /
+  Cancel in view. Test `create::the_form_stays_within_the_placed_castle_and_its_fields_scroll`;
+  picture `new/record-castle/05-layout-panel`.
+
 ## Parity, round 2 (29 November: the old looks and behaviour; `.agents/parity-plan.md`)
 
 - **The Record card's presentation** (RV59, RV69; `src/present.rs`): "Change presentation…" and

@@ -308,6 +308,10 @@ fn rows_are_added_and_removed_and_at_most_forty_of_each() {
     pump(&mut d);
     assert!(d.find(Role::TextInput, "Work started (date, time and timezone)").is_some());
     assert!(d.find(Role::TextInput, "Work ended (optional)").is_some());
+    // The new row lies at the end of the fields, which scroll inside the castle (RC13).
+    let title = d.find(Role::TextInput, "Title").and_then(|n| d.node_rect(n)).expect("the title");
+    d.wheel([title[0] + 20.0, title[1] + 10.0], 2000.0);
+    pump(&mut d);
     d.click(Role::Button, "Remove").unwrap();
     pump(&mut d);
     assert!(d.find(Role::TextInput, "Work started (date, time and timezone)").is_none());
@@ -332,6 +336,22 @@ fn cancel_removes_the_castle() {
     pump(&mut d);
     assert!(!d.c.w.items.contains_key(&CASTLE), "the castle went, unsaved");
     assert!(actions(&d).is_empty());
+}
+
+#[test]
+fn the_form_stays_within_the_placed_castle_and_its_fields_scroll() {
+    // RC7, RC13: placed at the store's 560 × 680 (shorter than the form), the fields scroll inside
+    // the castle and "Create" and "Cancel" stay in it, where they can be pressed.
+    let (d, _r) = opened();
+    for name in ["Create", "Cancel"] {
+        let b = d.find(Role::Button, name).expect(name);
+        let r = d.node_rect(b).unwrap();
+        assert!(r[1] + r[3] <= create::SIZE[1], "{name} lies within the castle: {r:?}");
+    }
+    let title = d.find(Role::TextInput, "Title").expect("the title");
+    let fields = d.c.w.rows.parent[d.c.w.rows.parent[title as usize] as usize];
+    let fr = d.node_rect(fields).unwrap();
+    assert!(fr[3] < 860.0, "the fields scroll in what the castle leaves them: {fr:?}");
 }
 
 #[test]

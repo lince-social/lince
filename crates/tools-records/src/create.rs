@@ -412,12 +412,18 @@ fn input(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, name: &str, multi
 fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: SubId, mode: Mode) {
     let command = mode == Mode::Command;
     let heading = if command { COMMAND_HEADING } else { HEADING };
-    let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit);
-    l.min[1] = MIN_HEIGHT;
-    l.max[1] = MAX_HEIGHT;
-    w.set_layout(root, l);
+    // As tall as its content up to 1,000 px (RC7), and never past the placement's box: the fields
+    // scroll inside it, the status and the buttons staying in view (RC13), so a castle placed
+    // shorter than its form reaches "Create" and "Cancel" as the old taller card did.
+    let free = w.items.get(&item).is_none_or(|it| it.owner.is_none());
+    w.effect(move |w| {
+        let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit);
+        l.min[1] = MIN_HEIGHT;
+        l.max[1] = if free { MAX_HEIGHT.min(w.item_size(item)[1]).max(MIN_HEIGHT) } else { MAX_HEIGHT };
+        w.untrack(|w| w.set_layout(root, l));
+    });
     // The old form: a panel on "Panel background", no frame of its own (RC7).
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(12.0).gap(8.0), Visual { fill: kit::PANEL, ..Visual::NONE });
+    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), Visual { fill: kit::PANEL, ..Visual::NONE });
     w.semantics(frame, Semantics { role: Role::Group, name: Some(heading.into()), ..Default::default() });
     let top = kit::row(w, frame, 12.0);
     let h = w.label(top, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(20.0, kit::INK), heading);
@@ -434,7 +440,7 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let fm = Rc::new(Form { item, find, inputs: RefCell::default(), draft: RefCell::new(None), popup: Cell::new(None), anchor: Cell::new(None), list: Cell::new(None), rows_at: RefCell::default(), live: Cell::new(true), closing: Cell::new(false), mode, built });
 
     // The fields, in one column that scrolls past its height (RC9, RC13).
-    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0).scroll_y();
+    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y();
     sl.max[1] = FIELDS_MAX;
     let fields = w.node(frame, NodeKind::Scroll, sl, Visual::NONE);
     let saved = |s: Slot| st.texts.borrow().get(&s).cloned().unwrap_or_default();

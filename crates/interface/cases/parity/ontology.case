@@ -46,3 +46,12 @@ settle 2
 click group "Ontology"
 settle
 snapshot "07-clicked-centre"
+# 08: the Knowledge sources tab: the old editor's rows in its order, its choosers the old
+# dropdowns, the package the old one-line editor.
+click button "Knowledge sources"
+settle
+snapshot "08-knowledge-sources"
+# 09: scrolled to the meaning mapping, the Organ and the saved Record choosers.
+wheel group "Ontology" 12
+settle
+snapshot "09-knowledge-choosers"

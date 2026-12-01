@@ -6,6 +6,21 @@ its date picker, threads with message content, communication, and the ontology, 
 parity list (`PARITY.md`; status tables at its end, rounds 1, 3 and 4); how it does it, and every departure
 from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
+## Final sweep (30 November): the Knowledge sources tab as the old editor
+
+`src/ontology/knowledge.rs`: the form's rows in the old order (`ontology/ui.rs` at `51684cbe`, tab
+5), the package the old one-line editor, the old labels ("Import Wikidata JSON selection",
+"Replace selected offline archive", …), and the old three dropdown choosers, shared with the other
+tabs' as the old slots were: "Local Concept for an explicit source meaning mapping"
+(`st.concept`, with "External meaning identifier" and "Map as a predicate" / "Map as a unit": a new
+`KnowledgeChange::MapMeaning`, the engine's `knowledge::Command::MapMeaning`), "Organ for kept
+references and saved knowledge" (`st.organ`: `KeepReference`, `Import` and `PreviewSave` take it,
+else this Cell's Organ) and "Saved knowledge or reference Record" (`st.history`: `KnowledgeRead`'s
+Saved / Export / Review name it by id; the adapter names it by uid, `KnowledgeRead::record`). The
+lists and answers sit under the form, as the old list under its editor. Not built: "Open local
+knowledge file". Test: `tests/ontology.rs::the_knowledge_tab_is_the_old_form_with_its_choosers`;
+pictures `new/ontology/08-knowledge-sources`, `09-knowledge-choosers` (no old picture of the tab).
+
 ## State (28 November, end of round 4)
 
 | Tool | Module | State |

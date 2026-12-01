@@ -144,23 +144,30 @@ fn item_rows(source: &str, item: &str, i: &J, availability: &str) -> Vec<J> {
 }
 
 /// A question about temporary or saved knowledge (O68, O71; the boards' `KnowledgeRead`, which
-/// documents each answer's rows). A save preview is made for this Cell's Organ.
-async fn knowledge_read(engine: &engine::Engine, read: &str) -> Result<Vec<J>, String> {
+/// documents each answer's rows). `target` is the uid of the Record it names: the saved knowledge
+/// Record, or the Organ a save preview is made for (else this Cell's).
+async fn knowledge_read(engine: &engine::Engine, read: &str, target: Option<&str>) -> Result<Vec<J>, String> {
     use lince_tools_boards::ontology::KnowledgeRead as R;
     use nucleus::knowledge::Command as K;
+    let named = || target.map(str::to_string).ok_or_else(|| "Choose the saved knowledge or reference Record".to_string());
     match R::parse(read).ok_or_else(|| "This knowledge question could not be read".to_string())? {
         R::Cached { source, item } => {
             let data = knowledge(engine, K::ReadCached { source: source.to_string(), item: item.to_string() }).await?;
             Ok(item_rows(&source, &item, &data["item"], "temporary content available offline"))
         }
-        R::Saved { record } => {
-            let data = knowledge(engine, K::InspectSaved { record: record.to_string() }).await?;
+        R::Saved { .. } => {
+            let record = named()?;
+            let data = knowledge(engine, K::InspectSaved { record: record.clone() }).await?;
             Ok(item_rows("saved", &record, &data["item"], "saved for offline use"))
         }
-        R::PreviewSave { source, item, optional } => {
-            let organ = match store::cells::local(&engine.store.pool).await.map_err(failed)? {
-                Some(cell) => cell.organ_uid,
-                None => return Err("this Cell has no Organ to keep the knowledge".to_string()),
+        R::PreviewSave { source, item, optional, organ } => {
+            let organ = match (organ, target) {
+                (Some(_), Some(uid)) => uid.to_string(),
+                (Some(_), None) => return Err("Choose an Organ".to_string()),
+                (None, _) => match store::cells::local(&engine.store.pool).await.map_err(failed)? {
+                    Some(cell) => cell.organ_uid,
+                    None => return Err("this Cell has no Organ to keep the knowledge".to_string()),
+                },
             };
             let ids: Vec<String> = optional.iter().map(|id| id.to_string()).collect();
             let selection = nucleus::knowledge::Selection { optional_dependencies: ids.clone(), optional_assets: ids };
@@ -168,12 +175,13 @@ async fn knowledge_read(engine: &engine::Engine, read: &str) -> Result<Vec<J>, S
             let p = &data["preview"];
             Ok(vec![json!({ "uid": format!("knowledge-preview:{}", text(&data, "preview_uid")), "kind": "preview", "body": data["preview_uid"], "amount": p["estimated_bytes"], "concept_count": p["missing"].as_array().map_or(0, Vec::len), "permanent": p["can_save"] == true })])
         }
-        R::Export { record } => {
-            let data = knowledge(engine, K::Export { record: record.to_string() }).await?;
+        R::Export { .. } => {
+            let record = named()?;
+            let data = knowledge(engine, K::Export { record: record.clone() }).await?;
             Ok(vec![json!({ "uid": format!("knowledge-export:{record}"), "kind": "package", "body": data["package"].to_string() })])
         }
-        R::Review { record } => {
-            let data = knowledge(engine, K::ReviewUpdate { record: record.to_string() }).await?;
+        R::Review { .. } => {
+            let data = knowledge(engine, K::ReviewUpdate { record: named()? }).await?;
             let r = &data["review"];
             Ok(vec![json!({ "uid": format!("knowledge-review:{}", text(&data, "review_uid")), "kind": "review", "body": data["review_uid"], "head": format!("{} → {}", r["saved_revision"], r["source_revision"]), "message": format!("Source changes: {}\nLocal changes: {}", r["source_changed"], r["local_changed"]) })])
         }
@@ -315,7 +323,7 @@ pub async fn inspect(engine: &engine::Engine, inspection: &Inspect, target: Opti
             Ok(vec![json!({ "uid": format!("feature-preview:{feature}"), "kind": "preview", "amount": p["active_assertions"], "concept_count": p["incompatible_assertions"], "permanent": p["can_apply"] == true })])
         }
         Inspect::KnowledgeItem { source, item } => knowledge_item(engine, source, item).await,
-        Inspect::Knowledge { read } => knowledge_read(engine, read).await,
+        Inspect::Knowledge { read } => knowledge_read(engine, read, target().ok()).await,
     }
 }
 

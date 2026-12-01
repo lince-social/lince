@@ -11,7 +11,10 @@
 //! Changes are one action ([`KnowledgeChange`]); what answers with data is one inspection
 //! ([`KnowledgeRead`]), its rows shown under the saved-knowledge form.
 //!
-//! Not built: "Open local knowledge file" (the package is pasted), meaning mapping.
+//! The tab's form is the old editor's, in its order, with the old choosers (the local Concept of
+//! a meaning mapping, the Organ that keeps references and saved knowledge, the saved Record).
+//!
+//! Not built: "Open local knowledge file" (the package is pasted).
 
 use super::more::{ask, rows};
 use super::{say, O};
@@ -22,7 +25,7 @@ use lince_content::bus::{RecordId, SubId, Value};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::world::{FieldBinding, World};
+use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -60,8 +63,12 @@ pub enum KnowledgeChange {
     RemoveSource { source: Arc<str> },
     /// A dump imported: `format` is "wikidata_json" or "wikipedia_xml", `language` its tag.
     ImportDump { format: Arc<str>, text: Arc<str>, language: Arc<str> },
-    /// "Import portable knowledge", into this Cell's Organ.
-    Import { package: Arc<str> },
+    /// "Import portable knowledge", into the Organ chosen for kept references and saved
+    /// knowledge (its Record), else this Cell's.
+    Import { package: Arc<str>, organ: Option<RecordId> },
+    /// "Map as a predicate" / "Map as a unit": the source item's `external` meaning identifier
+    /// mapped to local Concept `concept` (`kind` "predicate" or "unit").
+    MapMeaning { source: Arc<str>, external: Arc<str>, kind: Arc<str>, concept: RecordId },
     /// "Clear my temporary content".
     ClearCache,
     /// "Save reviewed content": the preview's id, from [`KnowledgeRead::PreviewSave`].
@@ -80,7 +87,8 @@ impl KnowledgeChange {
             KnowledgeChange::ReplaceArchive { source, package } => json!({ "replace_archive": { "source": &**source, "package": &**package } }),
             KnowledgeChange::RemoveSource { source } => json!({ "remove_source": { "source": &**source } }),
             KnowledgeChange::ImportDump { format, text, language } => json!({ "import_dump": { "format": &**format, "text": &**text, "language": &**language } }),
-            KnowledgeChange::Import { package } => json!({ "import": { "package": &**package } }),
+            KnowledgeChange::Import { package, organ } => json!({ "import": { "package": &**package, "organ": organ } }),
+            KnowledgeChange::MapMeaning { source, external, kind, concept } => json!({ "map_meaning": { "source": &**source, "external": &**external, "kind": &**kind, "concept": concept } }),
             KnowledgeChange::ClearCache => json!({ "clear_cache": {} }),
             KnowledgeChange::Save { preview } => json!({ "save": { "preview": &**preview } }),
             KnowledgeChange::ApplyUpdate { review, fields, fork } => json!({ "apply_update": { "review": &**review, "fields": fields.iter().map(|f| &**f).collect::<Vec<&str>>(), "fork": fork } }),
@@ -98,7 +106,8 @@ impl KnowledgeChange {
             "replace_archive" => KnowledgeChange::ReplaceArchive { source: t("source")?, package: t("package")? },
             "remove_source" => KnowledgeChange::RemoveSource { source: t("source")? },
             "import_dump" => KnowledgeChange::ImportDump { format: t("format")?, text: t("text")?, language: t("language")? },
-            "import" => KnowledgeChange::Import { package: t("package")? },
+            "import" => KnowledgeChange::Import { package: t("package")?, organ: a.get("organ").and_then(|o| o.as_u64()) },
+            "map_meaning" => KnowledgeChange::MapMeaning { source: t("source")?, external: t("external")?, kind: t("kind")?, concept: a.get("concept")?.as_u64()? },
             "clear_cache" => KnowledgeChange::ClearCache,
             "save" => KnowledgeChange::Save { preview: t("preview")? },
             "apply_update" => KnowledgeChange::ApplyUpdate { review: t("review")?, fields: a.get("fields")?.as_array()?.iter().filter_map(|f| f.as_str().map(Arc::<str>::from)).collect(), fork: a.get("fork").and_then(|f| f.as_bool()).unwrap_or(false) },
@@ -108,7 +117,8 @@ impl KnowledgeChange {
 }
 
 /// A question about temporary or saved knowledge, answered with rows (O68, O71): the text of
-/// `queries::Inspect::Knowledge`, typed at both ends. A Record is named by its identity.
+/// `queries::Inspect::Knowledge`, typed at both ends. A Record is named by its id (the adapter
+/// names it by its uid, [`KnowledgeRead::record`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KnowledgeRead {
     /// An item of the temporary storage, read offline: an `item` row and its `claim` rows, as a
@@ -116,17 +126,18 @@ pub enum KnowledgeRead {
     Cached { source: Arc<str>, item: Arc<str> },
     /// What saving an item would hold: a `preview` row (`body` the preview's id, `amount` its
     /// bytes, `concept_count` the required pieces still missing, `permanent` true when it can be
-    /// saved). `optional` are related item ids to save with it.
-    PreviewSave { source: Arc<str>, item: Arc<str>, optional: Vec<Arc<str>> },
+    /// saved). `optional` are related item ids to save with it; `organ` the Organ chosen to keep
+    /// it (its Record), else this Cell's.
+    PreviewSave { source: Arc<str>, item: Arc<str>, optional: Vec<Arc<str>>, organ: Option<RecordId> },
     /// A Record's saved content, read offline: an `item` row and its `claim` rows.
-    Saved { record: Arc<str> },
+    Saved { record: RecordId },
     /// A Record's knowledge with what it depends on, as a portable package: a `package` row
     /// (`body`).
-    Export { record: Arc<str> },
+    Export { record: RecordId },
     /// The latest changes of a saved item's source: a `review` row (`body` the review's id,
     /// `head` the saved and the incoming revision, `message` what changed at the source and
     /// locally).
-    Review { record: Arc<str> },
+    Review { record: RecordId },
 }
 
 impl KnowledgeRead {
@@ -135,10 +146,10 @@ impl KnowledgeRead {
         use serde_json::json;
         let v = match self {
             KnowledgeRead::Cached { source, item } => json!({ "cached": { "source": &**source, "item": &**item } }),
-            KnowledgeRead::PreviewSave { source, item, optional } => json!({ "preview_save": { "source": &**source, "item": &**item, "optional": optional.iter().map(|o| &**o).collect::<Vec<&str>>() } }),
-            KnowledgeRead::Saved { record } => json!({ "saved": { "record": &**record } }),
-            KnowledgeRead::Export { record } => json!({ "export": { "record": &**record } }),
-            KnowledgeRead::Review { record } => json!({ "review": { "record": &**record } }),
+            KnowledgeRead::PreviewSave { source, item, optional, organ } => json!({ "preview_save": { "source": &**source, "item": &**item, "optional": optional.iter().map(|o| &**o).collect::<Vec<&str>>(), "organ": organ } }),
+            KnowledgeRead::Saved { record } => json!({ "saved": { "record": record } }),
+            KnowledgeRead::Export { record } => json!({ "export": { "record": record } }),
+            KnowledgeRead::Review { record } => json!({ "review": { "record": record } }),
         };
         v.to_string()
     }
@@ -150,12 +161,22 @@ impl KnowledgeRead {
         let t = |k: &str| a.get(k).and_then(|x| x.as_str()).map(Arc::<str>::from);
         Some(match verb.as_str() {
             "cached" => KnowledgeRead::Cached { source: t("source")?, item: t("item")? },
-            "preview_save" => KnowledgeRead::PreviewSave { source: t("source")?, item: t("item")?, optional: a.get("optional")?.as_array()?.iter().filter_map(|o| o.as_str().map(Arc::<str>::from)).collect() },
-            "saved" => KnowledgeRead::Saved { record: t("record")? },
-            "export" => KnowledgeRead::Export { record: t("record")? },
-            "review" => KnowledgeRead::Review { record: t("record")? },
+            "preview_save" => KnowledgeRead::PreviewSave { source: t("source")?, item: t("item")?, optional: a.get("optional")?.as_array()?.iter().filter_map(|o| o.as_str().map(Arc::<str>::from)).collect(), organ: a.get("organ").and_then(|o| o.as_u64()) },
+            "saved" => KnowledgeRead::Saved { record: a.get("record")?.as_u64()? },
+            "export" => KnowledgeRead::Export { record: a.get("record")?.as_u64()? },
+            "review" => KnowledgeRead::Review { record: a.get("record")?.as_u64()? },
             _ => return None,
         })
+    }
+
+    /// The Record the question names, which the adapter names by its uid: the saved knowledge or
+    /// reference Record, or the Organ a preview is made for.
+    pub fn record(&self) -> Option<RecordId> {
+        match self {
+            KnowledgeRead::Saved { record } | KnowledgeRead::Export { record } | KnowledgeRead::Review { record } => Some(*record),
+            KnowledgeRead::PreviewSave { organ, .. } => *organ,
+            KnowledgeRead::Cached { .. } => None,
+        }
     }
 }
 
@@ -202,166 +223,34 @@ fn held(w: &mut World, sub: SubId, kind: &str, field: &str) -> Option<Arc<str>> 
     })
 }
 
-/// The package field with the dump language and what is done with them (O66): "Add offline
-/// source", the two dump imports and "Import portable knowledge". Returns the package field.
-fn archives(w: &mut World, body: NodeIdx, o: &Rc<O>, sources: SubId) -> NodeIdx {
-    kit::label(w, body, 13.0, kit::INK, PACKAGE_FIELD);
-    // 120 px of the package, scrolling inside its own border (a dump keeps its line breaks, which
-    // the product's one-line editor could not show).
-    let holder = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(120.0)).scroll_y(), kit::field_visual());
-    let package = w.field(holder, LayoutStyle { min: [0.0, 118.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0) }, Visual::NONE, kit::text(13.0, kit::INK), FieldBinding::Local, true);
-    w.semantics(package, Semantics { role: Role::TextInput, name: Some(PACKAGE_FIELD.into()), ..Default::default() });
-    if let Some(fs) = w.fields.get_mut(&package) {
-        fs.field.max_chars = PACKAGE_MAX;
-    }
-    let language = crate::ontology::field(w, body, "Dump language (en, pt, ar, …)", 16);
-    w.set_field_text(language, "en");
-    let acts = crate::ontology::panel_row(w, body);
-    type Make = fn(Arc<str>, Arc<str>) -> KnowledgeChange;
-    let buttons: [(&str, Make); 4] = [
-        ("Add offline source", |package, _| KnowledgeChange::InstallArchive { package }),
-        ("Import Wikidata JSON", |text, language| KnowledgeChange::ImportDump { format: "wikidata_json".into(), text, language }),
-        ("Import Wikipedia XML", |text, language| KnowledgeChange::ImportDump { format: "wikipedia_xml".into(), text, language }),
-        ("Import portable knowledge", |package, _| KnowledgeChange::Import { package }),
-    ];
-    for (label, make) in buttons {
-        let o2 = o.clone();
-        kit::button(w, acts, label, move |w| {
-            let Some(text) = package_text(w, &o2, package) else { return };
-            let tag = kit::field_text(w, language);
-            change(w, &o2, make(text, Arc::from(if tag.is_empty() { "en" } else { tag.as_str() })));
-            list_sources(w, sources);
-        });
-    }
-    package
-}
-
-/// Saved knowledge (O71): the Record named, the item read previewed and saved, saved content
-/// read offline, exported with what it depends on, its source's changes reviewed and accepted;
-/// every answer's rows under the form.
-fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<str>, Arc<str>)>>, answer: SubId, package: NodeIdx) {
-    w.on_cleanup(move |w| crate::threads::unsubscribe(w, answer));
-    kit::label(w, body, 13.0, kit::INK, "Saved knowledge");
-    let record = crate::ontology::field(w, body, "Saved knowledge or reference Record", 256);
-    let optional = crate::ontology::field(w, body, "Related item ids to save with it", 1024);
-    let acts = crate::ontology::panel_row(w, body);
-    let o2 = o.clone();
-    kit::button(w, acts, "Preview saving content", move |w| {
-        let Some((source, item)) = w.peek(reading).flatten() else { return say(w, &o2, "Read a source item first") };
-        let optional = kit::field_text(w, optional).split(',').map(str::trim).filter(|id| !id.is_empty()).map(Arc::<str>::from).collect();
-        question(w, answer, KnowledgeRead::PreviewSave { source, item, optional });
-    });
-    let o2 = o.clone();
-    kit::button(w, acts, "Save reviewed content", move |w| match held(w, answer, "preview", "body") {
-        Some(preview) => change(w, &o2, KnowledgeChange::Save { preview }),
-        None => say(w, &o2, "Review a complete save preview first"),
-    });
-    type Ask = fn(Arc<str>) -> KnowledgeRead;
-    let asks: [(&str, Ask); 3] = [
-        ("Read saved content offline", |record| KnowledgeRead::Saved { record }),
-        ("Export knowledge with dependencies", |record| KnowledgeRead::Export { record }),
-        ("Review latest source changes", |record| KnowledgeRead::Review { record }),
-    ];
-    let more = crate::ontology::panel_row(w, body);
-    for (label, make) in asks {
-        let o2 = o.clone();
-        kit::button(w, more, label, move |w| {
-            let named = kit::field_text(w, record);
-            if named.is_empty() {
-                return say(w, &o2, NO_SAVED);
-            }
-            question(w, answer, make(Arc::from(named.as_str())));
-        });
-    }
-    // The parts of a source's update to accept, each chosen or not.
-    let picked: Signal<Vec<&'static str>> = w.signal(Vec::new());
-    let parts = crate::ontology::panel_row(w, body);
-    w.effect(move |w| {
-        let now = w.get(picked);
-        for (label, name) in UPDATE_FIELDS {
-            let on = now.contains(&name);
-            let text = format!("{label}{}", if on { " · selected" } else { "" });
-            let b = kit::button(w, parts, &text, move |w| {
-                let mut p = w.peek(picked).unwrap_or_default();
-                match p.iter().position(|x| *x == name) {
-                    Some(i) => {
-                        p.remove(i);
-                    }
-                    None => p.push(name),
-                }
-                w.set(picked, p);
-            });
-            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), selected: Some(on), ..Default::default() });
-        }
-    });
-    let accept = crate::ontology::panel_row(w, body);
-    for (label, fork) in [("Accept selected source changes", false), ("Create a separate local copy", true)] {
-        let o2 = o.clone();
-        kit::button(w, accept, label, move |w| {
-            let Some(review) = held(w, answer, "review", "body") else { return say(w, &o2, "Review a source update first") };
-            let fields = w.peek(picked).unwrap_or_default().into_iter().map(Arc::<str>::from).collect();
-            change(w, &o2, KnowledgeChange::ApplyUpdate { review, fields, fork });
-        });
-    }
-    // What the last question answered.
-    let view = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-    w.semantics(view, Semantics { role: Role::Group, name: Some("Saved knowledge result".into()), ..Default::default() });
-    w.effect(move |w| {
-        if let Some(reason) = w.store.subs.get(&answer).and_then(|s| s.closed.clone()) {
-            kit::label(w, view, 12.0, kit::DANGER, &reason);
-        }
-        for r in rows(w, answer) {
-            match &*t(w, r, "kind") {
-                "item" => {
-                    let title = t(w, r, "name");
-                    let source = format!("Source: {} · revision {} · {}", t(w, r, "source"), t(w, r, "revision"), t(w, r, "visibility"));
-                    let content: String = t(w, r, "body").chars().take(16_000).collect();
-                    let license = format!("License: {}", t(w, r, "message"));
-                    kit::label(w, view, 14.0, kit::INK, &title);
-                    kit::label(w, view, 12.0, kit::INK, &source);
-                    kit::label(w, view, 12.0, kit::INK, &content);
-                    kit::label(w, view, 12.0, kit::INK, &license);
-                }
-                "claim" => {
-                    let claim = t(w, r, "head");
-                    kit::label(w, view, 12.0, kit::INK, &claim);
-                }
-                "preview" => {
-                    let ready = if flag(w, r, "permanent") { "ready to save" } else { "read the missing content first" };
-                    let line = format!("Save preview: {} bytes · {} required missing pieces · {ready}", t(w, r, "amount"), t(w, r, "concept_count"));
-                    kit::label(w, view, 13.0, kit::INK, &line);
-                }
-                "package" => {
-                    // The portable package goes where packages are pasted, to be copied from.
-                    let text = t(w, r, "body");
-                    w.untrack(|w| w.set_field_text(package, &text));
-                    kit::label(w, view, 13.0, kit::INK, "The portable package is in the package field");
-                }
-                "review" => {
-                    let update = format!("Source update {}", t(w, r, "head"));
-                    let changes = t(w, r, "message");
-                    kit::label(w, view, 14.0, kit::INK, &update);
-                    kit::label(w, view, 12.0, kit::INK, &changes);
-                }
-                _ => {}
-            }
-        }
-    });
-}
-
 fn t(w: &mut World, r: RecordId, name: &str) -> Arc<str> {
-    w.schema.id(name).map_or_else(|| Arc::from(""), |f| w.cell(r, f).display())
+    w.schema.id(name).map(|f| w.cell(r, f).display()).unwrap_or_default()
 }
 
 fn flag(w: &mut World, r: RecordId, name: &str) -> bool {
     w.schema.id(name).is_some_and(|f| w.cell(r, f) == Value::Bool(true))
 }
 
-/// The Knowledge sources tab.
+/// A row of the old Sand panel's buttons, each sending `f` with its own argument.
+fn buttons<A: Copy + 'static>(w: &mut World, body: NodeIdx, all: &[(&str, A)], f: impl Fn(&mut World, A) + Clone + 'static) {
+    let row = crate::ontology::panel_row(w, body);
+    for (label, a) in all {
+        let (f, a) = (f.clone(), *a);
+        crate::ontology::panel_button(w, row, label, move |w| f(w, a));
+    }
+}
+
+/// The Knowledge sources tab, as the old editor (`ontology/ui.rs` at `51684cbe`, its tab 5): the
+/// form's rows in the old order — the search and its controls; the package (the old one-line
+/// editor), "Add offline source", the dump language and the imports; the related ids; the meaning
+/// mapping (a local Concept, the external identifier, "Map as a predicate" / "Map as a unit"); the
+/// Organ and the Record (the old dropdowns, shared with the other tabs' choosers as the old slots
+/// were); what is done with saved knowledge; the parts of a source's update to accept — then what
+/// the questions answer, as the old list under the editor.
 pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
-    let (local, sources, search, item) = (w.own_sub(), w.own_sub(), w.own_sub(), w.own_sub());
+    let (local, sources, search, item, answer) = (w.own_sub(), w.own_sub(), w.own_sub(), w.own_sub(), w.own_sub());
     w.on_cleanup(move |w| {
-        for s in [local, sources, search, item] {
+        for s in [local, sources, search, item, answer] {
             crate::threads::unsubscribe(w, s);
         }
     });
@@ -376,6 +265,168 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         }
         w.untrack(|w| ask(w, local, (!text.is_empty()).then(|| BoardQuery::HeadSearch { text: text.as_str().into() }), &["head"]));
     });
+    #[derive(Clone, Copy)]
+    enum Find {
+        List,
+        Search,
+        Cancel,
+        Clear,
+    }
+    let o2 = o.clone();
+    buttons(w, body, &[("List sources", Find::List), ("Search selected sources", Find::Search), ("Cancel loading", Find::Cancel), ("Clear my temporary content", Find::Clear)], move |w, f| match f {
+        Find::List => list_sources(w, sources),
+        Find::Search => {
+            let text = kit::field_text(w, field);
+            let picked = w.peek(chosen).unwrap_or_default();
+            if picked.is_empty() || picked.len() > MAX_SOURCES || text.is_empty() || text.len() > MAX_TEXT {
+                return say(w, &o2, "Searching needs 1–8 sources and text of at most 256 bytes");
+            }
+            ask(w, search, Some(BoardQuery::KnowledgeSearch { text: text.as_str().into(), sources: picked }), &["kind", "name", "source", "permanent", "concept_id"]);
+            say(w, &o2, "Loading knowledge…");
+        }
+        Find::Cancel => ask(w, search, None, &[]),
+        Find::Clear => {
+            change(w, &o2, KnowledgeChange::ClearCache);
+            list_sources(w, sources);
+        }
+    });
+    // O66: the package, the old one-line editor (pasted, it keeps its text whole).
+    let package = crate::ontology::field(w, body, PACKAGE_FIELD, PACKAGE_MAX);
+    let o2 = o.clone();
+    crate::ontology::panel_button(w, body, "Add offline source", move |w| {
+        let Some(package) = package_text(w, &o2, package) else { return };
+        change(w, &o2, KnowledgeChange::InstallArchive { package });
+        list_sources(w, sources);
+    });
+    let language = crate::ontology::field(w, body, "Dump language (en, pt, ar, …)", 16);
+    w.set_field_text(language, "en");
+    #[derive(Clone, Copy)]
+    enum Import {
+        Wikidata,
+        Wikipedia,
+        Replace,
+        Portable,
+    }
+    let o2 = o.clone();
+    let organ = o.st.organ;
+    buttons(w, body, &[("Import Wikidata JSON selection", Import::Wikidata), ("Import Wikipedia XML selection", Import::Wikipedia), ("Replace selected offline archive", Import::Replace), ("Import portable knowledge", Import::Portable)], move |w, i| {
+        let c = match i {
+            Import::Replace => {
+                // The offline source among the chosen ones (the old took the first chosen "ks_").
+                let picked = w.peek(chosen).unwrap_or_default();
+                let offline = rows(w, sources).into_iter().find(|r| &*t(w, *r, "kind") == "offline" && picked.contains(&t(w, *r, "name")));
+                let Some(source) = offline.map(|r| t(w, r, "source")) else { return say(w, &o2, "Select the offline source to replace") };
+                let Some(package) = package_text(w, &o2, package) else { return };
+                KnowledgeChange::ReplaceArchive { source, package }
+            }
+            Import::Portable => {
+                let Some(package) = package_text(w, &o2, package) else { return };
+                KnowledgeChange::Import { package, organ: w.peek(organ).flatten() }
+            }
+            Import::Wikidata | Import::Wikipedia => {
+                let Some(text) = package_text(w, &o2, package) else { return };
+                let tag = kit::field_text(w, language);
+                let format = if matches!(i, Import::Wikidata) { "wikidata_json" } else { "wikipedia_xml" };
+                KnowledgeChange::ImportDump { format: format.into(), text, language: Arc::from(if tag.is_empty() { "en" } else { tag.as_str() }) }
+            }
+        };
+        change(w, &o2, c);
+        list_sources(w, sources);
+    });
+    let optional = crate::ontology::field(w, body, "Optional related item and asset IDs to save (comma separated)", 1024);
+    // O72: a source meaning mapped to a local Concept, explicitly.
+    super::chooser(w, body, o, "Local Concept for an explicit source meaning mapping", super::Source::Concepts, o.st.concept);
+    let external = crate::ontology::field(w, body, "External meaning identifier (from the source item)", 256);
+    let o2 = o.clone();
+    let concept = o.st.concept;
+    buttons(w, body, &[("Map as a predicate", "predicate"), ("Map as a unit", "unit")], move |w, kind| {
+        let Some((source, _)) = w.peek(reading).flatten() else { return say(w, &o2, "Read the source item before mapping a meaning") };
+        let Some(concept) = w.peek(concept).flatten() else { return say(w, &o2, "Choose a local Concept") };
+        let external = kit::field_text(w, external);
+        if external.trim().is_empty() {
+            return say(w, &o2, "Enter the external meaning identifier");
+        }
+        change(w, &o2, KnowledgeChange::MapMeaning { source, external: external.trim().into(), kind: kind.into(), concept });
+    });
+    super::chooser(w, body, o, "Organ for kept references and saved knowledge", super::Source::Organs, o.st.organ);
+    super::chooser(w, body, o, "Saved knowledge or reference Record", super::Source::Records, o.st.history);
+    // O71: saved knowledge.
+    #[derive(Clone, Copy)]
+    enum Keep {
+        Reference,
+        Preview,
+        Save,
+        Saved,
+        Export,
+        Review,
+    }
+    let o2 = o.clone();
+    let record = o.st.history;
+    let all = [
+        ("Keep a reference Record", Keep::Reference),
+        ("Preview saving content", Keep::Preview),
+        ("Save reviewed content", Keep::Save),
+        ("Read saved content offline", Keep::Saved),
+        ("Export knowledge with dependencies", Keep::Export),
+        ("Review latest source changes", Keep::Review),
+    ];
+    buttons(w, body, &all, move |w, k| {
+        let organ = w.peek(organ).flatten();
+        match k {
+            Keep::Reference | Keep::Preview => {
+                let Some((source, item)) = w.peek(reading).flatten() else { return say(w, &o2, "Read a source item first") };
+                if matches!(k, Keep::Reference) {
+                    o2.outbox.send(w, Action::KeepReference { source, item, organ });
+                    say(w, &o2, "Saved");
+                } else {
+                    let optional = kit::field_text(w, optional).split(',').map(str::trim).filter(|id| !id.is_empty()).map(Arc::<str>::from).collect();
+                    question(w, answer, KnowledgeRead::PreviewSave { source, item, optional, organ });
+                }
+            }
+            Keep::Save => match held(w, answer, "preview", "body") {
+                Some(preview) => change(w, &o2, KnowledgeChange::Save { preview }),
+                None => say(w, &o2, "Review a complete save preview first"),
+            },
+            Keep::Saved | Keep::Export | Keep::Review => {
+                let Some(record) = w.peek(record).flatten() else { return say(w, &o2, NO_SAVED) };
+                let read = match k {
+                    Keep::Saved => KnowledgeRead::Saved { record },
+                    Keep::Export => KnowledgeRead::Export { record },
+                    _ => KnowledgeRead::Review { record },
+                };
+                question(w, answer, read);
+            }
+        }
+    });
+    // The parts of a source's update to accept, each chosen or not.
+    kit::label(w, body, 13.0, kit::INK, "Choose changes to accept after reviewing the source");
+    let picked: Signal<Vec<&'static str>> = w.signal(Vec::new());
+    let parts = crate::ontology::panel_row(w, body);
+    w.effect(move |w| {
+        let now = w.get(picked);
+        for (label, name) in UPDATE_FIELDS {
+            let on = now.contains(&name);
+            let b = crate::ontology::panel_button(w, parts, label, move |w| {
+                let mut p = w.peek(picked).unwrap_or_default();
+                match p.iter().position(|x| *x == name) {
+                    Some(i) => {
+                        p.remove(i);
+                    }
+                    None => p.push(name),
+                }
+                w.set(picked, p);
+            });
+            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), selected: Some(on), ..Default::default() });
+        }
+    });
+    let o2 = o.clone();
+    buttons(w, body, &[("Accept selected source changes", false), ("Create a separate local copy", true)], move |w, fork| {
+        let Some(review) = held(w, answer, "review", "body") else { return say(w, &o2, "Review a source update first") };
+        let fields = w.peek(picked).unwrap_or_default().into_iter().map(Arc::<str>::from).collect();
+        change(w, &o2, KnowledgeChange::ApplyUpdate { review, fields, fork });
+    });
+
+    // What the questions answer, under the form (the old list).
     kit::label(w, body, 13.0, kit::INK, "Local Records");
     let local_list = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
     w.semantics(local_list, Semantics { role: Role::List, name: Some("Local Records".into()), ..Default::default() });
@@ -385,30 +436,8 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             kit::label(w, local_list, 12.0, kit::INK, &l);
         }
     });
-    let acts = crate::ontology::panel_row(w, body);
-    // What a knowledge question answers (a cached or saved item, a preview, a package, a review).
-    let answer = w.own_sub();
-    kit::button(w, acts, "List sources", move |w| list_sources(w, sources));
-    let o2 = o.clone();
-    kit::button(w, acts, "Search selected sources", move |w| {
-        let text = kit::field_text(w, field);
-        let picked = w.peek(chosen).unwrap_or_default();
-        if picked.is_empty() || picked.len() > MAX_SOURCES || text.is_empty() || text.len() > MAX_TEXT {
-            return say(w, &o2, "Searching needs 1–8 sources and text of at most 256 bytes");
-        }
-        ask(w, search, Some(BoardQuery::KnowledgeSearch { text: text.as_str().into(), sources: picked }), &["kind", "name", "source", "permanent", "concept_id"]);
-        say(w, &o2, "Loading knowledge…");
-    });
-    kit::button(w, acts, "Cancel loading", move |w| ask(w, search, None, &[]));
-    let o2 = o.clone();
-    kit::button(w, acts, "Clear my temporary content", move |w| {
-        change(w, &o2, KnowledgeChange::ClearCache);
-        list_sources(w, sources);
-    });
-    // O66: archives and imports.
-    let package = archives(w, body, o, sources);
-    // O68: the sources, each chosen or not (at most 8).
-    let src_list = w.node(body, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    // O68: the sources, each chosen or not (at most 8); an offline source can be removed.
+    let src_list = crate::ontology::panel_row(w, body);
     w.semantics(src_list, Semantics { role: Role::List, name: Some("Knowledge sources".into()), ..Default::default() });
     let o2 = o.clone();
     w.effect(move |w| {
@@ -419,38 +448,30 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             if matches!(&*row_kind, "storage" | "cached") {
                 continue;
             }
-            // An offline source can be removed, or take the archive in the package field (O68).
-            if &*row_kind == "offline" {
-                let id = t(w, r, "source");
-                let (o4, removed) = (o2.clone(), id.clone());
-                kit::button(w, src_list, "Remove offline source (saved Records stay available)", move |w| {
-                    change(w, &o4, KnowledgeChange::RemoveSource { source: removed.clone() });
-                    list_sources(w, sources);
-                });
-                let o4 = o2.clone();
-                kit::button(w, src_list, "Replace this source's archive", move |w| {
-                    let Some(text) = package_text(w, &o4, package) else { return };
-                    change(w, &o4, KnowledgeChange::ReplaceArchive { source: id.clone(), package: text });
-                    list_sources(w, sources);
-                });
-            }
             let name = t(w, r, "name");
-            let kind = if &*t(w, r, "kind") == "offline" { "offline source" } else { "online source" };
+            let kind = if &*row_kind == "offline" { "offline source" } else { "online source" };
             let on = picked.contains(&name);
             let label = format!("{name} · {kind}{}", if on { " · selected" } else { "" });
-            let o3 = o2.clone();
-            let b = kit::button(w, src_list, &label, move |w| {
+            let (o3, n2) = (o2.clone(), name.clone());
+            let b = crate::ontology::panel_button(w, src_list, &label, move |w| {
                 let mut p = w.peek(chosen).unwrap_or_default();
-                if let Some(i) = p.iter().position(|x| *x == name) {
+                if let Some(i) = p.iter().position(|x| *x == n2) {
                     p.remove(i);
                 } else if p.len() >= MAX_SOURCES {
                     return say(w, &o3, "Searching needs 1–8 sources and text of at most 256 bytes");
                 } else {
-                    p.push(name.clone());
+                    p.push(n2.clone());
                 }
                 w.set(chosen, p);
             });
             w.semantics(b, Semantics { role: Role::Button, name: Some(label.as_str().into()), selected: Some(on), ..Default::default() });
+            if &*row_kind == "offline" {
+                let (o4, removed) = (o2.clone(), t(w, r, "source"));
+                crate::ontology::panel_button(w, src_list, "Remove offline source (saved Records stay available)", move |w| {
+                    change(w, &o4, KnowledgeChange::RemoveSource { source: removed.clone() });
+                    list_sources(w, sources);
+                });
+            }
         }
     });
     // O68: the temporary storage and what it holds; a cached item reads offline.
@@ -467,7 +488,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                 "cached" if shown < 30 => {
                     shown += 1;
                     let (title, source, id, revision) = (t(w, r, "name"), t(w, r, "source"), t(w, r, "concept_id"), t(w, r, "revision"));
-                    kit::button(w, storage, &format!("Read cached: {title} · {revision}"), move |w| question(w, answer, KnowledgeRead::Cached { source: source.clone(), item: id.clone() }));
+                    crate::ontology::panel_button(w, storage, &format!("Read cached: {title} · {revision}"), move |w| question(w, answer, KnowledgeRead::Cached { source: source.clone(), item: id.clone() }));
                 }
                 _ => {}
             }
@@ -504,7 +525,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                 "result" if shown < 30 => {
                     shown += 1;
                     let (title, source, id) = (t(w, r, "name"), t(w, r, "source"), t(w, r, "concept_id"));
-                    kit::button(w, results, &title, move |w| {
+                    crate::ontology::panel_button(w, results, &title, move |w| {
                         w.set(reading, Some((source.clone(), id.clone())));
                         ask(w, item, Some(BoardQuery::Inspect(Inspect::KnowledgeItem { source: source.clone(), item: id.clone() })), &["kind", "name", "source", "revision", "visibility", "body", "message", "head"]);
                     });
@@ -513,37 +534,77 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             }
         }
     });
-    // O70: the item read; "Keep a reference Record" (O71).
+    // O70: the item read; then what the last saved-knowledge question answered.
+    item_view(w, body, item, "Knowledge item", Some(reading));
+    answers(w, body, answer, package);
+}
+
+/// The rows of a knowledge item read on `sub` (an `item` row and its `claim` rows), shown while
+/// `reading` names one (when given).
+fn item_view(w: &mut World, body: NodeIdx, sub: SubId, name: &str, reading: Option<Signal<Option<(Arc<str>, Arc<str>)>>>) {
     let view = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-    w.semantics(view, Semantics { role: Role::Group, name: Some("Knowledge item".into()), ..Default::default() });
-    let o2 = o.clone();
+    w.semantics(view, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
     w.effect(move |w| {
-        let Some((source, id)) = w.get(reading) else { return };
-        for r in rows(w, item) {
+        if reading.is_some_and(|r| w.get(r).is_none()) {
+            return;
+        }
+        for r in rows(w, sub) {
+            item_rows(w, view, r);
+        }
+    });
+}
+
+/// One row of a knowledge answer about an item: its title, source, content and license, or a claim.
+fn item_rows(w: &mut World, view: NodeIdx, r: RecordId) {
+    match &*t(w, r, "kind") {
+        "item" => {
+            let title = t(w, r, "name");
+            let source = format!("Source: {} · revision {} · {}", t(w, r, "source"), t(w, r, "revision"), t(w, r, "visibility"));
+            let content: String = t(w, r, "body").chars().take(16_000).collect();
+            let license = format!("License: {}", t(w, r, "message"));
+            kit::label(w, view, 14.0, kit::INK, &title);
+            kit::label(w, view, 12.0, kit::INK, &source);
+            kit::label(w, view, 12.0, kit::INK, &content);
+            kit::label(w, view, 12.0, kit::INK, &license);
+        }
+        "claim" => {
+            let claim = t(w, r, "head");
+            kit::label(w, view, 12.0, kit::INK, &claim);
+        }
+        _ => {}
+    }
+}
+
+/// What the last saved-knowledge question answered on `answer`: an item, a save preview, a
+/// portable package (put in the package field, to be copied from) or a source's update.
+fn answers(w: &mut World, body: NodeIdx, answer: SubId, package: NodeIdx) {
+    let view = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    w.semantics(view, Semantics { role: Role::Group, name: Some("Saved knowledge result".into()), ..Default::default() });
+    w.effect(move |w| {
+        if let Some(reason) = w.store.subs.get(&answer).and_then(|s| s.closed.clone()) {
+            kit::label(w, view, 12.0, kit::DANGER, &reason);
+        }
+        for r in rows(w, answer) {
             match &*t(w, r, "kind") {
-                "item" => {
-                    let title = t(w, r, "name");
-                    let source = format!("Source: {} · revision {} · {}", t(w, r, "source"), t(w, r, "revision"), t(w, r, "visibility"));
-                    let content: String = t(w, r, "body").chars().take(16_000).collect();
-                    let license = format!("License: {}", t(w, r, "message"));
-                    kit::label(w, view, 14.0, kit::INK, &title);
-                    kit::label(w, view, 12.0, kit::INK, &source);
-                    kit::label(w, view, 12.0, kit::INK, &content);
-                    kit::label(w, view, 12.0, kit::INK, &license);
+                "item" | "claim" => item_rows(w, view, r),
+                "preview" => {
+                    let ready = if flag(w, r, "permanent") { "ready to save" } else { "read the missing content first" };
+                    let line = format!("Save preview: {} bytes · {} required missing pieces · {ready}", t(w, r, "amount"), t(w, r, "concept_count"));
+                    kit::label(w, view, 13.0, kit::INK, &line);
                 }
-                "claim" => {
-                    let claim = t(w, r, "head");
-                    kit::label(w, view, 12.0, kit::INK, &claim);
+                "package" => {
+                    let text = t(w, r, "body");
+                    w.untrack(|w| w.set_field_text(package, &text));
+                    kit::label(w, view, 13.0, kit::INK, "The portable package is in the package field");
+                }
+                "review" => {
+                    let update = format!("Source update {}", t(w, r, "head"));
+                    let changes = t(w, r, "message");
+                    kit::label(w, view, 14.0, kit::INK, &update);
+                    kit::label(w, view, 12.0, kit::INK, &changes);
                 }
                 _ => {}
             }
         }
-        let o3 = o2.clone();
-        kit::button(w, view, "Keep a reference Record", move |w| {
-            o3.outbox.send(w, Action::KeepReference { source: source.clone(), item: id.clone() });
-            say(w, &o3, "Saved");
-        });
     });
-    // O71: saved knowledge.
-    saved(w, body, o, reading, answer, package);
 }

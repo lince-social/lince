@@ -55,6 +55,36 @@ fn choose(d: &mut StageDouble, caption: &str, entry: &str) {
     panic!("no choice {entry:?} in {caption:?}");
 }
 
+/// Waits until a control or line exists in the tab (lists sit under its form, as the old: it may
+/// lie below the scrolled view).
+fn shown(d: &mut StageDouble, role: Role, name: &str) {
+    for _ in 0..3 {
+        if d.find(role, name).is_some() {
+            return;
+        }
+        d.pump();
+    }
+    panic!("no {name:?}");
+}
+
+/// [`choose`] for a chooser further down the tab: scrolled to before it opens.
+fn choose_far(d: &mut StageDouble, caption: &str, entry: &str) {
+    use lince_content::text::keys::keysym;
+    press(d, Role::ComboBox, caption);
+    d.pump();
+    for _ in 0..64 {
+        d.press(keysym::DOWN);
+        d.pump();
+        let focused = d.c.w.focus.map(|f| f.1).and_then(|n| d.c.w.rows.semantics.get(&n).and_then(|s| s.name.clone()));
+        if focused.as_deref() == Some(entry) {
+            d.press(keysym::RETURN);
+            d.pump();
+            return;
+        }
+    }
+    panic!("no choice {entry:?} in {caption:?}");
+}
+
 fn tab(d: &mut StageDouble, name: &str) {
     d.click(Role::Button, name).unwrap();
 }
@@ -282,29 +312,69 @@ fn knowledge_sources_search_local_records_and_sources_and_keep_a_reference() {
     let local = sub_of(&d, "records with head: Adams").expect("a local search");
     snapshot(&mut d, local, 1, vec![row(70, &[("head", t("Douglas Adams"))])]);
     d.pump();
-    d.wait(Wait::Visible(Role::Label, "Douglas Adams · 70".into()), 3).unwrap();
+    shown(&mut d, Role::Label, "Douglas Adams · 70");
     // O68: the sources; the example collection is chosen at start.
     press(&mut d, Role::Button, "List sources");
     let srcs = sub_of(&d, "knowledge sources").expect("the sources");
     snapshot(&mut d, srcs, 1, vec![row(80, &[("name", t("Example knowledge collection")), ("kind", t("online"))]), row(81, &[("name", t("Wikidata (en)")), ("kind", t("online"))])]);
     d.pump();
-    d.wait(Wait::Visible(Role::Button, "Example knowledge collection · online source · selected".into()), 3).unwrap();
+    shown(&mut d, Role::Button, "Example knowledge collection · online source · selected");
     press(&mut d, Role::Button, "Wikidata (en) · online source");
-    d.wait(Wait::Visible(Role::Button, "Wikidata (en) · online source · selected".into()), 3).unwrap();
+    shown(&mut d, Role::Button, "Wikidata (en) · online source · selected");
     // O69: a search of the chosen sources; each source says whether it is complete.
     press(&mut d, Role::Button, "Search selected sources");
     let q = r#"knowledge search {"text":"Adams","sources":["Example knowledge collection","Wikidata (en)"]}"#;
     let search = sub_of(&d, q).expect("a source search");
     snapshot(&mut d, search, 1, vec![row(90, &[("kind", t("source")), ("name", t("Wikidata (en)")), ("permanent", Value::Bool(false))]), row(91, &[("kind", t("result")), ("name", t("Douglas Adams")), ("source", t("Wikidata (en)")), ("concept_id", t("Q42"))])]);
     d.pump();
-    d.wait(Wait::Visible(Role::Label, "Wikidata (en) · more results available".into()), 3).unwrap();
+    shown(&mut d, Role::Label, "Wikidata (en) · more results available");
     // O70, O71: a result reads its item; keeping it is an action.
     press(&mut d, Role::Button, "Douglas Adams");
     let item = sub_of(&d, r#"inspect {"knowledge_item":{"source":"Wikidata (en)","item":"Q42"}}"#).expect("the item's query");
     snapshot(&mut d, item, 1, vec![row(92, &[("kind", t("item")), ("name", t("Douglas Adams (Q42)")), ("source", t("Wikidata (en)")), ("revision", Value::Int(7)), ("visibility", t("cached")), ("body", t("English writer")), ("message", t("CC0"))])]);
     d.pump();
-    d.wait(Wait::Visible(Role::Label, "Douglas Adams (Q42)".into()), 3).unwrap();
-    d.wait(Wait::Visible(Role::Label, "License: CC0".into()), 3).unwrap();
+    shown(&mut d, Role::Label, "Douglas Adams (Q42)");
+    shown(&mut d, Role::Label, "License: CC0");
     press(&mut d, Role::Button, "Keep a reference Record");
-    assert_eq!(last(&b), Action::KeepReference { source: "Wikidata (en)".into(), item: "Q42".into() });
+    // Kept in the Organ chosen for kept references (this Cell's at first, as the old).
+    assert_eq!(last(&b), Action::KeepReference { source: "Wikidata (en)".into(), item: "Q42".into(), organ: Some(60) });
+}
+
+#[test]
+fn the_knowledge_tab_is_the_old_form_with_its_choosers() {
+    // The old editor's rows in its order: the package a one-line editor; the meaning mapping,
+    // the Organ and the saved Record as the old dropdowns.
+    let (mut d, b) = common::setup();
+    place(&mut d, &b);
+    tab(&mut d, "Knowledge sources");
+    d.pump();
+    let top = |d: &StageDouble, role: Role, name: &str| d.find(role, name).and_then(|n| d.node_rect(n)).map(|r| r[1]).unwrap_or_else(|| panic!("no {name:?}"));
+    let order = [
+        (Role::TextInput, "Search local Records and selected knowledge sources"),
+        (Role::Button, "Clear my temporary content"),
+        (Role::TextInput, "Archive, dump selection, or portable knowledge package"),
+        (Role::Button, "Add offline source"),
+        (Role::TextInput, "Dump language (en, pt, ar, …)"),
+        (Role::Button, "Import portable knowledge"),
+        (Role::TextInput, "Optional related item and asset IDs to save (comma separated)"),
+        (Role::ComboBox, "Local Concept for an explicit source meaning mapping"),
+        (Role::TextInput, "External meaning identifier (from the source item)"),
+        (Role::Button, "Map as a unit"),
+        (Role::ComboBox, "Organ for kept references and saved knowledge"),
+        (Role::ComboBox, "Saved knowledge or reference Record"),
+        (Role::Button, "Review latest source changes"),
+        (Role::Button, "Create a separate local copy"),
+    ];
+    let tops: Vec<f32> = order.iter().map(|(role, name)| top(&d, *role, name)).collect();
+    assert!(tops.windows(2).all(|p| p[0] < p[1]), "the old order: {tops:?}");
+    // The package is one line, as the old editor.
+    let package = d.find(Role::TextInput, "Archive, dump selection, or portable knowledge package").unwrap();
+    assert!(d.node_rect(package).unwrap()[3] < 40.0, "one line");
+    // The saved Record chosen from the catalog: its question names it by id; the Organ too.
+    choose_far(&mut d, "Saved knowledge or reference Record", "Buy milk");
+    press(&mut d, Role::Button, "Export knowledge with dependencies");
+    assert!(sub_of(&d, r#"inspect {"knowledge":"{\"export\":{\"record\":70}}"}"#).is_some(), "the export names the chosen Record");
+    choose_far(&mut d, "Local Concept for an explicit source meaning mapping", "city");
+    press(&mut d, Role::Button, "Map as a predicate");
+    d.wait(Wait::Value(Role::Label, "status".into(), "Read the source item before mapping a meaning".into()), 3).unwrap();
 }

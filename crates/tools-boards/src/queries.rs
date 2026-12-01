@@ -290,7 +290,7 @@ mod tests {
             BoardQuery::Inspect(Inspect::Feature { feature: "assignment".into() }),
             BoardQuery::Inspect(Inspect::FeaturePreview { feature: "thread".into(), concept: 5, enabled: true, write: false }),
             BoardQuery::Inspect(Inspect::KnowledgeItem { source: "wikidata-en".into(), item: "Q42".into() }),
-            BoardQuery::Inspect(Inspect::Knowledge { read: r#"{"export":{"record":"r_1"}}"#.into() }),
+            BoardQuery::Inspect(Inspect::Knowledge { read: r#"{"export":{"record":7}}"#.into() }),
             BoardQuery::HeadSearch { text: "kit".into() },
             BoardQuery::KnowledgeSources,
             BoardQuery::KnowledgeSearch { text: "Douglas Adams".into(), sources: vec!["example".into(), "wikidata-en".into()] },

@@ -76,8 +76,9 @@ pub enum Action {
     /// A distinct meaning in `lingua` from a term, its language and a definition
     /// (`Command::CreateConcept`, O56).
     CreateMeaning { lingua: RecordId, name: Arc<str>, language: Arc<str>, definition: Arc<str> },
-    /// Keeps a knowledge item as a reference Record (O71).
-    KeepReference { source: Arc<str>, item: Arc<str> },
+    /// Keeps a knowledge item as a reference Record (O71) in `organ` (the Organ chosen for kept
+    /// references and saved knowledge), else this Cell's Organ.
+    KeepReference { source: Arc<str>, item: Arc<str>, organ: Option<RecordId> },
     /// A change of the knowledge sources or of saved knowledge (O66, O71), as
     /// `ontology::KnowledgeChange::json` writes it.
     Knowledge { change: Arc<str> },
@@ -146,7 +147,7 @@ impl Action {
             Action::ResetWording { concept } => json!({ "reset_wording": { "concept": concept } }),
             Action::BindFeature { feature, concept, enabled, write } => json!({ "bind_feature": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } }),
             Action::CreateMeaning { lingua, name, language, definition } => json!({ "create_meaning": { "lingua": lingua, "name": &**name, "language": &**language, "definition": &**definition } }),
-            Action::KeepReference { source, item } => json!({ "keep_reference": { "source": &**source, "item": &**item } }),
+            Action::KeepReference { source, item, organ } => json!({ "keep_reference": { "source": &**source, "item": &**item, "organ": organ } }),
             Action::Knowledge { change } => json!({ "knowledge": { "change": &**change } }),
             Action::InviteGroup { thread, name, organs } => json!({ "invite_group": { "thread": thread, "name": &**name, "organs": organs } }),
         };
@@ -208,7 +209,7 @@ impl Action {
             "reset_wording" => Action::ResetWording { concept: id("concept")? },
             "bind_feature" => Action::BindFeature { feature: text("feature")?, concept: id("concept")?, enabled: flag("enabled"), write: flag("write") },
             "create_meaning" => Action::CreateMeaning { lingua: id("lingua")?, name: text("name")?, language: text("language")?, definition: text("definition")? },
-            "keep_reference" => Action::KeepReference { source: text("source")?, item: text("item")? },
+            "keep_reference" => Action::KeepReference { source: text("source")?, item: text("item")?, organ: a.get("organ").and_then(Value::as_u64) },
             "knowledge" => Action::Knowledge { change: text("change")? },
             "invite_group" => Action::InviteGroup { thread: id("thread")?, name: text("name")?, organs: a.get("organs")?.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<_>>>()? },
             _ => return None,
@@ -297,7 +298,8 @@ mod tests {
             Action::ResetWording { concept: 5 },
             Action::BindFeature { feature: "thread".into(), concept: 5, enabled: true, write: true },
             Action::CreateMeaning { lingua: 3, name: "bank".into(), language: "en".into(), definition: "A river's edge.".into() },
-            Action::KeepReference { source: "wikidata-en".into(), item: "Q42".into() },
+            Action::KeepReference { source: "wikidata-en".into(), item: "Q42".into(), organ: Some(60) },
+            Action::KeepReference { source: "wikidata-en".into(), item: "Q42".into(), organ: None },
             Action::Knowledge { change: r#"{"clear_cache":{}}"#.into() },
             Action::InviteGroup { thread: 201, name: "Group conversation".into(), organs: vec![5, 6] },
         ];

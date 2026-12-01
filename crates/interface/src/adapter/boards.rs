@@ -99,6 +99,8 @@ fn named(query: &BoardQuery) -> Option<RecordId> {
         BoardQuery::Inspect(Inspect::Publication { publication }) => Some(*publication),
         BoardQuery::Inspect(Inspect::Export { lingua }) => Some(*lingua),
         BoardQuery::Inspect(Inspect::Meaning { concept } | Inspect::FeaturePreview { concept, .. }) => Some(*concept),
+        // The saved knowledge Record a question names, or the Organ a save preview is made for.
+        BoardQuery::Inspect(Inspect::Knowledge { read }) => lince_tools_boards::ontology::KnowledgeRead::parse(read).and_then(|r| r.record()),
         _ => None,
     }
 }
@@ -511,9 +513,10 @@ impl super::Adapter {
                 let vocabulary = self.board_uid(lingua).map_err(|_| Arc::<str>::from("unknown Lingua"))?;
                 self.vocabulary(V::CreateConcept { vocabulary, name: name.to_string(), language: language.to_string(), definition: definition.to_string(), derived_from: None }).await
             }
-            A::KeepReference { source, item } => {
-                // A reference Record in this Cell's Organ; the receipt names it (O71).
-                let organ = self.local_organ().await?;
+            A::KeepReference { source, item, organ } => {
+                // A reference Record in the Organ chosen, else this Cell's; the receipt names it
+                // (O71).
+                let organ = self.organ_or_local(organ).await?;
                 let request = nucleus::knowledge::Command::Reference { source: source.to_string(), item: item.to_string(), organ };
                 match self.runtime.engine.act(E::Knowledge { request }, None).await {
                     Ok(outcome) => {
@@ -525,7 +528,8 @@ impl super::Adapter {
             }
             A::Knowledge { change } => {
                 // A change of the knowledge sources or of saved knowledge (O66, O71; the boards'
-                // `KnowledgeChange`); portable knowledge is imported into this Cell's Organ.
+                // `KnowledgeChange`); portable knowledge is imported into the Organ chosen, else
+                // this Cell's.
                 use lince_tools_boards::ontology::KnowledgeChange as C;
                 use nucleus::knowledge::Command as K;
                 let request = match C::parse(&change).ok_or_else(|| Arc::<str>::from("This knowledge change could not be read"))? {
@@ -533,7 +537,13 @@ impl super::Adapter {
                     C::ReplaceArchive { source, package } => K::ReplaceArchive { source: source.to_string(), package: package.to_string() },
                     C::RemoveSource { source } => K::RemoveSource { source: source.to_string() },
                     C::ImportDump { format, text, language } => K::ImportDump { format: format.to_string(), text: text.to_string(), language: language.to_string() },
-                    C::Import { package } => K::Import { package: package.to_string(), organ: self.local_organ().await? },
+                    C::Import { package, organ } => K::Import { package: package.to_string(), organ: self.organ_or_local(organ).await? },
+                    C::MapMeaning { source, external, kind, concept } => K::MapMeaning {
+                        source: source.to_string(),
+                        external: external.to_string(),
+                        kind: serde_json::from_value(J::String(kind.to_string())).map_err(|_| Arc::<str>::from("Map as a predicate or a unit"))?,
+                        concept: self.board_uid(concept).map_err(|_| Arc::<str>::from("Choose a local Concept"))?,
+                    },
                     C::ClearCache => K::ClearCache { source: None },
                     C::Save { preview } => K::Save { preview: preview.to_string() },
                     C::ApplyUpdate { review, fields, fork } => K::ApplyUpdate { review: review.to_string(), fields: fields.iter().filter_map(|f| serde_json::from_value(J::String(f.to_string())).ok()).collect(), fork },

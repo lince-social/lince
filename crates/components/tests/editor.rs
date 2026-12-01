@@ -81,6 +81,29 @@ fn typing_in_a_large_file_reads_one_line_and_its_colours_follow() {
 }
 
 #[test]
+fn a_switch_to_a_light_theme_colours_the_code_again_in_the_light_set() {
+    use lince_controls::theme::{table, ColorScheme, ThemeSettings, TokenOverrides};
+    let mut d = double();
+    let doc = Doc::new("fn main() {\n    let x = 1; // one\n}\n", Syntax::Rust, 4);
+    open(&mut d, &doc, 1, 0.0);
+    let glyphs = |d: &mut StageDouble| d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32).map(|(p, _)| p.colour).collect::<Vec<_>>();
+    let dark = glyphs(&mut d);
+    for t in [Token::Keyword, Token::Number, Token::Comment] {
+        assert!(dark.contains(&t.colour(false)), "{t:?} in the dark set");
+    }
+    // Lince Light: its Ink is dark, so the background counts as light (the old IDE's rule).
+    d.w().set_theme(table(&ThemeSettings { scheme: ColorScheme::Light, ..Default::default() }, None, &TokenOverrides::default()));
+    for _ in 0..4 {
+        d.pump();
+    }
+    let light = glyphs(&mut d);
+    for t in [Token::Keyword, Token::Number, Token::Comment] {
+        assert!(light.contains(&t.colour(true)), "{t:?} in the light set");
+        assert!(!light.contains(&t.colour(false)), "no {t:?} left in the dark set");
+    }
+}
+
+#[test]
 fn return_keeps_the_indentation_and_undo_takes_back_what_was_typed() {
     let mut d = double();
     let doc = Doc::new("fn main() {\n    let x = 1;\n}\n", Syntax::Rust, 4);

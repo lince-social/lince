@@ -117,6 +117,40 @@ pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenO
     t
 }
 
+/// The code editor's syntax colours: one colour per kind of word. The old IDE had no tokens for
+/// them (`ide/highlight.rs` at `51684cbe`: data colours, the same in every theme); it took
+/// [`SYNTAX_DARK`] or [`SYNTAX_LIGHT`] by the text's colour ([`syntax`]). Kept with the theme's
+/// data so a theme can carry its own sets later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SyntaxColours {
+    pub keyword: u32,
+    pub string: u32,
+    pub number: u32,
+    pub comment: u32,
+}
+
+/// The old IDE's set for a dark background (sRGB 0.55/0.72/1.0, 0.62/0.82/0.55, 0.93/0.70/0.49,
+/// 0.57/0.64/0.57).
+pub const SYNTAX_DARK: SyntaxColours = SyntaxColours { keyword: rgba(140, 184, 255, 255), string: rgba(158, 209, 140, 255), number: rgba(237, 179, 125, 255), comment: rgba(145, 163, 145, 255) };
+/// The old IDE's set for a light background (0.18/0.25/0.67, 0.20/0.42/0.20, 0.57/0.25/0.10,
+/// 0.40/0.45/0.40).
+pub const SYNTAX_LIGHT: SyntaxColours = SyntaxColours { keyword: rgba(46, 64, 171, 255), string: rgba(51, 107, 51, 255), number: rgba(145, 64, 26, 255), comment: rgba(102, 115, 102, 255) };
+
+/// Whether text in `ink` (a literal colour, sRGB in its low three bytes, as [`literal`] gives the
+/// Ink) sits on a light background, as the old IDE decided: its linear r + g + b is below 1.
+pub fn light_background(ink: u32) -> bool {
+    let linear = |c: u32| {
+        let s = f32::from((c & 0xff) as u8) / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    linear(ink) + linear(ink >> 8) + linear(ink >> 16) < 1.0
+}
+
+/// The syntax colours for text in `ink` (a literal colour): the light set on a light background.
+pub fn syntax(ink: u32) -> &'static SyntaxColours {
+    if light_background(ink) { &SYNTAX_LIGHT } else { &SYNTAX_DARK }
+}
+
 /// An item's part in the inheritance: its type and its own values.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemStyle {
@@ -354,5 +388,14 @@ mod tests {
         assert_eq!(table(&s, Some(SandStyleKind::Square), &own).colours[Token::Accent as usize], rgba(7, 8, 9, 255));
         // A plain text Sand has no background of its own.
         assert_eq!(table(&ThemeSettings::default(), Some(SandStyleKind::Text), &TokenOverrides::default()).colours[Token::SandBackground as usize], 0);
+    }
+
+    #[test]
+    fn the_syntax_set_follows_the_inks_brightness() {
+        let ink = |scheme| table(&ThemeSettings { scheme, ..Default::default() }, None, &TokenOverrides::default()).colours[Token::Ink as usize];
+        assert_eq!(syntax(ink(ColorScheme::Dark)), &SYNTAX_DARK);
+        assert_eq!(syntax(ink(ColorScheme::Light)), &SYNTAX_LIGHT);
+        // Linear r + g + b below 1 is light: mid grey (sRGB 128, linear 0.216 each) is, 190 is not.
+        assert!(light_background(rgba(128, 128, 128, 255)) && !light_background(rgba(190, 190, 190, 255)));
     }
 }

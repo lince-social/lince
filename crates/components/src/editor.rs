@@ -11,7 +11,7 @@
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
 use lince_content::reactive::{Host, RtExt};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics, NIL};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::text::{mono_byte, mono_col, Spans};
 use lince_content::vocab::ItemId;
@@ -60,30 +60,24 @@ pub enum Token {
 }
 
 impl Token {
-    /// The old IDE's colours (`ide/highlight.rs` at `51684cbe`; data colours, not theme tokens):
-    /// one set for a light background, one for a dark one.
+    /// The old IDE's colours, from the theme's syntax table (`lince_controls::theme`): the light
+    /// background's set or the dark one's.
     pub fn colour(self, light: bool) -> u32 {
-        match (self, light) {
-            (Token::Keyword, false) => rgba(140, 184, 255, 255),
-            (Token::Str, false) => rgba(158, 209, 140, 255),
-            (Token::Number, false) => rgba(237, 179, 125, 255),
-            (Token::Comment, false) => rgba(145, 163, 145, 255),
-            (Token::Keyword, true) => rgba(46, 64, 171, 255),
-            (Token::Str, true) => rgba(51, 107, 51, 255),
-            (Token::Number, true) => rgba(145, 64, 26, 255),
-            (Token::Comment, true) => rgba(102, 115, 102, 255),
+        use lince_controls::theme::{SYNTAX_DARK, SYNTAX_LIGHT};
+        let set = if light { &SYNTAX_LIGHT } else { &SYNTAX_DARK };
+        match self {
+            Token::Keyword => set.keyword,
+            Token::Str => set.string,
+            Token::Number => set.number,
+            Token::Comment => set.comment,
         }
     }
 }
 
-/// Whether the background counts as light, as the old IDE decided: the text colour (resolved Ink,
-/// sRGB in the low three bytes) is dark, its linear r + g + b below 1.
+/// Whether the background counts as light, as the old IDE decided: the text colour (resolved Ink)
+/// has linear r + g + b below 1 (`lince_controls::theme::light_background`).
 pub fn light_background(ink: u32) -> bool {
-    let linear = |c: u32| {
-        let s = f32::from((c & 0xff) as u8) / 255.0;
-        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
-    };
-    linear(ink) + linear(ink >> 8) + linear(ink >> 16) < 1.0
+    lince_controls::theme::light_background(ink)
 }
 
 /// The lexer's state at the start of a line.

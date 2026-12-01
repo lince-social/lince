@@ -471,6 +471,14 @@ fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     let mut heard = until(&mut content, "the card selected", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]));
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(pressed), "{heard:?}");
+    // A click on the background clears; a right press on the card selects it again, as the old
+    // edit mode's secondary press did.
+    click(&mut stage, button::LEFT, [100.0, 100.0]);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    click(&mut stage, button::RIGHT, [400.0, 240.0]);
+    let mut heard = until(&mut content, "the card selected by the right button", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]));
+    heard.extend(barrier(&mut stage, &mut content));
+    assert!(!heard.iter().any(pressed), "{heard:?}");
     stage.stop().expect("clean stop");
 }
 

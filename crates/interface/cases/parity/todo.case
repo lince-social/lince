@@ -54,3 +54,10 @@ click button "Use Protein"
 wait for label "status" value "no saved protein groceries"
 settle
 snapshot "09-saved-protein-unknown"
+# 10: edit mode's press (`old/square/04`, the old edit-mode press routing): in edit mode a press
+# on the Todo's "Add task" button selects the Todo (its action bar and outline) and adds nothing.
+edit on
+wait for group "Edit panel"
+click button "Add task"
+settle
+snapshot "10-edit-mode-press-on-a-control"

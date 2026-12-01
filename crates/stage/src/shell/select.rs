@@ -598,13 +598,14 @@ impl<H: Host> Stage<H> {
     }
 
     /// What a press of `btn` that starts gesture `g` does to the selection, before the gesture
-    /// starts: in edit mode a move or a resize selects its element (unless selected already); in
-    /// normal mode a left press on the canvas clears it (one on an element pinned to the screen,
-    /// `on_screen`, does not).
+    /// starts: in edit mode a move or a resize by the left or the right button selects its element
+    /// (unless selected already), as the old interface's edit mode did; in normal mode a left
+    /// press on the canvas clears it (one on an element pinned to the screen, `on_screen`, does
+    /// not).
     pub(crate) fn press_selection(&mut self, g: Gesture, row: Option<Row>, on_screen: bool, btn: u32) {
         match self.seat.mode {
             Mode::Edit => {
-                if btn == button::LEFT
+                if (btn == button::LEFT || btn == button::RIGHT)
                     && matches!(g, Gesture::Move | Gesture::Resize(_))
                     && let Some(row) = row
                     && !self.seat.selection.contains(row)

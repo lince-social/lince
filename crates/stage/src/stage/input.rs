@@ -924,10 +924,11 @@ impl<H: Host> Stage<H> {
     }
 
     /// Whether item `item`'s hit map has an edit-mode body (`hit_flags::EDIT_BODY`): an element
-    /// that keeps its controls' presses in edit mode (DS-38). Read once per press.
+    /// that keeps its controls' presses in edit mode (DS-38). Read once per press, from the map's
+    /// flags together (no scan of its regions).
     fn has_edit_body(&self, o: usize, item: ItemId) -> bool {
         let flipped = self.outputs[o].flipped_turn;
-        self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).is_some_and(|m| m.regions().iter().any(|r| r.flags & hit_flags::EDIT_BODY != 0))
+        self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).is_some_and(|m| m.flags() & hit_flags::EDIT_BODY != 0)
     }
 
     /// The topmost region of `map` under the item-space point `p` (later regions lie above
@@ -2473,8 +2474,9 @@ impl<H: Host> Stage<H> {
                 // edit mode (DS-29) — on an element of the screen layer or one with an edit-mode
                 // body of its own (the default elements, DS-38). A Sand or Castle on the canvas is
                 // selected and moved by a press anywhere on it in edit mode, as in the old
-                // interface: its list, canvas or field does not take it.
-                let control = matches!(hit, Hit::Item { item, region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0 && (self.shell.views[view as usize].is_overlay() || self.has_edit_body(o, item)));
+                // interface: its list, canvas or field does not take it (in a workspace hole too:
+                // its items are canvas items).
+                let control = matches!(hit, Hit::Item { item, region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0 && (self.shell.views[view as usize].kind == crate::shell::view::ViewKind::Overlay || self.has_edit_body(o, item)));
                 Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: self.shell.tiling.strip_rows.contains(&row), window: matches!(hit, Hit::Window { .. }), control }
             }
         };

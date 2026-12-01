@@ -264,6 +264,8 @@ pub struct HitMap {
     loose: Box<[u16]>,
     /// How the value regions' values follow the pointer.
     values: Box<[ValueTrack]>,
+    /// Every region's flags together: what the map has at all, answered without a scan.
+    flags: u32,
 }
 
 impl HitMap {
@@ -273,7 +275,13 @@ impl HitMap {
         let loose: Box<[u16]> = regions.iter().enumerate().filter(|(_, r)| r.node != 0).map(|(i, _)| i as u16).collect();
         let fixed = regions.len() - loose.len();
         let grid = (fixed > GRID_FROM).then(|| build_grid(&regions));
-        HitMap { regions, grid, loose, values: Box::new([]) }
+        let flags = regions.iter().fold(0, |a, r| a | r.flags);
+        HitMap { regions, grid, loose, values: Box::new([]), flags }
+    }
+
+    /// Every region's flags together (whether any region is, say, [`hit_flags::EDIT_BODY`]).
+    pub fn flags(&self) -> u32 {
+        self.flags
     }
 
     /// A map with value controls: `values` names their regions by target.
@@ -450,6 +458,17 @@ mod tests {
     }
 
     #[test]
+    fn the_maps_flags_are_every_regions_together() {
+        let mut body = region(0.0, 0.0, 320.0, 96.0, 0);
+        body.flags = hit_flags::EDIT_BODY;
+        let mut button = region(16.0, 12.0, 288.0, 24.0, 1);
+        button.flags = hit_flags::CLICK;
+        assert_eq!(HitMap::new(vec![body, button]).flags(), hit_flags::EDIT_BODY | hit_flags::CLICK);
+        assert_eq!(HitMap::new(vec![button]).flags() & hit_flags::EDIT_BODY, 0);
+        assert_eq!(HitMap::empty().flags(), 0);
+    }
+
+    #[test]
     fn pass_regions_are_transparent_and_shapes_are_respected() {
         let mut top = region(0.0, 0.0, 100.0, 100.0, 9);
         top.flags |= hit_flags::PASS;
@@ -490,7 +509,7 @@ mod tests {
         regions.insert(150, loose);
         let with_grid = HitMap::new(regions.clone());
         assert!(with_grid.grid.is_some());
-        let plain = HitMap { regions: with_grid.regions.clone(), grid: None, loose: with_grid.loose.clone(), values: Box::new([]) };
+        let plain = HitMap { regions: with_grid.regions.clone(), grid: None, loose: with_grid.loose.clone(), values: Box::new([]), flags: with_grid.flags };
         let mut state = 7u32;
         for _ in 0..5000 {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

@@ -715,3 +715,18 @@ fn em_the_collapsed_tab_rows_hidden_glyphs_draw_nothing() {
     hover(&mut rig, false);
     assert_eq!(glyphs_show(&rig), [false, false], "and again");
 }
+
+/// The toolbar's Focus control says "Unfocus" while anything holds the keyboard and "Focus"
+/// otherwise, as the old focus control did, following what the Stage says.
+#[test]
+fn cc_the_focus_control_says_unfocus_while_the_keyboard_is_held() {
+    let (mut rig, _ws, _) = start([1280.0, 800.0], 1.0);
+    let focus = rig.find(Role::Button, toolbar::FOCUS);
+    assert_eq!(rig.text_of(focus), "Focus");
+    rig.d.send(lince_wire::UiEvent::KeyboardHeld { on: true });
+    rig.pump();
+    assert_eq!(rig.text_of(focus), "Unfocus");
+    rig.d.send(lince_wire::UiEvent::KeyboardHeld { on: false });
+    rig.pump();
+    assert_eq!(rig.text_of(focus), "Focus");
+}

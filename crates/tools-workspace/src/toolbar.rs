@@ -226,7 +226,8 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, min: f32, m: &Rc<Mod
             // nothing, given to the selected (else the last used, else the nearest) element or
             // window with the camera following (stage DS-113). The Stage holds which it is.
             let b = control(w, parent, min, 10.0);
-            w.label(b, LayoutStyle::default(), look::text(CAPTION, INK), look::tr(look::Tr::Focus));
+            // "Unfocus" while anything holds the keyboard, else "Focus", as the old control said.
+            w.bound_label(b, LayoutStyle::default(), look::text(CAPTION, INK), |w| Arc::from(look::tr(if w.keyboard_held() { look::Tr::UnfocusTarget } else { look::Tr::FocusTarget })));
             look::make_button(w, b, Some(look::tr(look::Tr::ShortcutUnfocus).into()), |w| w.stage_command(lince_content::vocab::command::FOCUS_TOGGLE));
             w.set_navigates(b, true);
             look::tip(w, b, look::tr(look::Tr::ShortcutUnfocus), true);

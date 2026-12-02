@@ -183,6 +183,9 @@ pub enum UiEvent {
     /// focus its first focusable control, or its last when it came by `Shift+Tab` (`from_end`).
     /// Follows the `Focus` that gives it the keyboard.
     FocusEnter { item: ItemId, from_end: bool },
+    /// Whether anything — a native item or a program's window — holds the keyboard, sent when that
+    /// changes (the toolbar's "Focus" / "Unfocus": the old focus control's caption).
+    KeyboardHeld { on: bool },
     /// A binding whose command Content runs.
     Command { seq: InputSeq, item: Option<ItemId>, command: u32 },
     /// A placement crossed Areas of Influence (from Dynamics, translated to the item).

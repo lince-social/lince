@@ -379,6 +379,7 @@ impl Content {
                     }
                 }
             }
+            UiEvent::KeyboardHeld { on } => self.w.set_keyboard_held(on),
             // A command, in input order: what its handler builds is there for the keys queued
             // behind it (`05d` §7).
             UiEvent::Command { seq, item, command } => {

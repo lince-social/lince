@@ -3397,6 +3397,9 @@ impl<H: Host> Stage<H> {
                 Target::None => {}
             }
             self.seat.router.set_focus(to);
+            if (old == Target::None) != (to == Target::None) {
+                self.links.ui_tx.send(UiEvent::KeyboardHeld { on: to != Target::None });
+            }
             match to {
                 Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus { item, gained: true, by_keyboard: follow }),
                 Target::Program(window) => {

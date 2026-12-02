@@ -394,6 +394,10 @@ pub struct World {
     /// Items that keep `Tab` within themselves without being modal ([`World::keep_tab`]).
     pub(crate) tab_kept: Vec<ItemId>,
     focus_sig: Option<crate::reactive::SignalId>,
+    /// Whether anything — a native item or a program's window — holds the Stage's keyboard
+    /// (`UiEvent::KeyboardHeld`), and its signal ([`World::keyboard_held`]).
+    keyboard_held: bool,
+    held_sig: Option<crate::reactive::SignalId>,
     /// The focus ring's look: drawn around the focused control, outside its box.
     pub focus_ring: Visual,
     /// How far outside its control's box the focus ring is drawn (`Handlers::ring_offset` for
@@ -778,6 +782,8 @@ impl World {
             modals: Vec::new(),
             tab_kept: Vec::new(),
             focus_sig: None,
+            keyboard_held: false,
+            held_sig: None,
             // The old focus outline: 2 px in "Accent and focus", on the control's corners ("Button
             // roundness").
             focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: crate::theme::length(crate::theme::slot::CONTROL_ROUNDNESS), shadow: None },
@@ -1813,6 +1819,32 @@ impl World {
 
     /// The focused control, tracked: a computation that reads it re-runs on every focus change
     /// (a dropdown closes when the focus leaves it and its menu).
+    /// Whether anything holds the Stage's keyboard — a native item or a program's window — read
+    /// as a tracked value: the toolbar's "Focus" / "Unfocus" follows it.
+    pub fn keyboard_held(&mut self) -> bool {
+        let s = match self.held_sig {
+            Some(s) => s,
+            None => {
+                let root = self.rt.root();
+                let s = self.within(root, |w| w.signal(())).id;
+                self.held_sig = Some(s);
+                s
+            }
+        };
+        self.track_signal(s);
+        self.keyboard_held
+    }
+
+    /// The Stage says whether anything holds its keyboard (`UiEvent::KeyboardHeld`).
+    pub fn set_keyboard_held(&mut self, on: bool) {
+        if self.keyboard_held != on {
+            self.keyboard_held = on;
+            if let Some(s) = self.held_sig {
+                self.notify(s);
+            }
+        }
+    }
+
     pub fn focus_tracked(&mut self) -> Option<NodeIdx> {
         let s = match self.focus_sig {
             Some(s) => s,

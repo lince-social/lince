@@ -510,6 +510,10 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
         let (items, group) = crate::fiote::placed(e.name, starting_settings(e.kind));
         return add_grouped(w, items, vec![group], None);
     }
+    // The Command Castle inside its Area of influence, one group (`files`).
+    if kind == crate::files::COMMAND {
+        return crate::files::add_command(w, e.name, starting_settings(e.kind));
+    }
     let n = NewItem { placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, e.name), area: None, settings: starting_settings(e.kind) };
     add(w, vec![n])
 }

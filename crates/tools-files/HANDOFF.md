@@ -48,6 +48,23 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 - The Command Castle (`command.rs`, `run_entry`) builds the output's rows once per reading (a memo of the
   `OutputView`), with the three buttons and the status line under the screen.
 
+## The Command Castle's last parity items (1 December, code only, not photographed)
+
+- **Its Area of influence**: `interface/src/files.rs` `placed` / `add_command` place the castle
+  over an Area named "Command Castle" of its size, one group (the store's entry, and the Record
+  Castle's Command form through `records::command_chosen`), as Fiote's (`fiote::placed`). The
+  castle saves the Area's placement as `command.area`; "Cancel" on a castle that never showed a
+  Command calls the Program's `close_command` (`Files::set_command_close`), which removes the
+  castle and finds the Area's item among the Areas by its placement (`Adder::pids`). A castle
+  saved before this has no Area and closes alone.
+- **"Licenses and credits"** (`src/credits.rs`): first in the controls row, before "Show output on
+  Run", its cards 240 high under the row; and at the end of a run's "Terminal" panel row, its cards
+  under the status. Hidden, they take no room (`credits::block`, a column of no gap).
+- **Paste into a running command**: "Paste" after "Copy screen" in a run's "Terminal" panel. While
+  the reading follows a run under way (`OUTPUT_FOLLOWING`) the clipboard's text goes as
+  `FilesRun::CommandInput` (the adapter's `Commands::input`, the command host's `Request::Input`);
+  otherwise the panel's status says "This output is read-only". Typing into the screen is not back.
+
 ## Waits on the backend
 
 - **A document over 64 MiB**: `engine::fetch_bytes` stops at its local limit; the old viewer read 256 MiB.

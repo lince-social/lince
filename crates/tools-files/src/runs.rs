@@ -126,6 +126,9 @@ pub enum FilesRun {
     CommandStart { script: Arc<str>, cwd: Arc<str> },
     /// Asks run `run` of the Command to end (CC22).
     CommandStop { run: Arc<str> },
+    /// Sends `text` to run `run` of the Command as typed input (a paste into its output while it
+    /// runs). It ends at once; it fails when the run has finished.
+    CommandInput { run: Arc<str>, text: Arc<str> },
     /// Follows the Command's retained runs, newest first (CC30), for as long as the run is under
     /// way. Its partial result is a [`Mailbox`] of whole histories (`Vec<CommandRunInfo>`): the
     /// newest one is what holds.
@@ -262,6 +265,7 @@ impl FilesRun {
             FilesRun::Watch { dirs } => json!({ "files": "watch", "dirs": list(dirs) }),
             FilesRun::CommandStart { script, cwd } => json!({ "files": "command-start", "script": &**script, "cwd": &**cwd }),
             FilesRun::CommandStop { run } => json!({ "files": "command-stop", "run": &**run }),
+            FilesRun::CommandInput { run, text } => json!({ "files": "command-input", "run": &**run, "text": &**text }),
             FilesRun::CommandHistory => json!({ "files": "command-history" }),
             FilesRun::CommandOutput { run } => json!({ "files": "command-output", "run": &**run }),
             FilesRun::CommandNew { head } => json!({ "files": "command-new", "head": &**head }),
@@ -284,6 +288,7 @@ impl FilesRun {
                 "watch" => FilesRun::Watch { dirs: texts(&v, "dirs")? },
                 "command-start" => FilesRun::CommandStart { script: text(&v, "script")?, cwd: text(&v, "cwd")? },
                 "command-stop" => FilesRun::CommandStop { run: text(&v, "run")? },
+                "command-input" => FilesRun::CommandInput { run: text(&v, "run")?, text: text(&v, "text")? },
                 "command-history" => FilesRun::CommandHistory,
                 "command-output" => FilesRun::CommandOutput { run: text(&v, "run")? },
                 "command-new" => FilesRun::CommandNew { head: text(&v, "head")? },
@@ -298,7 +303,7 @@ impl FilesRun {
 impl FilesRun {
     /// Whether the run is about a saved Command: it is started on the Command's Record.
     pub fn of_command(&self) -> bool {
-        matches!(self, FilesRun::CommandStart { .. } | FilesRun::CommandStop { .. } | FilesRun::CommandHistory | FilesRun::CommandOutput { .. })
+        matches!(self, FilesRun::CommandStart { .. } | FilesRun::CommandStop { .. } | FilesRun::CommandInput { .. } | FilesRun::CommandHistory | FilesRun::CommandOutput { .. })
     }
 }
 
@@ -498,6 +503,7 @@ mod tests {
             FilesRun::Watch { dirs: vec!["file:0123456789abcdef0123456789abcdef".into(), "file:0123456789abcdef0123456789abcdef/src".into()] },
             FilesRun::CommandStart { script: "echo \"hi\"\nls".into(), cwd: "~".into() },
             FilesRun::CommandStop { run: "run_1".into() },
+            FilesRun::CommandInput { run: "run_1".into(), text: "yes\r\"q\"\r".into() },
             FilesRun::CommandHistory,
             FilesRun::CommandOutput { run: "run_1".into() },
             FilesRun::CommandNew { head: "Backup".into() },

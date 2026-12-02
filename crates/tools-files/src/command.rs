@@ -10,6 +10,7 @@
 //!
 //! A Command goes on by itself: removing the castle, or releasing its rows, stops nothing.
 
+use crate::credits;
 use crate::runs::{mailbox, Ask, CommandRunInfo, Created, FilesRun, OutputView};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
@@ -101,10 +102,14 @@ struct Kept {
     script_field: Cell<NodeIdx>,
 }
 
+/// How a castle closes on "Cancel" (the Program's: it and its Area of influence go).
+pub type Close = Rc<dyn Fn(&mut World, ItemId)>;
+
 /// The castles' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
+    close: RefCell<Option<Close>>,
 }
 
 impl std::fmt::Debug for Store {
@@ -146,6 +151,19 @@ impl Store {
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.kept.forget(w, item);
+    }
+
+    pub fn set_close(&self, close: Close) {
+        *self.close.borrow_mut() = Some(close);
+    }
+
+    /// Closes castle `item`: as the Program says, else it removes itself.
+    fn close(&self, w: &mut World, item: ItemId) {
+        let close = self.close.borrow().clone();
+        match close {
+            Some(f) => f(w, item),
+            None => w.remove(&[item]),
+        }
     }
 }
 
@@ -253,6 +271,49 @@ fn stop(w: &mut World, k: &Rc<Kept>, run: &Arc<str>) {
     });
 }
 
+/// The longest text pasted into a run (the old 1 MiB input frame, less its paste markers).
+pub const MAX_PASTE_BYTES: usize = 1024 * 1024 - 16;
+
+/// The text the clipboard gives, as a run's input: its line breaks as carriage returns, as a
+/// terminal sends Enter (the Terminal's paste).
+pub fn paste_input(text: &str) -> String {
+    text.replace("\r\n", "\r").replace('\n', "\r")
+}
+
+/// "Paste" in a run's "Terminal" panel (the old run view's): the clipboard's text goes to the run
+/// while its output is followed live; otherwise, or when the clipboard has no text or too much,
+/// the panel's status says why, over the reading's note `note`.
+fn paste(w: &mut World, k: &Rc<Kept>, run: &Arc<str>, term: NodeIdx, note: Arc<str>, told: Signal<Option<(Arc<str>, Arc<str>)>>) {
+    let tell = move |w: &mut World, over: Arc<str>, said: &str| {
+        if w.rt_ref().signal_alive(told.id) {
+            w.set(told, Some((over, Arc::from(said))));
+        }
+    };
+    let Some(record) = w.peek(k.record).flatten() else { return };
+    if &*note != crate::runs::OUTPUT_FOLLOWING {
+        return tell(w, note, "This output is read-only");
+    }
+    let (k, run) = (k.clone(), run.clone());
+    w.paste_as(term, &["text/plain;charset=utf-8", "text/plain"], move |w, mime, bytes| {
+        let text = if mime.is_empty() { None } else { std::str::from_utf8(&bytes).ok() };
+        let Some(text) = text else { return tell(w, note.clone(), "Clipboard is unavailable") };
+        if text.len() > MAX_PASTE_BYTES {
+            return tell(w, note.clone(), "Paste is too large (1 MiB maximum)");
+        }
+        if text.is_empty() {
+            return;
+        }
+        let id = w.run(Some(k.item), Some(record), &FilesRun::CommandInput { run: run.clone(), text: paste_input(text).into() }.spec());
+        let note = note.clone();
+        w.on_run_end(id, move |w, state| {
+            if let RunState::Failed(why) = state {
+                tell(w, note.clone(), why);
+            }
+            w.forget_run(id);
+        });
+    });
+}
+
 /// Opens or closes a run's output (CC32).
 fn set_open(w: &mut World, k: &Kept, run: &Arc<str>, on: bool) {
     let mut open = w.peek(k.open).map(|o| o.to_vec()).unwrap_or_default();
@@ -298,13 +359,13 @@ pub fn command(store: Rc<Store>, def: CommandDef) -> Builder {
         look::block_input(w, col);
         // The Command's own rows, or the finder (CC4): built again when the Command changes.
         let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let k1 = k.clone();
+        let (k1, store) = (k.clone(), store.clone());
         w.effect(move |w| {
             let record = w.get(k1.record);
             let k = k1.clone();
             w.untrack(|w| match record {
                 Some(record) => castle(w, body, &k, record),
-                None => finder(w, body, &k),
+                None => finder(w, body, &k, &store),
             });
         });
         // Released: nothing is followed until it shows again; the Commands go on.
@@ -368,7 +429,7 @@ const FORM_FIELD: f32 = 34.0;
 
 /// "Find Command" (CC4–CC5): the saved Commands by title, filtered as typed; a click shows one
 /// here, and "New Command" makes one titled by the text.
-fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
+fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
     // The old "Find or create a Command": its title, the Title, Slug and Shell script fields
     // (typing in the first two finds saved Commands), the matches, what to do, Create and Cancel.
     look::heading(w, parent, "Find or create a Command");
@@ -480,10 +541,12 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let row = look::row(w, parent, 8.0);
     let k1 = k.clone();
     look::button(w, row, "Create", move |w| create(w, &k1));
-    let k6 = k.clone();
+    // Cancel: back to the Command shown before; a castle that never showed one goes, with its
+    // Area of influence (the old form's Cancel despawned the Area it was placed in).
+    let (k6, store) = (k.clone(), store.clone());
     look::button(w, row, look::tr(look::Tr::Cancel), move |w| match k6.previous.take() {
         Some(record) => show(w, &k6, Some(record)),
-        None => w.remove_item(k6.item),
+        None => store.close(w, k6.item),
     });
 }
 
@@ -613,7 +676,11 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             w.untrack(|w| bump(w, k5.cwd_rev));
         }
     });
-    let controls = look::wrap_row(w, parent);
+    // "Licenses and credits" and "Show output on Run" (the old controls row); the credits open
+    // under the row.
+    let block = credits::block(w, parent);
+    let controls = look::wrap_row(w, block);
+    credits::credits(w, block, controls, credits::CREDITS);
     let (k6, k7) = (k.clone(), k.clone());
     look::toggle(w, controls, move |w| if w.get(k6.show_output) { "Show output on Run: on".into() } else { "Show output on Run: off".into() }, move |w| {
         let on = w.peek(k7.show_output).unwrap_or(true);
@@ -692,20 +759,38 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                     let style = TextStyle { face: w.mono_face, size: CODE, line_height: look::LINE_HEIGHT, colour: TERM_FG };
                     let term = w.terminal(body, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).min_h(72.0).clip(), Visual { fill: TERM_BG, ..Visual::NONE }, view.screen.clone(), style);
                     w.semantics(term, Semantics { role: Role::Group, name: Some("Run output".into()), ..Default::default() });
+                    // How the reading stands (the follower's progress note), and what Paste said
+                    // over it until the note changes (the old panel's status line).
+                    let (k8, id8) = (k7.clone(), id7.clone());
+                    let note = Rc::new(move |w: &mut World| -> Arc<str> {
+                        let _ = w.get(k8.outputs_rev);
+                        let output = k8.outputs.borrow().get(&id8).copied();
+                        output.and_then(|o| w.run_state(o)).and_then(|state| state.progress().and_then(|p| p.note.clone())).unwrap_or_else(|| Arc::from(""))
+                    });
+                    let told: Signal<Option<(Arc<str>, Arc<str>)>> = w.signal(None);
                     look::button(w, tools, "Copy screen", move |w| {
                         let text: Vec<Arc<str>> = (0..u16::MAX).map_while(|r| w.term_row_text(term, r)).collect();
                         let text = text.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n");
                         w.copy_text(text.trim_end());
                     });
+                    let (k9, id9, note9) = (k7.clone(), id7.clone(), note.clone());
+                    look::button(w, tools, "Paste", move |w| {
+                        let now = w.untrack(|w| note9(w));
+                        paste(w, &k9, &id9, term, now, told);
+                    });
                     look::button(w, tools, "Scroll up", move |w| w.term_scroll_lines(term, -10));
                     look::button(w, tools, "Scroll down", move |w| w.term_scroll_lines(term, 10));
-                    let k8 = k7.clone();
-                    let id8 = id7.clone();
-                    status_line(w, body, "Run output status", move |w| {
-                        let _ = w.get(k8.outputs_rev);
-                        let output = k8.outputs.borrow().get(&id8).copied();
-                        output.and_then(|o| w.run_state(o)).and_then(|state| state.progress().and_then(|p| p.note.clone())).unwrap_or_else(|| Arc::from(""))
+                    // The status and, under it, the credits the panel's own "Licenses and
+                    // credits" shows.
+                    let foot = credits::block(w, body);
+                    status_line(w, foot, "Run output status", move |w| {
+                        let now = note(w);
+                        match w.get(told) {
+                            Some((over, said)) if over == now => said,
+                            _ => now,
+                        }
                     });
+                    credits::credits(w, foot, tools, credits::CREDITS);
                     // The saved output read back: from its start, a page at a time, or all of it
                     // and what the run adds.
                     let controls = look::wrap_row(w, panel);

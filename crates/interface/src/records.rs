@@ -453,12 +453,12 @@ fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
 /// showing it is placed at the centre of the view, and the form's castle goes.
 fn command_chosen(w: &mut World, chosen: &create::CommandChosen) {
     let uid = w.ext::<Installed>().and_then(|i| i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(chosen.record).cloned());
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::files::COMMAND) }, [0.0, 0.0], lince_tools_files::command::SIZE, "Command Castle");
     let mut settings = vec![(Text::from(crate::files::key::RECORD), Value::Int(chosen.record as i64))];
     if let Some(uid) = uid {
         settings.push((Text::from(crate::files::key::UID), Value::Text(uid)));
     }
-    if crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
+    // In its Area of influence, as every Command Castle (`files::placed`).
+    if crate::files::add_command(w, "Command Castle", settings) {
         w.remove(&[chosen.castle]);
     }
 }

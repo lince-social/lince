@@ -60,7 +60,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 
 | # | Behaviour | State |
 | --- | --- | --- |
-| CC1 | A Command Record shown as a castle | changed: a store kind "Command Castle" (560 × 720) that shows one Command |
+| CC1 | A Command Record shown as a castle | changed: a store kind "Command Castle" (620 × 640) that shows one Command; placed (the store, or the Record Castle's Command form) inside its Area of influence named "Command Castle", the castle's size, one group, as the old form sat in its Protein Area; "Cancel" on a castle that never showed a Command removes both (`interface/src/files.rs`, `placed`, `close_command`) |
 | CC2 | The title and the slug are edited in place | built (the slug is written with Return) |
 | CC3 | "Shell script": the Record's body, ten lines, the code face, 65,536 characters, with its save state | built |
 | CC4 | "Find Command" shows another saved Command here | built: the saved Commands by title, filtered as typed |
@@ -71,9 +71,9 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | CC20 | "Run" starts the script; one run of the castle at a time; "Sending…", "Running on this machine" | built |
 | CC22 | "Stop" on a running run; "Stop requested" | built |
 | CC30–CC31 | Recent runs, newest first: time · Running / Exit n / the error · duration | built; the time is UTC (the tools have no time-zone database of their own) |
-| CC32 | A press on a run opens it: where it ran, its script, its output in a terminal | built: the adapter writes the run's journal into a terminal screen the castle shows |
+| CC32 | A press on a run opens it: where it ran, its script, its output in a terminal | built: the adapter writes the run's journal into a terminal screen the castle shows; the old "Terminal" panel's Copy screen, Paste, Scroll up, Scroll down, Licenses and credits. "Paste" sends the clipboard's text (line breaks as Return, at most 1 MiB) to the run while its output is followed live (`FilesRun::CommandInput`); otherwise the panel says "This output is read-only". Typing into the screen (the old "click the terminal to type") is not back |
 | CC33 | "Recent runs · 10 finished runs retained · 256 MiB output limit per run"; removing the castle keeps commands running | built |
-| CC34 | Credits of the terminal | built elsewhere: the Program's licences list names the terminal's libraries |
+| CC34 | Credits of the terminal | built: the castle's own "Licenses and credits" before "Show output on Run", its cards 240 high under that row (`src/credits.rs`: portable-pty and DejaVu Sans Mono, the new Terminal's list; the old also named libghostty and Wasmi, not used now); also in the Program's licences list |
 | CC40 | The Command, the working directory and "Show output" are saved | built (the Command by its uid) |
 
 ## Document viewer (DV) — `src/document.rs`

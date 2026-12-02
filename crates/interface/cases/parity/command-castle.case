@@ -46,3 +46,9 @@ settle 2
 click group "Command Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: edit mode, the Area of influence around the castle (its outline and name).
+edit on
+settle
+snapshot "08-area-edit-mode"
+edit off
+settle

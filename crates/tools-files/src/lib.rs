@@ -23,6 +23,7 @@
 //! The Program installs the tools once ([`Files::install`]).
 
 pub mod command;
+pub mod credits;
 pub mod document;
 pub mod drop;
 pub mod explorer;
@@ -79,6 +80,12 @@ impl Files {
     /// The Program's commands, which an Operation Sand lists after `/` and runs by path.
     pub fn set_commands(&self, commands: operation::Commands) {
         *self.shared.commands.borrow_mut() = Some(commands);
+    }
+
+    /// How a Command Castle that never showed a Command closes on "Cancel" (the Program removes
+    /// it and the Area of influence placed around it). Unset: the castle removes itself.
+    pub fn set_command_close(&self, close: command::Close) {
+        self.shared.castles.set_close(close);
     }
 
     /// Something was dropped on the canvas Stage workspace `workspace` shows (ED1–ED3): dropped

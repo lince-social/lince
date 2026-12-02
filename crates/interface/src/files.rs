@@ -64,6 +64,9 @@ pub mod key {
     pub const UID: &str = "record.uid";
     pub const CWD: &str = "command.cwd";
     pub const SHOW_OUTPUT: &str = "command.show-output";
+    /// The Area of influence placed around a Command Castle (its placement's id, 32 hex digits):
+    /// "Cancel" on a castle that never showed a Command removes it too.
+    pub const AREA: &str = "command.area";
     /// A document viewer's document, the reading place of each document opened in it, as JSON
     /// (`[{"source","section","strip","pages"}]`, at most 128, oldest first), and its zoom.
     pub const DOC_SOURCE: &str = "document.source";
@@ -103,6 +106,8 @@ pub struct Installed {
     uids: Arc<Mutex<Interner>>,
     /// The Command and its uid of each castle, read when its settings are saved.
     saved: RefCell<HashMap<ItemId, (u64, Text)>>,
+    /// The Area of influence around each Command Castle placed with one (`key::AREA`).
+    areas: RefCell<HashMap<ItemId, Pid>>,
 }
 
 impl std::fmt::Debug for Installed {
@@ -116,7 +121,8 @@ impl std::fmt::Debug for Installed {
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let files = Files::install(w);
     files.set_commands(operation::Commands { list: Rc::new(list_commands), run: Rc::new(run_command) });
-    let installed = Rc::new(Installed { files, uids, saved: RefCell::default() });
+    files.set_command_close(Rc::new(close_command));
+    let installed = Rc::new(Installed { files, uids, saved: RefCell::default(), areas: RefCell::default() });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     let open = w.rt.event_name(explorer::OPEN_FILE);
@@ -462,6 +468,9 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             if let Some((r, Some(uid))) = &record {
                 i.saved.borrow_mut().insert(item, (*r, uid.clone()));
             }
+            if let Some(area) = text(settings, key::AREA).and_then(|t| u128::from_str_radix(t, 16).ok()) {
+                i.areas.borrow_mut().insert(item, Pid(area));
+            }
             Kind::Command(command_def(settings, record.map(|(r, _)| r), w.own_sub()))
         }
         DOCUMENT => Kind::Document(document_def(settings)),
@@ -480,7 +489,11 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
                 Kind::Command(CommandDef { record: Some(r), .. }) => uid_of(&installed, item, *r),
                 _ => None,
             };
-            settings_of(&kind, uid.as_ref())
+            let mut settings = settings_of(&kind, uid.as_ref());
+            if let Some(area) = installed.areas.borrow().get(&item) {
+                settings.push((Text::from(key::AREA), area_text(*area)));
+            }
+            settings
         }),
     );
     w.add_item(item, title, i.files.builder(declared));
@@ -493,7 +506,70 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     for &item in items {
         i.files.close(w, item);
         i.saved.borrow_mut().remove(&item);
+        i.areas.borrow_mut().remove(&item);
     }
+}
+
+/// The name of a Command Castle's Area of influence and of its group, as the old one's.
+const COMMAND_NAME: &str = "Command Castle";
+
+fn area_text(pid: Pid) -> Value {
+    Value::Text(Text::from(format!("{:032x}", pid.0).as_str()))
+}
+
+/// What placing a Command Castle adds (the old `open_command`, whose form was placed in a Protein
+/// Area of influence named "Command Castle"): the Area, the castle's size, and the castle titled
+/// `title` with `settings` covering it, one group. The Area does nothing to what is near it; in
+/// edit mode its outline and name show around the castle.
+pub(crate) fn placed(title: &str, mut settings: Settings) -> (Vec<NewItem>, lince_scene::Group) {
+    use lince_tools_workspace::areas::{Outline, Spec};
+    let group = lince_scene::Group { pid: Pid::generate(), parent: None, name: Some(COMMAND_NAME.into()), orientation: None };
+    let mut spec = Spec::new(Outline::Square);
+    spec.name = COMMAND_NAME.into();
+    let mut area = crate::adding::new_placement(Content::Area, [0.0, 0.0], command::SIZE, COMMAND_NAME);
+    // Its stand-in while it is not built shows the canvas through.
+    area.summary.colour = 0;
+    area.group = Some(group.pid);
+    let record = crate::areas::record_of(area.pid, &spec, command::SIZE);
+    settings.retain(|(k, _)| &**k != key::AREA);
+    settings.push((Text::from(key::AREA), area_text(area.pid)));
+    let mut castle = crate::adding::new_placement(Content::Native { kind: Text::from(COMMAND) }, [0.0, 0.0], command::SIZE, title);
+    castle.group = Some(group.pid);
+    let items = vec![
+        NewItem { placement: area, area: Some(record), settings: crate::areas::settings_of(&spec) },
+        NewItem { placement: castle, area: None, settings },
+    ];
+    (items, group)
+}
+
+/// Places a Command Castle in its Area of influence at the centre of the view (`placed`).
+pub fn add_command(w: &mut World, title: &str, settings: Settings) -> bool {
+    let (items, group) = placed(title, settings);
+    crate::store::add_grouped(w, items, vec![group], None)
+}
+
+/// "Cancel" on a Command Castle that never showed a Command (the old form's Cancel): the castle
+/// goes, and the Area of influence placed around it, found among the Areas by its placement on
+/// the Stage's thread.
+fn close_command(w: &mut World, item: ItemId) {
+    let area = w.ext::<Installed>().and_then(|i| i.areas.borrow().get(&item).copied());
+    w.remove(&[item]);
+    crate::store::forget(w, &[item]);
+    let Some(area) = area else { return };
+    let Some(adder) = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) else { return };
+    let areas: Vec<ItemId> = crate::areas::install(w).all().iter().map(|e| e.item).collect();
+    let poster = w.poster();
+    adder.pids(
+        areas.clone(),
+        Box::new(move |pids| {
+            if let Some(found) = pids.iter().position(|p| *p == Some(area)).map(|k| areas[k]) {
+                poster.post(move |w: &mut World| {
+                    w.remove(&[found]);
+                    crate::store::forget(w, &[found]);
+                });
+            }
+        }),
+    );
 }
 
 #[cfg(test)]
@@ -541,5 +617,21 @@ mod tests {
         assert_eq!(document_def(&[(Text::from(key::DOC_ZOOM), Value::Float(9.0))]), DocumentDef::default());
         let long = "x".repeat(command::MAX_CWD_BYTES + 1);
         assert_eq!(&*command_def(&[(Text::from(key::CWD), Value::Text(Text::from(long.as_str())))], None, 4).cwd, "~");
+    }
+
+    #[test]
+    fn a_command_castle_is_placed_over_its_area_of_influence_in_one_group() {
+        let (items, group) = placed("Command Castle", vec![(Text::from(key::CWD), Value::Text(Text::from("~")))]);
+        assert_eq!(items.len(), 2);
+        let (area, castle) = (&items[0], &items[1]);
+        assert_eq!(area.placement.content, Content::Area);
+        assert!(area.area.is_some(), "the Area's own record");
+        assert_eq!(castle.placement.content, Content::Native { kind: Text::from(COMMAND) });
+        assert_eq!((area.placement.group, castle.placement.group), (Some(group.pid), Some(group.pid)));
+        assert_eq!(group.name.as_deref(), Some("Command Castle"));
+        assert_eq!(area.placement.natural, castle.placement.natural, "the Area is the castle's size");
+        // The castle names its Area, and keeps its other settings.
+        assert_eq!(text(&castle.settings, key::AREA).and_then(|t| u128::from_str_radix(t, 16).ok()).map(Pid), Some(area.placement.pid));
+        assert_eq!(text(&castle.settings, key::CWD), Some("~"));
     }
 }

@@ -294,6 +294,11 @@ impl Commands {
         self.request(Request::Stop { command: self.command.clone(), run: run.to_string() }).await.map(|_| None)
     }
 
+    /// Text pasted into a run under way, as its input (the old run view's paste).
+    async fn input(self, run: Arc<str>, text: Arc<str>) -> Outcome {
+        self.request(Request::Input { command: self.command.clone(), run: run.to_string(), data_base64: base64_encode(text.as_bytes()) }).await.map(|_| None)
+    }
+
     /// The Command's retained runs, again at each change the host reports; a history equal to
     /// the one before is not sent.
     async fn history(self, ctx: RunCtx) -> Outcome {
@@ -412,6 +417,19 @@ impl Commands {
 
 /// The screen a run's output starts with, until its journal says its size.
 const OUTPUT_SIZE: (u16, u16) = (80, 24);
+
+/// `bytes` as padded Base64 of the standard alphabet (what the command host's input reads).
+fn base64_encode(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (k, &b)| n | u32::from(b) << (16 - 8 * k));
+        for k in 0..4 {
+            out.push(if k <= chunk.len() { char::from(ABC[(n >> (18 - 6 * k) & 63) as usize]) } else { '=' });
+        }
+    }
+    out
+}
 
 /// Base64 (the standard alphabet, padded or not) as bytes; what does not read is left out.
 fn base64(text: &str) -> Vec<u8> {
@@ -633,6 +651,7 @@ impl super::Adapter {
             self.runs.start(id, false, move |ctx| match run {
                 FilesRun::CommandStart { script, cwd } => Box::pin(commands.start(script, cwd)) as Work,
                 FilesRun::CommandStop { run } => Box::pin(commands.stop(run)),
+                FilesRun::CommandInput { run, text } => Box::pin(commands.input(run, text)),
                 FilesRun::CommandOutput { run } => Box::pin(commands.output(run, ctx)),
                 _ => Box::pin(commands.history(ctx)),
             });
@@ -710,6 +729,12 @@ mod tests {
         assert_eq!(base64("aGVsbG8"), b"hello");
         assert_eq!(base64("AAEC/w=="), [0, 1, 2, 255]);
         assert!(base64("").is_empty());
+        // A paste's input is written padded, and reads back the same.
+        assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
+        assert_eq!(base64_encode(&[0, 1, 2, 255]), "AAEC/w==");
+        assert_eq!(base64_encode(b"abc"), "YWJj");
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64(&base64_encode("ls -l\r".as_bytes())), b"ls -l\r");
         assert_eq!(catalogue(lince_tools_files::operation::CATALOGUE).is_some(), true);
         assert_eq!(catalogue("karma rules"), None);
     }

@@ -23,6 +23,8 @@ use std::sync::Arc;
 pub const HEIGHT: f32 = 36.0;
 /// The thumb's diameter.
 pub const THUMB: f32 = 16.0;
+/// The old `Square` outline of the track and of the readout: 1 px of "Accent".
+const OUTLINE: Visual = Visual { border: look::LINE, border_colour: look::ACCENT, ..Visual::NONE };
 /// Most steps the Stage rounds a drag to; a finer range is dragged continuously and snapped here.
 pub const MAX_STEPS: f64 = 10_000.0;
 const PAGE_UP: u32 = 0xff55;
@@ -105,13 +107,16 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
         w.set(value, snapped);
     }
     let def = Rc::new(def);
-    let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre), Visual::NONE);
+    // The old track and readout were each a `Square`: a 1 px accent outline around the box, outside
+    // it. Here the line is the box's border, one px more each side (the box inside keeps the old
+    // size), and the gap between them one px less each side, so they sit where the old ones showed.
+    let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0 - 2.0 * look::LINE).align(Align::Start, Align::Centre), Visual::NONE);
     // The track: the thumb between the filled and the empty part of the line. The thumb has its
     // own node, which the Stage moves while it drags (it travels the track's width: at 0 its left
     // edge on the start, at 1 its right edge on the end, where the parts' weights put it too).
-    let mut tl = LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT));
-    tl.min[0] = 80.0;
-    let track = w.node(row, NodeKind::Box, tl, Visual::NONE);
+    let mut tl = LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE));
+    tl.min[0] = 80.0 + 2.0 * look::LINE;
+    let track = w.node(row, NodeKind::Box, tl, OUTLINE);
     let line = w.node(track, NodeKind::Box, LayoutStyle { free_pos: [0.0, (HEIGHT - THUMB) * 0.5], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre) }, Visual::NONE);
     let part = |w: &mut World, colour: u32| {
         let p = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(0.5)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre), Visual::NONE);
@@ -188,7 +193,8 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
     h.value = Some((ValueSpec { axes: [true, false], steps: [def.drag_steps(), 0], thumb: Some(thumb) }, dragged));
     w.hit_dirty.insert(w.rows.item[track as usize]);
     // The readout.
-    let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: look::LINE, border_colour: look::TRACK, ..Visual::NONE });
+    let outline = w.node(row, NodeKind::Box, LayoutStyle::row().h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE)), OUTLINE);
+    let rb = w.node(outline, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: look::LINE, border_colour: look::TRACK, ..Visual::NONE });
     let d = def.clone();
     look::value_label(w, rb, LayoutStyle::default(), 16.0, INK, &format!("{title} value"), move |w| d.format(w.get(value)).into());
     Some(track)

@@ -1,6 +1,6 @@
 //! "Licenses and credits" of the media Castles: the old `sand_panel::credits` — a button that
-//! shows, under it and up to 240 high, one card per library (its name and "+"; pressed, its
-//! authors and licence in 14 px).
+//! shows, 240 high, one card per library (its name and "+"; pressed, its authors and licence in
+//! 14 px).
 use lince_content::{
     reactive::RtExt,
     rows::{NodeIdx, NodeKind},
@@ -53,19 +53,30 @@ const NAME: f32 = 16.;
 const TEXT: f32 = 14.;
 const HEIGHT: f32 = 240.;
 
-/// "Licenses and credits" in `controls`; the credits show under it in `parent`, built the first
-/// time they show.
+/// "Licenses and credits" in `controls`; the credits show at the end of `parent`, 240 high,
+/// built each time they show. As the old `sand_panel::credits`, the list is made before the
+/// button: when the button goes in `parent` itself (the Video Castle's), the list opens above it.
+/// Hidden, it takes no room and adds no gap (the old `Display::None`): there the two share a
+/// column whose gap is the panel's only while the list shows.
 pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'static [Credit]) {
     let open = w.signal(false);
-    look::button(w, controls, look::tr(look::Tr::Licenses), move |w| {
+    let shared = controls == parent;
+    let host = if shared { w.node(parent, NodeKind::Box, look::column_layout(), Visual::NONE) } else { parent };
+    let shown = |on: bool| LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(if on { HEIGHT } else { 0. })).scroll_y().gap(look::PANEL_GAP);
+    let area = w.node(host, NodeKind::Scroll, shown(false), Visual::NONE);
+    look::button(w, if shared { host } else { controls }, look::tr(look::Tr::Licenses), move |w| {
         let next = !w.peek(open).unwrap_or(false);
         w.set(open, next);
     });
-    let mut l = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(look::PANEL_GAP);
-    l.max[1] = HEIGHT;
-    let area = w.node(parent, NodeKind::Scroll, l, Visual::NONE);
     w.effect(move |w| {
-        if !w.get(open) {
+        let on = w.get(open);
+        w.untrack(|w| {
+            w.set_layout(area, shown(on));
+            if shared {
+                w.set_layout(host, look::column_layout().gap(if on { look::PANEL_GAP } else { 0. }));
+            }
+        });
+        if !on {
             return;
         }
         w.untrack(|w| {
@@ -88,4 +99,45 @@ pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'sta
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::harness::{headless_content, StageDouble};
+    use lince_content::rows::Role;
+    use lince_content::vocab::Lod;
+    use std::{cell::Cell, rc::Rc, sync::Arc};
+
+    const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+
+    /// The Video Castle's way (the button in the panel's own column): hidden, the button follows
+    /// the picture at the panel's gap; shown, the list opens 240 high between them, as the old.
+    #[test]
+    fn in_its_own_column_the_list_opens_above_the_button_and_hidden_takes_no_room() {
+        let mut db = lince_content::text::FontDb::default();
+        db.push(lince_content::text::face_from_bytes(Arc::new(LATO.to_vec()), 0).expect("Lato loads"));
+        let (c, block) = headless_content(Arc::new(db)).expect("headless content");
+        let mut d = StageDouble::new(c, block, [1280.0, 800.0]);
+        let picture = Rc::new(Cell::new(lince_content::rows::NIL));
+        let p = picture.clone();
+        d.w().add_item(1, "Video Castle", Rc::new(move |w: &mut World, _, root| {
+            let body = w.node(root, NodeKind::Box, look::column_layout().gap(look::PANEL_GAP), Visual::NONE);
+            p.set(w.node(body, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(100.)), Visual::NONE));
+            credits(w, body, body, VIDEO);
+        }));
+        d.place(1, [0.0, 0.0], [520.0, 700.0], Lod::Live);
+        d.pump();
+        d.attach();
+        let picture = d.node_rect(picture.get()).expect("the picture");
+        let button = d.find(Role::Button, "Licenses and credits").expect("the button");
+        let at = d.node_rect(button).expect("placed");
+        assert_eq!(at[1], picture[1] + picture[3] + look::PANEL_GAP, "hidden: no room, no gap");
+        assert_eq!(at[2], picture[2], "the panel's width");
+        d.click(Role::Button, "Licenses and credits").expect("pressed");
+        d.pump();
+        let at = d.node_rect(button).expect("placed");
+        assert_eq!(at[1], picture[1] + picture[3] + 2. * look::PANEL_GAP + HEIGHT, "the list between the picture and the button");
+        assert!(d.find(Role::Button, "FFmpeg").is_some(), "the cards");
+    }
 }

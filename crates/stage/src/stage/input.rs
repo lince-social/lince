@@ -931,6 +931,13 @@ impl<H: Host> Stage<H> {
         self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).is_some_and(|m| m.flags() & hit_flags::EDIT_BODY != 0)
     }
 
+    /// Whether a move or resize begun on `hit` grabs a Sand or Castle in edit mode (not an
+    /// element with an edit-mode body of its own): its content no longer has the keyboard, as the
+    /// old edit mode cleared the focus when it took the press.
+    fn edit_grab(&self, o: usize, hit: &Hit) -> bool {
+        self.seat.mode == Mode::Edit && matches!(*hit, Hit::Item { item, .. } if !self.has_edit_body(o, item))
+    }
+
     /// The topmost region of `map` under the item-space point `p` (later regions lie above
     /// earlier ones): for the wheel, one that scrolls or asks for it (`WHEEL`); else one that
     /// does not scroll (presses and hover).
@@ -2562,7 +2569,7 @@ impl<H: Host> Stage<H> {
                 self.seat.grab = Grab::Pan { view, anchor: hit.world() };
             }
             (Gesture::Move, Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
-                if btn == button::RIGHT {
+                if btn == button::RIGHT || self.edit_grab(o, &hit) {
                     // The content's press is cancelled and keyboard focus is cleared (`05d` §3).
                     self.set_focus(Target::None, false);
                 }
@@ -2586,6 +2593,9 @@ impl<H: Host> Stage<H> {
                 }
             }
             (Gesture::Resize(edges), Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
+                if self.edit_grab(o, &hit) {
+                    self.set_focus(Target::None, false);
+                }
                 let h = self.shell.placements.half_ext[row as usize];
                 let p = self.shell.placements.resolved[row as usize].pos;
                 self.seat.grab = Grab::Resize { row, view, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };

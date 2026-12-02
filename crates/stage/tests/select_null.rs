@@ -464,13 +464,15 @@ fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     // Outside edit mode the button takes the press.
     click(&mut stage, button::LEFT, [400.0, 240.0]);
     until(&mut content, "the button's press", pressed);
-    // In edit mode the same press selects the card; the button hears nothing.
+    // In edit mode the same press selects the card; the button hears nothing, and the keyboard
+    // its press gave it outside edit mode leaves it (the old edit mode cleared the focus).
     stage.send(StageCtl::EditMode { on: true });
     drain(&mut content);
     click(&mut stage, button::LEFT, [400.0, 240.0]);
     let mut heard = until(&mut content, "the card selected", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]));
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(pressed), "{heard:?}");
+    assert!(heard.iter().any(|e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == card)), "{heard:?}");
     // A click on the background clears; a right press on the card selects it again, as the old
     // edit mode's secondary press did.
     click(&mut stage, button::LEFT, [100.0, 100.0]);

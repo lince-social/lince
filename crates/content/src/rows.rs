@@ -223,6 +223,9 @@ pub struct Handlers {
     /// The focus ring shows whenever the control has the focus, not only when the keyboard
     /// brought it (the old Overview's buttons).
     pub focus_ring: bool,
+    /// How far outside the control its focus ring is drawn, when not the World's
+    /// (`World::focus_ring_offset`): the old Square's 4 px.
+    pub ring_offset: Option<f32>,
 }
 
 impl std::fmt::Debug for Handlers {

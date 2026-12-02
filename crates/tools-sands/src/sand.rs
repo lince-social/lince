@@ -415,6 +415,9 @@ const AREA_MARK: Visual = Visual { fill: 0, border: 1.0, border_colour: look::AC
 const FIELD_VISUAL: Visual = Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None };
 const FIELD_PAD: f32 = 0.0;
 
+/// How far outside a Square its focus ring is drawn: the old `Outline::offset` of 4 px.
+const SQUARE_RING_OFFSET: f32 = 4.0;
+
 /// The builder of a Sand.
 pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
@@ -448,6 +451,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
                 send(w, TOGGLE_SQUARE, &toggles);
             }
         });
+        // The old Square's focus outline stood 4 px clear of it (a control's, 2 px).
+        w.rows.handlers.entry(frame).or_default().ring_offset = Some(SQUARE_RING_OFFSET);
     } else {
         // Empty space is still the element's body: a press selects and moves it in edit mode.
         look::block_input(w, frame);

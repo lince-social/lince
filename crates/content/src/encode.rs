@@ -461,12 +461,16 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
         }
     }
     // The focus ring around a control the keyboard focused (`05d` §14), outside its box; around
-    // one that asks for it, however it was focused (`Handlers::focus_ring`).
-    if own_box && w.focus.is_some_and(|f| f.1 == n) && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring)) {
-        let ring = Visual { radius: v.radius + w.focus_ring.border, ..w.focus_ring };
+    // one that asks for it, however it was focused (`Handlers::focus_ring`). As the old outline:
+    // its offset clear of the box, then its width; its corners the box's grown by both, square
+    // on a square box.
+    if own_box && let Some((item, _)) = w.focus.filter(|f| f.1 == n) && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring)) {
+        let offset = w.rows.handlers.get(&n).and_then(|h| h.ring_offset).unwrap_or(w.focus_ring_offset);
+        let g = w.focus_ring.border + offset;
+        let radius = w.styles.theme(w.styles.scope_of(item)).length(v.radius);
+        let ring = Visual { radius: if radius > 0.0 { radius + g } else { 0.0 }, ..w.focus_ring };
         let id = w.styles.intern_visual(ring);
         let (ring_style, _) = w.styles.visual_gpu[id.0 as usize];
-        let g = ring.border;
         let rr = Rect::from_xywh(pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g);
         out.push(Prim::rect(Kind::Rect, [pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g], 0, 0, ring_style, slot, clip), rr);
     }

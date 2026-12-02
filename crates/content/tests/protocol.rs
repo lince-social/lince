@@ -995,6 +995,36 @@ fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
     assert_eq!(hsv, vec![0xFF00_0000 | (65535.0f32 / 3.0).round() as u32], "opaque, a third of a turn");
 }
 
+/// The focus ring stands clear of its control, as the old outline did: 2 px out, then its 2 px
+/// width; a control that asks for more (the old Square's 4 px) gets it.
+#[test]
+fn the_focus_ring_is_drawn_2_px_outside_the_control_or_the_controls_own_offset() {
+    let mut d = double();
+    d.w().add_item(1, "Ring", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().gap(20.0).pad(20.0), panel());
+        for (name, fill, offset) in [("Plain", rgba(200, 0, 0, 255), None), ("Square", rgba(0, 200, 0, 255), Some(4.0))] {
+            let b = w.node(col, NodeKind::Box, LayoutStyle::default().fixed(60.0, 30.0), Visual { fill, ..Visual::NONE });
+            w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), ..Default::default() });
+            w.on_click(b, Action::Fn(Rc::new(|_, _| {})));
+            let h = w.rows.handlers.entry(b).or_default();
+            h.focusable = true;
+            h.ring_offset = offset;
+        }
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let rect_of = |d: &StageDouble, colour: u32| d.prims(1).iter().find(|(p, _)| p.kind_bits() == lince_wire::Kind::Rect as u32 && p.colour == colour).map(|(p, _)| p.a).expect("drawn");
+    let ring = |d: &StageDouble| d.prims(1).iter().find(|(p, _)| p.kind_bits() == lince_wire::Kind::Rect as u32 && p.colour == 0 && p.a[2] > 0.0).map(|(p, _)| p.a).expect("a ring");
+    d.focus = Some(1);
+    for (colour, out) in [(rgba(200, 0, 0, 255), 4.0), (rgba(0, 200, 0, 255), 6.0)] {
+        d.press_key(lince_content::text::keys::keysym::TAB, Mods(0));
+        assert!(d.c.w.focus_by_keyboard);
+        let b = rect_of(&d, colour);
+        assert_eq!(ring(&d), [b[0] - out, b[1] - out, b[2] + 2.0 * out, b[3] + 2.0 * out], "offset and width outside the box");
+    }
+}
+
 /// Strokes over a node (`World::set_strokes`, a dial's track and hand): one `Line` prim each in
 /// the node's space, with its width; replacing them repaints, an empty list removes them, and
 /// nothing else in the item is re-encoded by a change of strokes alone.

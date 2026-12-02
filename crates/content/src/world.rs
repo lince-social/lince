@@ -396,6 +396,9 @@ pub struct World {
     focus_sig: Option<crate::reactive::SignalId>,
     /// The focus ring's look: drawn around the focused control, outside its box.
     pub focus_ring: Visual,
+    /// How far outside its control's box the focus ring is drawn (`Handlers::ring_offset` for
+    /// one control): the old `Outline::offset`, 2 px.
+    pub focus_ring_offset: f32,
     /// The monospace face tools use for code they show inside other text (a description's code
     /// block): the Program sets it to its monospace family's face; 0 until then.
     pub mono_face: crate::text::FaceId,
@@ -778,6 +781,7 @@ impl World {
             // The old focus outline: 2 px in "Accent and focus", on the control's corners ("Button
             // roundness").
             focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: crate::theme::length(crate::theme::slot::CONTROL_ROUNDNESS), shadow: None },
+            focus_ring_offset: 2.0,
             mono_face: 0,
             lang: crate::lang::Lang::new(),
             commands: FxHashMap::default(),

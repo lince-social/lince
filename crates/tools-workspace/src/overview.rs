@@ -415,8 +415,11 @@ fn title_layout() -> LayoutStyle {
 /// The old Overview's buttons (its workspace rows and Back): a 1 px line in "Sand border", square
 /// (they kept their own geometry, outside the shared button border and roundness).
 const TITLE_VISUAL: Visual = Visual { fill: 0, border: look::LINE, border_colour: look::SAND_EDGE, radius: 0.0, shadow: None };
-/// Between a card's title and its preview (the old card's row gap).
-const CARD_GAP: f32 = 4.0;
+/// A card: as wide as the list, at most [`CARD_W`]; its title 4 above its preview (the old card's
+/// row gap).
+fn card_layout() -> LayoutStyle {
+    LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0) }
+}
 
 fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: NodeIdx, monitor: Option<u32>, part: Part) {
     let controls = part == Part::Controls;
@@ -447,8 +450,9 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             None => look::tr(look::Tr::OverviewKeys).into(),
         }
     });
-    // The old list: the cards 12 apart.
-    let list = w.node(root, NodeKind::Scroll, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(12.0).scroll_y() }, Visual::NONE);
+    // The old list: across the output, the cards (at most [`CARD_W`]) centred in it, 12 apart —
+    // a focused title's ring is not cut at the cards' edges.
+    let list = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(12.0).align(Align::Centre, Align::Start).scroll_y(), Visual::NONE);
     // One offset for both lists, Content's: the wheel over Overview's moves both, the backdrop's
     // follows it and takes no input (C-113).
     if controls {
@@ -467,7 +471,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         let spaces = w.get(m.overview_spaces);
         if !controls {
             for r in &rows {
-                let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(CARD_GAP), Visual::NONE);
+                let card = w.node(list, NodeKind::Box, card_layout(), Visual::NONE);
                 let t = w.label(card, title_layout(), look::text(look::BODY, 0), &card_title(r));
                 // The same border as Overview's own row, drawn in no colour: the layouts agree.
                 w.set_visual(t, Visual { border_colour: 0, ..TITLE_VISUAL });
@@ -486,7 +490,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         let mut first_focus = None;
         let mut moved_focus = None;
         for r in &rows {
-            let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(CARD_GAP), Visual::NONE);
+            let card = w.node(list, NodeKind::Box, card_layout(), Visual::NONE);
             w.semantics(card, Semantics { role: Role::ListItem, ..Default::default() });
             let (mm, id, ss) = (m.clone(), r.id, s.clone());
             let t = card_title(r);

@@ -118,23 +118,25 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
         let s = st.clone();
         let t = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, INK), move |w| w.get(s.pending).map_or_else(|| title(0), |(i, k)| question(i.len(), k.len())).into());
         w.semantics(t, Semantics { role: Role::Label, name: Some("Delete question".into()), ..Default::default() });
-        look::paragraph(w, card, BODY, INK, EXPLAIN);
-        // The windows it closes, by title, while there are some.
+        // The explanation, then the windows it closes, by title, only while there are some: with
+        // none the line takes no room, and the buttons sit 12 under the explanation as the old.
+        let body = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
+        look::paragraph(w, body, BODY, INK, EXPLAIN);
         let (s, m) = (st.clone(), model.clone());
-        let line = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| {
+        w.effect(move |w| {
             let windows = w.get(s.pending).map(|(_, k)| k).unwrap_or_default();
             if windows.is_empty() {
-                return std::sync::Arc::from("");
+                return;
             }
             let titles: Vec<std::sync::Arc<str>> = windows.iter().map(|&k| m.window_label(w, k)).collect();
-            let mut s = windows_line(&titles);
+            let mut text = windows_line(&titles);
             if windows.iter().any(|&k| m.is_not_responding(w, k)) {
-                s.push(' ');
-                s.push_str(ENDED);
+                text.push(' ');
+                text.push_str(ENDED);
             }
-            s.into()
+            let line = w.label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &text);
+            w.semantics(line, Semantics { role: Role::Label, name: Some("Windows to close".into()), ..Default::default() });
         });
-        w.semantics(line, Semantics { role: Role::Label, name: Some("Windows to close".into()), ..Default::default() });
         // The old dialog's buttons: across the card, at least 40 high, padding 16 × 8, the panel
         // background inside the accent control border, the 14 px caption centred.
         let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| {

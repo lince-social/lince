@@ -778,6 +778,10 @@ impl<H: Host> Stage<H> {
         self.items[item as usize].size_serial = 1;
         // It fades in when the user set an appearance fade (render's DR-91; one branch otherwise).
         self.row_appeared(row);
+        // Its box is damage: the frame that composes it classifies the views again and sends its
+        // `Demand`, without which Content never draws it. Added while every output was idle (a
+        // Sand placed from the Program), nothing else would compose that frame.
+        self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * half_ext[0], 2.0 * half_ext[1]));
         Some(item)
     }
 

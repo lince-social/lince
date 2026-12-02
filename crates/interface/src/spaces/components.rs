@@ -1,4 +1,4 @@
-//! Saved placements and entry points for the space tools.
+//! Saved placements and entry points for the space components.
 use crate::adapter::rows::Interner;
 use crate::{
     adding::{NewItem, new_placement},
@@ -71,7 +71,7 @@ pub const ENTRY: store::Entry = store::Entry {
     size: SIZE,
     group: lince_workspace::model::StoreGroup::Sands,
 };
-pub const TOOLS: store::ToolKinds = store::ToolKinds {
+pub const COMPONENTS: store::ComponentKinds = store::ComponentKinds {
     is_kind: |kind| matches!(kind, crate::demeter::KIND | VISIBILITY | CONFIGURATION | SHADER | MAP | SIMULATION | FREEDOOM | DRAWING | surface::KIND),
     is_default: |_| false,
     declare,

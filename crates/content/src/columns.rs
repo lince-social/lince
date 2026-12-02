@@ -1,6 +1,6 @@
-//! Columns another tool adds to an Area's cards (Record extension columns, records RX70–RX72):
+//! Columns another component adds to an Area's cards (Record extension columns, records RX70–RX72):
 //! a store outside every item, one signal per Area, as [`crate::tint::Tints`] is for colours. The
-//! tool that owns the columns sets an Area's bindings ([`Columns::set`]); the Area's own binding
+//! component that owns the columns sets an Area's bindings ([`Columns::set`]); the Area's own binding
 //! reads them, tracked, where it builds a card ([`Columns::of`]), so a change rebuilds only the
 //! cells under the cards that are built. A binding is text only its owner reads (the backend's
 //! `schema:<schema uid>:<field id>`). Neither side knows the other: both find the store in the

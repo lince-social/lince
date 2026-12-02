@@ -1,13 +1,13 @@
-//! The Record tools built on the content core (`05q`, package E, orders 1–2): the full Record view
+//! The Record components built on the content core (`05q`, package E, orders 1–2): the full Record view
 //! with its extensions, Record creation, the relation and Protein castles, the description editor,
-//! the source view, information, inspection and the influence report. Each tool depends on
-//! `lince-content` only (`05x`); parts built by other tool crates (Boards' assertion editor,
+//! the source view, information, inspection and the influence report. Each component depends on
+//! `lince-content` only (`05x`); parts built by other component crates (Boards' assertion editor,
 //! threads and date picker, Life's work timer and work logs) are hosted through the keys of
 //! `lince-component-hosts` the Program installs with `World::set_ext` ([`host`], `DECISIONS.md` RE-4);
 //! the shared controls (`lince-controls`) are composed directly.
 //!
-//! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
-//! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
+//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: a
+//! component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
 //! knows where it is on the canvas, never keeps its own copy of a Record, never calls the backend
 //! and waits, and owns nothing that outlives its scope.
 //!
@@ -15,12 +15,12 @@
 //! | --- | --- |
 //! | [`kit`] | the shared look and controls; keyed children |
 //! | [`date`] | civil dates as day counts |
-//! | [`queries`] | the queries the Record tools subscribe to: the typed contract with the Program |
+//! | [`queries`] | the queries the Record components subscribe to: the typed contract with the Program |
 //! | [`actions`] | the actions they send that are not field writes: the typed contract with the Program |
 //! | [`runs`] | the runs they start and what those answer with: the typed contract with the Program |
 //! | [`query`] | the Protein a Protein Castle edits: the draft's model, edits and checks (PC6–PC38) |
 //! | [`assign`] | a Record's assignees and their picker (RV39–RV43) |
-//! | [`host`] | parts of other tool crates, installed by the Program |
+//! | [`host`] | parts of other component crates, installed by the Program |
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
 //! | [`diagram`] | a Mermaid diagram rendered to a picture, off the Content thread (DE53–DE56) |
 //! | [`body`] | what a rendered body holds beyond text: links, embedded Records, pictures, "Transclude…" (DE30–DE71) |
@@ -35,7 +35,7 @@
 //! | [`relation`] | the relation Castle's colour rules: their model, checks and evaluation (RL35–RL53) |
 //! | [`rules`] | the colour rules' editor, the colours they give an Area's cards and arrows, the Area's own buttons (RL11–RL14, RL49–RL69) |
 //!
-//! The Program installs the tools once ([`Records::install`]) and gives each native item the
+//! The Program installs the components once ([`Records::install`]) and gives each native item the
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
 //! and closes an item with [`Records::close`].
 
@@ -67,14 +67,14 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use std::rc::Rc;
 
-/// Fields the Record tools read beyond the Program's Record fields, by name: the Program's
+/// Fields the Record components read beyond the Program's Record fields, by name: the Program's
 /// catalogue must name them (`05x`: Content never hard-codes an id). The Record query returns them
 /// under these names (`protein-authority`'s `record_schema::FIELDS`). The work fields
 /// (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are read too; Life lists them,
 /// since it owns the work timer (agreed through `main`, 27 November): one name, one id.
 pub const FIELDS: [&str; 3] = ["assignees", "schema", "schema_values"];
 
-/// What a native item of the Record tools is.
+/// What a native item of the Record components is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// The full Record view of one Record (RV1–RV89).
@@ -104,7 +104,7 @@ struct Shared {
     ext_defs: std::cell::RefCell<rustc_hash::FxHashMap<ItemId, ext::ExtensionsDef>>,
 }
 
-/// The installed Record tools and the view state they keep apart from their rows.
+/// The installed Record components and the view state they keep apart from their rows.
 #[derive(Clone)]
 pub struct Records {
     shared: Rc<Shared>,
@@ -117,11 +117,11 @@ impl std::fmt::Debug for Records {
 }
 
 impl Records {
-    /// Installs the Record tools into Content's state. The Program's field catalogue
-    /// (`World::schema`) should name [`FIELDS`] before the first tool is built.
+    /// Installs the Record components into Content's state. The Program's field catalogue
+    /// (`World::schema`) should name [`FIELDS`] before the first component is built.
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
-        // Rendered bodies everywhere open their links and embed Records through these tools.
+        // Rendered bodies everywhere open their links and embed Records through these components.
         let bodies = body::install(w);
         Records { shared: Rc::new(Shared { views, bodies, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), relations: Rc::default(), columns: Rc::default(), windows: Rc::default(), ext_defs: Default::default() }) }
     }
@@ -173,7 +173,7 @@ impl Records {
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with; `None` for an item
-    /// these tools did not build.
+    /// these components did not build.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
         // A castle first: once it shows a Record, its view's settings are kept under the same item.
         // A window's view likewise.
@@ -197,13 +197,13 @@ impl Records {
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go
-    /// ([`World::remove_item`]), and so does the state its tool kept for it.
+    /// ([`World::remove_item`]), and so does the state its component kept for it.
     pub fn close(&self, w: &mut World, item: ItemId) {
         w.remove_item(item);
         self.forget(w, item);
     }
 
-    /// An item the Program removed itself: the state these tools kept for it goes.
+    /// An item the Program removed itself: the state these components kept for it goes.
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.shared.views.forget(w, item);
         self.shared.extensions.forget(w, item);

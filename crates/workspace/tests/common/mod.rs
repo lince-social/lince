@@ -1,4 +1,4 @@
-//! What every workspace-tools test shares: a headless Content over the stage double, with the screen
+//! What every workspace-components test shares: a headless Content over the stage double, with the screen
 //! layer played by the double's one flat view at zoom 1 (1 logical px = 1 device
 //! px, origin at the top left), and the Stage's part of the elements' requests played here: popups
 //! placed by `lince_controls::screen::place_popup` next to their controls.
@@ -56,7 +56,7 @@ pub struct Rig {
     pub edit: bool,
     /// Pinned elements covering a rectangle, and when they show.
     pub covers: Vec<(ItemId, Cover)>,
-    /// The installed tools, told of mode changes as `ShellEvent::Mode` tells them.
+    /// The installed components, told of mode changes as `ShellEvent::Mode` tells them.
     pub ws: Option<lince_workspace::Workspace>,
     /// Camera actions the Stage was asked for.
     pub camera: Vec<lince_content::vocab::CameraOp>,
@@ -247,7 +247,7 @@ impl Rig {
             }
             ShellRequest::SetEditMode(on) => {
                 self.edit = on;
-                // The Stage confirms: every tool hears `ShellEvent::Mode`.
+                // The Stage confirms: every component hears `ShellEvent::Mode`.
                 self.d.send(lince_wire::UiEvent::Mode { edit: on });
                 self.show_covers();
             }

@@ -1,11 +1,11 @@
-//! A source being played: what its tool holds (`05l` §2: the Video Castle's controls — open,
+//! A source being played: what its component holds (`05l` §2: the Video Castle's controls — open,
 //! pause and resume, seek to a position; mute comes with the sound).
 //!
 //! [`Player::open`] returns at once with the handle and the stream's consumer end, which goes to
 //! the Stage for the image slot that shows it. Everything else happens on the source's own
-//! media thread: opening and probing, decoding, the end. What the tool needs to show arrives as
+//! media thread: opening and probing, decoding, the end. What the component needs to show arrives as
 //! [`Event`]s through a callback the Program gives (it must not block: the Program posts them
-//! to Content); the position is read whenever the tool wants it, never pushed per frame.
+//! to Content); the position is read whenever the component wants it, never pushed per frame.
 
 use crate::error::Error;
 use crate::audio::Mixer;
@@ -88,7 +88,7 @@ impl State {
     }
 }
 
-/// What a source tells its tool. Sent from the media thread, on changes only.
+/// What a source tells its component. Sent from the media thread, on changes only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     /// It was opened: what it is.
@@ -169,7 +169,7 @@ impl Player {
     }
 
     /// A new consumer end for the pictures: what shows the source from now on (the one before
-    /// shows nothing more). For a tool whose picture is built again — an item released and
+    /// shows nothing more). For a component whose picture is built again — an item released and
     /// shown again — while the source plays on: the sound never stops for it.
     pub fn stream(&mut self) -> StreamSource {
         let (writer, consumer) = stream(self.shared.clock.clone(), self.wake.clone());

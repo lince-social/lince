@@ -1,5 +1,5 @@
-//! Colours another tool gives an Area's cards and arrows (the relation colour rules, records
-//! RL49–RL53): a store outside every item, one signal per Area. The tool that works the colours
+//! Colours another component gives an Area's cards and arrows (the relation colour rules, records
+//! RL49–RL53): a store outside every item, one signal per Area. The component that works the colours
 //! out sets them ([`Tints::set`]); the Area's own binding reads them, tracked, where it builds a
 //! card and where it lists its arrows ([`Tints::of`]), so a change repaints only what reads it.
 //! Neither side knows the other: both find the store in the World ([`World::ext`]).

@@ -1,4 +1,4 @@
-//! The Protein Area's own controls: one section another tool's view hosts (the Area's settings
+//! The Protein Area's own controls: one section another component's view hosts (the Area's settings
 //! window, the edit panel's Areas tab), built under a parent for one Area.
 //!
 //! - **Its data**: the Area's live definition and status ([`Areas`]); the first Record of its

@@ -1,7 +1,7 @@
-//! What the built-in tools keep of their own, saved as settings of their placements (P-75; the
+//! What the built-in components keep of their own, saved as settings of their placements (P-75; the
 //! saver of P-69): a Todo's settings (`05ah` #34: its Protein, whether it shows ids, the unsent
 //! "New task"), a Kanban's query, and an editor's picked file (C-108: it opens there again after a
-//! restart, through its kept grant). `Tools::settings` reads them from the tools' kept state; the
+//! restart, through its kept grant). `Components::settings` reads them from the components' kept state; the
 //! saved scene's settings give them back when the item is declared again.
 
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub fn kanban_query() -> Arc<str> {
 }
 
 /// A Todo's definition from its saved settings; what does not read is a new Todo's (the focus
-/// queue, no ids, nothing unsent). Texts longer than the tool takes are cut by it.
+/// queue, no ids, nothing unsent). Texts longer than the component takes are cut by it.
 pub fn todo_def(settings: &[(Text, Value)], sub: SubId) -> TodoDef {
     let bounded = |t: &str, max: usize| -> Arc<str> {
         let mut end = t.len().min(max);
@@ -60,7 +60,7 @@ pub fn kanban_def(settings: &[(Text, Value)], sub: SubId) -> KanbanDef {
     KanbanDef { sub, query }
 }
 
-/// The settings to save of what `Tools::settings` gives for an item (keys in a fixed order); an
+/// The settings to save of what `Components::settings` gives for an item (keys in a fixed order); an
 /// editor's picked file under `editor_source`.
 pub fn settings_of(kind: &Kind, editor_source: &str) -> Settings {
     match kind {
@@ -95,7 +95,7 @@ mod tests {
         assert_eq!(kanban_def(&settings_of(&Kind::Kanban(k.clone()), "editor.source"), 6), k);
         assert_eq!(kanban_def(&[], 7).query, kanban_query(), "a new board's query");
         let long = vec![(Text::from(key::KANBAN_QUERY), Value::Text(Text::from(&*"x".repeat(2_000))))];
-        assert_eq!(kanban_def(&long, 7).query, kanban_query(), "a query past the tool's bound reads as a new board's");
+        assert_eq!(kanban_def(&long, 7).query, kanban_query(), "a query past the component's bound reads as a new board's");
     }
 
     #[test]

@@ -49,7 +49,7 @@ pub const OPEN_RECORD_UID: &str = "open-record-uid";
 /// Emitted when a reference is a web page (SV12): the payload is its address (`Arc<str>`).
 pub const OPEN_LINK: &str = "open-link";
 /// Emitted when a reference is a media file (SV56–SV58): the payload is the resource as JSON text
-/// (`Arc<str>`), for the media tools.
+/// (`Arc<str>`), for the media components.
 pub const OPEN_RESOURCE: &str = "open-resource";
 
 /// A Source view's settings (SV81): the address it shows. `open`: open it when the view is first
@@ -157,7 +157,7 @@ fn open(w: &mut World, item: ItemId, k: &Rc<Kept>, address: &str) {
     });
 }
 
-/// What the backend answered (SV10–SV15): a source to browse, or something another tool shows.
+/// What the backend answered (SV10–SV15): a source to browse, or something another component shows.
 fn answered(w: &mut World, item: ItemId, k: &Rc<Kept>, data: &J) {
     let scope = w.items.get(&item).and_then(|i| i.scope).unwrap_or_else(|| w.rt.root());
     let emit = |w: &mut World, event: &str, payload: Arc<str>| {
@@ -176,7 +176,7 @@ fn answered(w: &mut World, item: ItemId, k: &Rc<Kept>, data: &J) {
     }
     if data["resource"].is_object() {
         emit(w, OPEN_RESOURCE, data["resource"].to_string().into());
-        say(w, k, "This reference is a media file: it opens in its own tool.");
+        say(w, k, "This reference is a media file: it opens in its own component.");
         return;
     }
     // The address the backend resolved, with its fragment, goes in the field (SV15).
@@ -270,8 +270,8 @@ fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line
 }
 
 /// A Record's media block (SV35, SV60–SV64): "{title} · {media type}", "Open source" (the
-/// reference in its own tool, as `open-resource`), and the embedded media card when the media
-/// tools are installed (`lince_component_hosts::EmbeddedResource`: the player, the picture or the
+/// reference in its own component, as `open-resource`), and the embedded media card when the media
+/// components are installed (`lince_component_hosts::EmbeddedResource`: the player, the picture or the
 /// model, with its own controls), else the reference's preview picture.
 pub(crate) fn media_block(w: &mut World, row: NodeIdx, label: &str, resource: Arc<str>) {
     let scope = w.current_scope();

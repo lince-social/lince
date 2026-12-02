@@ -3,8 +3,8 @@
 //! shaped beyond one character, once) with its colour spans, a caret and a selection. Only the
 //! lines in view and a margin exist.
 //!
-//! The text is the tool's: a rope, its undo, its syntax worker. The view asks for a line when the
-//! line comes into view, and when the tool says it changed ([`World::code_edit`]); so a keystroke
+//! The text is the component's: a rope, its undo, its syntax worker. The view asks for a line when the
+//! line comes into view, and when the component says it changed ([`World::code_edit`]); so a keystroke
 //! inside a line lays out that line only, and colours that arrive from a worker a frame later
 //! paint the lines they cover again.
 
@@ -95,19 +95,19 @@ pub struct CodeView {
 /// Counters of the code views (the keystroke check counts lines laid out per edit).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CodeStats {
-    /// Lines asked of the tool (a line coming into view, or changed).
+    /// Lines asked of the component (a line coming into view, or changed).
     pub lines_read: u64,
 }
 
 impl World {
-    /// How code view `view` reads its lines (tests: what a tool would draw on a line).
+    /// How code view `view` reads its lines (tests: what a component would draw on a line).
     pub fn code_line_fn(&self, view: NodeIdx) -> Option<LineFn> {
         self.code_views.get(&view).map(|c| c.line.clone())
     }
 
     /// A code view under `parent`: `def.count` lines, each read through `line` when it comes into
     /// view and laid out on a grid of cells in `def.style` (a monospace face). Returns the view, a
-    /// list node: a tool edits through it by giving it focus, a key handler and a text handler
+    /// list node: a component edits through it by giving it focus, a key handler and a text handler
     /// (`rows::Handlers`), and tells it what changed with [`World::code_edit`].
     pub fn code_view(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, def: CodeDef, line: LineFn) -> NodeIdx {
         let line_h = (def.style.size * def.style.line_height).round().max(1.0);
@@ -136,7 +136,7 @@ impl World {
             h.cursor = CursorShape::Text;
             h.press = Some(Rc::new(move |w: &mut World, row: NodeIdx, p: [f32; 2], clicks: u8, mods: Mods| w.code_press(list, row, p, clicks, mods)));
             // The line this row shows: again when the row is rebound to another line, and when
-            // the tool says the line changed (the tick). What the tool reads is not tracked.
+            // the component says the line changed (the tick). What the component reads is not tracked.
             w.effect(move |w| {
                 let i = w.get(index);
                 let _ = w.get(tick);

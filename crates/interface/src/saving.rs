@@ -1,12 +1,12 @@
-//! What a tool keeps of its own, saved as settings of its placement (P-69): a calendar's month and
+//! What a component keeps of its own, saved as settings of its placement (P-69): a calendar's month and
 //! period, an assertion view's chosen assertion, a Todo's settings, a Kanban's query, an editor's
 //! picked file. Each watched item has a reader that gives its settings as the saved scene holds
-//! them; at the end of each Content turn in which tool code ran (`World::on_turn_end`, never at
+//! them; at the end of each Content turn in which component code ran (`World::on_turn_end`, never at
 //! rest) the readers run and what changed is saved as one batch of `SceneOp::Setting`s — a value
 //! that changed or appeared is set, a key that went is cleared. View state is not a user action
 //! of its own: the batch is no undo step (group 0, `Adder::record`), as a camera's is.
 //!
-//! The readers are peeks of the tools' own signals (no tracking, no allocation beyond the few
+//! The readers are peeks of the components' own signals (no tracking, no allocation beyond the few
 //! values compared), so a turn pays a handful of comparisons per watched item.
 
 use std::cell::RefCell;
@@ -70,7 +70,7 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
         if saver.watched.borrow().is_empty() {
             return;
         }
-        // The readers run without the list borrowed: a reader may build state of its tool.
+        // The readers run without the list borrowed: a reader may build state of its component.
         let readers: Vec<(usize, ItemId, Reader)> = saver.watched.borrow().iter().enumerate().map(|(i, x)| (i, x.item, x.read.clone())).collect();
         let mut ops = Vec::new();
         for (i, item, read) in readers {

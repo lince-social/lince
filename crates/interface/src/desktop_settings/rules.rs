@@ -89,7 +89,7 @@ fn row(l: &Listed) -> page::RuleRow {
 }
 
 fn say(w: &mut World, me: &Installed, text: &str) {
-    me.tool.say(w, Section::Opening, text);
+    me.component.say(w, Section::Opening, text);
 }
 
 /// Gives the list the rule Records Content holds now: those of the saved order, in order, and
@@ -97,7 +97,7 @@ fn say(w: &mut World, me: &Installed, text: &str) {
 pub(super) fn refresh(w: &mut World) {
     let Some(me) = w.ext::<Installed>() else { return };
     let rows = opening::rows(w);
-    me.tool.set_opening_rules(w, page::Rules { listed: rows.catalog.rules.iter().map(row).collect(), unlisted: rows.unlisted.iter().map(row).collect() });
+    me.component.set_opening_rules(w, page::Rules { listed: rows.catalog.rules.iter().map(row).collect(), unlisted: rows.unlisted.iter().map(row).collect() });
 }
 
 /// Gives the editor what it chooses among: the properties a condition can name, and the saved
@@ -106,7 +106,7 @@ pub(super) fn refresh(w: &mut World) {
 pub(super) fn choices(w: &mut World, me: &Installed) {
     let properties: Vec<Arc<str>> = Property::ALL.iter().map(|p| Arc::from(p.name())).collect();
     let workspaces: Vec<(u64, Arc<str>)> = crate::workspace::named(w).into_iter().filter_map(|(pid, name)| Some((u64::try_from(pid.0).ok().filter(|n| *n > 0)?, name))).collect();
-    me.tool.set_opening_choices(w, page::Choices { properties, application: place(Property::ApplicationId), workspaces });
+    me.component.set_opening_choices(w, page::Choices { properties, application: place(Property::ApplicationId), workspaces });
 }
 
 /// The Stage thread's answer: what the rules decide now for each selected program window.
@@ -124,7 +124,7 @@ pub(super) fn probed(w: &mut World, found: Option<Vec<opening::Probe>>) {
             })
             .collect()
     });
-    me.tool.set_opening_matched(w, matched);
+    me.component.set_opening_matched(w, matched);
 }
 
 /// Carries out what the list or the editor asks.
@@ -145,7 +145,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
             // With no Stage thread to ask, no program window can be asked about.
             let poster = w.poster();
             if !me.adder.as_ref().is_some_and(|adder| adder.opening_probe(poster)) {
-                me.tool.set_opening_matched(w, None);
+                me.component.set_opening_matched(w, None);
             }
         }
         Ask::Reapply => {
@@ -156,7 +156,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
     }
 }
 
-/// A Record's full view, by its uid: the Record tools' own event ("open-record" takes Content's
+/// A Record's full view, by its uid: the Record components' own event ("open-record" takes Content's
 /// id of the Record).
 fn open_record(w: &mut World, uid: &str) {
     let Some(record) = opening::record_of(w, uid) else { return };
@@ -210,7 +210,7 @@ enum Then {
 
 fn answer(w: &mut World, me: &Installed, then: Then, result: Result<(Arc<str>, u64), String>) {
     match (then, result) {
-        (Then::Editor { .. }, result) => me.tool.opening_saved(w, result),
+        (Then::Editor { .. }, result) => me.component.opening_saved(w, result),
         (Then::List, Ok(_)) => say(w, me, "Rule Record saved. New windows use the accepted preferences."),
         (Then::List, Err(why)) => say(w, me, &why),
     }
@@ -271,7 +271,7 @@ fn save(w: &mut World, me: &Rc<Installed>, uid: Option<Arc<str>>, name: &str, ba
     let checked = base.checked_add(1).ok_or_else(|| "The Record revision is exhausted.".to_string()).and_then(|revision| stored(rule, revision)).and_then(|rule| rule.validate().map(|()| rule));
     let rule = match checked {
         Ok(rule) => rule,
-        Err(why) => return me.tool.opening_saved(w, Err(why)),
+        Err(why) => return me.component.opening_saved(w, Err(why)),
     };
     let Some(uid) = uid else {
         let action = serde_json::json!({ "action": "create-record", "kind": "plain", "head": name });
@@ -285,7 +285,7 @@ fn save(w: &mut World, me: &Rc<Installed>, uid: Option<Arc<str>>, name: &str, ba
             };
             match made {
                 Ok(uid) => store(w, &me, uid, rule, Then::Editor { link: true }),
-                Err(why) => me.tool.opening_saved(w, Err(why)),
+                Err(why) => me.component.opening_saved(w, Err(why)),
             }
         });
     };

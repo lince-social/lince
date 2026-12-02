@@ -1,4 +1,4 @@
-//! The Record tools through the real Stage on its null host: input routed by the Stage (its
+//! The Record components through the real Stage on its null host: input routed by the Stage (its
 //! keyboard focus, `Tab` into the item's first control), frames composed only when something
 //! changed (`04` principle 6). Content runs its real loop on its own thread; backend messages
 //! come through the live bus.

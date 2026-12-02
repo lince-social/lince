@@ -1,4 +1,4 @@
-//! Tools for reviewing or changing the current Cell's sharing settings.
+//! Components for reviewing or changing the current Cell's sharing settings.
 //! Privileged requests enter the program through a native control; only an
 //! opaque, single-use handle crosses the text-based run bus.
 pub mod access;

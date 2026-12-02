@@ -112,7 +112,7 @@ pub(super) fn capture(s:&Scene,i:&Index,view:&View)->Result<api::Snapshot,String
 
 pub(super) fn protected(s:&Scene,p:&lince_scene::Placement)->bool {
     s.settings.contains_key(&(p.pid,"backend.area".into())) || matches!(&p.content, Content::Program{..}|Content::Member{..}|Content::Record{owner:Some(_),..}) ||
-        matches!(&p.content,Content::Native{kind} if crate::store::TOOLS.iter().any(|tool|(tool.is_default)(kind)) ||
+        matches!(&p.content,Content::Native{kind} if crate::store::COMPONENTS.iter().any(|component|(component.is_default)(kind)) ||
             matches!(&**kind,"spaces.physical"|"spaces.configuration"|"editor"|"ide.castle"|"fiote.dashboard"|"records.record-castle"|"records.record-view")) ||
         setting(s,p.pid,crate::practice::KEY).is_some()
 }

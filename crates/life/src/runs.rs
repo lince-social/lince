@@ -1,16 +1,16 @@
-//! The runs the Life tools start (`World::run`, Content's C-122): long work the user can Stop,
+//! The runs the Life components start (`World::run`, Content's C-122): long work the user can Stop,
 //! answered with data. The contract with the Program's adapter, typed, with one source of truth
-//! (as [`crate::queries`] and [`crate::actions`]): a tool starts a run with [`LifeRun::spec`]; the
+//! (as [`crate::queries`] and [`crate::actions`]): a component starts a run with [`LifeRun::spec`]; the
 //! adapter (`crates/interface/src/adapter/life.rs`) reads the spec with [`LifeRun::parse`], does the
 //! work on the Cell and answers with the reply type named here ([`SimReport`], [`Reading`],
-//! [`Answer`]), which the tool reads with `Reply::get`. A reply is plain data with names already
-//! resolved: the tool writes the text the user reads.
+//! [`Answer`]), which the component reads with `Reply::get`. A reply is plain data with names already
+//! resolved: the component writes the text the user reads.
 
 use lince_content::bus::RecordId;
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// A run of the Life tools.
+/// A run of the Life components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifeRun {
     /// Karma's Simulation (K86–K97): the unsaved rules run on a copy of the Cell's data; nothing
@@ -26,7 +26,7 @@ pub enum LifeRun {
     Ask(Ask),
 }
 
-/// A question a tool asks of the Cell, answered with data: `what` names the question (each tool's
+/// A question a component asks of the Cell, answered with data: `what` names the question (each component's
 /// module names its own, with the form it sends and the answer it reads), `form` is a JSON object
 /// of what the question needs. With `follow` the answer is given again whenever the Cell's data
 /// changes it (at most three at once, then one a second, as a reading), for as long as the run is

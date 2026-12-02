@@ -180,7 +180,7 @@ pub fn install(w: &mut World, looks: Looks, adder: Option<Adder>) {
 /// workspace's own to `canvas`, whole: a field left `None` is no longer chosen. Numbers are
 /// brought inside their bounds. What changed is saved (not an undoable action: the editor's own
 /// Reset is the way back) and shown at once. False before [`install`].
-#[allow(dead_code, reason = "called by the canvas colours editor (the theme's tools) once it is installed")]
+#[allow(dead_code, reason = "called by the canvas colours editor (the theme's components) once it is installed")]
 pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
     let Some(kept) = w.ext::<Kept>() else { return false };
     let canvas = canvas.bounded();
@@ -197,7 +197,7 @@ pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
 
 /// What is chosen now: the theme's (`workspace` `None`) or a workspace's own, for an editor's
 /// fields.
-#[allow(dead_code, reason = "called by the canvas colours editor (the theme's tools) once it is installed")]
+#[allow(dead_code, reason = "called by the canvas colours editor (the theme's components) once it is installed")]
 pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
     w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
         let looks = kept.looks.borrow();
@@ -206,7 +206,7 @@ pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
 }
 
 /// What shows behind `workspace` now: its own choices over the theme's (an editor's swatches).
-#[allow(dead_code, reason = "called by the canvas colours editor (the theme's tools) once it is installed")]
+#[allow(dead_code, reason = "called by the canvas colours editor (the theme's components) once it is installed")]
 pub fn shown(w: &World, workspace: Pid) -> Canvas {
     w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
         let looks = kept.looks.borrow();

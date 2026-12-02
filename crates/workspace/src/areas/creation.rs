@@ -6,7 +6,7 @@
 //!   plain JSON text), which is also what a creation form takes; the Program says each in words
 //!   ([`super::Host::assertion_label`]).
 //! - **The panel's section** ([`section`]): "File origin for new Records", the saved Assertions
-//!   each with "Remove", the draft assertion editor another tool builds
+//!   each with "Remove", the draft assertion editor another component builds
 //!   (`lince_component_hosts::AssertionDraft`) for the ones to add, "Save creation defaults", and
 //!   whether the defaults apply to every Record made in the workspace.
 //! - **Applying them** ([`for_form`]): a creation form asks, through the Program
@@ -163,7 +163,7 @@ pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
             n => Arc::from(format!("{n} Assertions.")),
         })
     });
-    // The Assertions to add: another tool's draft editor, when the Program installed it.
+    // The Assertions to add: another component's draft editor, when the Program installed it.
     let draft: Rc<RefCell<Option<Rc<dyn AssertionDraftHandle>>>> = Rc::default();
     match w.ext::<lince_component_hosts::AssertionDraft>() {
         Some(editor) => {

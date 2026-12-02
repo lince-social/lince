@@ -4,8 +4,8 @@
 //! Dynamics evaluates; Content only asks and keeps the newest answer per element. An element is
 //! named by its item: the Stage knows its placement ([`ShellRequest::Explain`]) and Dynamics
 //! answers Content itself (`DynContentEvent::Influence`), with no lines for an element that is no
-//! body. Nothing is asked until a tool calls [`World::explain`], and nothing repeats by itself: a
-//! tool asks again when what it shows may have changed (the report of the Insight tools does, for
+//! body. Nothing is asked until a component calls [`World::explain`], and nothing repeats by itself: a
+//! component asks again when what it shows may have changed (the report of the Insight components does, for
 //! its one subject, while it shows).
 
 use crate::reactive::{RtExt, SignalId};
@@ -31,7 +31,7 @@ struct Inner {
     asked: FxHashMap<ItemId, Asked>,
 }
 
-/// The reports asked for (`World::ext`): one entry per element a tool asked about, gone with the
+/// The reports asked for (`World::ext`): one entry per element a component asked about, gone with the
 /// element.
 #[derive(Default)]
 pub struct Reports {

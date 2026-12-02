@@ -453,7 +453,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
     }
     let mut out = HashMap::new();
     let mut floats=HashMap::new();
-    let bank = w.ext::<crate::spaces::tools::surface::Bank>();
+    let bank = w.ext::<crate::spaces::components::surface::Bank>();
     if let Some(bank)=&bank{bank.watch(w);}
     let mut previews=e.castles.borrow_mut();
     previews.retain(|p|w.items.contains_key(&p.owner) && p.cell.as_ref()==w.cell_source(p.owner));

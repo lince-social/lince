@@ -47,7 +47,7 @@ impl Run for Asked {
     }
 }
 
-/// The Cell's answer to question `what`: each tool's file answers its own.
+/// The Cell's answer to question `what`: each component's file answers its own.
 async fn answer(engine: &engine::Engine, what: &str, form: &J, record: Option<&str>) -> Result<J, Arc<str>> {
     if let Some(a) = super::karma::answer(engine, what, form, record).await {
         return a;

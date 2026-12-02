@@ -1,5 +1,5 @@
-//! Named events one tool emits for another tool, or for the Program, that no tool's own Program
-//! side hears (P-87). Tool crates never depend on each other, so what one asks of another goes
+//! Named events one component emits for another component, or for the Program, that no component's own Program
+//! side hears (P-87). Component crates never depend on each other, so what one asks of another goes
 //! through the root as a named event and the Program carries it:
 //!
 //! - **Karma's firmware setup** (`lince_life::karma::firmware`): "Choose project folder"
@@ -11,7 +11,7 @@
 //!   view takes it (Records' own listener saves a Protein Area's).
 //! - **A file moved or renamed in the file explorer** ("file-moved"): sent on as
 //!   `lince_component_hosts::SOURCE_MOVED`, a shape whoever shows files can hear without depending on
-//!   the file tools.
+//!   the file components.
 //!
 //! "trust-open" is heard by `trust.rs`, the explorer's "open-file" by `files.rs`.
 

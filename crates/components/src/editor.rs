@@ -439,7 +439,7 @@ pub fn effect_doc(effect: u64) -> Arc<str> {
 }
 
 /// The named event an editor sends from the root on Ctrl+S for a document of its own (no file
-/// grant), carrying a [`SaveDocument`]: the tool that owns the document saves it, showing
+/// grant), carrying a [`SaveDocument`]: the component that owns the document saves it, showing
 /// [`set_status`] and then the receipt (the Program saves an effect's source, F5). A document
 /// nobody owns is not saved and says nothing.
 pub const SAVE_DOCUMENT: &str = "save-document";
@@ -636,7 +636,7 @@ pub struct EditorDef {
     pub size: f32,
 }
 
-/// The documents open in editors, by key (one per Content thread, in `Tools`).
+/// The documents open in editors, by key (one per Content thread, in `Components`).
 #[derive(Default)]
 pub struct DocStore {
     docs: RefCell<FxHashMap<Arc<str>, Rc<RefCell<Doc>>>>,
@@ -675,7 +675,7 @@ impl DocStore {
         self.docs.borrow().get(key).cloned()
     }
 
-    /// What editor `item` saves when it shows a file the user picked (`Tools::settings`): its
+    /// What editor `item` saves when it shows a file the user picked (`Components::settings`): its
     /// definition keyed by the file's source, with no text (the file is read again).
     pub fn picked(&self, item: ItemId) -> Option<EditorDef> {
         self.picked.borrow().get(&item).cloned()
@@ -1020,7 +1020,7 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
     editor_with(doc, face, size, None)
 }
 
-/// The code editor of `def` through `Tools`: as [`editor`], and Ctrl+O opens a file the user
+/// The code editor of `def` through `Components`: as [`editor`], and Ctrl+O opens a file the user
 /// picks in the interface's picker (`05u` #40, C-99): the item then shows that file's document,
 /// read through its grant and saved back with Ctrl+S.
 pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {

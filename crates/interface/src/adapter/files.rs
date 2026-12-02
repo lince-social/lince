@@ -1,4 +1,4 @@
-//! The Files tools' runs (`lince_files::runs`), carried out by the adapter (C-122, as
+//! The Files components' runs (`lince_files::runs`), carried out by the adapter (C-122, as
 //! `runs`): a folder listed, a path search, a change of files, a watch.
 //!
 //! **Every place is resolved inside its grant** (`05u` #40). A place is a grant's source and a
@@ -104,7 +104,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce(&AtomicBool) -> Result<T,
     }
 }
 
-/// An entry as the tools read it: its name, what it is, a file's size and when it last changed
+/// An entry as the components read it: its name, what it is, a file's size and when it last changed
 /// (the entry's own, never a link's target). A name that is not UTF-8 cannot be a place: left out.
 fn entry(e: &lince_editor::explorer::Entry) -> Option<Entry> {
     let name = e.path.file_name()?.to_str()?;
@@ -234,7 +234,7 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
         Ok((watching, by_path, limited.or(problem)))
     })
     .await?;
-    // The mailbox exists for the tool from the start.
+    // The mailbox exists for the component from the start.
     ctx.progress(Progress { done: 0, total: 0, note: None, partial: Some(reply.clone()) });
     if let Some(why) = problem {
         tell(vec![Change::Unavailable(Arc::from(why))]);
@@ -325,7 +325,7 @@ impl Commands {
         }
     }
 
-    /// A run's output read back: its journal into a terminal screen, steered by the tool's
+    /// A run's output read back: its journal into a terminal screen, steered by the component's
     /// [`Playback`] — following (the whole journal, then what a run under way adds; how it
     /// starts), or a page at a time ("From start", "Next output"). The screen and the playback
     /// are the run's partial result from the first moment; the progress note says how the reading
@@ -622,8 +622,8 @@ fn work(run: FilesRun, grants: FileGrants, ctx: RunCtx) -> Work {
 }
 
 impl super::Adapter {
-    /// Starts the run `spec` asks for when it is one of the Files tools' (C-122): its own task,
-    /// never awaited here, so a Stop is never queued behind it. False for another tool's spec.
+    /// Starts the run `spec` asks for when it is one of the Files components' (C-122): its own task,
+    /// never awaited here, so a Stop is never queued behind it. False for another component's spec.
     pub(super) fn files_run(&mut self, id: MutationId, record: Option<RecordId>, spec: &str) -> bool {
         let run = match FilesRun::parse(spec) {
             None => return false,

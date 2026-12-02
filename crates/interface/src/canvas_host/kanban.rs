@@ -19,7 +19,7 @@ pub(super) use remote::remote_query;
 pub(crate) const OWNER:&str="kanban.owner";
 const SLOT:&str="kanban.column";
 const STATE:&str="kanban.blueprint";
-const QUERY:&str=crate::tool_settings::key::KANBAN_QUERY;
+const QUERY:&str=crate::component_settings::key::KANBAN_QUERY;
 const SOURCE:&str="kanban.source";
 const REMOTE:&str="kanban.remote-organ";
 const MATERIALIZED:&str="kanban.placements";
@@ -52,7 +52,7 @@ fn default_board(pid:Pid)->Blueprint{
     for index in 0usize..8{
         let (name,quantity,slug)=index.checked_sub(1usize).map_or(("Kanban · Task spawning",0,""),|i|lince_components::kanban::COLUMNS[i]);
         let id=format!("{:032x}",pid.0.wrapping_add(index as u128+1));
-        let query=crate::tool_settings::kanban_query();
+        let query=crate::component_settings::kanban_query();
         let mut cfg=json!({"shape":"box","area.name":name,"right_edge_outside":index!=7,"area.immunity":if index==0{"containment"}else{"none"}});
         if index>0{
             let mut filter:Json=serde_json::from_str(&query).unwrap_or_default();
@@ -92,7 +92,7 @@ pub(crate) fn store_board()->(Vec<NewItem>,lince_scene::Group){
     let header_at=[header_x(1),header_y];
     let mut host=crate::adding::new_placement(Content::Native{kind:"kanban".into()},header_at,[COLUMN[0],HEADER],"Kanban");
     header(&mut host);
-    let query=crate::tool_settings::kanban_query();
+    let query=crate::component_settings::kanban_query();
     let mut items=Vec::new();let mut regions=Vec::new();
     for slot in 0..=columns{
         let (name,quantity,concept)=slot.checked_sub(1).map_or(("Kanban · Task spawning",0,""),|i|lince_components::kanban::COLUMNS[i]);
@@ -228,7 +228,7 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
         let source=region::config(&blueprint.areas[0])?;
         let mut canonical=blueprint.clone();
         let source_query=settings.get(QUERY).and_then(Json::as_str).filter(|s|!s.is_empty()).map(str::to_owned)
-            .or_else(||region::query(&source["protein"])).unwrap_or_else(||crate::tool_settings::kanban_query().to_string());
+            .or_else(||region::query(&source["protein"])).unwrap_or_else(||crate::component_settings::kanban_query().to_string());
         let remote=remote::organ(&source["protein"])?;
         if source_query.len()>65536{return Err("Kanban source query exceeds 64 KiB.".into());}
         let group=if let Some(group)=p.group{Some(group)}else if b.is_none(){

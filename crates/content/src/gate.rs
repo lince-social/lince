@@ -1,6 +1,6 @@
 //! The tutorial's Assisted gating as Content keeps it (TU26–TU28; stage DS-52).
 //!
-//! While a lesson's step waits in Assisted mode, the workspace tools gate the input
+//! While a lesson's step waits in Assisted mode, the workspace components gate the input
 //! ([`World::gate`]): only the elements they list take presses — a listed element with a node
 //! only on that node — and, on any element, a control that only navigates
 //! ([`World::set_navigates`], published as `hit_flags::NAVIGATE`). The Stage swallows every other
@@ -16,10 +16,10 @@ use crate::rows::{NodeIdx, NIL};
 use crate::world::World;
 use lince_wire::{ItemId, NodeRef, ShellRequest};
 
-/// The gate a tool asked for, the popups it may reach, and what the Stage was last told.
+/// The gate a component asked for, the popups it may reach, and what the Stage was last told.
 #[derive(Debug, Default)]
 pub struct Gate {
-    /// What the tool listed; `Some` while the gate holds.
+    /// What the component listed; `Some` while the gate holds.
     allow: Option<Vec<(ItemId, Option<NodeIdx>)>>,
     /// Open popups, in the order they opened (`World::popup`): (popup, the control that opened
     /// it, that control's item).
@@ -35,7 +35,7 @@ impl World {
     /// elements take input — a listed element with a node only on that node and what lies inside
     /// it — and, on any element, the controls marked with [`World::set_navigates`]; `None` lifts
     /// it. A popup opened from an allowed control is listed with it while it is open. The Stage
-    /// is told (`ShellRequest::Gate`) only when what it enforces changes, so a tool may call this
+    /// is told (`ShellRequest::Gate`) only when what it enforces changes, so a component may call this
     /// at the end of every turn. Content's keyboard focus leaves a control the gate does not
     /// allow.
     pub fn gate(&mut self, allow: Option<Vec<(ItemId, Option<NodeIdx>)>>) {

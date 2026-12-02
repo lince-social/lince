@@ -1,4 +1,4 @@
-//! The long work these tools ask of the backend, typed: a tool starts [`InsightRun::spec`] with
+//! The long work these components ask of the backend, typed: a component starts [`InsightRun::spec`] with
 //! `World::run`; the Program's adapter reads it with [`InsightRun::parse`], does the work and
 //! answers with the reply the run names.
 
@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// What the Sync Castle's "Sources" section asks of the backend (SV37–SV55), typed: the adapter
-/// builds the backend's own command from it, so no backend JSON passes through a tool. Every one
+/// builds the backend's own command from it, so no backend JSON passes through a component. Every one
 /// is answered with a [`SourceAnswer`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceCommand {
@@ -55,7 +55,7 @@ impl SourceCommand {
     }
 }
 
-/// A run of the Insight tools.
+/// A run of the Insight components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InsightRun {
     /// Open the source `address` names (SV7): a path, a `file://` or `http(s)://` address, a

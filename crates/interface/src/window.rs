@@ -561,7 +561,7 @@ struct Started {
     file_grants: Option<programs::FileGrantsSlot>,
     /// Where the user's file gestures are minted (DS-42).
     minter: crate::grants::Grants,
-    /// The program windows and their titles, when the Compositor runs (the workspace tools'
+    /// The program windows and their titles, when the Compositor runs (the workspace components'
     /// `Model::windows`).
     window_list: Option<programs::WindowList>,
     /// The session owner's hold on desktop automation, when the Compositor runs (the Park page's
@@ -981,7 +981,7 @@ impl std::fmt::Debug for Lent<'_> {
 /// closed.
 #[derive(Default)]
 pub struct After {
-    /// The owner backup the user asked for (the Sync tools): taken with the Cell stopped, then
+    /// The owner backup the user asked for (the Sync components): taken with the Cell stopped, then
     /// Lince starts again.
     pub backup: Option<cell::owner_backup::BackupRequest>,
     /// "Save and restart" (insight, IF18–IF21): the new program file, when the update service
@@ -1086,12 +1086,12 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
             seeded_others.push(op);
         }
     }
-    // The tool crates' default elements (the boards' notification elements, P-69), once, in every
+    // The component crates' default elements (the boards' notification elements, P-69), once, in every
     // workspace seeded before they were wired (a new workspace gets them with its other defaults).
     let every: Vec<Pid> = scene.workspaces_in_order().into_iter().map(|w| w.pid).collect();
     for ws in every {
-        for op in crate::store::seed_tools(&scene, ws) {
-            scene.apply(&op).map_err(|e| io::Error::other(format!("seeding the tools' default elements: {e}")))?;
+        for op in crate::store::seed_components(&scene, ws) {
+            scene.apply(&op).map_err(|e| io::Error::other(format!("seeding the components' default elements: {e}")))?;
             seeded_others.push(op);
         }
     }
@@ -1100,7 +1100,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     let shown_cameras = scene.workspaces.get(&workspace).map(|w| w.cameras).unwrap_or_default();
     let elements = crate::elements::saved(&scene, workspace);
     let elements_saved: Vec<crate::elements::Saved> = elements.clone();
-    // The workspace tools' model (P-41): workspaces, the trash, settings, the command table and
+    // The workspace components' model (P-41): workspaces, the trash, settings, the command table and
     // the bindings file; the Stage binds the commands it carries out to the same chords.
     let mut feed = crate::workspace::Feed::from_scene(&scene, workspace, crate::commands::table(), crate::commands::bindings_path(&config.data_dir));
     feed.config_files = Some(crate::workspace::config::Files::open(&config.data_dir)?);
@@ -1390,7 +1390,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     crate::desktop_settings::magnify_at_start(&started.adder, saved_magnifications);
     let rest = RestWatch::start(Arc::clone(&status))?;
 
-    // Content from the start (P-32): the field catalogue, the tools, the default elements, the
+    // Content from the start (P-32): the field catalogue, the components, the default elements, the
     // relation Area declared a Protein Area (its query, its graph arrangement, its cards and
     // arrows; the query waits in `held` until the adapter runs), the echo card.
     let (bus_tx, bus_rx) = bus_ring(&content_ends.wake, 4_096);
@@ -1442,7 +1442,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         false => None,
     };
     let content_trimmer = trimmer.clone();
-    // The Record tools save their Records by uid, through the adapter's map (`records`).
+    // The Record components save their Records by uid, through the adapter's map (`records`).
     let content_uids = Arc::clone(&interner);
     // The Cell's file grants for the events the Program carries (P-87), set when the Cell is open.
     let carry_grants = crate::carry::GrantsSlot::default();
@@ -1450,7 +1450,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     // Whether the program runs as the desktop session, for Information (IF16).
     let park_session = opts.session;
     let effect_uids = Arc::clone(&interner);
-    // Content's poster, for the scripted runs that use a tool's own path (the palette's command).
+    // Content's poster, for the scripted runs that use a component's own path (the palette's command).
     let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
     let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
         if let Some(plan) = plan {
@@ -1468,12 +1468,12 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         crate::cjk::install(&mut c.w);
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
-        // The boards (P-69): installed before any of their items is declared; what tools keep of
+        // The boards (P-69): installed before any of their items is declared; what components keep of
         // their own (a calendar's month, an assertion view's choice) saved as their settings.
         crate::boards::install(&mut c.w, first_shown);
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
-        // Trust (P-69): the Trust Castle, opened for something when another tool asks.
+        // Trust (P-69): the Trust Castle, opened for something when another component asks.
         crate::trust::install(&mut c.w, content_uids.clone());
         // Instinct: the handbook reader; its book comes from the lessons worker.
         crate::instinct::install(&mut c.w);
@@ -1484,16 +1484,16 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         crate::rendering::install(&mut c.w);
         // A Record's properties attached to an element or a window (Item controls' page).
         crate::item_properties::install(&mut c.w, content_uids.clone());
-        crate::spaces::tools::install(&mut c.w, content_uids.clone());
+        crate::spaces::components::install(&mut c.w, content_uids.clone());
         crate::sync::install(&mut c.w, content_backup, park_session, content_carry_grants.clone(), content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
         let opening_uids = content_uids.clone();
-        // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
+        // The Record components (P-69): a Record's full view and the Extension Editor, placed when a component
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
         crate::records::install(&mut c.w, content_uids.clone());
-        // Areas of influence the user draws: the tools' host and the drawing layer (`areas`).
+        // Areas of influence the user draws: the components' host and the drawing layer (`areas`).
         crate::areas::install(&mut c.w);
-        // The file tools (P-69): the file explorer, the Operation Sand, the Command Castle and the
+        // The file components (P-69): the file explorer, the Operation Sand, the Command Castle and the
         // document viewer from the store; a file the explorer opens placed in what shows it.
         crate::files::install(&mut c.w, effect_uids.clone());
         // The Sands (P-69): the Square, the text Sands, the Image Sand and the Link Sand from the
@@ -1503,7 +1503,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         crate::media::install(&mut c.w, content_uids.clone());
         // The scene documents of the workspaces (the edit panel's Scene document inspector).
         crate::scene_doc::install(&mut c.w, content_carry_grants.clone(), Some(adder.clone()));
-        // What one tool asks of another by a named event that no tool's own side hears (P-87).
+        // What one component asks of another by a named event that no component's own side hears (P-87).
         crate::carry::install(&mut c.w, content_carry_grants);
         // The session programs and external commands the table's commands start (P-88).
         crate::desktop::install(&mut c.w, desktop_settings, desktop_problem, desktop_socket, desktop_x_display, desktop_session);
@@ -1542,37 +1542,37 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         crate::effect_text::install(&mut c.w);
         // The relation Area's workspace: declared now when it is shown, else at its first showing
         // (P-44, P-45), its Area through a declaration that waits.
-        let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
+        let workspace_elements = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
         // What the Program says in a line (P-79): `World::notices`, said at each turn's end.
-        crate::notice::install(&mut c.w, &workspace_tools);
+        crate::notice::install(&mut c.w, &workspace_elements);
         // What the import of the previous interface's workspaces did, said with the first lines.
         if let Some(line) = import_notice.clone() {
             c.w.notices.push(line);
         }
-        let model = workspace_tools.model();
-        let tools = if start_shown {
+        let model = workspace_elements.model();
+        let components = if start_shown {
             if let (Some(item), Some(def)) = (area_item, &def) {
-                crate::spaces::tools::surface::register(&mut c.w,item,map_area_pid,workspace,&initial_appearance);
+                crate::spaces::components::surface::register(&mut c.w,item,map_area_pid,workspace,&initial_appearance);
                 crate::boards::note_area(&mut c.w, canvas, item, map_area_pid, &area_title, &def.query);
             }
-            // Without a relation view in the saved scene, the tools alone.
-            let tools = match &def {
-                Some(def) => crate::tools::install_relation(&mut c, def, area_item.map(|i| (i, area_title.as_str())), &[]),
-                None => lince_components::Tools::install(&mut c.w),
+            // Without a relation view in the saved scene, the components alone.
+            let components = match &def {
+                Some(def) => crate::components::install_relation(&mut c, def, area_item.map(|i| (i, area_title.as_str())), &[]),
+                None => lince_components::Components::install(&mut c.w),
             };
             if let (Some(item), Some(rules)) = (area_item, &relation_rules) {
                 crate::records::restore_rules(&mut c.w, item, rules);
             }
-            tools
+            components
         } else {
-            let tools = lince_components::Tools::install(&mut c.w);
+            let components = lince_components::Components::install(&mut c.w);
             if let (Some(item), Some(def)) = (area_item, &def) {
-                let (t, d, title, rules) = (tools.clone(), def.clone(), area_title.clone(), relation_rules.clone());
+                let (t, d, title, rules) = (components.clone(), def.clone(), area_title.clone(), relation_rules.clone());
                 crate::spaces::later(
                     &mut c.w,
                     canvas,
                     Box::new(move |w: &mut lince_content::world::World| {
-                        crate::spaces::tools::surface::register(w,item,map_area_pid,workspace,&initial_appearance);
+                        crate::spaces::components::surface::register(w,item,map_area_pid,workspace,&initial_appearance);
                         crate::boards::note_area(w, canvas, item, map_area_pid, &title, &d.query);
                         t.declare(w, item, &title, lince_components::Kind::ProteinArea(d));
                         if let Some(rules) = &rules {
@@ -1581,21 +1581,21 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
                     }),
                 );
             }
-            tools
+            components
         };
-        // F5's editor (P-78): a Record's effect program in a code editor of the tools' documents,
+        // F5's editor (P-78): a Record's effect program in a code editor of the components' documents,
         // previewed as it is typed and saved into the Record's extension.
-        crate::effect_editor::install(&mut c.w, tools.docs.clone(), effect_uids);
+        crate::effect_editor::install(&mut c.w, components.docs.clone(), effect_uids);
         // A terminal session made by Content starts its program through the Backend's terminal
         // module, on this thread's call; `start` returns at once (P-33).
-        tools.sessions.set_on_open(Box::new(move |key, def, io| {
+        components.sessions.set_on_open(Box::new(move |key, def, io| {
             // A Terminal from the store runs the user's shell; the measured run's, its bare one (P-92).
             let program = crate::adapter::terminal::Program { cols: def.cols, rows: def.rows, env: term_env.clone(), nice: term_nice, command: crate::terminal::command(key, TERM_COMMAND), ..Default::default() };
             let _ = crate::adapter::terminal::start(io, program);
         }));
         // What the user adds at runtime (P-36): the store's kinds, the Organ's components, custom
-        // Castles (P-37); declared with the tools from the World; the earlier additions restored.
-        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas: std::cell::Cell::new(first_shown), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
+        // Castles (P-37); declared with the components from the World; the earlier additions restored.
+        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { components: components.clone(), workspace: workspace_elements.clone(), canvas: std::cell::Cell::new(first_shown), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
         c.w.set(model.store, crate::store::catalogue());
         // Desktop automation on the edit panel's Park page: who is connected, and "Revoke
         // automation connections" (the Compositor's X-11); the status follows the glue's.
@@ -1636,7 +1636,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
             let restored = restored_items.iter().cloned().zip(restored_ids.iter().copied()).collect();
             crate::spaces::hold(&mut c.w, crate::spaces::Placed { pid: workspace, stage: canvas, elements: placed_elements.clone(), restored, world: None });
         }
-        crate::store::organ_drain(&mut c.w, tools.organ.clone());
+        crate::store::organ_drain(&mut c.w, components.organ.clone());
         if let Some(reader) = castle_reader {
             // File work never competes with the frontend (`05n` §7: background).
             let lower: Box<dyn FnOnce() + Send> = Box::new(move || {
@@ -1644,20 +1644,20 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
                     let _ = plan.apply(crate::priority::Class::Lowered);
                 }
             });
-            c.w.set(tools.castles.directory, Some(Arc::from(castles_dir.join(crate::castles::DIR).display().to_string())));
+            c.w.set(components.castles.directory, Some(Arc::from(castles_dir.join(crate::castles::DIR).display().to_string())));
             let worker = crate::castles::Worker::spawn(crate::castles::Library::new(&castles_dir), crate::castles::journal_reader(reader), adder.clone(), c.w.poster(), 0, Arc::new(crate::store::declare), lower).map_err(|e| e.to_string())?;
             let resolver = adder.clone();
-            crate::castles::drain(&mut c.w, tools.castles.clone(), worker, std::rc::Rc::new(move |items: Vec<u32>, then: crate::adding::Pids| {
+            crate::castles::drain(&mut c.w, components.castles.clone(), worker, std::rc::Rc::new(move |items: Vec<u32>, then: crate::adding::Pids| {
                 resolver.pids(items, then);
             }));
         }
         if let Some(item) = terminal_item {
             let def = lince_components::terminal::TerminalDef { session: "shell".into(), cols: 100, rows: 30, face: MONO_FACE, size: 14.0 };
-            tools.declare(&mut c.w, item, "Terminal", lince_components::Kind::Terminal(def));
+            components.declare(&mut c.w, item, "Terminal", lince_components::Kind::Terminal(def));
         }
         if let Some(item) = editor_item {
             let def = lince_components::editor::EditorDef { doc: "bench.rs".into(), text: editor_text(EDITOR_LINES).into(), syntax: lince_components::editor::Syntax::Rust, tab: 4, face: MONO_FACE, size: 14.0 };
-            tools.declare(&mut c.w, item, "bench.rs", lince_components::Kind::Editor(def));
+            components.declare(&mut c.w, item, "bench.rs", lince_components::Kind::Editor(def));
         }
         // The pictures: each item one picture from Lince's files, through a Fetch.
         for (i, &item) in image_items.iter().enumerate() {
@@ -1687,18 +1687,18 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         feed.save_outputs = restore_outputs;
         feed.outputs = start_outputs.iter().map(|(key, _)| crate::workspace::OutputRec { key: key.clone(), saved: saved_outputs.get(key).cloned().unwrap_or_default() }).collect();
         feed.show(first_shown);
-        let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, adder.clone());
+        let rest = crate::workspace::install(&mut c.w, &workspace_elements, feed, adder.clone());
         // The edit panel's shadow radius, blur radius and appearance fade, on the Stage (DR-91).
-        crate::appearance::install(&mut c.w, workspace_tools.model().settings, adder.clone());
+        crate::appearance::install(&mut c.w, workspace_elements.model().settings, adder.clone());
         // The program of a `wgsl` fence's live preview in a description (stage DR-94; gated).
-        crate::effect_preview::install(&mut c.w, workspace_tools.model().settings);
+        crate::effect_preview::install(&mut c.w, workspace_elements.model().settings);
         for ws in spatial {
             crate::workspace::mark_spatial(&mut c.w, ws, true);
         }
-        // What the workspace tools hand back (a confirmed removal) is carried out at the end of
+        // What the workspace components hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
-        let sessions = tools.sessions.clone();
-        crate::elements::carry_out(&mut c.w, &workspace_tools, std::rc::Rc::new(move |items: &[u32]| {
+        let sessions = components.sessions.clone();
+        crate::elements::carry_out(&mut c.w, &workspace_elements, std::rc::Rc::new(move |items: &[u32]| {
             if terminal_item.is_some_and(|t| items.contains(&t)) {
                 sessions.close("shell");
             }
@@ -1712,7 +1712,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
                 let _ = plan.apply(crate::priority::Class::Lowered);
             }
         });
-        crate::lesson::install(&mut c.w, &workspace_tools, adder.clone(), crate::lesson::Source::External, &lesson_dir, lower_lessons);
+        crate::lesson::install(&mut c.w, &workspace_elements, adder.clone(), crate::lesson::Source::External, &lesson_dir, lower_lessons);
         if let Some(t) = content_trimmer {
             crate::memory::watch_releases(&mut c.w, t);
         }
@@ -1833,7 +1833,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     let backend = backend?;
     // The interface's language: the Cell's setting, read while the Cell opened, reaches Content;
     // what was built in English meanwhile is built again in it (`World::set_language`). A change
-    // made while the program runs is applied by the tool that saves it, the same way.
+    // made while the program runs is applied by the component that saves it, the same way.
     let language = lince_i18n::catalog().language;
     if language != lince_i18n::Language::English
         && let Some(poster) = &content_poster

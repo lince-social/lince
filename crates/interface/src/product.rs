@@ -138,7 +138,7 @@ impl std::fmt::Debug for Interface<'_> {
 /// What the interface left for the product to do once it has stopped its Cell.
 #[derive(Default)]
 pub struct Ended {
-    /// The owner backup the user asked for in the Sync tools: to be captured with the Cell
+    /// The owner backup the user asked for in the Sync components: to be captured with the Cell
     /// stopped (`cell::owner_backup::capture_stopped`), then Lince starts again.
     pub backup: Option<cell::owner_backup::BackupRequest>,
 }

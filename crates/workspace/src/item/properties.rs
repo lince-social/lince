@@ -1,12 +1,12 @@
 //! The "Record properties" page of Item controls (EL-62): a Record attached to any element or program window by its UID, its properties shown
 //! under the page and kept live, and its full view one press away.
 //!
-//! The tools keep no Record data and know no backend: which Record is attached to what, and the
+//! The components keep no Record data and know no backend: which Record is attached to what, and the
 //! Record's values, are the Program's, reached through `lince_component_hosts::ItemRecords`. The page
 //! builds the field, the buttons and the status; the hosted part builds the values under it, and
 //! its query lives while those rows do. Without the key the page says so.
 
-use super::ItemTools;
+use super::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
@@ -57,7 +57,7 @@ fn attach(w: &mut World, host: &ItemRecords, target: Placed, field: NodeIdx, sta
 }
 
 /// Builds the page for `target` under `page`.
-pub fn page(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
+pub fn page(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     let m = t.model.clone();
     look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, "Selected item", move |w| m.placed_name(w, target));
     look::label(w, page, SMALL, MUTED, &kind_line(target));

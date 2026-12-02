@@ -243,7 +243,7 @@ impl std::fmt::Debug for Cues {
 }
 
 impl Cues {
-    /// The service, its signals in the current scope (the tools' shared scope).
+    /// The service, its signals in the current scope (the components' shared scope).
     pub fn new(w: &mut World, clock: Rc<Clock>) -> Rc<Cues> {
         Rc::new(Cues {
             clock,

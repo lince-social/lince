@@ -168,7 +168,7 @@ pub struct Notes {
 /// What an editor hands the Program: a change to save and apply.
 pub type Sink = Rc<dyn Fn(&mut World, crate::model::Change)>;
 
-/// Everything the installed tool keeps.
+/// Everything the installed component keeps.
 pub struct Shared {
     pub focus: Rc<Kept<Focus>>,
     pub keyboard: Rc<Kept<Keyboard>>,

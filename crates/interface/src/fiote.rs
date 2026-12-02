@@ -24,7 +24,7 @@ pub const ENTRY: store::Entry = store::Entry {
     size: SIZE,
     group: lince_workspace::model::StoreGroup::Castles,
 };
-pub const TOOLS: store::ToolKinds = store::ToolKinds {
+pub const COMPONENTS: store::ComponentKinds = store::ComponentKinds {
     is_kind: |s| s == KIND,
     is_default: |_| false,
     declare,

@@ -5,7 +5,7 @@
 //! is its [`Spec`] — the drawn outline, the reach, the force and its target, sorting, the size
 //! multiplier, immunity, the depth and the Records its force moves. The Program keeps one
 //! [`Entry`] per Area in [`Areas`] (a World extension), declares what the physics thread needs of
-//! it and saves it; the tools here show and change it:
+//! it and saves it; the components here show and change it:
 //!
 //! - [`view`]: the Area on the canvas — its outline, the label of its effects, the force arrows,
 //!   the reach preview and the behaviour summary, and the target's handle while it is dragged;
@@ -502,7 +502,7 @@ pub struct Entry {
     pub hole_shows: Signal<Arc<str>>,
 }
 
-/// A new Area the tools ask the Program for.
+/// A new Area the components ask the Program for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewArea {
     pub spec: Spec,

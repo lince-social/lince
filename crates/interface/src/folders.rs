@@ -1,6 +1,6 @@
 //! The folder listing behind the interface's file picker (stage DS-42, `05u` #40): trusted
 //! Program code that only the built-in picker reaches, through `Env::folders` at the workspace
-//! tools' install — never a composition. The picker calls `list` through `World::job`, off the
+//! components' install — never a composition. The picker calls `list` through `World::job`, off the
 //! Content thread. What the user confirms in the picker still goes through the Stage's gesture gate
 //! and is minted by the Program (P-38): listing a folder grants nothing.
 //!
@@ -126,7 +126,7 @@ impl Kept {
         true
     }
 
-    /// As a map from requester to folder (the workspace tools' model holds them so).
+    /// As a map from requester to folder (the workspace components' model holds them so).
     pub fn map<C: FromIterator<(Arc<str>, PathBuf)>>(&self) -> C {
         self.0.iter().cloned().collect()
     }

@@ -1,5 +1,5 @@
 //! Live previews of workspaces that the Stage draws over a node (`ShellRequest::Preview`, stage
-//! DS-76, DS-77; Overview's cards, `05ac` §3, `05t` §8). A tool names the node and the workspace
+//! DS-76, DS-77; Overview's cards, `05ac` §3, `05t` §8). A component names the node and the workspace
 //! ([`World::preview`]); the core sends where the node is once it is laid out and encoded — its
 //! inner slot, its box in that slot's space and the clip that cuts it (a scrolled list's
 //! viewport) — and sends it again only when one of them changes. A node that goes takes its
@@ -14,7 +14,7 @@ use crate::world::World;
 use lince_wire::{ItemId, ShellRequest};
 use rustc_hash::FxHashMap;
 
-/// A preview a tool asked for, and what was sent for it.
+/// A preview a component asked for, and what was sent for it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Rec {
     node: NodeIdx,
@@ -29,7 +29,7 @@ struct Rec {
     held: bool,
 }
 
-/// The previews tools asked for, by element and key.
+/// The previews components asked for, by element and key.
 #[derive(Debug, Default)]
 pub struct Previews {
     list: FxHashMap<(ItemId, u32), Rec>,

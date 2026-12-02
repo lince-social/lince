@@ -45,7 +45,7 @@ use std::sync::Arc;
 ///
 /// A draft is `{"uid", "revision", "original", "fields": [slug, name, every, next date],
 /// "original_fields", "cadence_editable": bool, "weekdays": ["monday", …], "original_weekdays"}`;
-/// what the tool does not edit is passed back as given.
+/// what the component does not edit is passed back as given.
 pub const FREQUENCIES: &str = "frequencies";
 /// Saves the draft sent as the form (F30–F50): a new frequency, or the one the draft edits.
 pub const SAVE: &str = "frequency.save";

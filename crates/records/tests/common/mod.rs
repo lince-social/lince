@@ -1,4 +1,4 @@
-//! What every Record tool test shares: a headless Content over the stage double, the Program's
+//! What every Record component test shares: a headless Content over the stage double, the Program's
 //! field catalogue, and helpers that feed the store as the backend would.
 
 #![allow(dead_code, reason = "each test binary uses a different part of the helpers")]
@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
 /// The Program's field numbering (`crates/interface/src/fields.rs`): its Record fields, the Record
-/// tools' fields (63–79) and Life's work fields (80–99), which the Record view reads by name.
+/// components' fields (63–79) and Life's work fields (80–99), which the Record view reads by name.
 pub const FIELDS: [(&str, u32); 25] = [
     ("head", 1),
     ("body", 2),
@@ -50,7 +50,7 @@ pub fn field(name: &str) -> u32 {
     FIELDS.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).expect("a known field")
 }
 
-/// A stage double over one 1920 × 1080 output, with the catalogue and the Record tools installed.
+/// A stage double over one 1920 × 1080 output, with the catalogue and the Record components installed.
 pub fn setup() -> (StageDouble, Records) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).expect("Lato loads"));

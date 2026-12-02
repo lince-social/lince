@@ -2,7 +2,7 @@
 //! and the daily habit helper "Daily Cleaning Room". It depends on `lince-content` and the shared
 //! controls of `lince-controls` only (`05x`).
 //!
-//! What the tool does is its parity list (`PARITY.md`, lines I1–I104 of
+//! What the component does is its parity list (`PARITY.md`, lines I1–I104 of
 //! `crates/life/PARITY.md`); how it does it follows the design (`05ah` step 2): rows,
 //! bindings, handlers and requests. The reader never reads a file: the Program gives it the book
 //! ([`Instinct::set_book`]) and the learning progress ([`Instinct::set_progress`]). What it asks
@@ -41,7 +41,7 @@ pub const OPEN_REFERENCE: &str = "instinct-open-reference";
 /// The event that opens a Karma Castle (I61): its payload is the search text, an `Arc<str>`.
 pub const OPEN_KARMA: &str = "instinct-open-karma";
 
-/// The named operations the tool reports for the tutorial (`World::report_operation`; I87, I97):
+/// The named operations the component reports for the tutorial (`World::report_operation`; I87, I97):
 /// a handbook import previewed with conflicts or without, its preview cancelled, the import done;
 /// the daily habit previewed without conflicts, imported, completed.
 pub const OP_PREVIEW_CONFLICT: &str = "preview a handbook import with conflicts";
@@ -82,14 +82,14 @@ pub type Progress = FxHashMap<Arc<str>, Arc<str>>;
 /// What the readers share apart from any item's rows.
 pub(crate) struct Shared {
     /// Owns the state that outlives items.
-    #[expect(dead_code, reason = "kept for what the tool adds under it")]
+    #[expect(dead_code, reason = "kept for what the component adds under it")]
     scope: ScopeId,
     pub(crate) book: Signal<Rc<book::Book>>,
     pub(crate) progress: Signal<Rc<Progress>>,
     pub(crate) readers: reader::Store,
 }
 
-/// The installed tool and the state it keeps apart from its rows.
+/// The installed component and the state it keeps apart from its rows.
 #[derive(Clone)]
 pub struct Instinct {
     shared: Rc<Shared>,
@@ -102,7 +102,7 @@ impl std::fmt::Debug for Instinct {
 }
 
 impl Instinct {
-    /// Installs the tool into Content's state. Until the Program gives the book, a reader says
+    /// Installs the component into Content's state. Until the Program gives the book, a reader says
     /// that the handbook is being read.
     pub fn install(w: &mut World) -> Instinct {
         let root = w.rt.root();
@@ -142,7 +142,7 @@ impl Instinct {
         self.shared.readers.open(w, item, book.pages[i].id.clone())
     }
 
-    /// The item was closed: what the tool kept for it goes, and its runs with it.
+    /// The item was closed: what the component kept for it goes, and its runs with it.
     pub fn close(&self, w: &mut World, item: ItemId) {
         self.shared.readers.forget(w, item);
     }

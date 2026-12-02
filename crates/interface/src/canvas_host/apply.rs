@@ -47,7 +47,7 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
             continue;
         }
         let p=s.placements.get(&pid).ok_or("Placement disappeared.")?;
-        if snapshot::protected(s,p){return Err("Close this managed placement in its own tool.".into());}
+        if snapshot::protected(s,p){return Err("Close this managed placement in its own component.".into());}
         ops.push(SceneOp::RemovePlacement(pid));
         if s.rooms.contains_key(&pid){room_removals.push(SceneOp::RemoveRoom(pid));}
     }
@@ -71,7 +71,7 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
         if b.is_none() && previous.is_some() && restored.contains(&ws){continue;}
         if b.is_none() && previous.is_some(){return Err("Placement identity is in use.".into());}
         let rebuild=previous.is_none() || b.is_none_or(|old|old.component!=a.component);
-        if rebuild && previous.is_some_and(|p|snapshot::protected(s,p)){return Err("This tool owns a draft or a protected placement.".into());}
+        if rebuild && previous.is_some_and(|p|snapshot::protected(s,p)){return Err("This component owns a draft or a protected placement.".into());}
         let mut item=if rebuild {factories::build(&a.component,pid,ws,&a.geometry)?} else {saved(s,pid).ok_or("Placement disappeared.")?};
         let m=&a.metadata;
         if matches!(&item.placement.content,Content::Empty) && m.room.is_none() && matches!(api::authoring::base(&a.component),api::Component::Native{kind,..} if kind=="room"){

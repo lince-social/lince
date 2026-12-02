@@ -1,4 +1,4 @@
-//! Item controls' placement flags, the item action bar's events boundary, selecting from a tool,
+//! Item controls' placement flags, the item action bar's events boundary, selecting from a component,
 //! and what Content follows of its subject's placement (parity round 3: the old Item controls'
 //! "World pin" and "Follow slope", the old item bar's Ungroup / Detach shown only for a grouped
 //! item and its events-boundary toggle, the old Areas tab's "Add square" selecting the new Area).

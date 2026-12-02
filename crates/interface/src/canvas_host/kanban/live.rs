@@ -126,7 +126,7 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
         // edit or copy materializes the authored blueprint in one journal batch.
         if saved(n,"kanban.authored")!=Some(&Value::Bool(true)) && saved(n,STATE).is_none(){return false;}
         let Some(placing)=w.ext::<crate::store::Placing>()else{return false;};
-        let def=crate::tool_settings::kanban_def(&n.settings,w.own_sub());
+        let def=crate::component_settings::kanban_def(&n.settings,w.own_sub());
         let regions=match saved(n,STATE){
             Some(Value::Text(raw))=>read(raw,n.placement.pid).ok().map(|b|b.areas.iter().enumerate().filter_map(|(key,r)|{
                 let size=r.geometry.size.map(|n|n as f32);let(a,settings,name)=region::decode(r,Pid::NIL).ok()?;
@@ -136,9 +136,9 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
             }).collect::<Vec<_>>()).unwrap_or_default(),
             _=>vec![],
         };
-        let (build,bind)=lince_components::kanban::blueprint_parts(def,placing.tools.kanbans.clone(),Some(regions.into()));
+        let (build,bind)=lince_components::kanban::blueprint_parts(def,placing.components.kanbans.clone(),Some(regions.into()));
         w.add_bound_item(item,&n.placement.summary.title,build,bind);
-        let tools=placing.tools.clone();crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,item|tools.settings(w,item).map_or_else(Vec::new,|k|crate::tool_settings::settings_of(&k,crate::store::EDITOR_SOURCE))));
+        let components=placing.components.clone();crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,item|components.settings(w,item).map_or_else(Vec::new,|k|crate::component_settings::settings_of(&k,crate::store::EDITOR_SOURCE))));
         return true;
     }
     let shared=live(w,n.placement.pid);
@@ -149,7 +149,7 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
         let placement=placement.clone();
         edit_members(w,&shared,|m|{m.spawn_own=true;m.at_source=&*placement=="Source";m.physics=(&*placement=="Physics").then_some(ticks);m.targets=targets;});
     }
-    let scope=w.kept_scope(item);let start=match saved(n,QUERY){Some(Value::Text(t))=>t.clone(),_=>crate::tool_settings::kanban_query()};
+    let scope=w.kept_scope(item);let start=match saved(n,QUERY){Some(Value::Text(t))=>t.clone(),_=>crate::component_settings::kanban_query()};
     let q=w.within(scope,|w|w.signal(start));let sub=w.own_sub();let bind=shared.clone();
     *shared.query.borrow_mut()=Some(q);
     w.within(scope,|w|{

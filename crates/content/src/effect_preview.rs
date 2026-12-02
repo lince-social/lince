@@ -9,16 +9,16 @@
 //! Nothing here runs per frame.
 //!
 //! - **The program** the Stage checks is the Stage's subset (`fn shade(uv: vec2<f32>, t: f32)`,
-//!   or a volume's `fn shade(p: vec3<f32>, t: f32)`). A tool gives the user's text; the Program
+//!   or a volume's `fn shade(p: vec3<f32>, t: f32)`). A component gives the user's text; the Program
 //!   turns it into that program with an [`Adapt`] it installs (`World::set_ext`): the product's
 //!   inputs as constants, a volume's steps. With none installed the text goes as it is, flat.
 //! - **The check's findings** come back as `ShellEvent::EffectChecked { effect, revision, .. }`
-//!   with the node's [`Preview::report`]: `effect` is the id the tool gave, `revision` the
+//!   with the node's [`Preview::report`]: `effect` is the id the component gave, `revision` the
 //!   revision of the user's text (`lince_wire::source_revision`).
 //!
 //! **Gated.** The Stage draws embedded effects only behind its gate of unvalidated GPU paths
 //! (`lince_wire::unvalidated`, path `embedded-effect`). With the gate closed
-//! [`World::effect_preview`] builds nothing and returns `None`: the tool shows what it showed
+//! [`World::effect_preview`] builds nothing and returns `None`: the component shows what it showed
 //! before (a description shows the fence's source).
 
 use crate::image::ImageFit;
@@ -42,13 +42,13 @@ pub struct Adapted {
     pub program: Arc<str>,
     /// A volume's march: 16, 32 or 64; 0 for a flat effect.
     pub steps: u32,
-    /// One image and no more, whatever the tool asked (reduced motion).
+    /// One image and no more, whatever the component asked (reduced motion).
     pub frozen: bool,
 }
 
 /// Turns a user's effect text into the program the Stage checks, for a preview of `size` logical
 /// px: found in the World (`World::set_ext`), installed by the Program. `None`: the text is not
-/// previewed (a mode the Stage does not draw, effects switched off), and the tool shows its
+/// previewed (a mode the Stage does not draw, effects switched off), and the component shows its
 /// source.
 pub struct Adapt(pub Rc<dyn Fn(&mut World, &str, [f32; 2]) -> Option<Adapted>>);
 
@@ -56,7 +56,7 @@ pub struct Adapt(pub Rc<dyn Fn(&mut World, &str, [f32; 2]) -> Option<Adapted>>);
 /// generated triangles and deformation as a picture, with its own controls — under a parent,
 /// for a box of the given size in logical px (stage DR-104). Found in the World
 /// (`World::set_ext`), installed by the Program where mesh effects are made into geometry (the
-/// gate `mesh-effect`). `None`: the text is not one it previews, and the tool shows its source.
+/// gate `mesh-effect`). `None`: the text is not one it previews, and the component shows its source.
 pub struct MeshPreview(pub Rc<dyn Fn(&mut World, NodeIdx, &Arc<str>, [u32; 2]) -> Option<NodeIdx>>);
 
 /// North-side space reserved in a Record presentation for a separate, placed

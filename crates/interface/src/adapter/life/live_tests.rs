@@ -354,7 +354,7 @@ fn a_reading_follows_the_cells_data_until_it_is_stopped() {
     let first = c.wait("the reading", |b| value(b, 30).is_some());
     let answered = t0.elapsed();
     assert_eq!(value(&first, 30), Some(Some("20".into())));
-    // K50: it follows the data, with no request from the tool, and at once (LF-28: it waits for a
+    // K50: it follows the data, with no request from the component, and at once (LF-28: it waits for a
     // change first; three are followed at once, then one a second — the event of the Record's own
     // creation, still on its way when the reading started, is one of them here).
     let t1 = Instant::now();

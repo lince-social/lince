@@ -1,4 +1,4 @@
-//! The interface configuration file while the program runs (the tools' `shortcuts::file`; parity
+//! The interface configuration file while the program runs (the components' `shortcuts::file`; parity
 //! SK78–SK80, SK91–SK100): `interface.lingua` is watched, read again when it changes elsewhere,
 //! and its window layout is saved from the layout editor.
 //!
@@ -171,7 +171,7 @@ fn activate(w: &mut World, sh: &Shared, state: &State, file: &Interface, binding
         sh.adder.bind(crate::commands::rebind(&old, &new));
         sh.feed.borrow_mut().bindings = bindings.clone();
         super::set_commands(w);
-        let m = sh.tools.model();
+        let m = sh.components.model();
         w.set(m.bindings, bindings);
     }
     // What the Stage keeps of the input settings (the resize step among them), on its thread.
@@ -296,7 +296,7 @@ fn watch(path: &Path, wake: mpsc::Sender<Wake>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// The tools' requests of the file.
+/// The components' requests of the file.
 struct FileHost;
 
 impl Host for FileHost {
@@ -355,9 +355,9 @@ fn saved(w: &mut World, written: Result<Vec<u8>, String>) {
     }
 }
 
-/// Starts following the file of `shared`'s feed: the tools' [`Interface`] gets its status, the
+/// Starts following the file of `shared`'s feed: the components' [`Interface`] gets its status, the
 /// layout the file holds and its host; the reader and the watcher start. A run whose bindings
-/// file has no folder (a test's) follows nothing: the tools say no file is selected.
+/// file has no folder (a test's) follows nothing: the components say no file is selected.
 pub fn install(w: &mut World, shared: &Rc<Shared>) {
     let path = shared.feed.borrow().bindings_path.clone();
     if !path.parent().is_some_and(Path::is_dir) {

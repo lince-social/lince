@@ -1,6 +1,6 @@
 //! A source's preview (the old `resource_preview`): a picture of a media reference — an image, a
 //! frame of a video, an excerpt of a PDF or an EPUB — made off the Content thread and shown where
-//! the reference is named: under a Record source card's resource, and wherever another tool hosts
+//! the reference is named: under a Record source card's resource, and wherever another component hosts
 //! it (`lince_component_hosts::SourcePreview`: a video's poster, an embedded media card).
 //!
 //! The picture is a run of the adapter ([`InsightRun::Preview`], one of the Program's previews: a

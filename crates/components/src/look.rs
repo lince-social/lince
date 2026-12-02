@@ -22,7 +22,7 @@ pub const INK: u32 = colour(slot::INK);
 pub const MUTED: u32 = colour(slot::INK);
 /// Controls, borders of fields and panels, dividers, the chosen row.
 pub const ACCENT: u32 = colour(slot::ACCENT);
-/// A tool's background ("Panel background").
+/// A component's background ("Panel background").
 pub const PANEL: u32 = colour(slot::SURFACE);
 /// Fields, lists, columns: the old ones were "Panel background" too.
 pub const FIELD: u32 = colour(slot::SURFACE);

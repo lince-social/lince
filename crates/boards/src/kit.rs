@@ -28,7 +28,7 @@ pub const MUTED: u32 = look::MUTED;
 pub const ACCENT: u32 = look::ACCENT;
 /// Errors and destructive controls.
 pub const DANGER: u32 = look::DANGER;
-/// A tool's frame.
+/// A component's frame.
 pub const PANEL: u32 = look::PANEL;
 /// Lists, fields, cards.
 pub const SURFACE: u32 = look::SURFACE;
@@ -99,7 +99,7 @@ fn button_box(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(parent, NodeKind::Box, button_layout(LayoutStyle::row()), button_visual())
 }
 
-/// A tool's title.
+/// A component's title.
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let t = w.label(parent, LayoutStyle::default(), text(18.0, INK), s);
     w.semantics(t, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
@@ -126,7 +126,7 @@ pub fn value_label(w: &mut World, parent: NodeIdx, l: LayoutStyle, size: f32, co
     n
 }
 
-/// The status line of a tool: named "status", its text its value, announced politely to
+/// The status line of a component: named "status", its text its value, announced politely to
 /// assistive technology when it changes (`05ah` step 2).
 pub fn status(w: &mut World, parent: NodeIdx, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
     let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, INK), f);

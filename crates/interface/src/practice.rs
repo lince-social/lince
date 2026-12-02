@@ -1,7 +1,7 @@
 //! Disposable Cells attached to Instinct workspaces. Their adapters, files, identity and session
 //! stay independent of the user's Cell for the whole lifetime of a sample, including after Keep.
 mod audio;
-pub(crate) mod tools;
+pub(crate) mod components;
 mod persistence;
 pub mod route;
 
@@ -481,7 +481,7 @@ pub struct Local {
     service: Service,
     workspaces: RefCell<HashMap<Pid, Source>>,
     records: RefCell<HashMap<Source, Vec<String>>>,
-    prepared: RefCell<HashMap<Pid,tools::Prepared>>,
+    prepared: RefCell<HashMap<Pid,components::Prepared>>,
 }
 
 pub fn install(w: &mut World, service: Service, workspaces: HashMap<Pid, Source>) {
@@ -518,13 +518,13 @@ pub fn source(w: &World, pid: Pid) -> Option<Source> {
     w.ext::<Local>()?.workspaces.borrow().get(&pid).cloned()
 }
 
-pub fn needs_retry(w:&World,pid:Pid)->bool { !ready(w,pid) || tools::needs_retry(w,pid) }
+pub fn needs_retry(w:&World,pid:Pid)->bool { !ready(w,pid) || components::needs_retry(w,pid) }
 
 pub fn prepare(w: &mut World, adder: &Adder, pid: Pid, subject: &'static str) {
     let Some(local) = w.ext::<Local>() else {
         return;
     };
-    if tools::needs_retry(w,pid){local.prepared.borrow_mut().remove(&pid);}
+    if components::needs_retry(w,pid){local.prepared.borrow_mut().remove(&pid);}
     local
         .service
         .out

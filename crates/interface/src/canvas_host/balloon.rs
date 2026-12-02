@@ -75,10 +75,10 @@ pub(super) fn plan(s:&Scene,active:Pid,message:Presentation)->Result<(Vec<SceneO
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool {
     if !matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()==KIND){return false;}
     let Some(body)=n.settings.iter().find_map(|(k,v)|match v{Value::Text(t) if k.as_ref()==crate::store::COMPOSITION_BODY=>Some(t.clone()),_=>None})else{return false};
-    let Some(tools)=w.ext::<crate::store::Placing>()else{return false};
+    let Some(components)=w.ext::<crate::store::Placing>()else{return false};
     let Ok(doc)=nucleus::component::Document::decode(&body)else{return false};
-    let contents=composition_in(CompositionDef{body:body.clone()},tools.tools.compositions.clone());
-    let organ=tools.tools.organ.clone();
+    let contents=composition_in(CompositionDef{body:body.clone()},components.components.compositions.clone());
+    let organ=components.components.organ.clone();
     let title=n.placement.summary.title.clone();
     w.add_item(item,&title,Rc::new(move|w,item,root|{
         let parent=w.ext::<lince_component_hosts::FioteBalloon>().map(|balloon|(balloon.0)(w,root)).unwrap_or(root);

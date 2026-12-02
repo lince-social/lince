@@ -8,7 +8,7 @@
 //! once when built (SV65), again after each of its own actions is answered (SV72) and at
 //! "Refresh state"; a card that is not shown asks nothing. A Record without resource, relations
 //! or controls shows nothing. A refusal is one status line (SV72, **changed**: the old card added
-//! a line per refusal). The media block of a resource (SV60–SV64) is the media tools'
+//! a line per refusal). The media block of a resource (SV60–SV64) is the media components'
 //! (`lince_component_hosts::EmbeddedResource`); without them the card shows the reference's preview.
 //! The card's own extras follow it (SV67–SV69): the resource's offline state, "Download / keep
 //! offline", "Keep {representation} offline", "Use local copy…" and, for a video, its interval —

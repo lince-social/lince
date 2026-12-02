@@ -1,4 +1,4 @@
-//! The queries these tools subscribe to: the contract with the Program's adapter, typed, with one
+//! The queries these components subscribe to: the contract with the Program's adapter, typed, with one
 //! source of truth (as lince-life's `queries`). A page subscribes with [`InsightQuery::to_query`];
 //! the adapter (`crates/interface/src/adapter/insight.rs`) reads a subscription's query with [`parse`]
 //! and answers it from the backend. Every row carries `insight_kind` and `insight_data` (JSON
@@ -7,7 +7,7 @@
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// A query of the Insight tools.
+/// A query of the Insight components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InsightQuery {
     /// The running build and the state of updates (IF6–IF12): one row of kind [`INFORMATION`]

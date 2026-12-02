@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
-/// 120 tool timers a millisecond apart each change a label while nobody takes the transactions:
+/// 120 component timers a millisecond apart each change a label while nobody takes the transactions:
 /// the ring (64) fills and the rest wait on Content's side. Once the last timer has run Content has
 /// nothing to wait for, yet when the ring is emptied, without another event sent to Content, what
 /// waited goes out.

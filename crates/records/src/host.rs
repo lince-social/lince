@@ -1,4 +1,4 @@
-//! Parts of other tool crates a Record tool shows (DECISIONS RE-4, RE-6). Each is a key of
+//! Parts of other component crates a Record component shows (DECISIONS RE-4, RE-6). Each is a key of
 //! `lince-component-hosts` (P-74) the Program installs with `World::set_ext`, adapting the providing
 //! crate's own function, so this crate never depends on the provider: Boards' assertion editor
 //! (saved and draft modes), date pickers (a Record's field, or a day for the host) and threads; Life's work timer and work-log editor. A part

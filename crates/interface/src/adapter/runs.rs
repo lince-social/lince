@@ -1,8 +1,8 @@
-//! Runs (Content's C-122; the Program's P-76, `main`'s one-off in the adapter): long work a tool
+//! Runs (Content's C-122; the Program's P-76, `main`'s one-off in the adapter): long work a component
 //! asks of the backend — a simulation, an analysis, a preview — with progress, a quick Stop and
 //! data at its end.
 //!
-//! A tool plugs its runs in like its computed queries (`computed.rs`): a parser in its adapter
+//! A component plugs its runs in like its computed queries (`computed.rs`): a parser in its adapter
 //! file, listed in [`RUNNERS`], reads its own run specs into a [`Run`]. [`Runs`] does the rest for
 //! every one alike:
 //!
@@ -16,7 +16,7 @@
 //! - **Progress** is latest-only. A run's progress replaces what was not sent yet and wakes the
 //!   loop only when nothing was waiting. At most one message goes out per 16 ms per run; the
 //!   newest one not sent goes out before the run's receipt.
-//! - **The end** is `Receipt::Done` with the run's reply (data the tool's crate types), or its
+//! - **The end** is `Receipt::Done` with the run's reply (data the component's crate types), or its
 //!   error.
 
 use std::collections::HashMap;
@@ -34,9 +34,9 @@ use crate::bus::{MutationId, Progress, Reply};
 pub type Outcome = Result<Option<Reply>, Arc<str>>;
 /// A run's work, as a future on the Cell's runtime.
 pub type Work = Pin<Box<dyn Future<Output = Outcome> + Send>>;
-/// One tool's run parser: the run `spec` asks for (`record`: the Record it is about, as a uid;
+/// One component's run parser: the run `spec` asks for (`record`: the Record it is about, as a uid;
 /// `uid`: any Record's uid from Content's id, for the Records a spec names) when the spec is this
-/// tool's, or why it does not read; `None` for another tool's spec.
+/// component's, or why it does not read; `None` for another component's spec.
 pub type Parse = fn(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>>;
 
 /// At most this many previews run at once (Life's Q4).
@@ -44,15 +44,15 @@ pub const PREVIEWS: usize = 4;
 /// Progress goes out at most this often per run.
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(16);
 
-/// The tools' run parsers, asked in order: each tool's adapter file adds its line.
+/// The components' run parsers, asked in order: each component's adapter file adds its line.
 pub const RUNNERS: &[Parse] = &[crate::demeter::run, super::instinct::run, super::life::karma_runs::run, super::records::run, super::spaces::run, super::spaces::shader::run, super::spaces::drawing::run, super::insight::run, super::trust::run, super::ide::run];
 
-/// The run `spec` asks for, from the first tool that reads it.
+/// The run `spec` asks for, from the first component that reads it.
 pub fn parse(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     RUNNERS.iter().find_map(|p| p(spec, record, uid))
 }
 
-/// One run of a tool, ready to start.
+/// One run of a component, ready to start.
 pub trait Run: Send + 'static {
     /// Whether it is a preview (at most [`PREVIEWS`] at once).
     fn preview(&self) -> bool {

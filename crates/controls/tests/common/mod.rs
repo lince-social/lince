@@ -133,7 +133,7 @@ impl Rig {
             }
             ShellRequest::SetEditMode(on) => {
                 self.edit = on;
-                // The Stage confirms: every tool hears `ShellEvent::Mode`.
+                // The Stage confirms: every component hears `ShellEvent::Mode`.
                 self.d.send(lince_wire::UiEvent::Mode { edit: on });
                 self.show_covers();
             }

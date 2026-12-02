@@ -444,7 +444,7 @@ impl Run<'_> {
         Ok(None)
     }
 
-    /// A plain Record made now, through Content's store as any tool's creation goes.
+    /// A plain Record made now, through Content's store as any component's creation goes.
     fn create(&mut self, title: &str, body: &str, quantity: Option<f64>) -> Told {
         let (title, body) = (title.to_string(), body.to_string());
         find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
@@ -470,7 +470,7 @@ impl Run<'_> {
         let op = lince_workspace::model::Op::RunCommand(Arc::from(path));
         match find::ask(self.poster()?, move |w: &mut World| w.ext::<crate::store::Placing>().map(|p| p.workspace.model().push(op)).is_some())? {
             true => Ok(None),
-            false => Err("the workspace tools are not installed".into()),
+            false => Err("the workspace components are not installed".into()),
         }
     }
 

@@ -10,7 +10,7 @@
 //! that then finished with it (`UiEvent::DragOutFinished`, stage DS-65). The control hears it
 //! ([`DragEnd`]): a program that took the content away ([`DragEnd::Moved`], only when the offer
 //! allowed it, [`DragOffer::moving`]) leaves the control to remove what it offered, as at a move's
-//! end. A drag that ended on the canvas is a native drop every tool hears
+//! end. A drag that ended on the canvas is a native drop every component hears
 //! ([`ShellEvent::Dropped`]): the element under the release, or the canvas at a world point. A
 //! file goes as its grant's source; only the Program turns it into a `file://` URI, on a drop onto
 //! a program, and the path never comes back.
@@ -288,7 +288,7 @@ impl World {
     }
 
     /// The drag out of `item` ended (`UiEvent::DragOutEnded`): cancelled or refused, or dropped
-    /// on the canvas, which is a native drop every tool hears. Its control hears which.
+    /// on the canvas, which is a native drop every component hears. Its control hears which.
     pub(crate) fn drag_out_ended(&mut self, item: ItemId, dropped: Option<DropAt>) {
         let Some((n, data, _)) = self.take_drag(item) else {
             return;

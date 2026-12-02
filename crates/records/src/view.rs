@@ -13,7 +13,7 @@
 //! assertions, the filled properties, a toolbar, an accordion of the empty properties in four
 //! groups (all of them while open), the description, the Record's actions, its threads. Whether
 //! the card shows only its title and whether its accordion is open are kept per Record, apart from
-//! the rows, and saved (RV27, RV82). Parts built by other tool crates — Boards' assertion editor
+//! the rows, and saved (RV27, RV82). Parts built by other component crates — Boards' assertion editor
 //! threads and date picker, Life's work timer and work-log editor — are hosted through the keys
 //! the Program installs ([`crate::host`]); a part the Program did not install is not shown.
 
@@ -71,11 +71,11 @@ pub enum Arrangement {
 
 /// The size a Fiote Castle is placed at (RV70).
 pub const FIOTE_SIZE: [f32; 2] = [880.0, 660.0];
-/// What a Fiote Castle says while no tool hosts the Fiote's conversations in it.
+/// What a Fiote Castle says while no component hosts the Fiote's conversations in it.
 pub const FIOTE_UNAVAILABLE: &str = "The Fiote's conversations are not available here yet.";
 /// The event that asks for the Trust Castle on a Person's or an Organ's permitted Transfer
 /// experience, emitted from the root scope: its payload is a [`TrustSubject`]. The Program names
-/// the Record by its identity and asks the Trust tools.
+/// the Record by its identity and asks the Trust Castle.
 pub const TRUST_SUBJECT: &str = "record-trust-subject";
 /// "Simulate": the event that asks for a Simulation Castle (Life's `karma::sim::OPEN_SIMULATION`,
 /// the same name), emitted from the root scope; from a Record's view its payload is the Record
@@ -587,7 +587,7 @@ fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovere
             kit::label(w, card, 13.0, kit::SAND_INK, "Calls are not available here yet");
         }
         Arrangement::Fiote => {
-            // The conversations and their controls are the assistant's tool's, hosted here.
+            // The conversations and their controls are the assistant's component's, hosted here.
             match w.ext::<lince_component_hosts::FioteCastle>() {
                 Some(fiote) => (fiote.0)(w, card, record),
                 None => {
@@ -1145,7 +1145,7 @@ impl Editor {
 // ── the Record's actions ──────────────────────────────────────────────────────────────────────
 
 /// "Record actions" (RV57–RV63): buttons that wrap, each sending a named event the Program or the
-/// owning tool hears (RV59–RV60 changed, `05e` §10); "Delete this Record" deletes it at once when
+/// owning component hears (RV59–RV60 changed, `05e` §10); "Delete this Record" deletes it at once when
 /// the view offers it (RV62), a refusal shown in the message line. Under them, "Change
 /// presentation" while it is open (RV69). `presented`: the card shows a presentation, whose
 /// actions show whatever the card's title-only choice.

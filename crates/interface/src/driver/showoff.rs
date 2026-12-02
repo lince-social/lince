@@ -98,7 +98,7 @@ const FRAME_MAX_ZOOM: f64 = 0.65;
 
 /// One of the store's kinds at `at` (the centre of its box, from the canvas's origin), `size`
 /// (`None`: the store's), with the settings a new one starts with.
-fn tool(kind: &str, at: [f64; 2], size: Option<[f32; 2]>) -> Option<NewItem> {
+fn component(kind: &str, at: [f64; 2], size: Option<[f32; 2]>) -> Option<NewItem> {
     let entry = crate::store::KINDS.iter().find(|e| e.kind == kind)?;
     Some(NewItem { placement: new_placement(Content::Native { kind: Text::from(entry.kind) }, at, size.unwrap_or(entry.size), entry.name), area: None, settings: crate::store::starting_settings(entry.kind) })
 }
@@ -156,7 +156,7 @@ fn playground() -> NewItem {
 
 /// The Map Castle looking where the old one did (latitude −15, longitude −47, zoom 1.8).
 fn map() -> Option<NewItem> {
-    let mut n = tool(crate::spaces::tools::MAP, [-1_520.0, 100.0], None)?;
+    let mut n = component(crate::spaces::components::MAP, [-1_520.0, 100.0], None)?;
     let saved = serde_json::json!({ "camera": { "center": { "latitude": -15.0, "longitude": -47.0 }, "zoom": 1.8 } });
     n.settings.retain(|(k, _)| &**k != "map.castle");
     n.settings.push((Text::from("map.castle"), Value::Text(Text::from(saved.to_string().as_str()))));
@@ -193,7 +193,7 @@ fn mesh_square(mesh: &str) -> NewItem {
     let mut n = NewItem { placement: new_placement(Content::Native { kind: Text::from(crate::sands::SQUARE) }, [-230.0, -230.0], SIZE, MESH), area: None, settings: crate::sands::sand_settings(&def) };
     let appearance = lince_spaces::shader::surface::Appearance { record: mesh.to_owned(), ..Default::default() };
     if let Ok(json) = serde_json::to_string(&appearance) {
-        n.settings.push((Text::from(crate::spaces::tools::surface::KEY), Value::Text(Text::from(json.as_str()))));
+        n.settings.push((Text::from(crate::spaces::components::surface::KEY), Value::Text(Text::from(json.as_str()))));
     }
     n
 }
@@ -219,7 +219,7 @@ fn bracket() -> NewItem {
 pub fn items(uids: &[Arc<str>; 3], mesh: &str) -> Vec<NewItem> {
     let mut out = vec![playground()];
     out.push(note(NOTE, true, [-650.0, -150.0], [340.0, 260.0]));
-    out.extend(tool(crate::life::TIME_CASTLE, [640.0, -220.0], Some([360.0, 360.0])));
+    out.extend(component(crate::life::TIME_CASTLE, [640.0, -220.0], Some([360.0, 360.0])));
     out.push(mesh_square(mesh));
     out.extend(map());
     out.push(note(WORKBENCH, false, [-740.0, 440.0], [375.0, 248.0]));
@@ -418,7 +418,7 @@ mod tests {
     fn the_square_shows_the_old_mesh_effect_of_its_record() {
         let all = items(&uids(), "r_mesh");
         let square = all.iter().find(|n| n.placement.summary.title.starts_with("WGSL")).expect("the Square");
-        let saved = square.settings.iter().find(|(k, _)| &**k == crate::spaces::tools::surface::KEY).map(|(_, v)| v.clone()).expect("its appearance");
+        let saved = square.settings.iter().find(|(k, _)| &**k == crate::spaces::components::surface::KEY).map(|(_, v)| v.clone()).expect("its appearance");
         let Value::Text(t) = saved else { panic!("text") };
         let a: lince_spaces::shader::surface::Appearance = serde_json::from_str(&t).expect("an appearance");
         assert!(a.valid() && a.record == "r_mesh" && a.organ.is_empty());

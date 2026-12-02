@@ -1,10 +1,10 @@
-//! The built-in tools of the interface, on the content core (`05ah`, `05y`, `05e` §12).
+//! The built-in components of the interface, on the content core (`05ah`, `05y`, `05e` §12).
 //!
-//! A tool is rows, bindings, handlers and requests (`05ah` step 2): it never runs every frame,
+//! A component is rows, bindings, handlers and requests (`05ah` step 2): it never runs every frame,
 //! never knows where it is on the canvas, never keeps its own copy of a Record, never calls the
 //! backend and waits, and owns nothing that outlives its scope.
 //!
-//! | Module | Tool |
+//! | Module | Component |
 //! | --- | --- |
 //! | [`card`] | the Record card: a template from a field list; the Record card's own shape |
 //! | [`protein`] | the Protein Area: a live query whose rows become card placements |
@@ -16,9 +16,9 @@
 //! | [`castles`] | custom Castles: the library of saved groups of items, carried out by the Program |
 //! | [`organ`] | the Organ component library: components saved as Sand Records |
 //!
-//! The Program installs the tools once ([`Tools::install`]) and gives each native item the
-//! builder of its kind ([`Tools::builder`]). It reads what a tool saves with the workspace with
-//! [`Tools::settings`] and closes an item with [`Tools::close`].
+//! The Program installs the components once ([`Components::install`]) and gives each native item the
+//! builder of its kind ([`Components::builder`]). It reads what a component saves with the workspace with
+//! [`Components::settings`] and closes an item with [`Components::close`].
 
 pub mod card;
 pub mod castles;
@@ -57,10 +57,10 @@ pub enum Kind {
     Organ(organ::OrganDef),
 }
 
-/// The installed tools and the view state they keep apart from their rows (it survives an item
+/// The installed components and the view state they keep apart from their rows (it survives an item
 /// being released and rebuilt, and the Program saves it).
 #[derive(Clone)]
-pub struct Tools {
+pub struct Components {
     pub views: Rc<card::ViewStore>,
     pub todos: Rc<todo::TodoStore>,
     pub kanbans: Rc<kanban::KanbanStore>,
@@ -76,15 +76,15 @@ pub struct Tools {
     pub organ: Rc<organ::Organ>,
 }
 
-impl std::fmt::Debug for Tools {
+impl std::fmt::Debug for Components {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Tools").finish_non_exhaustive()
+        f.debug_struct("Components").finish_non_exhaustive()
     }
 }
 
-impl Tools {
-    /// Installs the tools into Content's state.
-    pub fn install(w: &mut World) -> Tools {
+impl Components {
+    /// Installs the components into Content's state.
+    pub fn install(w: &mut World) -> Components {
         let views = Rc::new(card::ViewStore::new(w));
         // A Protein Area shown as Record cards builds them with the same view state (protein).
         protein::Areas::set_views(w, views.clone());
@@ -92,7 +92,7 @@ impl Tools {
         compositions.parts.set_views(views.clone());
         let castles = castles::Castles::new(w);
         let organ = organ::Organ::new(w);
-        Tools { views, todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions, castles, organ }
+        Components { views, todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions, castles, organ }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
@@ -102,7 +102,7 @@ impl Tools {
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go
-    /// ([`World::remove_item`]), and so does the state its tool kept for it.
+    /// ([`World::remove_item`]), and so does the state its component kept for it.
     pub fn close(&self, w: &mut World, item: lince_content::vocab::ItemId) {
         w.remove_item(item);
         self.todos.forget(w, item);
@@ -140,8 +140,8 @@ impl Tools {
             // As the old Terminal: the shell starts when "Open shell" is pressed.
             Kind::TerminalCastle(def) => terminal::terminal_castle(self.sessions.clone(), def),
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
-            Kind::Castles => castles::castles_tool(self.castles.clone()),
-            Kind::Organ(def) => organ::organ_tool(def, self.organ.clone()),
+            Kind::Castles => castles::castles_component(self.castles.clone()),
+            Kind::Organ(def) => organ::organ_castle(def, self.organ.clone()),
         }
     }
 }

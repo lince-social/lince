@@ -182,7 +182,7 @@ pub struct Store {
     pub subs: FxHashMap<SubId, SubState>,
     /// Requests for the backend; the Program drains them at the end of each turn.
     pub out: Vec<Request>,
-    /// Explicit secondary Cell of a tool. Children inherit their owner's source.
+    /// Explicit secondary Cell of a component. Children inherit their owner's source.
     pub cell_sources: FxHashMap<lince_wire::ItemId, Arc<str>>,
     pub(crate) cell_scopes:FxHashMap<ScopeId,lince_wire::ItemId>,
     pub(crate) outgoing_sources: FxHashMap<usize, Arc<str>>,
@@ -222,7 +222,7 @@ pub struct Store {
     pub stats: StoreStats,
 }
 
-/// Subscription ids from here up are Content's own ([`World::own_sub`]): a tool part that opens
+/// Subscription ids from here up are Content's own ([`World::own_sub`]): a component part that opens
 /// a query of its own (a composition's Record part). The Program numbers its subscriptions below.
 pub const OWN_SUBS: SubId = 0x8000_0000;
 
@@ -551,7 +551,7 @@ impl World {
     }
 
     /// Runs `f` when the final receipt of mutation `id` arrives (applied, or refused with the
-    /// backend's reason): a created Record, a change whose outcome a tool waits on.
+    /// backend's reason): a created Record, a change whose outcome a component waits on.
     pub fn on_receipt(&mut self, id: MutationId, f: impl FnOnce(&mut World, Result<(), Arc<str>>) + 'static) {
         self.store.waiters.insert(id, Waiter(Box::new(f)));
     }
@@ -786,7 +786,7 @@ impl World {
     }
 
     /// A subscription id of Content's own range ([`OWN_SUBS`]), never used before: for a query a
-    /// tool part opens itself.
+    /// component part opens itself.
     pub fn own_sub(&mut self) -> SubId {
         let s = self.store.next_own_sub;
         self.store.next_own_sub = s.wrapping_add(1).max(OWN_SUBS);

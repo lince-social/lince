@@ -1,4 +1,4 @@
-//! Content time per event for the Record tools (`05ah` step 6), on the stage double: no GPU,
+//! Content time per event for the Record components (`05ah` step 6), on the stage double: no GPU,
 //! Content's time only (its handlers, turns and deferred units; the double's own work is
 //! excluded). Each event is repeated; the median and the spread (max − min of the run's samples)
 //! are printed, with the most computations one event ran.

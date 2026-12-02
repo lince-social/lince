@@ -180,10 +180,10 @@ pub enum Step {
     /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
     Emit(String, Payload),
     /// `retitle "Title" "New title"`: the Record with this title gets another, as an edit made in
-    /// another tool's field reaches the store (a change the case's own controls did not make).
+    /// another component's field reaches the store (a change the case's own controls did not make).
     Retitle(String, String),
     /// `create "Title" ["Body"] [quantity N]`: a plain Record made while the program runs, as a
-    /// creation in another tool reaches the store (a component's "empty" picture, then its data).
+    /// creation in another component reaches the store (a component's "empty" picture, then its data).
     Create(String, String, Option<f64>),
     /// `command "/path"`: a command of the Program's table, as the palette runs it.
     Command(String),

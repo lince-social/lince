@@ -1,4 +1,4 @@
-//! The Sync Castle's "Sources" section (SV5, SV6, SV37–SV55): the Source view's tool with what
+//! The Sync Castle's "Sources" section (SV5, SV6, SV37–SV55): the Source view's component with what
 //! writes — a preview of what importing a source would create or reuse, its inputs and optional
 //! parts, "Add to Cell", updates, the reviewed Karma, and the folder actions (audit, extract,
 //! export).
@@ -354,7 +354,7 @@ fn review(w: &mut World, k: &Kept, data: &J) {
     }
 }
 
-/// What the backend answered: something another tool shows (SV10, SV12), or a source, a folder,
+/// What the backend answered: something another component shows (SV10, SV12), or a source, a folder,
 /// a preview, an audit, an import, an export, an extraction or an activation.
 fn answered(w: &mut World, k: &Rc<Kept>, data: &J) {
     if let Some(uid) = data["local_record"].as_str() {
@@ -372,7 +372,7 @@ fn answered(w: &mut World, k: &Rc<Kept>, data: &J) {
     if data["resource"].is_object() {
         k.pulling.set(false);
         emit(w, k, OPEN_RESOURCE, data["resource"].to_string().into());
-        say(w, k, "This reference is a media file: it opens in its own tool.");
+        say(w, k, "This reference is a media file: it opens in its own component.");
         return;
     }
     review(w, k, data);

@@ -2,7 +2,7 @@
 //! at the size the views need, sent to the Stage's image slots, sent again sharper when the
 //! picture is shown larger, dropped when nothing shows it.
 //!
-//! A tool shows a picture with [`World::image`]: a node laid out like a box (a fixed size, or
+//! A component shows a picture with [`World::image`]: a node laid out like a box (a fixed size, or
 //! the picture's aspect at the width it gets) and drawn as an `Image` prim over a placeholder of
 //! the picture's average colour; the Stage draws nothing for the slot until its texture landed.
 //! Decoding (PNG, JPEG, GIF's first frame, WebP; EXIF orientation applied) runs on two worker
@@ -12,7 +12,7 @@
 //! number while sharper versions replace each other (the Stage swaps atomically).
 //!
 //! A picture card's summary shows its picture too (C-107): an item whose root shows a picture
-//! filling it, or one a tool named ([`World::summary_picture`]), draws that picture inside its
+//! filling it, or one a component named ([`World::summary_picture`]), draws that picture inside its
 //! summary's frame. The summary uses the Live version while one is at hand; where none will be
 //! (an item never built, or let go 2 s after its Live demand ended) a thumbnail is decoded at the
 //! summary's largest drawn size — the box at the Live threshold, at most [`THUMB_MAX_SIDE`] —
@@ -300,7 +300,7 @@ pub struct Images {
     pub down_at: Option<u64>,
     /// The resident bytes Content keeps (256 MiB).
     pub budget: u64,
-    /// Picture nodes whose own size a tool follows ([`crate::world::World::image_natural`]).
+    /// Picture nodes whose own size a component follows ([`crate::world::World::image_natural`]).
     sized: FxHashMap<NodeIdx, crate::reactive::Signal<Option<[u32; 2]>>>,
 }
 
@@ -569,7 +569,7 @@ impl crate::world::World {
     pub fn image(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, v: crate::style::Visual, key: ImageKey, fit: ImageFit) -> NodeIdx {
         use crate::style::Sizing;
         // A picture filling its item's root (the root is the node with no parent) makes the item
-        // a picture card: its summary shows the picture too, unless the tool chose one (C-107).
+        // a picture card: its summary shows the picture too, unless the component chose one (C-107).
         let fills = l.size == [Sizing::Fill(1.0), Sizing::Fill(1.0)] && self.rows.parent[parent as usize] == crate::rows::NIL;
         // A chunk of its own: a version landing draws this picture again, not what is around it.
         let n = self.owner_node(parent, crate::rows::NodeKind::Box, l, v);

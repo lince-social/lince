@@ -10,7 +10,7 @@
 
 use lince_components::card::{CardDef, Property};
 use lince_components::protein::{ProteinDef, View};
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::rows::{NodeKind, Role, Semantics};
@@ -24,23 +24,23 @@ use std::sync::Arc;
 
 const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
-fn setup() -> (StageDouble, Tools) {
+fn setup() -> (StageDouble, Components) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("links", 16)]);
-    let t = Tools::install(d.w());
+    let t = Components::install(d.w());
     (d, t)
 }
 
 fn relation_view() -> (f64, usize, usize, usize) {
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     let mut def = ProteinDef::new("Relations", "graph", 7);
     def.view = View::Relation;
     def.columns = 8;
     def.card = CardDef { width: 320.0, properties: vec![Property::text("head"), Property::text("quantity"), Property::text("kind")], delete: false };
-    d.w().add_item(1, "Relations", tools.builder(Kind::ProteinArea(def)));
+    d.w().add_item(1, "Relations", components.builder(Kind::ProteinArea(def)));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
     d.zoom = 0.45;
     d.pump();
@@ -61,7 +61,7 @@ fn relation_view() -> (f64, usize, usize, usize) {
 }
 
 fn typed_edit(views: usize, keys: usize) -> Vec<f64> {
-    let (mut d, _tools) = setup();
+    let (mut d, _components) = setup();
     let def = CardDef { width: 320.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
     let tpl = lince_components::card::compile(d.w(), &def, None);
     d.w().store_patch(&Patch { record: 1, rev: 1, field: 1, value: Value::Text("Shared title".into()) });

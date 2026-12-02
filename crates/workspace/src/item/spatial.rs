@@ -11,11 +11,11 @@
 //!   X", "Rotate Y" (about the vertical), "Rotate Z".
 //! - **"Material and attached light"**: its status, the old buttons and fields.
 //!
-//! The flags come from the Stage (`ItemTools::placement`); depth, position, orientation, material
+//! The flags come from the Stage (`ItemControls::placement`); depth, position, orientation, material
 //! and light are the saved scene's, read and changed through the Program's
 //! `lince_component_hosts::ItemPlacement` (none installed: only the Stage's rows show).
 
-use super::ItemTools;
+use super::ItemControls;
 use super::Subject;
 use crate::areas::Areas;
 use lince_content::reactive::RtExt;
@@ -59,7 +59,7 @@ fn small(w: &mut World, parent: NodeIdx, name: &str, f: impl Fn(&mut World) + 's
 }
 
 /// The section for element `item` under `page`.
-pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, item: ItemId) {
+pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId) {
     let host = w.ext::<ItemPlacement>().map(|h| (*h).clone());
     let area = w.ext::<Areas>().is_some_and(|a| a.entry(item).is_some());
     let col = look::column(w, page, GAP);

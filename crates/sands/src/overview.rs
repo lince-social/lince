@@ -1,6 +1,6 @@
 //! The Overview Sand (the old `layout::desktop::overview_sand`): a Sand whose whole content is
 //! one button, "Overview", that opens the workspace and window Overview, as the Stage's binding
-//! does: it sends the named event [`OPEN_EVENT`], which the workspace tools answer.
+//! does: it sends the named event [`OPEN_EVENT`], which the workspace components answer.
 //!
 //! It has the frame of every Sand (`look::sand_visual`: "Sand background", "Sand border" at
 //! "Sand border thickness", "Sand roundness") and inside it the old button filling it: the
@@ -18,7 +18,7 @@ use std::rc::Rc;
 /// The Overview Sand's size from the store (the old 248 × 184) and its caption and name.
 pub const SIZE: [f32; 2] = [248.0, 184.0];
 pub const CAPTION: &str = "Overview";
-/// The named event the button sends from the root (no payload); the workspace tools open
+/// The named event the button sends from the root (no payload); the workspace components open
 /// Overview when they hear it (`lince_workspace::overview::OPEN_EVENT`, the same name).
 pub const OPEN_EVENT: &str = "open-overview";
 /// The Sand's accessible name (its button is named [`CAPTION`]).

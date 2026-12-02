@@ -1,16 +1,16 @@
-//! Shared controls built on the content core: ordinary components that any tool composes — the
+//! Shared controls built on the content core: ordinary components that any component composes — the
 //! dropdown, the slider, the colour picker, the question form and the schedule editor. Depends on
 //! `lince-content` only (`05x`), and on the product's engine-free theme tokens. There is no separate class of interface elements in Lince
 //! (`05u` #38): these are rows built under a parent the caller gives, with a role and a name for
 //! every control; the menus and pickers they open are items pinned to the screen ([`popup`]).
 //!
-//! The public API other tool crates depend on is plain functions over
+//! The public API other component crates depend on is plain functions over
 //! `lince_content::world::World` that take signals and callbacks and keep no state outside the
 //! scope they are built in.
 //!
 //! | Module | Contents |
 //! | --- | --- |
-//! | [`look`] | colours, text styles and the small parts controls and tools are made of: the old interface's elements and their tokens, and its panel kit |
+//! | [`look`] | colours, text styles and the small parts controls and components are made of: the old interface's elements and their tokens, and its panel kit |
 //! | [`icon`] | the old interface's icons (its SVGs, tinted by the theme) and its icon button |
 //! | [`theme`] | the theme: tokens in place of literals, the colour schemes, the World's one theme value |
 //! | [`screen`] | what an element asks of the Stage about pinned placements (interim queue) |

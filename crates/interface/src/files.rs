@@ -1,4 +1,4 @@
-//! The file tools (`lince-files`) in the program, on the tool seam (P-69, `store::TOOLS`):
+//! The file components (`lince-files`) in the program, on the component seam (P-69, `store::COMPONENTS`):
 //! installed once in Content; the file explorer added from the store and saved with its roots and
 //! its view (FE60); a file the explorer opens placed at the centre of the view in the code editor
 //! (FE13), through the grant it lies in; the Operation Sand from the store, with the commands the
@@ -7,7 +7,7 @@
 //! store, or placed for a PDF or an EPUB the explorer opens, saved with its document, each
 //! document's reading place and its zoom (DV20).
 //!
-//! **A Command is saved by its uid** beside its id, as the Record tools save a Record (`records`):
+//! **A Command is saved by its uid** beside its id, as the Record components save a Record (`records`):
 //! declaring interns the saved uid, so the adapter can name the Record from the first request.
 //!
 //! **A root is saved as its grant's source and its name** (`file:<token>`, which says nothing of
@@ -15,7 +15,7 @@
 //! a restart it is there again only for a pinned explorer (`grants`, P-39); any other explorer
 //! shows the root, says its grant is gone, and the user removes it and adds the folder again.
 //!
-//! The file tools have no default elements.
+//! The file components have no default elements.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -49,10 +49,10 @@ pub const OPERATION: &str = "files.operation";
 pub const COMMAND: &str = "files.command";
 /// The saved scene's kind of a document viewer.
 pub const DOCUMENT: &str = "files.document";
-/// The workspace setting that says the file tools have seen it (they have no default elements).
+/// The workspace setting that says the file components have seen it (they have no default elements).
 pub const SEEDED: &str = "files.seeded";
 
-/// The settings of the file tools' items.
+/// The settings of the file components' items.
 pub mod key {
     /// An explorer's roots, as JSON (`[{"source","name"}]`, at most 16).
     pub const ROOTS: &str = "explorer.roots";
@@ -99,7 +99,7 @@ pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
 
-/// What the program keeps of the file tools in Content (`World::ext`).
+/// What the program keeps of the file components in Content (`World::ext`).
 pub struct Installed {
     pub files: Files,
     /// The adapter's uid ↔ id map, shared with the program.
@@ -116,7 +116,7 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs the file tools in Content and hears the events that place what they open; `uids` is
+/// Installs the file components in Content and hears the events that place what they open; `uids` is
 /// the adapter's map.
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let files = Files::install(w);
@@ -454,7 +454,7 @@ pub fn explorer_settings(d: &ExplorerDef) -> Settings {
     ]
 }
 
-/// The settings that save an item of the file tools; `uid`: its Command's, for a castle.
+/// The settings that save an item of the file components; `uid`: its Command's, for a castle.
 fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
     match kind {
         Kind::Explorer(d) => explorer_settings(d),
@@ -465,9 +465,9 @@ fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
     }
 }
 
-/// Declares item `item` of a file tool's kind, the placement `pid` with `settings`: its builder
+/// Declares item `item` of a file component's kind, the placement `pid` with `settings`: its builder
 /// from its kind and settings, its settings watched for saving; false for another kind (or before
-/// the tools are installed).
+/// the components are installed).
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(i) = w.ext::<Installed>() else { return false };
     let declared = match kind {
@@ -510,7 +510,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
     true
 }
 
-/// Items removed: what the file tools kept for them goes.
+/// Items removed: what the file components kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else { return };
     for &item in items {

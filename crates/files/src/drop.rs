@@ -104,7 +104,7 @@ impl Shape {
         }
     }
 
-    /// Why the shape cannot be placed, when it cannot: its element is another tool family's.
+    /// Why the shape cannot be placed, when it cannot: its element is another component family's.
     /// `sands`: the Sands are installed (`lince_component_hosts::DroppedSands`), `models`: so is the
     /// import of a dropped 3D model (`lince_component_hosts::DroppedModels`).
     pub fn unavailable(self, sands: bool, models: bool) -> Option<&'static str> {

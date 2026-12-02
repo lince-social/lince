@@ -415,7 +415,7 @@ fn a_small_edit_of_a_long_body_is_cut_again_in_the_same_turn_around_its_change()
 }
 
 #[test]
-fn parts_of_other_tools_show_where_the_program_installed_them() {
+fn parts_of_other_components_show_where_the_program_installed_them() {
     // RV37, RV38, RV46, RV47, DECISIONS RE-4: each part through its key (`lince-component-hosts`)
     let (mut d, r) = setup();
     fn mark(w: &mut World, parent: lince_content::rows::NodeIdx, name: &str) {

@@ -125,7 +125,7 @@ enum Job {
     /// The store's gallery (`gallery`): its items placed in a new Stage workspace no canvas
     /// shows, never saved; `done` runs on Content's thread with the workspace and the items.
     Gallery { items: Vec<NewItem>, poster: Poster, done: crate::gallery::Done },
-    /// A tool opens another placement in its own currently shown workspace.
+    /// A component opens another placement in its own currently shown workspace.
     AddFrom { request: Request, owner: ItemId, workspace: Pid, beside: bool },
     /// The persistent ids of these items' placements (`None`: not saved), handed to the closure on
     /// the Stage thread (it only sends them on).
@@ -693,7 +693,7 @@ impl Ext {
             let spaces = &self.spaces;
             let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
             self.spaces.world_changes(stage, &u.applied);
-            crate::spaces::tools::surface::replay(self.content.as_ref(),&u.applied);
+            crate::spaces::components::surface::replay(self.content.as_ref(),&u.applied);
             (replay, u.label.unwrap_or_else(|| std::sync::Arc::from("change")), u.conflicts.len())
         });
         if done.is_some() {
@@ -980,7 +980,7 @@ impl Ext {
                     }
                 }
                 Job::CanvasEdits(ops, refresh) => {
-                    crate::spaces::tools::surface::replay(self.content.as_ref(),&ops);
+                    crate::spaces::components::surface::replay(self.content.as_ref(),&ops);
                     self.spaces.world_changes(stage, &ops);
                     let replay = crate::undo::replay(stage, &|ws| self.spaces.stage_of(ws), &ops);
                     let items = &stage.shell().placements.content;

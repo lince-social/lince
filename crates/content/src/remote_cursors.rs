@@ -15,7 +15,7 @@
 //!   session's colour, lightly, and its caret, 1.5 px wide; a field shows the marks whether or
 //!   not it has the keyboard. Colours are six fixed hues chosen by the session's name
 //!   ([`colour_of`]), so a collaborator keeps a colour in every text. The name is not drawn: it
-//!   is what [`World::remote_cursors_of`] gives a tool that lists who is here.
+//!   is what [`World::remote_cursors_of`] gives a component that lists who is here.
 
 use std::sync::Arc;
 
@@ -152,7 +152,7 @@ impl World {
         }
     }
 
-    /// The remote marks of a text, for a tool that names who edits it.
+    /// The remote marks of a text, for a component that names who edits it.
     pub fn remote_cursors_of(&self, record: RecordId, field: FieldId) -> &[RemoteCursor] {
         self.remote_cursors.of(record, field)
     }

@@ -434,7 +434,7 @@ pub fn spawn_helper(link: &AutomationLink, grants: Automation, mut command: std:
 
 /// Installs desktop automation on the edit panel's Park page (Content's thread): what is
 /// connected, as a sentence that follows the glue's status, and what "Revoke automation
-/// connections" does. The page's rows are the workspace tools' (`lince_component_hosts`).
+/// connections" does. The page's rows are the workspace components' (`lince_component_hosts`).
 pub fn park_page(w: &mut lince_content::world::World, link: &AutomationLink) {
     use lince_content::reactive::RtExt;
     use lince_content::world::World;

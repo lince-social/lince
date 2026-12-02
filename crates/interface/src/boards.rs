@@ -1,6 +1,6 @@
 //! The boards (`lince-boards`) in the program (P-69): installed once in Content, their
 //! notification elements seeded into every workspace as ordinary pinned placements (`05u` #38,
-//! P-31's rule: once, so a removed one stays removed), their tools added from the store and saved
+//! P-31's rule: once, so a removed one stays removed), their components added from the store and saved
 //! with their view state, today's date and the shown workspace's Protein Areas given to them.
 //!
 //! - **The notification elements**: the bell with its badge, revealed by the corner mark with the
@@ -10,14 +10,14 @@
 //!   (N29). Each workspace has its own three, all sharing one notice log (N33). They are restored
 //!   and declared through the additions' path (`store::restorable`, `store::declare_in`) like any
 //!   saved placement of a native kind.
-//! - **The tools the store adds**: the calendar (C72), the assertion view (A45) and the ontology
+//! - **The components the store adds**: the calendar (C72), the assertion view (A45) and the ontology
 //!   (O1). The calendar's settings (C74) and the assertion view's Protein and chosen assertion
 //!   (A41) are saved as settings of their placements (`saving`), and a saved one comes back with
 //!   them; settings that do not read come back as a new item's (C75, A42).
 //! - **Today** (`Boards::set_today`) at start and at local midnight, through one Content timer;
 //!   **the Areas a calendar links** (`Boards::set_areas`, C54): the Protein Areas declared in the
 //!   workspace the first output shows.
-//! - **Events between tools** (`05ac` §4): opening edit mode closes the panel and opening the panel
+//! - **Events between components** (`05ac` §4): opening edit mode closes the panel and opening the panel
 //!   closes edit mode (N6); "Open Information" opens edit mode at Information (N17).
 
 use std::cell::{Cell, RefCell};
@@ -321,7 +321,7 @@ impl std::fmt::Debug for Installed {
 }
 
 /// Installs the boards in Content: today kept, the events between the boards and the workspace
-/// tools wired; `shown` is the Stage workspace the first output shows. The field catalogue must
+/// components wired; `shown` is the Stage workspace the first output shows. The field catalogue must
 /// name `lince_boards::FIELDS` already (`fields::FIELDS` does).
 pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     let boards = Boards::install(w);
@@ -367,7 +367,7 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     installed
 }
 
-/// The assertion editor for the tools that host it (`lince_component_hosts`, P-74): Boards' own
+/// The assertion editor for the components that host it (`lince_component_hosts`, P-74): Boards' own
 /// functions in the hosts' shapes — the saved-mode editor of a Record (the Record card, the full
 /// Record view) and the draft-mode editor of a creation form, whose entries the host reads as
 /// plain JSON.
@@ -576,7 +576,7 @@ mod tests {
         assert!(TOASTS_LAYER < lince_wire::screen::layer::PANEL && PANEL_LAYER > lince_wire::screen::layer::PANEL, "N29, N7");
         let call = native(&s, ws, CALL);
         assert_eq!((call.pin, call.natural, call.layer, call.visibility), (Some(panel_pin()), [500.0, 640.0], CALL_LAYER, Visibility::Always), "B-51");
-        assert!(crate::store::seed_tools(&s, ws).is_empty(), "seeded once");
+        assert!(crate::store::seed_components(&s, ws).is_empty(), "seeded once");
     }
 
     /// A workspace seeded before the boards were wired gets them once, its bell revealed by its own
@@ -591,29 +591,29 @@ mod tests {
         ops.retain(|op| !matches!(op, SceneOp::AddPlacement(np) if matches!(&np.placement.content, Content::Native { kind } if is_default(kind) || is_call(kind))) && !matches!(op, SceneOp::Setting { key, .. } if &**key == SEEDED || &**key == CALL_SEEDED));
         apply(&mut s, &ops);
         let corner = crate::elements::saved(&s, ws)[0].pid;
-        let seeded = crate::store::seed_tools(&s, ws);
+        let seeded = crate::store::seed_components(&s, ws);
         assert!(!seeded.is_empty(), "not seeded yet");
         apply(&mut s, &seeded);
         assert_eq!(native(&s, ws, BELL).visibility, Visibility::Reveal { trigger: corner, hide_ms: 1_000 });
-        assert!(crate::store::seed_tools(&s, ws).is_empty());
+        assert!(crate::store::seed_components(&s, ws).is_empty());
         let bell = native(&s, ws, BELL).pid;
         apply(&mut s, &[SceneOp::RemovePlacement(bell)]);
-        assert!(crate::store::seed_tools(&s, ws).is_empty(), "a removed bell stays removed");
+        assert!(crate::store::seed_components(&s, ws).is_empty(), "a removed bell stays removed");
         // A workspace seeded with the notification elements before the call window came gets the
         // call window alone, once.
         let call = native(&s, ws, CALL).pid;
         apply(&mut s, &[SceneOp::RemovePlacement(call), SceneOp::Setting { pid: ws, key: Text::from(CALL_SEEDED), value: None }]);
-        let more = crate::store::seed_tools(&s, ws);
+        let more = crate::store::seed_components(&s, ws);
         assert_eq!(more.iter().filter(|op| matches!(op, SceneOp::AddPlacement(_))).count(), 1, "the call window only");
         apply(&mut s, &more);
-        assert!(crate::store::seed_tools(&s, ws).is_empty());
+        assert!(crate::store::seed_components(&s, ws).is_empty());
         assert_eq!(bell_pid(&s, ws), None);
         // No corner mark: the bell shows always.
         let (mut s, ws) = scene_with_workspace();
-        let seeded = crate::store::seed_tools(&s, ws);
+        let seeded = crate::store::seed_components(&s, ws);
         apply(&mut s, &seeded);
         assert_eq!(native(&s, ws, BELL).visibility, Visibility::Always);
-        assert!(crate::store::seed_tools(&Scene::new(), ws).is_empty(), "no workspace, no seed");
+        assert!(crate::store::seed_components(&Scene::new(), ws).is_empty(), "no workspace, no seed");
     }
 
     #[test]
@@ -751,8 +751,8 @@ mod tests {
                 let installed = install(&mut c.w, 0);
                 crate::saving::install(&mut c.w, Some(adder.clone()));
                 let workspace = crate::elements::declare(&mut c.w, &elements, 0);
-                let tools = lince_components::Tools::install(&mut c.w);
-                c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace, canvas: Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
+                let components = lince_components::Components::install(&mut c.w);
+                c.w.set_ext(Rc::new(crate::store::Placing { components, workspace, canvas: Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
                 for (n, id) in restored.iter().zip(&ids) {
                     if let Some(item) = *id {
                         crate::store::declare(&mut c.w, item, n);

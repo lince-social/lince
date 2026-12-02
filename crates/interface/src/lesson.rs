@@ -20,7 +20,7 @@
 //! the Stage cuts it out, and Assisted gates the rest (TU13–TU15, TU26–TU28). Close asks the
 //! sample Cell to stop what it does by itself, and the summary says how that stands (I68).
 //!
-//! **A step's operation** (the second slice, P-81). Tools report what the user did as named
+//! **A step's operation** (the second slice, P-81). Components report what the user did as named
 //! operations (`World::report_operation`: Boards' B-46, the Todo's); [`performs`] maps each name
 //! to the practice operation it performs. The reports are taken at the end of every Content turn,
 //! lesson or not, so the list never grows.
@@ -28,10 +28,10 @@
 //!   result was seen, so the step is Practiced without doing it again. Doing it without pressing
 //!   Next does not advance.
 //! - TU18: otherwise Next (or Perform, TU19) performs it where a sample can be made here — the
-//!   sample notice is shown and dismissed through the notice log — or waits for a tool to confirm
+//!   sample notice is shown and dismissed through the notice log — or waits for a component to confirm
 //!   it; with no result within 30 s the failure line shows and Retry is offered.
 //! - TU20: off the practice workspace nothing counts, and Next says to return.
-//! - An operation no tool reports and no sample exists for stays as in the first slice: Next says
+//! - An operation no component reports and no sample exists for stays as in the first slice: Next says
 //!   so, and Skip records it Unavailable. The samples that change Records wait for the sample Cell
 //!   (TU4), so that practising never touches personal Records.
 
@@ -68,11 +68,11 @@ pub const NO_INSTRUCTION: &str = "This instruction is unavailable. Skip, choose 
 pub const READY_READING: &str = "Use Next to continue. Skip leaves it unchanged.";
 /// A ready step that names an operation.
 pub const READY_OPERATION: &str = "Use Next to perform it. Skip leaves it unchanged.";
-/// A ready step whose operation a tool confirms (TU22, without the highlight yet).
+/// A ready step whose operation a component confirms (TU22, without the highlight yet).
 pub const READY_TRY: &str = "Try the action in this workspace, or use Next to perform it. Skip leaves it unchanged.";
 /// The same step once the user did it (TU17).
 pub const READY_SEEN: &str = "Its result was seen. Use Next to confirm it; Skip leaves it unchanged.";
-/// Next or Perform on an operation no tool reports and no sample exists for yet.
+/// Next or Perform on an operation no component reports and no sample exists for yet.
 pub const NOT_YET: &str = "This sample action is not available yet. Skip records it as unavailable; Close is always available.";
 /// TU18's wait.
 pub const WAITING: &str = "Waiting for the feature to confirm the result. Skip, Free and Close remain available.";
@@ -139,9 +139,9 @@ pub fn use_product_source() {
     let _ = SOURCE_SET_UP.set(());
 }
 
-/// The practice operation a tool's named operation performs (`World::report_operation`): Boards'
+/// The practice operation a component's named operation performs (`World::report_operation`): Boards'
 /// (B-46: the notifications, the calendar, the threads, the assertion editor, the ontology) and
-/// the Todo's (`05ah` #35). A step that names the operation is confirmed when a tool reports one
+/// the Todo's (`05ah` #35). A step that names the operation is confirmed when a component reports one
 /// of its names.
 pub fn performs(name: &str) -> Option<Operation> {
     use lince_components::todo;
@@ -163,7 +163,7 @@ pub fn performs(name: &str) -> Option<Operation> {
         (todo::OP_UNDO, Operation::UndoTask),
         // Life's Karma Castle: a Simulation of unsaved rules, reported once the run is confirmed.
         (lince_life::karma::sim::OP_SIMULATE, Operation::PreviewRule),
-        // Life's rules, Frequencies and stopwatch, by the names the tools report (the Frequency
+        // Life's rules, Frequencies and stopwatch, by the names the components report (the Frequency
         // Castle's is lower case, unlike the handbook's list in `instinct::NAMES`).
         (lince_life::karma::OP_SAVE_RULE, Operation::RunRule),
         (lince_life::karma::OP_PAUSE_RULE, Operation::PauseRule),
@@ -175,7 +175,7 @@ pub fn performs(name: &str) -> Option<Operation> {
     NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation).or_else(|| crate::instinct::performs(name))
 }
 
-/// The practice operations some tool's named operation performs: those a step can be confirmed
+/// The practice operations some component's named operation performs: those a step can be confirmed
 /// for by the user doing it.
 fn confirmable(operation: Operation) -> bool {
     // The stopwatch runs by itself (its intervals stay with its Time Castle), so a step waits for
@@ -342,7 +342,7 @@ struct Running {
     stage: Option<u8>,
     /// Close was chosen: the summary with Keep and Discard (TU30).
     closed: bool,
-    /// The step whose operation a tool reported while it was the current one (TU17): its result
+    /// The step whose operation a component reported while it was the current one (TU17): its result
     /// was seen.
     seen: Option<usize>,
     /// The sample notice this lesson reported (its id in the notice log), until it is dismissed.
@@ -357,7 +357,7 @@ impl Running {
 
     /// What Next (or Perform) observes of the current step (TU17–TU20): a reading step viewed; an
     /// operation whose result was seen, complete; one a sample exists for here, performed through
-    /// `log` (the sample notice shown, or dismissed); one a tool confirms, waited for; off the
+    /// `log` (the sample notice shown, or dismissed); one a component confirms, waited for; off the
     /// practice workspace, the line that says to return; any other, not available yet.
     fn observe(&mut self, canvas: Option<u8>, log: &Diagnostics) -> Observation {
         let Some(operation) = self.runner.current().and_then(|s| s.operation) else {
@@ -390,7 +390,7 @@ impl Running {
         }
     }
 
-    /// Tools reported `done` in this turn: one that performs the current step's operation, on the
+    /// Components reported `done` in this turn: one that performs the current step's operation, on the
     /// practice workspace, is its result seen. A step waiting for it (or whose wait ran out) is
     /// done at once; a ready one at its next Next (TU17). `None` when no report concerns the step;
     /// else whether the step was done.
@@ -429,7 +429,7 @@ impl Running {
 
 /// The lesson engine's state on the Content thread (a World extension).
 pub struct Lessons {
-    tools: Workspace,
+    components: Workspace,
     book: RefCell<Book>,
     progress: RefCell<LearningProgress>,
     running: RefCell<Option<Running>>,
@@ -501,7 +501,7 @@ fn run_mode(m: CardMode) -> RunMode {
 /// Installs the lesson engine on the Content thread: the worker reads the saved progress (in
 /// `data`) and the handbook, hands them over, then writes the progress whenever asked (`lower`
 /// lowers its priority first: file work never competes with the frontend, `05n` §7).
-pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, data: &Path, lower: Box<dyn FnOnce() + Send>) {
+pub fn install(w: &mut World, components: &Workspace, adder: Adder, source: Source, data: &Path, lower: Box<dyn FnOnce() + Send>) {
     let (tx, rx) = mpsc::channel::<LearningProgress>();
     let path = data.join(PROGRESS_FILE);
     let poster = w.poster();
@@ -542,18 +542,18 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
         Ok(_) => Book::Loading,
         Err(e) => Book::Missing(Arc::from(format!("The handbook could not be read: {e}"))),
     };
-    let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global(), quiet: RefCell::new(None) });
+    let ls = Rc::new(Lessons { components: components.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global(), quiet: RefCell::new(None) });
     w.set_ext(ls.clone());
     let areas=lince_workspace::areas::Areas::of(w);
-    let placed=tools.model().placed;
+    let placed=components.model().placed;
     w.effect(move |w|{
         w.get(areas.generation);
         w.with(placed,|_|());
         w.untrack(|w|{
-            if prepare_tools(w,&ls){set_card(w,&ls);}
+            if prepare_components(w,&ls){set_card(w,&ls);}
         });
     });
-    // What tools report having done (`World::report_operation`), taken at the end of every turn —
+    // What components report having done (`World::report_operation`), taken at the end of every turn —
     // a turn without a report pays one emptiness test — so the list never grows; a running
     // lesson's step whose operation one of them performs is confirmed (P-81).
     w.on_turn_end(Rc::new(|w: &mut World| {
@@ -606,7 +606,7 @@ fn loaded(w: &mut World, handbook: Result<Option<Handbook>, String>, progress: L
     let book = match handbook {
         Ok(Some(h)) => {
             let pages: Vec<LessonPage> = h.starting_pages().into_iter().map(|p| LessonPage { page: Arc::from(p), title: Arc::from(h.title(p)) }).collect();
-            w.set(ls.tools.model().lesson_pages, pages);
+            w.set(ls.components.model().lesson_pages, pages);
             Book::Ready(Rc::new(h))
         }
         Ok(None) => Book::Missing(Arc::from("No handbook with lessons is available.")),
@@ -652,7 +652,7 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
             }
             (old.left, old.edit)
         }
-        None => (crate::workspace::active(w).unwrap_or(Pid::NIL), ls.tools.edit_mode(w)),
+        None => (crate::workspace::active(w).unwrap_or(Pid::NIL), ls.components.edit_mode(w)),
     };
     let session = ls.sessions.get() + 1;
     ls.sessions.set(session);
@@ -825,7 +825,7 @@ enum Then {
     End(bool),
     /// The next page's lesson, in the same mode (TU11).
     Continue(&'static str, RunMode),
-    /// The step waits for a tool to confirm its operation (TU18): the lesson's session.
+    /// The step waits for a component to confirm its operation (TU18): the lesson's session.
     Wait(u64),
 }
 
@@ -836,7 +836,7 @@ fn end(w: &mut World, ls: &Lessons, discard: bool) {
     let Some(mut run) = ls.running.borrow_mut().take() else { return };
     run.clean(&ls.log);
     crate::workspace::show(w, run.left);
-    if ls.tools.edit_mode(w) != run.edit {
+    if ls.components.edit_mode(w) != run.edit {
         w.set_edit_mode(run.edit);
     }
     if discard {
@@ -848,7 +848,7 @@ fn end(w: &mut World, ls: &Lessons, discard: bool) {
     } else {
         w.notices.push(Arc::from(KEPT));
     }
-    w.set(ls.tools.model().lesson, None);
+    w.set(ls.components.model().lesson, None);
 }
 
 /// Saved workspace `pid` went to the trash some other way (the panel): a lesson whose practice
@@ -862,11 +862,11 @@ pub fn trashed(w: &mut World, pid: Pid) {
         let run = ls.running.borrow_mut().take();
         if let Some(mut run) = run {
             run.clean(&ls.log);
-            if ls.tools.edit_mode(w) != run.edit {
+            if ls.components.edit_mode(w) != run.edit {
                 w.set_edit_mode(run.edit);
             }
         }
-        w.set(ls.tools.model().lesson, None);
+        w.set(ls.components.model().lesson, None);
     }
 }
 
@@ -887,16 +887,16 @@ fn save_progress(ls: &Lessons) {
     }
 }
 
-fn prepare_tools(w:&mut World,ls:&Lessons)->bool {
+fn prepare_components(w:&mut World,ls:&Lessons)->bool {
     let context=ls.running.borrow().as_ref().filter(|r|!r.closed)
         .and_then(|run|Some((run.practice?,run.stage?,run.runner.lesson.subject)));
     let Some((workspace,stage,subject))=context else{return false};
-    crate::practice::tools::reconcile(w,&ls.adder,&ls.tools,workspace,stage,subject,ls.canvas.get()==Some(stage))
+    crate::practice::components::reconcile(w,&ls.adder,&ls.components,workspace,stage,subject,ls.canvas.get()==Some(stage))
 }
 
 /// Sets the card from the running lesson.
 fn set_card(w: &mut World, ls: &Lessons) {
-    prepare_tools(w,ls);
+    prepare_components(w,ls);
     let card = {
         let (r, b) = (ls.running.borrow(), ls.book.borrow());
         match (r.as_ref(), &*b) {
@@ -923,7 +923,7 @@ fn set_card(w: &mut World, ls: &Lessons) {
             _ => None,
         }
     };
-    w.set(ls.tools.model().lesson, card);
+    w.set(ls.components.model().lesson, card);
     // The handbook readers show the progress as it is recorded (Instinct's I15).
     crate::instinct::progress(w, &ls.progress.borrow());
 }
@@ -1058,7 +1058,7 @@ mod tests {
         assert_eq!((c.intro.as_deref(), &*c.instructions, c.mode, c.practice), (None, "Read that.", CardMode::Assisted, false));
     }
 
-    /// A lesson of operations the tools confirm: showing and dismissing the sample notice, and
+    /// A lesson of operations the components confirm: showing and dismissing the sample notice, and
     /// completing a task.
     fn practice_handbook() -> Handbook {
         static STEPS: [Step; 3] = [
@@ -1079,7 +1079,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tools_named_operations_perform_the_practice_operations() {
+    fn the_components_named_operations_perform_the_practice_operations() {
         use lince_components::todo;
         use lince_boards::{assertions, calendar, notifications, ontology, threads};
         assert_eq!(performs(notifications::OP_OPEN), Some(Operation::ShowNotice));
@@ -1103,9 +1103,9 @@ mod tests {
 
     /// TU18 and TU20 on the runner (P-81): off the practice workspace nothing counts and Next says
     /// to return; on it, Next shows the sample notice through the notice log and then dismisses
-    /// it, each step Practiced; an operation with no sample here waits until a tool reports it.
+    /// it, each step Practiced; an operation with no sample here waits until a component reports it.
     #[test]
-    fn next_performs_a_sample_or_waits_for_a_tool_to_confirm() {
+    fn next_performs_a_sample_or_waits_for_a_component_to_confirm() {
         use lince_components::todo;
         use lince_boards::notifications;
         let h = practice_handbook();
@@ -1254,7 +1254,7 @@ mod null_stage {
         ask(go, |w| w.peek(model(w).lesson).flatten())
     }
 
-    /// The user's choice, as the tools hand it over.
+    /// The user's choice, as the components hand it over.
     fn op(go: &Go, o: Op) {
         ask(go, move |w| model(w).push(o));
     }
@@ -1334,14 +1334,14 @@ mod null_stage {
         let (content_adder, content_scene, dir) = (adder.clone(), scene.clone(), data.path().to_path_buf());
         let content = std::thread::spawn(move || -> Vec<(u64, u64)> {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let tools = lince_components::Tools::install(&mut c.w);
-            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
-            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: Cell::new(canvas), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
+            let components = lince_components::Components::install(&mut c.w);
+            let ws_elements = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { components, workspace: ws_elements.clone(), canvas: Cell::new(canvas), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
             let mut f = Feed::from_scene(&content_scene, graph, crate::commands::table(), dir.join("interface.lingua"));
             f.placed(graph, canvas, Items::of(&graph_placed));
-            let rest = crate::workspace::install(&mut c.w, &ws_tools, f, content_adder.clone());
-            crate::elements::carry_out(&mut c.w, &ws_tools, Rc::new(|_: &[lince_wire::ItemId]| {}), Some(rest));
-            install(&mut c.w, &ws_tools, content_adder, Source::Given(super::tests::handbook()), &dir, Box::new(|| {}));
+            let rest = crate::workspace::install(&mut c.w, &ws_elements, f, content_adder.clone());
+            crate::elements::carry_out(&mut c.w, &ws_elements, Rc::new(|_: &[lince_wire::ItemId]| {}), Some(rest));
+            install(&mut c.w, &ws_elements, content_adder, Source::Given(super::tests::handbook()), &dir, Box::new(|| {}));
             let poster = c.w.poster();
             std::thread::spawn(move || {
                 while let Ok(f) = go_rx.recv() {

@@ -1,5 +1,5 @@
 //! All the state of the Content thread, and the API components build with (`02b` §4.1:
-//! "Built-in tools are Rust functions that create nodes and bindings inside a scope").
+//! "Built-in components are Rust functions that create nodes and bindings inside a scope").
 //!
 //! A component cannot move an item, touch the GPU, keep Record data of its own, call the
 //! backend and wait, or hold anything after its scope is gone (`05ah`, last table): it gets
@@ -172,7 +172,7 @@ pub struct Spin {
 /// hit map has no region: a press there falls through to what is below).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BodyHit {
-    /// One region over the whole box: a press anywhere hits the item (cards, tools, forms).
+    /// One region over the whole box: a press anywhere hits the item (cards, components, forms).
     Whole,
     /// Only a band of this width along the outline (a Protein Area: its interior is canvas).
     Band(f32),
@@ -281,7 +281,7 @@ pub struct WorldStats {
     pub items_released: u64,
 }
 
-/// A tool's timer ([`World::after`]).
+/// A component's timer ([`World::after`]).
 pub type TimerId = u64;
 
 struct Timer {
@@ -370,7 +370,7 @@ pub struct World {
     pub(crate) inert: rustc_hash::FxHashSet<ItemId>,
     /// Items declared with Live demand already given: Content queues their builds.
     pub wants_build: Vec<ItemId>,
-    /// Named user operations: reported by tools, asked for or forbidden by the tutorial.
+    /// Named user operations: reported by components, asked for or forbidden by the tutorial.
     pub ops: Operations,
     /// Per item, the scope of what lives as long as the item and not only its rows (C-50).
     kept: FxHashMap<ItemId, ScopeId>,
@@ -388,7 +388,7 @@ pub struct World {
     pub focus_by_keyboard: bool,
     /// Set while a key is handled, so a focus move it makes counts as by keyboard.
     pub(crate) in_key: bool,
-    /// The items a tool made modal (`World::modal`): `Tab` wraps inside them instead of leaving
+    /// The items a component made modal (`World::modal`): `Tab` wraps inside them instead of leaving
     /// (stage DS-58).
     pub(crate) modals: Vec<ItemId>,
     /// Items that keep `Tab` within themselves without being modal ([`World::keep_tab`]).
@@ -403,7 +403,7 @@ pub struct World {
     /// How far outside its control's box the focus ring is drawn (`Handlers::ring_offset` for
     /// one control): the old `Outline::offset`, 2 px.
     pub focus_ring_offset: f32,
-    /// The monospace face tools use for code they show inside other text (a description's code
+    /// The monospace face components use for code they show inside other text (a description's code
     /// block): the Program sets it to its monospace family's face; 0 until then.
     pub mono_face: crate::text::FaceId,
     /// The interface's language: the computations that follow it, its own script ([`crate::lang`]).
@@ -430,7 +430,7 @@ pub struct World {
     /// the dirty rows, so a turn costs what changed, not the number of items.
     pub items_dirty: FxHashSet<ItemId>,
     /// Items built as soon as they are asked for, with no promotion dwell (C-61): elements
-    /// Content placed itself (declared, pinned, covering, filling, popups) and those a tool
+    /// Content placed itself (declared, pinned, covering, filling, popups) and those a component
     /// marked with `set_immediate`. The dwell is for cards that only sweep through a view in
     /// motion; these appear by request, not by motion.
     pub immediate: FxHashSet<ItemId>,
@@ -463,12 +463,12 @@ pub struct World {
     pub term_stats: crate::term::TermStats,
     /// The Content thread's wake, for producers on other threads (a terminal's emulator).
     pub wake: Option<Arc<lince_wire::Wake>>,
-    /// What runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
+    /// What runs at the end of a turn in which component code ran ([`World::on_turn_end`]).
     pub(crate) turn_end: Vec<TurnEndHook>,
-    /// Tools' timers ([`World::after`]), in no order: a few at most.
+    /// Components' timers ([`World::after`]), in no order: a few at most.
     timers: Vec<Timer>,
     timer_seq: TimerId,
-    /// Shared state tools register by type ([`World::set_ext`]), for code that gets only the
+    /// Shared state components register by type ([`World::set_ext`]), for code that gets only the
     /// World (work posted from another thread).
     exts: FxHashMap<std::any::TypeId, Rc<dyn std::any::Any>>,
     /// The file picker's opener and its open sessions (`World::pick_file`).
@@ -494,7 +494,7 @@ pub struct World {
     pub(crate) scroll_adjusts: FxHashMap<NodeIdx, Vec<(f32, f32)>>,
 }
 
-/// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
+/// What the Program runs at the end of a turn in which component code ran ([`World::on_turn_end`]).
 pub type TurnEndHook = std::rc::Rc<dyn Fn(&mut World)>;
 
 /// Where an element Content declares itself is placed ([`World::declare`]).
@@ -517,7 +517,7 @@ pub type CommandFn = Rc<dyn Fn(&mut World, Option<ItemId>, lince_wire::InputSeq)
 /// What a shell event listener gets.
 pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
 
-/// What the shell tells tools (`05d`): content's own words, never wire's.
+/// What the shell tells components (`05d`): content's own words, never wire's.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ShellEvent {
@@ -604,7 +604,7 @@ pub struct Stroke {
 }
 
 /// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
-/// ask for or forbid"). A tool checks [`World::operation_allowed`] before it acts and reports
+/// ask for or forbid"). A component checks [`World::operation_allowed`] before it acts and reports
 /// what it did with [`World::report_operation`]; the Program's tutorial sets `forbidden` and
 /// takes `done`.
 #[derive(Clone, Debug, Default)]
@@ -877,7 +877,7 @@ impl World {
         }
     }
 
-    /// Declares an item whose tool binds data that must live whether or not the item is shown
+    /// Declares an item whose component binds data that must live whether or not the item is shown
     /// (a Protein Area's query and the placements it makes, C-50): `binder` runs now, once, and
     /// what it makes in the item's kept scope lives until the item is removed; `builder` builds
     /// the rows when the views ask for them.
@@ -965,7 +965,7 @@ impl World {
 
     /// Makes item `item` an inert copy, shown only as a picture (the store's gallery: a live
     /// miniature of each component, `World::preview_part`): left out of the accessibility tree,
-    /// never given Content's focus, and its tool told so ([`World::is_inert`]) so that it starts
+    /// never given Content's focus, and its component told so ([`World::is_inert`]) so that it starts
     /// nothing — no session, device, network or saving — and needs no more than its empty look.
     /// Pointer input never reaches it: it lives in a workspace no canvas shows, and previews are
     /// never hit. Mark it before declaring it.
@@ -974,7 +974,7 @@ impl World {
         self.set_presentational(item, true);
     }
 
-    /// Whether item `item` is an inert copy ([`World::set_inert`]): a tool's builder starts
+    /// Whether item `item` is an inert copy ([`World::set_inert`]): a component's builder starts
     /// nothing for it.
     pub fn is_inert(&self, item: ItemId) -> bool {
         !self.inert.is_empty() && self.inert.contains(&item)
@@ -1091,7 +1091,7 @@ impl World {
         self.shell.push(ShellRequest::HideTooltip);
     }
 
-    /// Runs `f` once at the end of every turn in which tool code ran — a handler of input or of a
+    /// Runs `f` once at the end of every turn in which component code ran — a handler of input or of a
     /// shell event, a backend message, a worker's result, a computation, a build — before layout
     /// and publication, so what it changes goes out in the same transaction. Never at rest (a
     /// turn runs only when something arrived), and not for a turn that only took a terminal's
@@ -1420,7 +1420,7 @@ impl World {
         self.shell.push(ShellRequest::SetOverlay { owner, workspace, shapes });
     }
 
-    /// Whether the Stage draws overlays ([`World::set_overlay`]): a tool says "not available"
+    /// Whether the Stage draws overlays ([`World::set_overlay`]): a component says "not available"
     /// otherwise.
     pub fn overlay_drawn(&self) -> bool {
         lince_wire::unvalidated::allows(lince_wire::unvalidated::path::OVERLAY)
@@ -1908,7 +1908,7 @@ impl World {
 
     // ── elements on the screen (`lince_wire::screen`, re-exported in `vocab`) ───────────────────
     //
-    // Any tool may use these for any element: a control pinned to the screen, a panel, a popup,
+    // Any component may use these for any element: a control pinned to the screen, a panel, a popup,
     // a dialog (`05u` #38: interface controls are ordinary elements).
 
     /// An element keeps the output's usable rectangle or the whole output as its box, in `layer`
@@ -1958,7 +1958,7 @@ impl World {
         self.gate_popup_closed(popup);
     }
 
-    /// Edit mode on or off; every tool hears `ShellEvent::Mode` when the Stage confirms.
+    /// Edit mode on or off; every component hears `ShellEvent::Mode` when the Stage confirms.
     pub fn set_edit_mode(&mut self, on: bool) {
         self.shell.push(ShellRequest::SetEditMode(on));
     }
@@ -1993,7 +1993,7 @@ impl World {
         self.shell.push(ShellRequest::CaptureKeys { item, on });
     }
 
-    /// A fresh item id from the blocks the Stage granted (the oldest first), so a tool can declare
+    /// A fresh item id from the blocks the Stage granted (the oldest first), so a component can declare
     /// a popup or a toast with no round trip ([`World::declare`]); `None` until the Stage grants
     /// a block, or when every granted id is used (the Stage grants more when half are left).
     /// Keep a closed popup's id for the next popup: rows are not recycled.
@@ -2055,7 +2055,7 @@ impl World {
     /// the window shows, plus `offset` logical px (`[0.5, 0]` and `[0, -h / 2]` centre an element
     /// `h` tall on the window's top edge), kept inside the output, at the element's own size, in
     /// the screen layer of the output that shows the window. It follows the window and hides
-    /// with it; when the window unmaps (or is not mapped) the Stage hides the element and tools
+    /// with it; when the window unmaps (or is not mapped) the Stage hides the element and components
     /// hear `ShellEvent::PopupDismissed` for it. A pin, a fill or a popup replaces it; nothing is
     /// saved. Make the element shown before pinning it, so a window already gone hides it.
     pub fn pin_to_window(&mut self, item: ItemId, window: lince_wire::WindowId, anchor: [f32; 2], offset: [f32; 2]) {
@@ -2065,7 +2065,7 @@ impl World {
 
     /// Makes element `item` the tab strip of compact group `group` (`ShellEvent::TileGroup`): the
     /// Stage keeps it in a band `height` logical px tall at the top of the group's tile and hides
-    /// it for good when the group ends (tools hear `ShellEvent::PopupDismissed` for it). It is
+    /// it for good when the group ends (components hear `ShellEvent::PopupDismissed` for it). It is
     /// built as soon as it is asked for: a strip is pressed the moment it shows (stage DS-87).
     pub fn tab_strip(&mut self, item: ItemId, group: u32, height: f32) {
         self.immediate.insert(item);
@@ -2078,13 +2078,13 @@ impl World {
         self.shell.push(ShellRequest::Activate { target });
     }
 
-    /// The selection becomes `items` (an element a tool just made, as the old Areas tab's "Add
+    /// The selection becomes `items` (an element a component just made, as the old Areas tab's "Add
     /// square" selected its Area).
     pub fn select(&mut self, items: Vec<ItemId>) {
         self.shell.push(ShellRequest::Select { items });
     }
 
-    /// Follows element `item`'s placement (`None`: none): tools hear `ShellEvent::Subject` at once
+    /// Follows element `item`'s placement (`None`: none): components hear `ShellEvent::Subject` at once
     /// and whenever its flags or its group change (Item controls, the item action bar).
     pub fn follow_subject(&mut self, item: Option<ItemId>) {
         self.shell.push(ShellRequest::Subject { item });
@@ -2408,7 +2408,7 @@ impl World {
         }
     }
 
-    /// Registers shared state of type `T` (one per type): what a tool's model is to code that has
+    /// Registers shared state of type `T` (one per type): what a component's model is to code that has
     /// only the World, such as work posted from another thread ([`World::poster`]).
     pub fn set_ext<T: 'static>(&mut self, v: Rc<T>) {
         self.exts.insert(std::any::TypeId::of::<T>(), v);

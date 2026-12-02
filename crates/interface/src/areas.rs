@@ -1,14 +1,14 @@
 //! Areas of influence the user draws: the Program's side (`01` §3.3, R44–R47).
 //!
-//! The tools are `lince_workspace::areas` (the Area on the canvas and the edit panel's
+//! The components are `lince_workspace::areas` (the Area on the canvas and the edit panel's
 //! Areas tab) and [`crate::area_draw`] (drawing one with the pointer). Here an Area is:
 //!
 //! - **saved** as a placement whose content is `Content::Area`, with its Area record (the drawn
 //!   shape, the reach, the depth, whether it is on) and its behaviour in the settings it owns
 //!   ([`DRAWN`] and the `area.*` keys below), as the scene's model says (`05z` §1);
-//! - **added** through the additions' path at the view's centre plus the offset the tool gives
+//! - **added** through the additions' path at the view's centre plus the offset the component gives
 //!   ([`crate::store::add`]), and **restored** with its workspace ([`crate::store::restorable`]);
-//! - **declared** ([`declare`]): its element built by the tools' builder, and what the physics
+//! - **declared** ([`declare`]): its element built by the components' builder, and what the physics
 //!   thread needs of it sent to the Stage as the one Area inside its item (`World::areas` with
 //!   `AreaDef::drawn`), again whenever its settings, its box or its filter's matches change. The
 //!   Stage keeps it at the item's place as the user moves and resizes it;
@@ -127,7 +127,7 @@ fn immunity_word(i: Immunity) -> &'static str {
     }
 }
 
-/// An Area as the tools hold it, from what is saved: its Area record, its placement's title and
+/// An Area as the components hold it, from what is saved: its Area record, its placement's title and
 /// box, and its settings. What is missing or out of range takes its default.
 pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings: &[(Text, Value)]) -> Spec {
     let outline = match area.map(|a| &a.shape) {
@@ -316,8 +316,8 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
     }
 }
 
-/// The Program as the tools' host: a new Area goes through the additions' path, at the view's
-/// centre plus the offset the tool gives.
+/// The Program as the components' host: a new Area goes through the additions' path, at the view's
+/// centre plus the offset the component gives.
 struct Program;
 
 impl ui::Host for Program {
@@ -393,7 +393,7 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     areas
 }
 
-/// Items removed: their Areas leave the tools' list.
+/// Items removed: their Areas leave the components' list.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(a) = w.ext::<Areas>() {
         a.forget(w, items);

@@ -23,7 +23,7 @@
 //! | [`opening`] | the application opening rules: their order, and each rule's editor |
 //!
 //! The pages are hosted by the Customization page of the edit panel through a key the Program
-//! installs ([`Desktop::page`]); the tool has no item of its own.
+//! installs ([`Desktop::page`]); the component has no item of its own.
 
 pub mod commands;
 pub mod displays;
@@ -43,7 +43,7 @@ use state::{Notes, Shared, Sink};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The installed tool.
+/// The installed component.
 #[derive(Clone)]
 pub struct Desktop {
     shared: Rc<Shared>,
@@ -56,7 +56,7 @@ impl std::fmt::Debug for Desktop {
 }
 
 impl Desktop {
-    /// Installs the tool into Content's state; `sink` is the Program's: it saves and applies
+    /// Installs the component into Content's state; `sink` is the Program's: it saves and applies
     /// each change an editor makes.
     pub fn install(w: &mut World, sink: Sink) -> Desktop {
         Desktop { shared: Shared::new(w, sink) }

@@ -1,5 +1,5 @@
-//! The built-in tools (`lince-components`) on the saved scene's native items: each item gets the
-//! builder of its kind (`Tools::builder`), and a Protein Area's definition comes from its saved
+//! The built-in components (`lince-components`) on the saved scene's native items: each item gets the
+//! builder of its kind (`Components::builder`), and a Protein Area's definition comes from its saved
 //! settings.
 
 use std::rc::Rc;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use lince_components::card::{self, CardDef, Fit, Property};
 use lince_components::protein::{ProteinDef, View};
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::content::Content;
 use lince_content::world::World;
 use lince_scene::{Pid, Scene, Value as SceneValue};
@@ -69,7 +69,7 @@ pub fn card_for(fields: &[String], size: [f32; 2]) -> CardDef {
     CardDef { width: size[0].clamp(80.0, 8_000.0), properties, delete: false }
 }
 
-/// Installs the tools in Content and gives the relation view's items their builders: the Area
+/// Installs the components in Content and gives the relation view's items their builders: the Area
 /// itself (`area`: its item and title) and member cards the program placed (item, Record,
 /// title), each a template card of the Area's definition bound to its Record.
 ///
@@ -77,10 +77,10 @@ pub fn card_for(fields: &[String], size: [f32; 2]) -> CardDef {
 /// its cards spawned through the Stage, the arrows) is made now, so an Area seen only at Summary
 /// still places its cards (P-27). Without one, the program holds the query for the cards it
 /// placed.
-pub fn install_relation(c: &mut Content, def: &ProteinDef, area: Option<(u32, &str)>, members: &[(u32, u64, String)]) -> Tools {
-    let tools = Tools::install(&mut c.w);
+pub fn install_relation(c: &mut Content, def: &ProteinDef, area: Option<(u32, &str)>, members: &[(u32, u64, String)]) -> Components {
+    let components = Components::install(&mut c.w);
     match area {
-        Some((item, title)) => tools.declare(&mut c.w, item, title, Kind::ProteinArea(def.clone())),
+        Some((item, title)) => components.declare(&mut c.w, item, title, Kind::ProteinArea(def.clone())),
         None => c.w.subscribe(def.sub, Arc::from(&*def.query), crate::bus::everything()),
     }
     let tpl = card::compile(&mut c.w, &def.card, None);
@@ -94,7 +94,7 @@ pub fn install_relation(c: &mut Content, def: &ProteinDef, area: Option<(u32, &s
             i.record = Some(*record);
         }
     }
-    tools
+    components
 }
 
 #[cfg(test)]

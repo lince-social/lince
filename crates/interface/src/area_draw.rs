@@ -1,4 +1,4 @@
-//! Drawing an Area with the pointer in edit mode (`01` §3.3; the tools' parity AR1–AR12).
+//! Drawing an Area with the pointer in edit mode (`01` §3.3; the components' parity AR1–AR12).
 //!
 //! While a drawing tool is in hand (`Areas::tool`, taken in the edit panel's Areas tab), one
 //! element covers the output above the canvas and below the panel: its whole box is a value

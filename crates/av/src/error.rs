@@ -1,9 +1,9 @@
-//! Why a source stopped or was refused. A source that fails ends in an error state a tool can
+//! Why a source stopped or was refused. A source that fails ends in an error state a component can
 //! show; it never hangs and never takes the interface down with it.
 
 use std::fmt;
 
-/// Why a source was refused or stopped. `Display` gives the text a tool shows.
+/// Why a source was refused or stopped. `Display` gives the text a component shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// The file or address could not be opened or read.

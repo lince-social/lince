@@ -1,4 +1,4 @@
-//! Prepared tools are addressed by the saved workspace and its Cell. A delayed
+//! Prepared components are addressed by the saved workspace and its Cell. A delayed
 //! Cell opening never sends an ordinary “add to the current canvas” request.
 use super::*;
 use crate::store::Entry;
@@ -7,18 +7,18 @@ use lince_scene::{Content,NewPlacement,ZAt};
 use lince_workspace::{Workspace,areas::{Areas,Outline,Spec},edit::Tab};
 
 #[derive(Clone,Copy,Debug)]
-enum Feature { Area, Tool(Entry) }
+enum Feature { Area, Component(Entry) }
 
 impl Feature {
     fn for_lesson(subject:&str) -> Option<Self> {
         Some(match subject {
             "area-sound" => Self::Area,
-            "recorder" => Self::Tool(crate::media::RECORDER_ENTRY),
-            "learn-sync" => Self::Tool(crate::sync::SYNC),
-            "learn-organ" | "contacts" | "organ-sync" | "devices" | "mail" | "discovery" => Self::Tool(crate::sync::ORGAN),
-            "access-control" => Self::Tool(crate::sync::ACCESS),
-            "learn-transfer" | "transfer-automation" => Self::Tool(crate::sync::TRANSFERS),
-            "backup" => Self::Tool(crate::spaces::tools::CELL_ENTRY),
+            "recorder" => Self::Component(crate::media::RECORDER_ENTRY),
+            "learn-sync" => Self::Component(crate::sync::SYNC),
+            "learn-organ" | "contacts" | "organ-sync" | "devices" | "mail" | "discovery" => Self::Component(crate::sync::ORGAN),
+            "access-control" => Self::Component(crate::sync::ACCESS),
+            "learn-transfer" | "transfer-automation" => Self::Component(crate::sync::TRANSFERS),
+            "backup" => Self::Component(crate::spaces::components::CELL_ENTRY),
             _ => return None,
         })
     }
@@ -36,7 +36,7 @@ impl Feature {
                 settings.push(("area.sound.enabled".into(),Value::Bool(false)));
                 (p,Some(area),settings)
             }
-            Self::Tool(entry)=>{
+            Self::Component(entry)=>{
                 let p=crate::adding::new_placement(Content::Native{kind:entry.kind.into()},[0.,0.],entry.size,entry.name);
                 let mut settings=crate::store::starting_settings(entry.kind);
                 if entry.kind==crate::media::RECORDER_ENTRY.kind {
@@ -56,7 +56,7 @@ impl Feature {
         match self {
             Self::Area=>w.ext::<Areas>()?.in_workspace(stage).into_iter().find(|e|
                 w.cell_source(e.item)==Some(source) && w.peek(e.spec).is_some_and(|s|s.name.as_ref()=="Practice sound Area")).map(|e|e.item),
-            Self::Tool(entry)=>w.ext::<crate::store::Placing>()?.sands.borrow().iter().find(|s|
+            Self::Component(entry)=>w.ext::<crate::store::Placing>()?.sands.borrow().iter().find(|s|
                 s.ws==stage && s.entry.kind==entry.kind && w.cell_source(s.item)==Some(source)).map(|s|s.item),
         }
     }
@@ -70,7 +70,7 @@ pub(super) fn needs_retry(w:&World,pid:Pid)->bool {
 }
 
 /// Called when either the placement or the Cell becomes ready and when the operator returns.
-pub(crate) fn reconcile(w:&mut World, adder:&Adder, tools:&Workspace, workspace:Pid, stage:u8, subject:&str, shown:bool)->bool {
+pub(crate) fn reconcile(w:&mut World, adder:&Adder, components:&Workspace, workspace:Pid, stage:u8, subject:&str, shown:bool)->bool {
     let Some(feature)=Feature::for_lesson(subject) else{return false};
     let Some(local)=w.ext::<Local>()else{return false};
     if !ready(w,workspace) || !shown || crate::workspace::active(w)!=Some(workspace) {return false;}
@@ -83,17 +83,17 @@ pub(crate) fn reconcile(w:&mut World, adder:&Adder, tools:&Workspace, workspace:
             Feature::Area=>{
                 let areas=Areas::of(w);
                 w.set(areas.chosen,Some(item));
-                w.set(tools.panel_state().tab,Tab::Areas);
-                tools.set_edit_mode(w,true);
+                w.set(components.panel_state().tab,Tab::Areas);
+                components.set_edit_mode(w,true);
                 w.set_edit_mode(true);
             }
-            Feature::Tool(_)=>w.build_item(item),
+            Feature::Component(_)=>w.build_item(item),
         }
         return true;
     }
     if state.is_none(){
         let result=feature.placement(workspace,&source).and_then(|op|{
-            if adder.record(vec![op.clone()]) && adder.canvas_edits(vec![op],vec![]){Ok(())}else{Err("The Stage closed while preparing the sample tool.".into())}
+            if adder.record(vec![op.clone()]) && adder.canvas_edits(vec![op],vec![]){Ok(())}else{Err("The Stage closed while preparing the sample component.".into())}
         });
         if let Err(error)=result{
             local.prepared.borrow_mut().insert(workspace,Prepared::Failed);

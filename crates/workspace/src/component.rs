@@ -8,14 +8,14 @@
 //! one. That half needs nothing else and is always there.
 //!
 //! **What waits for the canvas host.** Changing a part belongs to the canvas host (authored
-//! edits with receipts, the component library), which the tools reach through [`Host`] (a World
+//! edits with receipts, the component library), which the components reach through [`Host`] (a World
 //! extension). Each edit leaves as a [`Command`] and its answer is the status line. With none
 //! installed every edit says, plainly, that it is not available yet.
 //!
 //! The panel is an ordinary element made when first asked for ([`open`], which the Program
 //! calls for `Op::EditComponent`), pinned to the screen; its state is kept apart from its rows.
 
-use crate::item::ItemTools;
+use crate::item::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
@@ -179,7 +179,7 @@ pub fn open(w: &mut World, target: ItemId) {
         w.notices.push(Arc::from(GONE));
         return;
     }
-    let workspace = w.ext::<ItemTools>().map_or(0, |t| t.model.notice_workspace(w));
+    let workspace = w.ext::<ItemControls>().map_or(0, |t| t.model.notice_workspace(w));
     // An element pinned to the screen shows where its workspace is shown.
     if let Some(item) = st.item.get()
         && st.workspace.get() != workspace

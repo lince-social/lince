@@ -2,13 +2,13 @@
 //! into the tables Content resolves styles against (`lince_content::theme`), and the one value a
 //! World has of them.
 //!
-//! **What a tool uses.**
+//! **What a component uses.**
 //! - A colour: [`token`] (or [`mixed`], [`faded`]) in place of a literal, anywhere a colour goes
 //!   into a style: `Visual { fill: theme::token(Token::SandBackground), .. }`. It is a constant.
 //!   The shared look's colours ([`crate::look::INK`] and the others) are such references already.
 //!   A change of theme restyles what is on screen in place; nothing is rebuilt.
 //! - A radius or a border thickness: [`length`] in a `Visual`.
-//! - A number a tool computes with (a width, a size it places something by): [`number`] inside a
+//! - A number a component computes with (a width, a size it places something by): [`number`] inside a
 //!   computation, which runs again when the theme changes. [`literal`] likewise gives the literal
 //!   colour of a reference, for what is not a style (a colour handed to the Stage).
 //! - Gaps, padding and text sizes need nothing: Content multiplies every authored one by the

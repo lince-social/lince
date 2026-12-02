@@ -59,7 +59,7 @@ fn trial_seconds() -> u64 {
 
 /// Carries out what the editor asked about the displays together.
 pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction) {
-    let Some(adder) = me.adder.clone() else { return me.tool.say(w, Section::Displays, NO_HOST) };
+    let Some(adder) = me.adder.clone() else { return me.component.say(w, Section::Displays, NO_HOST) };
     let poster = w.poster();
     let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
         // What is said in the status line once Content has the answer; `then` runs before it.
@@ -68,7 +68,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction
                 let Some(me) = w.ext::<Installed>() else { return };
                 then(w, &me);
                 if !said.is_empty() {
-                    me.tool.say(w, Section::Displays, &said);
+                    me.component.say(w, Section::Displays, &said);
                 }
             });
         };
@@ -81,7 +81,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction
                     1 => format!("The display shows its number and name for {} seconds.", SHOW_NS / 1_000_000_000),
                     n => format!("{n} displays show their numbers and names for {} seconds.", SHOW_NS / 1_000_000_000),
                 };
-                say(said, Box::new(move |w: &mut World, me: &Rc<Installed>| me.tool.identify(w, &displays)));
+                say(said, Box::new(move |w: &mut World, me: &Rc<Installed>| me.component.identify(w, &displays)));
             }
             DisplayAction::Test(heads) => {
                 let said = match stage.arrangement(&heads, false) {
@@ -126,7 +126,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction
         }
     });
     if !adder.desktop(job) {
-        me.tool.say(w, Section::Displays, NO_HOST);
+        me.component.say(w, Section::Displays, NO_HOST);
     }
 }
 

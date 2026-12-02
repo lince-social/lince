@@ -874,7 +874,7 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
                     w.emit(scope, name, Rc::new(owner));
                 });
                 // The Area's own Protein controls (its status, "Stop Protein", the row template,
-                // "Change presentation"), built by the tool that owns them.
+                // "Change presentation"), built by the component that owns them.
                 if let Some(controls) = w.ext::<lince_component_hosts::ProteinControls>() {
                     let part = kit::column(w, body, 4.0);
                     (controls.0)(w, part, owner);

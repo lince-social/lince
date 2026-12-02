@@ -4,7 +4,7 @@
 //! validated and compiled on a worker ([`World::job`]), never in a Content turn: a document from a
 //! contact is untrusted, and every limit is checked before anything is built. What comes back is
 //! a [`Compiled`] composition: parts with their settings as literals or small stack programs,
-//! bindings as ordinary actions. Its builder makes real rows, like any tool: a text part's text
+//! bindings as ordinary actions. Its builder makes real rows, like any component: a text part's text
 //! follows the composition's values; a binding listens for its event in the item's scope; a
 //! button runs its action. Actions are composition-local (`composition.set`, `composition.emit`)
 //! or go to the backend as ordinary Actions, where permissions are decided.
@@ -797,7 +797,7 @@ pub enum CKind {
     /// A Record shown by reference, a Record UID: the Record card (full), its body
     /// (description) or a call placeholder once the reference resolves to a Record of the store.
     Record { record: Arc<str>, mode: RecordMode },
-    /// A tool this crate does not build (a calendar, Karma, an Area): its frame and name.
+    /// A component this crate does not build (a calendar, Karma, an Area): its frame and name.
     Placeholder(&'static str),
     Nested(Box<Compiled>),
 }
@@ -1051,7 +1051,7 @@ enum Do {
 enum Built {
     /// A Record part, by its place among the composition's Record parts (its query's key).
     Record { uid: Arc<str>, mode: RecordMode, ordinal: u32 },
-    /// A tool of another crate, or its frame and name when nobody registered it.
+    /// A component of another crate, or its frame and name when nobody registered it.
     Kind(&'static str),
 }
 
@@ -1208,7 +1208,7 @@ impl TemplateLogic for Logic {
                 let views = self.kinds.views.borrow().clone();
                 record_part(w, node, item, sub, uid, *mode, views);
             }
-            // Another crate's tool, built under the part's node.
+            // Another crate's component, built under the part's node.
             Some(Built::Kind(kind)) => match self.kinds.get(&kind.to_lowercase()) {
                 Some(b) => b(w, item, node),
                 None => {
@@ -1345,13 +1345,13 @@ pub fn composition(compiled: Arc<Compiled>) -> Builder {
     })
 }
 
-/// Builders of the part kinds other crates' tools provide (a calendar from the boards), by the
+/// Builders of the part kinds other crates' components provide (a calendar from the boards), by the
 /// kind's name in the document (`calendar`, `karma`, `frequency`, `transfer`, `area`). The Program
 /// registers them; a part of a kind nobody registered shows its frame and name.
 #[derive(Clone, Default)]
 pub struct Parts {
     builders: Rc<RefCell<FxHashMap<Arc<str>, Builder>>>,
-    /// The Record cards' per-Record view state (the tools' `ViewStore`), for Record parts.
+    /// The Record cards' per-Record view state (the components' `ViewStore`), for Record parts.
     views: Rc<RefCell<Option<Rc<card::ViewStore>>>>,
     /// The query of each Record part, by (item, its place among the item's Record parts): one id
     /// per part for the item's life, so a rebuild reopens the same query.
@@ -1374,7 +1374,7 @@ impl Parts {
         self.builders.borrow().get(kind).cloned()
     }
 
-    /// The Record cards' view state Record parts share with the Record card tool.
+    /// The Record cards' view state Record parts share with the Record card.
     pub fn set_views(&self, views: Rc<card::ViewStore>) {
         *self.views.borrow_mut() = Some(views);
     }
@@ -1451,7 +1451,7 @@ pub struct CompositionStore {
     kept: Rc<Kept>,
     /// The next template logic's id (0 is [`composition`]'s).
     next_logic: std::cell::Cell<u64>,
-    /// The part kinds other tools provide.
+    /// The part kinds other components provide.
     pub parts: Parts,
 }
 

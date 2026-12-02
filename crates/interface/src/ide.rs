@@ -1,4 +1,4 @@
-//! The IDE (`lince-ide`) in the program, on the tool seam (P-69, `store::TOOLS`): added
+//! The IDE (`lince-ide`) in the program, on the component seam (P-69, `store::COMPONENTS`): added
 //! from the store, and saved with its project folders, its tabs and which one shows, autosave,
 //! whether ignored files are listed, and each language's commands.
 //!
@@ -8,8 +8,8 @@
 //! restart it is there again only where the Program keeps grants (`grants`, P-39); any other tab
 //! says its grant is gone, and the user closes it and opens the file again.
 //!
-//! **The tool is installed at its first item** (it needs the code editor's documents, which the
-//! Program's tools hold): a tab and an editor of its own on one file are one text.
+//! **The component is installed at its first item** (it needs the code editor's documents, which the
+//! Program's components hold): a tab and an editor of its own on one file are one text.
 //!
 //! **A moved file keeps its tab**: the Program's "source-moved" (the file explorer moved or
 //! renamed something) re-points the tabs at or under the old place.
@@ -46,6 +46,7 @@ pub mod key {
     /// Autosave's seconds: 0, 2 or 5.
     pub const AUTOSAVE: &str = "ide.autosave";
     /// Each language's commands, as JSON (`{"rust":{"server":[..],"formatter":[..],"linter":[..]}}`).
+    /// A saved key, kept as written ("tools" here are the language tools): saved workspaces hold it.
     pub const TOOLS: &str = "ide.tools";
     /// The embedded Explorer's width in px (its divider dragged; 180 to 600).
     pub const SIDEBAR: &str = "ide.sidebar";
@@ -85,13 +86,13 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// The installed tool, installed now if this is its first item; `None` before the Program's
-/// tools are (their documents are the IDE's).
+/// The installed component, installed now if this is its first item; `None` before the Program's
+/// components are (their documents are the IDE's).
 fn installed(w: &mut World) -> Option<Rc<Installed>> {
     if let Some(i) = w.ext::<Installed>() {
         return Some(i);
     }
-    let docs = w.ext::<crate::store::Placing>()?.tools.docs.clone();
+    let docs = w.ext::<crate::store::Placing>()?.components.docs.clone();
     let i = Rc::new(Installed { ide: Ide::install(w, docs), read: RefCell::default() });
     w.set_ext(i.clone());
     // A file or a folder moved or renamed in the file explorer (`carry`, "source-moved"): the
@@ -177,7 +178,7 @@ pub fn ide_settings(d: &IdeDef) -> Settings {
 
 /// Declares item `item` of the IDE's kind, the placement `pid` with `settings`: its builder from
 /// its settings, its state watched for saving; false for another kind (or before the Program's
-/// tools are installed).
+/// components are installed).
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     if kind != KIND {
         return false;

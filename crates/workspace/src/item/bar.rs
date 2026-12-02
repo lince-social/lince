@@ -13,7 +13,7 @@
 //! refusal comes back with its reason: the group commands' on the panel's General page and in
 //! Item controls, the others' in the notice.
 
-use super::{controls, ItemTools, Subject};
+use super::{controls, ItemControls, Subject};
 use crate::areas::Areas;
 use crate::edit::Tab;
 use lince_content::reactive::RtExt;
@@ -77,7 +77,7 @@ impl Default for BarState {
 }
 
 /// Puts the bar against `target` (made if it is not there), or closes it for none.
-pub fn place(w: &mut World, t: &Rc<ItemTools>, target: Option<Placed>) {
+pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
     let st = &t.bar;
     let Some(target) = target else {
         close(w, st);
@@ -122,7 +122,7 @@ fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
     }
 }
 
-fn open(w: &mut World, t: &Rc<ItemTools>, workspace: u8) -> ItemId {
+fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8) -> ItemId {
     let st = &t.bar;
     let now = w.now_ns;
     let item = match st.free.get() {
@@ -151,7 +151,7 @@ pub fn close(w: &mut World, st: &BarState) {
 
 /// The Stage hid element `popup` (`ShellEvent::PopupDismissed`): the bar hidden by a press
 /// beside it goes back against its element; one whose window unmapped stays hidden.
-pub fn dismissed(w: &mut World, t: &Rc<ItemTools>, popup: ItemId) {
+pub fn dismissed(w: &mut World, t: &Rc<ItemControls>, popup: ItemId) {
     let st = &t.bar;
     if st.item.get() != Some(popup) {
         return;
@@ -204,7 +204,7 @@ fn command_button(w: &mut World, parent: NodeIdx, (_caption, name, cmd): (&str, 
 
 /// The bar's builder: its card, and the buttons that apply to the subject, built again when the
 /// subject or the number selected changes.
-fn builder(t: Rc<ItemTools>) -> Builder {
+fn builder(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         // Only the buttons take presses: beside them the canvas shows and is pressed.
         if let Some(it) = w.items.get_mut(&item) {
@@ -236,9 +236,9 @@ fn builder(t: Rc<ItemTools>) -> Builder {
 
 /// `placement`: what the Stage holds of the subject — grouped, all in one group, date events kept
 /// inside.
-fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool, placement: Option<(bool, bool, bool)>) {
-    let tools = t.clone();
-    button(w, card, Icon::Grow, LAYOUT.1, move |w| controls::open_page(w, &tools, controls::Page::Controls));
+fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemControls>, target: Placed, several: bool, placement: Option<(bool, bool, bool)>) {
+    let item_controls = t.clone();
+    button(w, card, Icon::Grow, LAYOUT.1, move |w| controls::open_page(w, &item_controls, controls::Page::Controls));
     // An Area the user drew is configured on the edit panel's Areas tab, which follows the
     // selection; anything else is pinned and ordered here.
     let area = match target {
@@ -249,8 +249,8 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, seve
         let tab = t.panel.tab;
         button(w, card, Icon::General, AREA.1, move |w| w.set(tab, Tab::Areas));
     }
-    let tools = t.clone();
-    button(w, card, Icon::Info, RECORD.1, move |w| controls::open_page(w, &tools, controls::Page::Record));
+    let item_controls = t.clone();
+    button(w, card, Icon::Info, RECORD.1, move |w| controls::open_page(w, &item_controls, controls::Page::Record));
     if !area {
         command_button(w, card, PIN);
         for b in ORDER {

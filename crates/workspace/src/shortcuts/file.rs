@@ -1,4 +1,4 @@
-//! The interface configuration file as the tools show it (parity SK78–SK80): `interface.lingua`
+//! The interface configuration file as the components show it (parity SK78–SK80): `interface.lingua`
 //! holds the bindings, Mod and the window layout; the Program watches it, reads it again when it
 //! changes elsewhere, and keeps the last accepted settings when it does not read.
 //!
@@ -63,7 +63,7 @@ pub trait Host {
     fn save_layout(&self, w: &mut World, values: Values);
 }
 
-/// The file's state for the tools, a World extension ([`Interface::of`]).
+/// The file's state for the components, a World extension ([`Interface::of`]).
 pub struct Interface {
     pub status: Signal<Status>,
     /// 1 at start, one more each time new contents are accepted (SK80).
@@ -101,14 +101,14 @@ impl Interface {
         self.host.borrow().clone()
     }
 
-    /// Asks the Program to read the file now; `false` without a Program behind the tools.
+    /// Asks the Program to read the file now; `false` without a Program behind the components.
     pub fn read_now(&self, w: &mut World) -> bool {
         let Some(host) = self.host() else { return false };
         host.read_now(w);
         true
     }
 
-    /// Asks the Program to save the window layout; `false` without a Program behind the tools.
+    /// Asks the Program to save the window layout; `false` without a Program behind the components.
     pub fn save_layout(&self, w: &mut World, values: Values) -> bool {
         let Some(host) = self.host() else { return false };
         host.save_layout(w, values);

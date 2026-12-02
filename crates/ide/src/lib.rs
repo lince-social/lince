@@ -7,7 +7,7 @@
 //! (`lince_components::editor`), shared with every other editor of that file. It depends on
 //! `lince-content`, the editor in `lince-components` and the shared controls only (`05x`).
 //!
-//! **No tool names a path** (`05u` #40): a file or a folder is reached through a grant the user
+//! **No component names a path** (`05u` #40): a file or a folder is reached through a grant the user
 //! made in the interface's picker, and a place is that grant's source and a path inside it.
 //!
 //! | Module | Contents |
@@ -18,7 +18,7 @@
 //! | `lang` | the language tools |
 //! | `view` | the rows |
 //!
-//! The Program installs the tool once ([`Ide::install`]).
+//! The Program installs the component once ([`Ide::install`]).
 
 mod credits;
 mod lang;
@@ -134,7 +134,7 @@ struct Shared {
     explorers: Rc<lince_files::explorer::Store>,
 }
 
-/// The installed tool and the state it keeps apart from its rows.
+/// The installed component and the state it keeps apart from its rows.
 #[derive(Clone)]
 pub struct Ide {
     shared: Rc<Shared>,
@@ -147,7 +147,7 @@ impl std::fmt::Debug for Ide {
 }
 
 impl Ide {
-    /// Installs the tool; `docs` is the code editor's documents (`Tools::docs`), so a file shown
+    /// Installs the component; `docs` is the code editor's documents (`Components::docs`), so a file shown
     /// in a tab and in an editor of its own is one text.
     pub fn install(_w: &mut World, docs: Rc<DocStore>) -> Ide {
         Ide { shared: Rc::new(Shared { kept: PerItem::default(), docs, explorers: Rc::default() }) }

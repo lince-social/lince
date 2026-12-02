@@ -27,7 +27,7 @@ pub const RECORDER_ENTRY: store::Entry = store::Entry {
     size: [680., 800.], group: StoreGroup::Castles,
 };
 
-pub const TOOLS: store::ToolKinds = store::ToolKinds {
+pub const COMPONENTS: store::ComponentKinds = store::ComponentKinds {
     is_kind: |kind| matches!(kind, RECORDER | VIDEO | PREVIEW | hand::KIND | embedded::KIND),
     is_default: |_| false, declare, forget: |_, _| {}, starting: |_| vec![],
     seeded: "media.seeded", seed_ops: |pid, _| vec![SceneOp::Setting {

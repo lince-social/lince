@@ -2,7 +2,7 @@
 //! its Time Castle (WT7–WT9); given a Record's slug or uid, it starts and stops that Record's timer
 //! and edits its work log (WT10–WT24). It shows in the castle's "Stopwatch" tab, and as the "Work
 //! timer" field and the work-log list of a Record view, which hosts [`field`] and [`logs`] through
-//! a builder the Program installs (the Record tools never depend on this crate).
+//! a builder the Program installs (the Record components never depend on this crate).
 //!
 //! The running total is text bound to the shared second: it re-encodes once a second only while
 //! it is shown (WT5 changed). Changes show at once and may overlap; a refusal brings the old value

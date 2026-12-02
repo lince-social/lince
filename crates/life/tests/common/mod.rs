@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
 /// The Record fields, numbered as the Program numbers them (`crates/interface/src/fields.rs`), and the
-/// Life tools' own row fields (`lince_life::FIELDS`) numbered after them.
+/// Life components' own row fields (`lince_life::FIELDS`) numbered after them.
 pub fn fields() -> Vec<(String, u32)> {
     let mut v: Vec<(String, u32)> = ["head", "body", "quantity", "kind", "slug", "concept", "unit", "place", "organ", "start_date", "due_date", "created_at", "updated_at", "revision", "assertions", "links", "extension", "origin", "source_record", "name"]
         .iter()
@@ -64,7 +64,7 @@ pub fn mono_ns(wall_ms: i64) -> u64 {
     (wall_ms - T0 + 3_600_000) as u64 * 1_000_000
 }
 
-/// A stage double over one 1920 × 1080 output, with the catalogue and the tools installed, and a
+/// A stage double over one 1920 × 1080 output, with the catalogue and the components installed, and a
 /// fake clock at [`T0`].
 pub fn setup() -> (StageDouble, Life, FakeClock) {
     let mut db = lince_content::text::FontDb::default();

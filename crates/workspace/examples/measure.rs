@@ -1,4 +1,4 @@
-//! Content time per event for the workspace tools and the shared controls (`05ah` step 6), on the
+//! Content time per event for the workspace components and the shared controls (`05ah` step 6), on the
 //! stage double: no GPU, Content's time only (its handlers, turns and deferred units; the double's
 //! own work is excluded), and the computations each event re-ran.
 //!

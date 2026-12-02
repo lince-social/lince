@@ -536,7 +536,7 @@ pub enum ShellRequest {
     /// with its `Spawn` row; this is for an element the user placed himself, such as a Record
     /// view. Kept by the Stage until the element is removed.
     ItemRecord { item: ItemId, record: Option<crate::dynamics::RecordKey> },
-    /// The selection becomes these elements (an element a tool just made, as the old "Add square"
+    /// The selection becomes these elements (an element a component just made, as the old "Add square"
     /// selected its Area); ids with no placement are skipped.
     Select { items: Vec<ItemId> },
     /// The element whose placement Content follows (Item controls, the item action bar), or none:

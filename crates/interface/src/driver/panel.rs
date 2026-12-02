@@ -49,7 +49,7 @@ use lince_workspace::model::StoreGroup;
 use serde_json::json;
 
 use super::resources::{self, Snapshot, Sort};
-use crate::store::{Entry, ToolKinds};
+use crate::store::{Entry, ComponentKinds};
 
 /// The saved scene's native kind.
 pub const KIND: &str = "laboratory.panel";
@@ -64,8 +64,8 @@ pub const REMOVE: &str = "Remove this Castle from the workspace";
 /// The store's entry.
 pub const ENTRY: Entry = Entry { kind: KIND, name: TITLE, description: "Performance & Behavior: run the interface cases and the stress run on a temporary Cell, and read what each element here holds.", size: SIZE, group: StoreGroup::Castles };
 
-/// The Laboratory on the tool seam.
-pub const TOOLS: ToolKinds = ToolKinds { is_kind, is_default, declare, forget, starting: starting_settings, seeded: SEEDED, seed_ops };
+/// The Laboratory on the component seam.
+pub const COMPONENTS: ComponentKinds = ComponentKinds { is_kind, is_default, declare, forget, starting: starting_settings, seeded: SEEDED, seed_ops };
 
 const READY: &str = "Ready";
 const NOTE: &str = "Runs use a temporary Cell and workspace in a process of their own: this workspace and your data are not touched and stay usable.";

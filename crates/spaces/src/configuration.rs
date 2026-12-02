@@ -502,7 +502,7 @@ impl Panel {
                     }
                 });
             });
-            // Nested tools keep their own drafts and subscriptions when the Cell status redraws.
+            // Nested components keep their own drafts and subscriptions when the Cell status redraws.
             let page = panel.page;
             w.effect(move |w| match w.get(page) {
                 Page::Map => {

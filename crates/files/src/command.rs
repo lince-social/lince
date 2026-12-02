@@ -868,7 +868,7 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                     // how the reading stands — and under it the playback.
                     let panel = w.node(content, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(470.0)).gap(look::COLUMN_GAP), Visual::NONE);
                     let body = look::frame(w, panel, "Terminal");
-                    let tools = look::wrap_row(w, body);
+                    let actions = look::wrap_row(w, body);
                     let style = TextStyle { face: w.mono_face, size: CODE, line_height: look::LINE_HEIGHT, colour: TERM_FG };
                     let term = w.terminal(body, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).min_h(72.0).clip(), Visual { fill: TERM_BG, ..Visual::NONE }, view.screen.clone(), style);
                     w.semantics(term, Semantics { role: Role::Group, name: Some("Run output".into()), ..Default::default() });
@@ -881,7 +881,7 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                         output.and_then(|o| w.run_state(o)).and_then(|state| state.progress().and_then(|p| p.note.clone())).unwrap_or_else(|| Arc::from(""))
                     });
                     let told: Signal<Option<(Arc<str>, Arc<str>)>> = w.signal(None);
-                    look::button(w, tools, "Copy screen", move |w| {
+                    look::button(w, actions, "Copy screen", move |w| {
                         let text: Vec<Arc<str>> = (0..u16::MAX).map_while(|r| w.term_row_text(term, r)).collect();
                         let text = text.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n");
                         w.copy_text(text.trim_end());
@@ -889,12 +889,12 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                     // Typing into the screen while the run goes on.
                     typing(w, &k7, &id7, term, note.clone(), told);
                     let (k9, id9, note9) = (k7.clone(), id7.clone(), note.clone());
-                    look::button(w, tools, "Paste", move |w| {
+                    look::button(w, actions, "Paste", move |w| {
                         let now = w.untrack(|w| note9(w));
                         paste(w, &k9, &id9, term, now, told);
                     });
-                    look::button(w, tools, "Scroll up", move |w| w.term_scroll_lines(term, -10));
-                    look::button(w, tools, "Scroll down", move |w| w.term_scroll_lines(term, 10));
+                    look::button(w, actions, "Scroll up", move |w| w.term_scroll_lines(term, -10));
+                    look::button(w, actions, "Scroll down", move |w| w.term_scroll_lines(term, 10));
                     // The status and, under it, the credits the panel's own "Licenses and
                     // credits" shows.
                     let foot = credits::block(w, body);
@@ -905,7 +905,7 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                             _ => now,
                         }
                     });
-                    credits::credits(w, foot, tools, credits::CREDITS);
+                    credits::credits(w, foot, actions, credits::CREDITS);
                     // The saved output read back: from its start, a page at a time, or all of it
                     // and what the run adds.
                     let controls = look::wrap_row(w, panel);

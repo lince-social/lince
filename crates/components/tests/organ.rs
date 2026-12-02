@@ -3,7 +3,7 @@
 //! composition saved into the Organ with the allowlisted action.
 
 use lince_components::organ::{OrganDef, OrganOp, QUERY};
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble, Wait};
 use lince_content::rows::Role;
@@ -25,8 +25,8 @@ fn the_organ_lists_inspects_adds_deletes_and_saves() {
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4)]);
-    let tools = Tools::install(d.w());
-    d.w().add_item(1, "Organ", tools.builder(Kind::Organ(OrganDef { sub: 900 })));
+    let components = Components::install(d.w());
+    d.w().add_item(1, "Organ", components.builder(Kind::Organ(OrganDef { sub: 900 })));
     // Tall enough for the old library's rows (the packages first, then the components).
     d.place(1, [0.0, 0.0], [640.0, 1060.0], Lod::Live);
     d.pump();
@@ -43,13 +43,13 @@ fn the_organ_lists_inspects_adds_deletes_and_saves() {
     let shown = d.c.w.text_of(d.find(Role::Label, "inspected").unwrap()).unwrap_or_default();
     assert!(shown.contains("Day counter") && shown.contains("2 parts"), "{shown}");
     d.click(Role::Button, "Add independent local copy").expect("add");
-    assert_eq!(tools.organ.take_ops(), vec![OrganOp::Add { name: "Day counter".into(), body: COUNTER.into() }]);
+    assert_eq!(components.organ.take_ops(), vec![OrganOp::Add { name: "Day counter".into(), body: COUNTER.into() }]);
     d.w().store.out.clear();
     d.click(Role::Button, "Delete component").expect("delete");
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Delete { record: 77, .. })));
     // Saving checks the document first, then asks with the allowlisted action.
-    assert!(tools.organ.save(d.w(), "Broken", "{not json").is_err());
-    let id = tools.organ.save(d.w(), "Day counter 2", COUNTER).expect("saved");
+    assert!(components.organ.save(d.w(), "Broken", "{not json").is_err());
+    let id = components.organ.save(d.w(), "Day counter 2", COUNTER).expect("saved");
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Action { id: i, record: None, action } if *i == id && action.contains("\"kind\":\"sand\"") && action.contains("create-record"))));
 }
 
@@ -63,8 +63,8 @@ fn a_contacts_package_shows_what_it_asks_for_before_it_is_received() {
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("kind", 4), ("name", 29), ("origin", 32), ("author", 46), ("execution", 47), ("public", 48), ("origin_verified", 49), ("version", 50), ("licenses", 51), ("credits", 52), ("permissions", 53), ("payload", 54)]);
-    let tools = Tools::install(d.w());
-    d.w().add_item(1, "Organ", tools.builder(Kind::Organ(OrganDef { sub: 900 })));
+    let components = Components::install(d.w());
+    d.w().add_item(1, "Organ", components.builder(Kind::Organ(OrganDef { sub: 900 })));
     d.place(1, [0.0, 0.0], [640.0, 720.0], Lod::Live);
     d.pump();
     let sub_of = |d: &StageDouble, q: &str| d.c.w.store.out.iter().find_map(|r| match r {
@@ -85,7 +85,7 @@ fn a_contacts_package_shows_what_it_asks_for_before_it_is_received() {
     let msub = sub_of(&d, &package_query(12)).expect("its manifest is asked for, by its row id");
     d.attach();
     assert!(d.find(Role::Button, "Receive Pomodoro").is_none(), "nothing to receive before the manifest is shown");
-    assert!(tools.organ.receive(d.w()).is_none());
+    assert!(components.organ.receive(d.w()).is_none());
     snapshot(&mut d, msub, 12, 501, vec![(29, "Pomodoro"), (53, r#"["network","clipboard"]"#), (51, "MIT"), (52, "Ana, after the Pomodoro technique")]);
     d.attach();
     let asks = d.c.w.text_of(d.find(Role::Label, "asks for").expect("what it asks for")).unwrap_or_default();
@@ -111,7 +111,7 @@ fn another_organs_components_are_renamed_saved_and_deleted_there() {
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4)]);
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let asked: Rc<RefCell<Vec<(Arc<str>, RemoteAsk)>>> = Rc::default();
     let log = asked.clone();
     d.w().set_ext(Rc::new(RemoteOrgan {
@@ -126,10 +126,10 @@ fn another_organs_components_are_renamed_saved_and_deleted_there() {
         }),
         uid: Rc::new(|_, _| None),
     }));
-    d.w().add_item(1, "Organ", tools.builder(Kind::Organ(OrganDef { sub: 900 })));
+    d.w().add_item(1, "Organ", components.builder(Kind::Organ(OrganDef { sub: 900 })));
     d.place(1, [0.0, 0.0], [640.0, 1060.0], Lod::Live);
     d.pump();
-    tools.organ.choose(d.w(), 1, Some(("r_other".into(), "Other Organ".into())));
+    components.organ.choose(d.w(), 1, Some(("r_other".into(), "Other Organ".into())));
     d.pump();
     d.attach();
     d.click(Role::Button, "Select Day counter").expect("chosen");
@@ -139,10 +139,10 @@ fn another_organs_components_are_renamed_saved_and_deleted_there() {
     d.click(Role::Button, "Rename").expect("rename");
     assert_eq!(acts(&asked), vec![("r_other".into(), serde_json::json!({"action":"edit-record-text","target":"r_counter","head":"Day counter"}))]);
     // The selection, composed by the Program, saved there as a new component.
-    d.w().set(tools.organ.selection, vec![7]);
+    d.w().set(components.organ.selection, vec![7]);
     d.click(Role::Button, "Save selection as new component").expect("save");
-    assert!(matches!(tools.organ.take_ops().as_slice(), [OrganOp::Save { .. }]));
-    tools.organ.composed(d.w(), None, "Day counter 2", Ok(COUNTER.to_string()));
+    assert!(matches!(components.organ.take_ops().as_slice(), [OrganOp::Save { .. }]));
+    components.organ.composed(d.w(), None, "Day counter 2", Ok(COUNTER.to_string()));
     let last = acts(&asked).pop().expect("a change").1;
     assert_eq!((&last["action"], &last["kind"], &last["head"]), (&serde_json::json!("create-record"), &serde_json::json!("sand"), &serde_json::json!("Day counter 2")));
     d.pump();

@@ -5,7 +5,7 @@
 //!
 //! **Every place is resolved inside its grant** (`05u` #40): a grant's source and, for a granted
 //! folder, a path inside it. A folder is opened as a capability (`lince_editor::files::Scope`),
-//! as the Files tools' runs do; a granted folder that is no longer itself is refused.
+//! as the Files components' runs do; a granted folder that is no longer itself is refused.
 //!
 //! **The language tools are programs the user installed and named.** They run in the project of
 //! the file: the granted folder, or the folder of a file granted alone. A language server is
@@ -247,7 +247,7 @@ async fn watch(grants: FileGrants, files: Vec<Arc<str>>, ctx: RunCtx) -> Outcome
         Ok((watching, by_path))
     })
     .await?;
-    // The mailbox exists for the tool from the start.
+    // The mailbox exists for the component from the start.
     ctx.progress(Progress { done: 0, total: 0, note: None, partial: Some(reply.clone()) });
     loop {
         woken.notified().await;
@@ -439,7 +439,7 @@ impl Run for Ide {
     }
 }
 
-/// The IDE's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+/// The IDE's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(IdeRun::parse(spec)?.map(|run| Box::new(Ide(run)) as Box<dyn Run>))
 }

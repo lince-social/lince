@@ -2,17 +2,17 @@
 //! and lane 3's `Progress`; `02f` §15 "Background work"; `05ag` §A–§C; `01`: anything the
 //! interface offers to Stop must stop quickly).
 //!
-//! A tool starts a run with its typed request ([`World::run`]): Karma's previews and simulation,
+//! A component starts a run with its typed request ([`World::run`]): Karma's previews and simulation,
 //! Trust's analyses, instinct's import, a reading. The Program runs it off the interaction
-//! threads. What the tool shows reads [`World::run_state`], tracked per run: only that run's
+//! threads. What the component shows reads [`World::run_state`], tracked per run: only that run's
 //! readers re-run when its progress or its end arrives, and progress is latest-only — a turn
 //! applies whatever came and the readers run once. [`World::stop`] flips the state to `Stopping`
 //! in the same turn, which is the acknowledgement the user sees, and asks the Program to end the
 //! work at its next check. A newer request replaces an older one with [`World::forget_run`]: an
 //! answer that comes later for a forgotten run is dropped by its id, in one lookup.
 //!
-//! Replies and partial results are typed by the tool's contract with the Program
-//! ([`crate::bus::Reply`]): the tool crate defines the type, the adapter makes it, the tool reads
+//! Replies and partial results are typed by the component's contract with the Program
+//! ([`crate::bus::Reply`]): the component crate defines the type, the adapter makes it, the component reads
 //! it. They are not result rows: these results are not Records (a timeline, an analysis, a
 //! report), and rows would put them in the Record store under field ids.
 //!
@@ -136,7 +136,7 @@ const KEEP_TURNS: u64 = 64;
 
 impl World {
     /// Starts long work the user can Stop — a preview, an analysis, an import, a simulation, a
-    /// reading: `spec` is the tool's typed request as text (its contract with the Program, like
+    /// reading: `spec` is the component's typed request as text (its contract with the Program, like
     /// an action's JSON), on `record` if it concerns one. Where it stands is
     /// [`World::run_state`]. It belongs to `owner`: kept while that item exists, released or
     /// not, and stopped and forgotten when it is removed; `None` keeps its end for 64 turns.
@@ -407,7 +407,7 @@ mod tests {
         w.prune_receipts(1);
         assert_eq!(w.rt.live().signals, live - 1);
         // A run owned by an item: kept while the item is released, stopped and gone with its removal.
-        w.add_item(5, "tool", Rc::new(|w: &mut World, _, root| {
+        w.add_item(5, "component", Rc::new(|w: &mut World, _, root| {
             w.node(root, crate::rows::NodeKind::Box, Default::default(), crate::style::Visual::NONE);
         }));
         let owned = w.run(Some(5), None, "import");

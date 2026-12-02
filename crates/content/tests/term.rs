@@ -342,7 +342,7 @@ fn a_screen_that_came_in_whole_moves_no_row() {
 }
 
 /// The grid follows the view's box: after a layout that changed the cells that fit, the size is
-/// reported once (the tool resizes the emulator and tells the program).
+/// reported once (the component resizes the emulator and tells the program).
 #[test]
 fn the_grid_follows_the_views_box() {
     let mut d = double();
@@ -424,7 +424,7 @@ fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
     assert!(d.c.w.terms[&view].at_end(), "new lines bring the view back");
     assert_eq!(d.c.w.terms[&view].history_rows(), 0);
     assert_eq!(d.scroll_offset(1, slot), Some(101.0 * lh));
-    // Back again, then a key (the tool calls `term_follow`): back to the end.
+    // Back again, then a key (the component calls `term_follow`): back to the end.
     assert!(d.wheel([500.0, 300.0], -5.0 * lh));
     d.pump();
     assert!(!d.c.w.terms[&view].at_end());

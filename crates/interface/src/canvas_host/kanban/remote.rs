@@ -265,7 +265,7 @@ fn login_button(w:&mut World,parent:NodeIdx,label:&str,f:impl Fn(&mut World)+'st
 
 pub(super) fn declare(w:&mut World,item:ItemId,n:&NewItem,host:String)->bool{
     let state=shared(w,item,n.placement.pid,&host);let scope=w.kept_scope(item);
-    let raw=text_setting(n,QUERY).map(Arc::from).unwrap_or_else(crate::tool_settings::kanban_query);
+    let raw=text_setting(n,QUERY).map(Arc::from).unwrap_or_else(crate::component_settings::kanban_query);
     let fallback=text_setting(n,STATE).and_then(|raw|serde_json::from_str::<Blueprint>(raw).ok())
         .and_then(|b|b.areas.into_iter().find(|r|r.id==b.board.source)).and_then(|r|region::config(&r).ok());
     let materialized=n.settings.iter().any(|(k,v)|k.as_ref()==MATERIALIZED&&*v==Value::Bool(true));

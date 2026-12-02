@@ -11,7 +11,7 @@
 //! ran on (K94).
 //!
 //! The panel is built only while it is open (K144 changed); its form is kept in the castle's state
-//! and saved with it (K135). Other tools are reached through named events (K95, K96 changed).
+//! and saved with it (K135). Other components are reached through named events (K95, K96 changed).
 
 use super::{Kept as Castle, Rule, plain};
 use crate::civil::{self, DAY};

@@ -1,11 +1,11 @@
-//! The Insight tools (`lince-insight`) in the program (P-69's seam, as `life`): installed
+//! The Insight components (`lince-insight`) in the program (P-69's seam, as `life`): installed
 //! once in Content, their pages given to the edit panel through the shared keys
 //! (`lince_component_hosts`, EL-57) — the Information page, Inspection's toggles and the influence
-//! report — and the Source view placed when a tool emits "open-source", saved with its address.
+//! report — and the Source view placed when a component emits "open-source", saved with its address.
 //!
-//! What the tools ask of the program by events is heard here too: a web page a source names
-//! ("open-link") goes to the file tools' chooser as a dropped link does; a media file
-//! ("open-resource") opens in the tool that shows it, as far as that tool exists; "Save and
+//! What the components ask of the program by events is heard here too: a web page a source names
+//! ("open-link") goes to the file components' chooser as a dropped link does; a media file
+//! ("open-resource") opens in the component that shows it, as far as that component exists; "Save and
 //! restart" ("restart-for-update") ends the run once the user's work is saved, and the main thread
 //! starts the new program file ([`Restart`]); the Laboratory ("open-laboratory") runs the driver's
 //! interface suite in a process and on a Cell of its own and says its result
@@ -84,14 +84,14 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     w.set_ext(Rc::new(lince_component_hosts::InformationPage(Rc::new(move |w: &mut World, page: NodeIdx| information.information_page(w, page)))));
     w.set_ext(Rc::new(lince_component_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
     w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
-    // Parts other tools host: a Record's source card (the Record card and the full view look it
+    // Parts other components host: a Record's source card (the Record card and the full view look it
     // up) and, for the Sync Castle, its "Sources" section (SV5: previews, importing, the folder
     // actions) after its folder syncs, as the old one, and "Sync activity" at its end.
     let (card, sync, sources, hand) = (insight.clone(), insight.clone(), insight.clone(), insight.clone());
     w.set_ext(Rc::new(lince_component_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
     w.set_ext(Rc::new(lince_component_hosts::SyncSources(Rc::new(move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent)))));
     w.set_ext(Rc::new(lince_component_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
-    // A media reference's preview, for the tools that name one (a video's poster, an embedded card).
+    // A media reference's preview, for the components that name one (a video's poster, an embedded card).
     w.set_ext(Rc::new(lince_component_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
         lince_insight::preview::resource_preview(w, parent, resource);
     }))));
@@ -117,7 +117,7 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
             }
         });
         // A web page a source names (SV12): what a link dropped on the canvas becomes — the file
-        // tools' chooser, which says what can show it.
+        // components' chooser, which says what can show it.
         w.listen(open_link, |w, msg| {
             if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
                 crate::files::canvas_drop(w, "text/uri-list", address.as_bytes());
@@ -138,7 +138,7 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
             }
         });
         // A Record of this Cell, by its uid (SV10, SV34): its id in this run, then the Record
-        // tools' own event.
+        // components' own event.
         w.listen(open_uid, move |w, msg| {
             if let Some(uid) = msg.payload.downcast_ref::<Arc<str>>() {
                 let id = uids.lock().unwrap_or_else(PoisonError::into_inner).id(uid);
@@ -171,7 +171,7 @@ pub const NO_RESOURCE: &str = "This reference names no address to open.";
 enum Opens {
     /// A Lingua document: a new Source view, filled in and not opened (SV56).
     Source,
-    /// Audio, video, a picture or a model (SV56, SV57): the media tools'.
+    /// Audio, video, a picture or a model (SV56, SV57): the media components'.
     Media,
     /// A PDF, an EPUB and anything else (SV58): the document viewer.
     Document,

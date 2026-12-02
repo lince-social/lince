@@ -2,7 +2,7 @@
 //! a workspace's model document — parts, their placements in exact metres, the definitions they
 //! pin — opened from a folder, edited as a draft, saved, undone and redone.
 //!
-//! The tools keep no document and know no backend: the document, its folder and every rule of
+//! The components keep no document and know no backend: the document, its folder and every rule of
 //! it are the Program's, reached through [`Host`] (a World extension). The Program gives the open
 //! workspace's document as plain data ([`View`]) and its status line; what the user asks leaves
 //! as a [`Command`] with what was typed. The inspector is rows over that view, built again when
@@ -186,7 +186,7 @@ impl std::fmt::Debug for Host {
 }
 
 /// What of the inspector is open, apart from its rows (a World extension, made at first use):
-/// the inspector itself, its two sections, the library's full pins; and what the tools say in
+/// the inspector itself, its two sections, the library's full pins; and what the components say in
 /// the status line themselves, until the next command.
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
@@ -223,13 +223,13 @@ pub struct Cx {
 }
 
 impl Cx {
-    /// Sends `command`; what the tools said themselves leaves the status line.
+    /// Sends `command`; what the components said themselves leaves the status line.
     pub fn send(&self, w: &mut World, command: Command) {
         w.set(self.st.said, Arc::from(""));
         (self.host.run)(w, self.item, command);
     }
 
-    /// The tools say `text` in the status line, until the next command.
+    /// The components say `text` in the status line, until the next command.
     pub fn say(&self, w: &mut World, text: &str) {
         w.set(self.st.said, Arc::from(text));
     }
@@ -317,7 +317,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         cx.button(w, holder, NEW, Command::New);
     }
     cx.button(w, holder, if v.dirty { DISCARD_AND_OPEN } else { OPEN }, Command::Open);
-    // The status: what the tools said last, else the Program's line.
+    // The status: what the components said last, else the Program's line.
     let (host, workspaces) = (cx.host.clone(), cx.workspaces);
     look::status(w, holder, "Scene document status", move |w| {
         w.with(workspaces, |_| ());

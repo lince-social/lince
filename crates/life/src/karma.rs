@@ -501,7 +501,7 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
             execution_line(row.as_ref().map(|r| &*r.data)).into()
         });
         w.semantics(exec, Semantics { role: Role::Label, name: Some("Karma execution".into()), live: Some(Live::Polite), ..Default::default() });
-        // A rule another tool asked for opens its condition once it arrives (K132).
+        // A rule another component asked for opens its condition once it arrives (K132).
         let k9 = k.clone();
         w.effect(move |w| {
             let Some(want) = k9.focus_rule.get() else { return };
@@ -658,11 +658,11 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
     });
     // The panels' buttons (K2), at the right, then the filter (K25), saved with the castle (K26).
     w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
-    let tools = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
-    panel_button(w, tools, "Scheduled changes", k.schedules.open);
-    panel_button(w, tools, "Commands", k.commands.open);
-    panel_button(w, tools, "Ailuros", k.ailuros.open);
-    sim::button(w, tools, k);
+    let panels = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+    panel_button(w, panels, "Scheduled changes", k.schedules.open);
+    panel_button(w, panels, "Commands", k.commands.open);
+    panel_button(w, panels, "Ailuros", k.ailuros.open);
+    sim::button(w, panels, k);
     let search = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
     icon::glyph(w, search, Icon::Search, 17.0, INK);
     let initial = k.filter_text.borrow().clone();

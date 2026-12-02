@@ -1,11 +1,11 @@
-//! What these tools ask the backend to do, typed: a page sends [`InsightAction::to_json`] with
+//! What these components ask the backend to do, typed: a page sends [`InsightAction::to_json`] with
 //! `World::action`, the Program's adapter reads it with [`InsightAction::parse`] and answers with
 //! the action's receipt (a refusal carries the backend's reason).
 
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// An action of the Insight tools.
+/// An action of the Insight components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InsightAction {
     /// Ask the update service to check now (IF13).
@@ -21,7 +21,7 @@ pub enum InsightAction {
     /// Delete the stored sync history (IF37).
     SyncClear,
     /// Apply a control the Record `record` (its uid) declares (SV71): the adapter reads the
-    /// Record's own list and applies the control at that place, nothing the tool wrote.
+    /// Record's own list and applies the control at that place, nothing the component wrote.
     RecordControl { record: Arc<str>, control: Control },
 }
 

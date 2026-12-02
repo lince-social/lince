@@ -371,7 +371,7 @@ fn the_keyboard_reaches_the_panel_its_run_and_its_stop() {
             focused(d)
         }).collect()
     };
-    // K143: the header's controls in order (the tool panels' buttons, then "Simulation"); Enter on
+    // K143: the header's controls in order (the component panels' buttons, then "Simulation"); Enter on
     // "Simulation" opens its panel.
     assert_eq!(walk(&mut d, &[TAB, TAB, TAB, TAB, TAB, ENTER]), ["Create a rule", "Scheduled changes", "Commands", "Ailuros", "Simulation", "Simulation"]);
     assert!(has(&mut d, Role::Label, "Simulate unsaved Rules"));

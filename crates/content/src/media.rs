@@ -1,16 +1,16 @@
 //! Moving pictures in a node (`05l` §2, §3, §11; `crates/av`'s MD-29; written by the Media
-//! workstream under main's one-off): a tool shows a stream — a playing file, a camera, a call's
+//! workstream under main's one-off): a component shows a stream — a playing file, a camera, a call's
 //! participant — with [`World::media`].
 //!
 //! Content does not see a single frame. The node allocates an image slot, hands the stream's
 //! consumer end to the Stage (`ShellRequest::Stream`) and draws one `Image` prim that names the
 //! slot, in a chunk of its own; the Stage latches the frame due at each of its own frames and
 //! damages that chunk alone. When the node goes, the slot is dropped and the stream with it.
-//! Nothing here runs per frame, and a tool that shows a stream never takes a turn for it
+//! Nothing here runs per frame, and a component that shows a stream never takes a turn for it
 //! (`05aa`: "It never makes Content run per frame").
 //!
-//! A [`MediaSource`] is how a stream reaches a tool: the Program makes it around what gives the
-//! frames (`lince-av`'s `Player::stream`, `Camera::preview`), and a tool holds it as plain data
+//! A [`MediaSource`] is how a stream reaches a component: the Program makes it around what gives the
+//! frames (`lince-av`'s `Player::stream`, `Camera::preview`), and a component holds it as plain data
 //! and gives it to the node. Each node made asks it for a consumer end of its own, so an item
 //! that is released and built again shows the stream again while the source plays on.
 
@@ -23,7 +23,7 @@ use std::sync::Arc;
 /// What a media node shows before its first frame, and around a picture that does not fill it.
 pub const BACKDROP: u32 = crate::style::rgba(12, 14, 18, 255);
 
-/// A stream a node can show. Cheap to clone; made by the Program, held by a tool.
+/// A stream a node can show. Cheap to clone; made by the Program, held by a component.
 #[derive(Clone)]
 pub struct MediaSource {
     size: [u32; 2],

@@ -6,9 +6,9 @@
 
 use crate::bus::FieldId;
 
-/// Every known field: its id and the name today's rows use. Ids are ranges by owner, so tool
+/// Every known field: its id and the name today's rows use. Ids are ranges by owner, so component
 /// crates never collide (`main`, round 11): the Record fields 1–17, the boards' and the Organ
-/// library's rows 18–62, Records 63–79, Life 80–99, the next tool crate from 100. Ids may have
+/// library's rows 18–62, Records 63–79, Life 80–99, the next component crate from 100. Ids may have
 /// gaps: `id` finds a field by name and fields travel as lists of ids, so nothing assumes
 /// density. Each name and each id appears once.
 pub const FIELDS: [(FieldId, &str); 87] = [
@@ -136,10 +136,10 @@ pub fn name(id: FieldId) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    /// The fields each tool crate the Program installs reads beyond the Record fields (its own
+    /// The fields each component crate the Program installs reads beyond the Record fields (its own
     /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
-    /// [`super::FIELDS`]; a tool crate wired into the Program adds its line here (P-69).
-    const TOOL_FIELDS: [(&str, &[&str]); 5] = [("lince-spaces", &lince_spaces::FIELDS), ("lince-boards", &lince_boards::FIELDS), ("lince-life", &lince_life::FIELDS), ("lince-records", &lince_records::FIELDS), ("lince-insight", &lince_insight::FIELDS)];
+    /// [`super::FIELDS`]; a component crate wired into the Program adds its line here (P-69).
+    const COMPONENT_FIELDS: [(&str, &[&str]); 5] = [("lince-spaces", &lince_spaces::FIELDS), ("lince-boards", &lince_boards::FIELDS), ("lince-life", &lince_life::FIELDS), ("lince-records", &lince_records::FIELDS), ("lince-insight", &lince_insight::FIELDS)];
 
     #[test]
     fn ids_and_names_agree() {
@@ -151,10 +151,10 @@ mod tests {
     }
 
     #[test]
-    fn every_tool_field_has_an_id() {
-        for (tool, names) in TOOL_FIELDS {
+    fn every_component_field_has_an_id() {
+        for (component, names) in COMPONENT_FIELDS {
             for name in names {
-                assert!(super::id(name).is_some(), "{tool}: {name}");
+                assert!(super::id(name).is_some(), "{component}: {name}");
             }
         }
     }

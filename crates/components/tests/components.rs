@@ -1,10 +1,10 @@
-//! The built-in tools through the stage double and the test protocol.
+//! The built-in components through the stage double and the test protocol.
 
 use lince_components::card::{CardDef, Fit, Property};
 use lince_components::kanban::KanbanDef;
 use lince_components::protein::{ProteinDef, View};
 use lince_components::todo::TodoDef;
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::bus::{Body, Delta, Envelope, FieldCatalogue, ListOp, MutationOk, Patch, Receipt, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble, Wait};
 use lince_content::rows::Role;
@@ -21,13 +21,13 @@ pub fn catalogue() -> FieldCatalogue {
     FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("concept", 6), ("unit", 7), ("place", 8), ("organ", 9), ("start_date", 10), ("due_date", 11), ("assertions", 15), ("links", 16), ("extension", 17)])
 }
 
-fn setup() -> (StageDouble, Tools) {
+fn setup() -> (StageDouble, Components) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = catalogue();
-    let t = Tools::install(d.w());
+    let t = Components::install(d.w());
     (d, t)
 }
 
@@ -65,11 +65,11 @@ fn a_template_card_from_a_field_list() {
 
 #[test]
 fn the_record_card_keeps_its_accordion_per_record() {
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     for (r, title) in [(1u64, "Buy milk"), (2, "Call the plumber")] {
         d.w().store_patch(&Patch { record: r, rev: 1, field: 1, value: Value::Text(title.into()) });
         d.w().store_patch(&Patch { record: r, rev: 1, field: 3, value: Value::Int(-1) });
-        d.w().add_item(r as u32, title, tools.builder(Kind::RecordCard));
+        d.w().add_item(r as u32, title, components.builder(Kind::RecordCard));
         d.w().items.get_mut(&(r as u32)).unwrap().record = Some(r);
         d.place(r as u32, [r as f32 * 400.0, 0.0], [380.0, 400.0], Lod::Live);
     }
@@ -80,7 +80,7 @@ fn the_record_card_keeps_its_accordion_per_record() {
     assert!(d.find(Role::Label, "Planning").is_none(), "the accordion starts closed");
     d.click(Role::Button, "Show or hide properties").unwrap();
     assert!(d.find(Role::Label, "Planning").is_some(), "open: the four groups");
-    let saved = tools.views.snapshot(&d.c.w);
+    let saved = components.views.snapshot(&d.c.w);
     assert_eq!(saved.len(), 1, "only the card that was opened has state to save: {saved:?}");
     // Released and rebuilt: the state survives, kept apart from the rows.
     let opened = saved[0].0 as u32;
@@ -100,7 +100,7 @@ fn the_record_card_hosts_the_assertion_editor_the_program_installed() {
     use lince_content::style::{LayoutStyle, Visual};
     use std::cell::RefCell;
     use std::rc::Rc;
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     let built: Rc<RefCell<Vec<(u64, bool)>>> = Rc::default();
     let b = built.clone();
     d.w().set_ext(Rc::new(lince_component_hosts::AssertionEditor(Rc::new(move |w: &mut lince_content::world::World, parent, record, editable| {
@@ -110,7 +110,7 @@ fn the_record_card_hosts_the_assertion_editor_the_program_installed() {
     }))));
     d.w().store_patch(&Patch { record: 1, rev: 1, field: 1, value: Value::Text("Buy milk".into()) });
     d.w().store_patch(&Patch { record: 1, rev: 1, field: 15, value: Value::Text("#shopping".into()) });
-    d.w().add_item(1, "Buy milk", tools.builder(Kind::RecordCard));
+    d.w().add_item(1, "Buy milk", components.builder(Kind::RecordCard));
     d.w().items.get_mut(&1).unwrap().record = Some(1);
     d.place(1, [0.0, 0.0], [380.0, 400.0], Lod::Live);
     d.pump();
@@ -125,10 +125,10 @@ fn the_record_card_hosts_the_assertion_editor_the_program_installed() {
 
 #[test]
 fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     let mut def = ProteinDef::new("Tasks", "tasks", 7);
     def.view = View::Relation;
-    d.w().add_item(1, "Tasks", tools.builder(Kind::ProteinArea(def)));
+    d.w().add_item(1, "Tasks", components.builder(Kind::ProteinArea(def)));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
     d.zoom = 0.45;
     d.pump();
@@ -156,11 +156,11 @@ fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
 fn a_listening_area_shows_the_selected_record_unless_edits_are_unsaved() {
     use lince_components::protein::{RECORD_SELECTED, UNSAVED_EDITS};
     use lince_content::reactive::RtExt;
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     let mut def = ProteinDef::new("Tasks", "tasks", 7);
     def.listen_record_selection = true;
-    d.w().add_item(1, "Tasks", tools.builder(Kind::ProteinArea(def)));
-    d.w().add_item(2, "Quiet", tools.builder(Kind::ProteinArea(ProteinDef::new("Quiet", "tasks", 8))));
+    d.w().add_item(1, "Tasks", components.builder(Kind::ProteinArea(def)));
+    d.w().add_item(2, "Quiet", components.builder(Kind::ProteinArea(ProteinDef::new("Quiet", "tasks", 8))));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
     d.place(2, [0.0, 400.0], [600.0, 60.0], Lod::Live);
     d.pump();
@@ -196,10 +196,10 @@ fn a_listening_area_shows_the_selected_record_unless_edits_are_unsaved() {
 
 #[test]
 fn a_match_only_filter_places_nothing_and_hands_its_matches_to_dynamics() {
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     let mut mo = ProteinDef::new("Match", "filter", 9);
     mo.view = View::MatchOnly;
-    d.w().add_item(2, "Match", tools.builder(Kind::ProteinArea(mo)));
+    d.w().add_item(2, "Match", components.builder(Kind::ProteinArea(mo)));
     d.place(2, [0.0, 400.0], [300.0, 60.0], Lod::Live);
     d.w().areas(2, vec![lince_content::place::AreaDef { key: 0, rect: [0.0, 0.0, 300.0, 60.0], sort: None, attract: false, ..Default::default() }]);
     d.pump();
@@ -211,8 +211,8 @@ fn a_match_only_filter_places_nothing_and_hands_its_matches_to_dynamics() {
 
 #[test]
 fn the_todo_completes_at_once_and_undoes() {
-    let (mut d, tools) = setup();
-    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
+    let (mut d, components) = setup();
+    d.w().add_item(1, "Todo", components.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
     d.place(1, [0.0, 0.0], [420.0, 500.0], Lod::Live);
     d.pump();
     d.attach();
@@ -240,10 +240,10 @@ fn the_todo_completes_at_once_and_undoes() {
 
 #[test]
 fn the_todo_keeps_its_settings_and_its_query_belongs_to_it() {
-    let (mut d, tools) = setup();
+    let (mut d, components) = setup();
     // Restored settings (`05ah` #34): nothing is asked of the backend until the Todo is shown.
     let def = TodoDef { sub: 5, protein: "Groceries".into(), show_ids: true, new_task: "half typed".into() };
-    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(def.clone())));
+    d.w().add_item(1, "Todo", components.builder(Kind::Todo(def.clone())));
     d.pump();
     let subscribes = |d: &StageDouble| d.c.w.store.out.iter().filter(|r| matches!(r, Request::Subscribe { sub: 5, query, .. } if &**query == "Groceries")).count();
     assert_eq!(subscribes(&d), 0, "restoring started no query");
@@ -257,7 +257,7 @@ fn the_todo_keeps_its_settings_and_its_query_belongs_to_it() {
     // What is saved is what the fields hold now.
     d.click(Role::TextInput, "New task").unwrap();
     d.text(" more");
-    let saved = |d: &StageDouble| match tools.settings(&d.c.w, 1) {
+    let saved = |d: &StageDouble| match components.settings(&d.c.w, 1) {
         Some(Kind::Todo(s)) => Some(s),
         _ => None,
     };
@@ -274,7 +274,7 @@ fn the_todo_keeps_its_settings_and_its_query_belongs_to_it() {
     assert_eq!(subscribes(&d), 1);
     d.wait(Wait::Value(Role::TextInput, "New task".into(), "half typed more".into()), 3).unwrap();
     // Closed: its query ends, and what it kept goes.
-    tools.close(d.w(), 1);
+    components.close(d.w(), 1);
     d.pump();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Unsubscribe { sub: 5 })), "closing ended its subscription");
     assert!(saved(&d).is_none());
@@ -282,8 +282,8 @@ fn the_todo_keeps_its_settings_and_its_query_belongs_to_it() {
 
 #[test]
 fn the_todo_refuses_with_its_reasons_and_reports_its_operations() {
-    let (mut d, tools) = setup();
-    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
+    let (mut d, components) = setup();
+    d.w().add_item(1, "Todo", components.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
     d.place(1, [0.0, 0.0], [420.0, 500.0], Lod::Live);
     d.pump();
     d.attach();
@@ -344,8 +344,8 @@ fn the_todo_refuses_with_its_reasons_and_reports_its_operations() {
 
 #[test]
 fn a_new_task_clears_its_field_only_if_it_still_holds_what_was_sent() {
-    let (mut d, tools) = setup();
-    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
+    let (mut d, components) = setup();
+    d.w().add_item(1, "Todo", components.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
     d.place(1, [0.0, 0.0], [420.0, 500.0], Lod::Live);
     d.pump();
     d.attach();
@@ -376,8 +376,8 @@ fn a_new_task_clears_its_field_only_if_it_still_holds_what_was_sent() {
 
 #[test]
 fn the_kanban_names_its_columns_sends_their_rules_and_counts() {
-    let (mut d, tools) = setup();
-    d.w().add_item(1, "Board", tools.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
+    let (mut d, components) = setup();
+    d.w().add_item(1, "Board", components.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
     d.place(1, [0.0, 0.0], [1900.0, 700.0], Lod::Live);
     d.pump();
     d.attach();
@@ -401,8 +401,8 @@ fn a_drop_through_the_dynamics_ring_is_one_edit_with_its_receipt_back() {
     use lince_content::vocab::{Decimal, QuantityOp};
     use lince_wire::dynamics::{Change, DynContentEvent};
     use lince_wire::DynCmd;
-    let (mut d, tools) = setup();
-    d.w().add_item(1, "Board", tools.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
+    let (mut d, components) = setup();
+    d.w().add_item(1, "Board", components.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
     d.place(1, [0.0, 0.0], [1900.0, 700.0], Lod::Live);
     d.pump();
     d.attach();
@@ -425,8 +425,8 @@ fn a_drop_through_the_dynamics_ring_is_one_edit_with_its_receipt_back() {
 
 #[test]
 fn the_kanban_settings_choose_its_protein_and_are_saved() {
-    let (mut d, tools) = setup();
-    d.w().add_item(1, "Board", tools.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
+    let (mut d, components) = setup();
+    d.w().add_item(1, "Board", components.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
     d.place(1, [0.0, 0.0], [1900.0, 700.0], Lod::Live);
     d.pump();
     d.attach();
@@ -442,7 +442,7 @@ fn the_kanban_settings_choose_its_protein_and_are_saved() {
     d.click(Role::Button, "Apply").unwrap();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: 4, query, .. } if &**query == "Sprint 12")), "the board's query was issued again");
     d.wait(Wait::Absent(Role::TextInput, "Protein name, slug or uid".into()), 3).unwrap();
-    match tools.settings(&d.c.w, 1) {
+    match components.settings(&d.c.w, 1) {
         Some(Kind::Kanban(k)) => assert_eq!(k, KanbanDef { sub: 4, query: "Sprint 12".into() }),
         other => panic!("{other:?}"),
     }
@@ -454,13 +454,13 @@ fn the_kanban_settings_choose_its_protein_and_are_saved() {
     assert_eq!(d.c.w.store.out.iter().filter(|r| matches!(r, Request::Subscribe { sub: 4, .. })).count(), 2, "no query issued again by the rebuild");
 }
 
-/// An Area declared with `Tools::declare` binds its data at once: shown only as a summary
+/// An Area declared with `Components::declare` binds its data at once: shown only as a summary
 /// (zoomed out, or right after a workspace is restored), it still opens its query and places a
 /// card per member (C-50).
 #[test]
 fn a_declared_area_places_its_cards_while_shown_as_a_summary() {
-    let (mut d, tools) = setup();
-    tools.declare(d.w(), 1, "Tasks", Kind::ProteinArea(ProteinDef::new("Tasks", "tasks", 7)));
+    let (mut d, components) = setup();
+    components.declare(d.w(), 1, "Tasks", Kind::ProteinArea(ProteinDef::new("Tasks", "tasks", 7)));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Summary);
     d.pump();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: 7, .. })), "the query opened at declaration");

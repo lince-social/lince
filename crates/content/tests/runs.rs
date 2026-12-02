@@ -27,7 +27,7 @@ fn ink() -> TextStyle {
     TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 22, 28, 255) }
 }
 
-/// A simulation's report, as a tool's contract with the Program would type it.
+/// A simulation's report, as a component's contract with the Program would type it.
 #[derive(Debug, PartialEq)]
 struct Report {
     cases: u64,

@@ -1,11 +1,11 @@
-//! The queries the Life tools subscribe to: the contract with the Program's adapter, typed, with
-//! one source of truth (as lince-boards' `queries`). A tool subscribes with
+//! The queries the Life components subscribe to: the contract with the Program's adapter, typed, with
+//! one source of truth (as lince-boards' `queries`). A component subscribes with
 //! [`LifeQuery::to_query`]; the adapter (`crates/interface/src/adapter/life.rs`) reads a subscription's
 //! query with [`parse`] and answers it from the backend.
 
 use std::sync::Arc;
 
-/// A query of the Life tools.
+/// A query of the Life components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifeQuery {
     /// A Time Castle's schedule (TC17–TC27): the backend's Schedule over `from_ms` (inclusive) to
@@ -27,7 +27,7 @@ pub enum LifeQuery {
     /// `karma_threshold`, `karma_consequence`, and `karma_links`: the shared field behind each of
     /// the three, as JSON text `[[uid, revision], …]` (K33, K44).
     KarmaRules,
-    /// A list a tool shows whole and live: `what` names it (each tool's module names its own, with
+    /// A list a component shows whole and live: `what` names it (each component's module names its own, with
     /// what its rows hold) and `arg` narrows it. A row carries `life_data`: JSON text of what the
     /// list says of it, its `"name"` and `"revision"` included; and, where the row is a Record,
     /// the Record's own `slug`, `head` and `quantity` as its cells.

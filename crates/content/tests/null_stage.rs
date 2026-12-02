@@ -228,7 +228,7 @@ fn a_terminal_is_taken_once_per_frame_and_costs_nothing_at_rest() {
 /// Content dragged out of the canvas through the real Stage (stage DS-43): a press on a control
 /// that can be dragged out, moved past 5 px, becomes a drag the Stage drives (Content asked with
 /// `ShellRequest::DragOut`); released over the canvas, it ends as a native drop at the world
-/// point under the release, heard by the control and by every tool.
+/// point under the release, heard by the control and by every component.
 #[test]
 fn content_is_dragged_out_through_the_real_stage() {
     use lince_content::drag::DragOffer;

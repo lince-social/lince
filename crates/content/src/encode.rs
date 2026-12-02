@@ -762,7 +762,7 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     let pos = if space == NIL { [0.0, 0.0] } else { w.pos_in(owner, space) };
     let b = w.rows.lbox[owner as usize];
     // On whole device px, as the boxes drawn in it (`snap_box`); a node the Stage turns or eases
-    // stays exactly where the tool put it, with its pivot, so what goes round a point goes round
+    // stays exactly where the component put it, with its pivot, so what goes round a point goes round
     // that point.
     let exact = pos;
     let moving = w.owners.get(&owner).is_some_and(|o| o.spin.is_some() || o.ease.is_some());

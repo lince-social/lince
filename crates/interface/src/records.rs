@@ -1,6 +1,6 @@
-//! The Record tools (`lince-records`) in the program, on the tool seam (P-69,
-//! `store::TOOLS`): installed once in Content; a Record's full view placed at the centre of the
-//! view when a tool asks for it ("open-record": Boards' assertion view and calendar, the Record
+//! The Record components (`lince-records`) in the program, on the component seam (P-69,
+//! `store::COMPONENTS`): installed once in Content; a Record's full view placed at the centre of the
+//! view when a component asks for it ("open-record": Boards' assertion view and calendar, the Record
 //! view's "Edit Record data…"; RV2–RV3 changed); the Extension Editor added from the store (RX2)
 //! or for a Record ("edit-extensions", RX1 changed); the Dropdown Sand from the store (RX2, RX69); the Record Castle from the store ("Find or
 //! create a Record", RC1), which shows the Record it opens or creates in place; the Protein Castle
@@ -36,7 +36,7 @@ use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
 use crate::saving::Settings;
 
-/// The saved scene's kinds of the Record tools' items (`Content::Native`).
+/// The saved scene's kinds of the Record components' items (`Content::Native`).
 pub const RECORD_VIEW: &str = "records.record-view";
 pub const EXTENSIONS: &str = "records.extensions";
 pub const DROPDOWN: &str = "records.dropdown";
@@ -77,14 +77,14 @@ pub(crate) const PROTEIN_SLUG: &str = "protein.slug";
 pub(crate) const PROTEIN_QUERY: &str = "protein.query";
 /// A Record Castle whose form finds and creates Commands (RC2).
 const CASTLE_COMMAND: &str = "castle.command";
-/// A Protein Area's query, as the Program saves it (`tools::protein_def`).
+/// A Protein Area's query, as the Program saves it (`components::protein_def`).
 pub(crate) const AREA_PROTEIN: &str = "area.protein";
 /// A relation Area's colour rules (RL70), as `lince_records::relation::to_json` writes them.
 pub(crate) const AREA_RULES: &str = "area.relation-rules";
 /// A Protein Area's extension columns (RX72), as `lince_records::columns::to_json` writes them.
 pub(crate) const AREA_COLUMNS: &str = "area.extension-columns";
 /// A Protein Area's own settings — its view, its row template, its date order, whether it runs —
-/// as `lince_components::protein::to_json` writes them (`tools::protein_def_of` reads them).
+/// as `lince_components::protein::to_json` writes them (`components::protein_def_of` reads them).
 pub(crate) const AREA_PRESENTATION: &str = "area.presentation";
 /// What a Protein Area saved before it had [`AREA_PRESENTATION`]; removed with its Protein.
 const AREA_LAYOUT: &str = "area.layout";
@@ -99,7 +99,7 @@ pub(crate) const FIOTE: &str = "record.fiote";
 /// The presentation a Record view shows (RV69), as `present::Presented::to_text` writes it.
 const PRESENTED: &str = "record.presentation";
 
-/// The installed Record tools, in Content's World.
+/// The installed Record components, in Content's World.
 pub struct Installed {
     pub records: Records,
     /// The adapter's uid ↔ id map, shared with the program.
@@ -155,14 +155,14 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
     settings.iter().any(|(k, v)| &**k == key && matches!(v, Value::Bool(true)))
 }
 
-/// Installs the Record tools in Content and hears the events that open them; `uids` is the
+/// Installs the Record components in Content and hears the events that open them; `uids` is the
 /// adapter's map. The field catalogue must name `lince_records::FIELDS` already
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
     let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false), window_apps: RefCell::default(), followed: RefCell::default() });
     w.set_ext(installed.clone());
-    // The parts other tools host (`lince_component_hosts`): a Protein Area's own controls, and the
+    // The parts other components host (`lince_component_hosts`): a Protein Area's own controls, and the
     // colour rules' editor for the edit panel's Areas page (RL55).
     w.set_ext(Rc::new(lince_component_hosts::AreaControls(Rc::new(|w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| rules::area_controls(w, parent, area, arrows)))));
     let relations = installed.records.relations();
@@ -173,7 +173,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     }))));
     // A Protein Area's own controls, in the window of its settings.
     w.set_ext(Rc::new(lince_component_hosts::ProteinControls(Rc::new(|w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| area_section(w, section, area)))));
-    // A castle opened on another tool's selector (Access Control's "Edit selector with Protein").
+    // A castle opened on another component's selector (Access Control's "Edit selector with Protein").
     w.set_ext(Rc::new(lince_component_hosts::ProteinSelector(Rc::new(open_selector))));
     // The Areas ordered by the nearest date follow the local date.
     keep_area_today(w);
@@ -302,7 +302,7 @@ pub fn relation_area() -> NewItem {
     NewItem { placement, area: Some(area), settings }
 }
 
-/// The castles on their way that were opened on a tool's selector, by placement, each with its
+/// The castles on their way that were opened on a component's selector, by placement, each with its
 /// control.
 #[derive(Default)]
 struct Selectors(RefCell<HashMap<Pid, protein::Accept>>);
@@ -466,7 +466,7 @@ fn add_fiote(w: &mut World, record: u64) {
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }
 
-/// Asks the Trust tools for a castle on a Person's or an Organ's permitted Transfer experience:
+/// Asks the Trust Castle for a castle on a Person's or an Organ's permitted Transfer experience:
 /// they take the Record by its identity ("trust-open").
 fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
     let Some(i) = w.ext::<Installed>() else { return };
@@ -627,7 +627,7 @@ pub fn declare_drawn_protein(w: &mut World, item: ItemId, n: &NewItem, ws: u8, s
         return false;
     }
     let title = n.placement.summary.title.to_string();
-    let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) else { return false };
+    let Some(def) = crate::components::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) else { return false };
     crate::areas::declare(w, item, n, ws);
     lince_components::protein::Areas::bind(w, item, &def);
     area_declared(w, item, &n.settings);
@@ -654,7 +654,7 @@ pub fn restore_rules(w: &mut World, item: ItemId, rules: &Text) {
 }
 
 /// An editor ran its query on `run.owner`, whose subscription now holds it (PC74 changed): a
-/// Protein Area keeps it as its saved query. A tool that saves its own query (a Todo, a Kanban)
+/// Protein Area keeps it as its saved query. A component that saves its own query (a Todo, a Kanban)
 /// is not an Area.
 fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     // A Kanban saves its Protein with its item.
@@ -678,7 +678,7 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     }
     let Some(placing) = w.ext::<crate::store::Placing>() else { return };
     let Some(adder) = placing.adder.clone() else { return };
-    if placing.tools.settings(w, run.owner).is_some() || protein::owner_query(w, run.owner).is_none() {
+    if placing.components.settings(w, run.owner).is_some() || protein::owner_query(w, run.owner).is_none() {
         return;
     }
     let (saver, query) = (adder.clone(), Text::from(&*run.query));
@@ -736,7 +736,7 @@ fn add(w: &mut World, kind: &str, record: u64, size: [f32; 2], title: &str) {
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }
 
-/// The Record a Record tool's item shows, if any.
+/// The Record a Record component's item shows, if any.
 fn record_in(kind: &Kind) -> Option<u64> {
     match kind {
         Kind::RecordView(d) => Some(d.record),
@@ -747,7 +747,7 @@ fn record_in(kind: &Kind) -> Option<u64> {
     }
 }
 
-/// The settings to save of a Record tool's item whose Record has uid `uid`; `state` is what the
+/// The settings to save of a Record component's item whose Record has uid `uid`; `state` is what the
 /// Record's views keep (only its title shown, its accordion open), saved by the items that show
 /// the Record in full.
 fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings {
@@ -838,9 +838,9 @@ fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
     Some(uid)
 }
 
-/// Declares item `item` of a Record tool's kind, the placement `pid` with `settings`: its builder
+/// Declares item `item` of a Record component's kind, the placement `pid` with `settings`: its builder
 /// from its kind and settings, its settings watched for saving; false for another kind (or before
-/// the tools are installed). A Record view without a Record is not declared.
+/// the components are installed). A Record view without a Record is not declared.
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(i) = w.ext::<Installed>() else { return false };
     let record = if let Some(source) = w.cell_source(item).cloned().or_else(|| organ_source(settings)) {
@@ -873,7 +873,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             def.slug = typed(PROTEIN_SLUG).unwrap_or(def.slug);
             def.query = typed(PROTEIN_QUERY).unwrap_or(def.query);
             def.owner = i.editors.borrow_mut().remove(&pid);
-            // A castle opened on a tool's selector gets its control (`open_selector`).
+            // A castle opened on a component's selector gets its control (`open_selector`).
             if let Some(accept) = w.ext::<Selectors>().and_then(|s| s.0.borrow_mut().remove(&pid)) {
                 i.records.proteins().accept(item, accept);
             }
@@ -946,7 +946,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
     true
 }
 
-/// Items removed: what the Record tools kept for them goes.
+/// Items removed: what the Record components kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else { return };
     for item in items {
@@ -1019,7 +1019,7 @@ mod tests {
         let relation = relation_area();
         assert!(matches!(relation.placement.content, Content::Area) && relation.placement.natural == RELATION_SIZE);
         assert!(matches!(relation.area.as_ref().map(|a| &a.shape), Some(lince_scene::Shape::Ellipse)));
-        let def = crate::tools::protein_def_of("Relation Castle", |key| relation.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 1, crate::fixtures::CARD).expect("a Protein Area");
+        let def = crate::components::protein_def_of("Relation Castle", |key| relation.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 1, crate::fixtures::CARD).expect("a Protein Area");
         assert_eq!(def.view, lince_components::protein::View::Relation);
         assert!(def.arrows && def.query.contains(r#""kinds":["*"]"#));
         // A Dropdown Sand saves its schema and its choice field (RX69, RX73).

@@ -1,10 +1,10 @@
-//! The shapes of tools hosted inside other tools' views (P-74): the assertion editor in the
+//! The shapes of components hosted inside other components' views (P-74): the assertion editor in the
 //! Record card and in Records' full Record view, its draft mode in a creation form, the date
 //! picker of a Record's date fields, Life's work-timer field and logs, Boards' threads view, and
-//! the pages and sections of the edit panel that another tool crate builds (Information,
+//! the pages and sections of the edit panel that another component crate builds (Information,
 //! Inspection's toggles, the influence report).
 //!
-//! A tool that provides a part and the tool that hosts it never depend on each other. This crate
+//! A component that provides a part and the component that hosts it never depend on each other. This crate
 //! holds only the keys and the handle traits between them, no logic, and depends on
 //! `lince-content` only:
 //!
@@ -16,7 +16,7 @@
 //!
 //! **A new hosted part is three small edits:** one key here (a newtype around the call, and a
 //! handle trait when the host keeps talking to the part), one install line in the Program, and one
-//! lookup in the host. Tool workstreams add their keys through `main`; the crate is the Program's
+//! lookup in the host. Component workstreams add their keys through `main`; the crate is the Program's
 //! (07 §2: the wiring of components into the program).
 //!
 //! **The calls' shapes have names** ([`ForRecord`] and the others below). A key with a new shape
@@ -150,7 +150,7 @@ pub struct WorkTimer(pub Rc<ForRecord>);
 #[derive(Clone)]
 pub struct WorkLogs(pub Rc<ForRecord>);
 
-/// A short sound a tool asks for (the Time Castle's blip, an Area's sound when an item crosses
+/// A short sound a component asks for (the Time Castle's blip, an Area's sound when an item crosses
 /// it): one channel of samples at its own rate, as the media core's clip is, and how loud it plays.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cue {
@@ -165,15 +165,15 @@ pub struct Cue {
 /// cannot play (too many sounds waiting), in words to show.
 pub type ForCue = dyn Fn(&mut World, &Cue) -> Result<(), Arc<str>>;
 
-/// The sound output for cues, so that no tool crate depends on the media core. The Program
-/// installs it with the mixer's `play` once the media tools are in (`crates/av/HANDOFF.md`, "A
-/// sound cue"); a tool asks through [`SoundCue::play`], which is silent until then.
+/// The sound output for cues, so that no component crate depends on the media core. The Program
+/// installs it with the mixer's `play` once the media components are in (`crates/av/HANDOFF.md`, "A
+/// sound cue"); a component asks through [`SoundCue::play`], which is silent until then.
 #[derive(Clone)]
 pub struct SoundCue(pub Rc<ForCue>);
 
 impl SoundCue {
     /// Plays `cue` through the installed output. With none installed nothing sounds and the
-    /// answer is `Ok`: a tool never waits for a cue and shows nothing for a missing output.
+    /// answer is `Ok`: a component never waits for a cue and shows nothing for a missing output.
     pub fn play(w: &mut World, cue: &Cue) -> Result<(), Arc<str>> {
         match w.ext::<SoundCue>() {
             Some(output) => (output.0)(w, cue),
@@ -222,7 +222,7 @@ impl std::fmt::Debug for SourcePreview {
 }
 
 /// The named event the Program sends from the root after a file or a folder was moved or renamed
-/// (the file explorer's "file-moved", passed on in a shape no tool crate has to depend on another
+/// (the file explorer's "file-moved", passed on in a shape no component crate has to depend on another
 /// for), carrying a [`SourceMoved`]: whoever shows a file at or under `from` follows it to `to`.
 pub const SOURCE_MOVED: &str = "source-moved";
 
@@ -237,7 +237,7 @@ pub struct SourceMoved {
 /// Records' Information (IF1–IF54), hosted by the edit panel as its Information tab's page:
 /// `(world, page)` builds the page's rows under the panel's page, below the page's heading. The
 /// page is built each time the tab is chosen and its rows go when another is; what it keeps
-/// (its queries, what the user typed) lives outside those rows, as every tool's view state does.
+/// (its queries, what the user typed) lives outside those rows, as every component's view state does.
 /// With none installed the page shows its heading only.
 #[derive(Clone)]
 pub struct InformationPage(pub Rc<ForPage>);
@@ -268,7 +268,7 @@ impl std::fmt::Debug for ParkAutomation {
 /// page's row, for the canvas of the panel's workspace. Installed, it takes the place of the
 /// panel's own five toggles; what they choose is the provider's view state (off at every start,
 /// never saved, IN2). The element a click inspects comes from the Stage's selection, which any
-/// tool hears itself (`World::on_shell`: `ShellEvent::Selection`, `ShellEvent::Mode`).
+/// component hears itself (`World::on_shell`: `ShellEvent::Selection`, `ShellEvent::Mode`).
 #[derive(Clone)]
 pub struct InspectionToggles(pub Rc<ForCanvas>);
 
@@ -468,7 +468,7 @@ pub struct ThreadsAt(pub Rc<ThreadSection>);
 /// `parent` for the source to fetch (a granted file's, or an address) and the name to show.
 pub type ForDropped = dyn Fn(&mut World, NodeIdx, &str, &str);
 
-/// The Sands' part of the file tools' drop chooser (Sands' M30–M32). Installed, the chooser
+/// The Sands' part of the file components' drop chooser (Sands' M30–M32). Installed, the chooser
 /// offers the Image Sand for a dropped picture and the Link Sand for a dropped address, and
 /// `(world, parent, source, name)` builds what was dropped as a preview under the chooser's card
 /// (a picture; nothing for anything else). With none installed the chooser says those Sands are
@@ -482,7 +482,7 @@ impl std::fmt::Debug for DroppedSands {
     }
 }
 
-/// A dropped 3D model can be placed (the file tools' drop chooser offers "3D model" then): the
+/// A dropped 3D model can be placed (the file components' drop chooser offers "3D model" then): the
 /// Program installs it when its import of a dropped model is wired. A marker, with no call: the
 /// Program places the model when it hears the chooser's event.
 #[derive(Clone, Copy, Debug)]
@@ -492,7 +492,7 @@ pub struct DroppedModels;
 /// the element `item`.
 pub type ForItem = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId);
 
-/// A Sand's own settings (the Sands' `settings::panel`), hosted by the workspace tools' Item
+/// A Sand's own settings (the Sands' `settings::panel`), hosted by the workspace components' Item
 /// controls for the selected element: `(world, parent, item)` builds "Wrap text", "Overflow",
 /// "Reset", the text areas and a Square's name and events under `parent` when `item` is a Sand,
 /// and nothing when it is not. With none installed the panel shows no Sand section.
@@ -514,7 +514,7 @@ pub type ForPlaced = dyn Fn(&mut World, lince_content::vocab::Placed);
 /// A part built for one element or window: `(world, parent, target)`.
 pub type ForPlacedIn = dyn Fn(&mut World, NodeIdx, lince_content::vocab::Placed);
 
-/// A Record's properties attached to any element or program window, hosted by the workspace tools' Item controls on its "Record properties" page.
+/// A Record's properties attached to any element or program window, hosted by the workspace components' Item controls on its "Record properties" page.
 /// The Program keeps which Record is attached to what and reads the Record through the adapter;
 /// the page builds the field, the buttons and the status itself. With none installed the page
 /// says Record properties are not available.
@@ -710,7 +710,7 @@ pub enum PlacementEdit {
 }
 
 /// Reads and changes an element's placement in 3D and its look there in the saved scene, hosted by
-/// the workspace tools' Item controls; the Program installs it with its scene worker
+/// the workspace components' Item controls; the Program installs it with its scene worker
 /// (`crates/interface/src/canvas_host/item.rs`). An answer lands in `facts` (the newest read or
 /// edit's, for the element it names) and a refusal in `status`. With none installed Item controls
 /// show no depth, move, turn, material or light rows.

@@ -1,5 +1,5 @@
-//! The actions the Life tools send that are not field writes (`World::action`): the contract with
-//! the Program's adapter, typed (as lince-boards' `outbox`). A tool sends [`LifeAction::json`]
+//! The actions the Life components send that are not field writes (`World::action`): the contract with
+//! the Program's adapter, typed (as lince-boards' `outbox`). A component sends [`LifeAction::json`]
 //! on a Record; the adapter reads it with [`LifeAction::parse`] and makes the backend's change,
 //! journaled like a field edit, answered by a receipt.
 
@@ -16,7 +16,7 @@ pub struct Link {
 /// The links of a rule's condition, threshold and consequence; none: the field is saved as text.
 pub type Links = [Option<Link>; 3];
 
-/// An action of the Life tools, on the Record it is sent with.
+/// An action of the Life components, on the Record it is sent with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LifeAction {
     /// Start (`running`) a new interval of the Record's work timer at the backend's now, or end
@@ -35,7 +35,7 @@ pub enum LifeAction {
     PauseRule { revision: i64, paused: bool },
     /// Delete the rule it is sent on (K62–K66): `DeleteRecurrence`.
     DeleteRule,
-    /// A change the Cell answers with a receipt only: `what` names it (each tool's module names
+    /// A change the Cell answers with a receipt only: `what` names it (each component's module names
     /// its own, with the form it sends), `form` is a JSON object of what it needs. The Record it
     /// changes is the one it is sent on.
     Do { what: Arc<str>, form: J },

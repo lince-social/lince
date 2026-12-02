@@ -5,7 +5,7 @@
 //! commands and the literal-text switch. A private conversation offers attaching only (T54).
 //!
 //! "Paste image" (T49) attaches the clipboard's picture, read by the Stage (`World::paste_as`), as
-//! "pasted-image.png". Dictation (T55) is the speech tool's part, hosted here when the Program
+//! "pasted-image.png". Dictation (T55) is the speech component's part, hosted here when the Program
 //! installed it (`lince_component_hosts::Dictation`).
 //!
 //! Not here (DECISIONS B-35): referencing a local file (the picker never names a path, `05u`

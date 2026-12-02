@@ -589,7 +589,7 @@ impl Adapter {
                     }
                     return;
                 }
-                // The Record tools' queries (`records`): one Record through the watched path
+                // The Record components' queries (`records`): one Record through the watched path
                 // below, the others computed.
                 let query = match lince_records::queries::parse(&query) {
                     Some(q) => match self.records_subscribe(sub, q, &demand) {
@@ -745,7 +745,7 @@ impl Adapter {
                     }
                     return;
                 }
-                // The Record tools' typed actions (`records`).
+                // The Record components' typed actions (`records`).
                 if let Some(action) = lince_records::actions::RecordAction::parse(&action) {
                     self.records_action(session, id, action).await;
                     return;
@@ -756,7 +756,7 @@ impl Adapter {
                 }
             }
             Request::Run { id, record, spec } => {
-                // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
+                // The Files components' runs (`files`), else a run of the components' table (`runs`).
                 if !self.sync_run(id, &spec) && !self.media_run(id, &spec) && !self.remote_shader_run(id, &spec) && !self.shader_reference(id, &spec) && !self.numeric_run(id, record, &spec) && !self.simulation_run(id, &spec) && !self.map_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.laboratory_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
@@ -1201,8 +1201,8 @@ impl Adapter {
         });
     }
 
-    /// Starts the run a tool's parser reads from `spec` (C-122) as its own task; refused when no
-    /// tool reads it.
+    /// Starts the run a component's parser reads from `spec` (C-122) as its own task; refused when no
+    /// component reads it.
     fn run_start(&mut self, id: MutationId, record: Option<RecordId>, spec: &str) {
         let interner = Arc::clone(&self.interner);
         let uid = move |r: RecordId| lock(&interner).uid(r).map(|u| u.to_string());

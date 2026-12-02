@@ -1,7 +1,7 @@
 //! The editor of a clock's schedule source (TC88–TC90).
 //!
 //! "Schedule source" on a Time Castle (`castle::EDIT_SCHEDULE_SOURCE`, the clock's item) opens the
-//! Protein Castle as the clock's query editor, the way every tool's query is edited (Records'
+//! Protein Castle as the clock's query editor, the way every component's query is edited (Records'
 //! "edit-query"): one editor per clock, holding the clock's filters and its work order, narrowed
 //! to what a clock may ask (`protein::Scope::Clock`). Each time the editor runs its query
 //! (Records' "query-run"), the clock takes its filters and its order and says "Schedule source

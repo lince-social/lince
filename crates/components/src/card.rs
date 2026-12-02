@@ -268,7 +268,7 @@ const BODY: f32 = 14.0;
 const BODY_H: f32 = 280.0;
 const TOOLBAR_MIN_H: f32 = 28.0;
 const ARROW: f32 = 18.0;
-const TOOL: f32 = 14.0;
+const BAR_ICON: f32 = 14.0;
 const GROUP_TITLE: f32 = 16.0;
 
 /// View state kept apart from the rows, per Record (`05y` §6: "the accordion's state, per Record,
@@ -367,7 +367,7 @@ fn divider(w: &mut World, parent: NodeIdx) {
 }
 
 /// A borderless button of the toolbar.
-fn tool_button(w: &mut World, parent: NodeIdx, name: &str, size: f32, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+fn bar_button(w: &mut World, parent: NodeIdx, name: &str, size: f32, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let b = w.node(parent, NodeKind::Box, LayoutStyle::row().min_h(TOOLBAR_MIN_H).align(Align::Start, Align::Centre), Visual::NONE);
     w.bound_label(b, LayoutStyle::default(), text(size, INK), label);
     w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
@@ -623,13 +623,13 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
                 return;
             }
             w.untrack(|w| {
-                tool_button(w, arrow, "Show or hide properties", ARROW, move |w| Arc::from(if w.get(open) { "⌃" } else { "⌄" }), move |w| {
+                bar_button(w, arrow, "Show or hide properties", ARROW, move |w| Arc::from(if w.get(open) { "⌃" } else { "⌄" }), move |w| {
                     let v = w.peek(open).unwrap_or(false);
                     w.set(open, !v);
                 });
             });
         });
-        tool_button(w, bar, "Move filled properties into or out of the accordion", TOOL, move |w| Arc::from(if w.get(show_filled) { "Title only" } else { "Show filled properties" }), move |w| {
+        bar_button(w, bar, "Move filled properties into or out of the accordion", BAR_ICON, move |w| Arc::from(if w.get(show_filled) { "Title only" } else { "Show filled properties" }), move |w| {
             let v = w.peek(show_filled).unwrap_or(true);
             w.set(show_filled, !v);
         });

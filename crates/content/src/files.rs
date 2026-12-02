@@ -1,7 +1,7 @@
 //! Files a component reaches through the interface's own picker (`05u` #40; stage DS-42): no
 //! component names a path.
 //!
-//! A component asks with [`World::pick_file`]. The opener the workspace tools install once
+//! A component asks with [`World::pick_file`]. The opener the workspace components install once
 //! ([`World::set_file_picker`]) makes the picker element, an ordinary element of trusted built-in
 //! code; Content tells the Stage (`ShellRequest::FilePicker`), which keeps the picker above every
 //! other element and watches for the user's confirm gesture on it. The picker hands the chosen
@@ -76,7 +76,7 @@ impl Files {
 }
 
 impl World {
-    /// Installs what opens the interface's picker element (the workspace tools, once), and gives
+    /// Installs what opens the interface's picker element (the workspace components, once), and gives
     /// the key its picker hands the user's choice over with: installing again makes earlier keys
     /// worthless.
     pub fn set_file_picker(&mut self, open: PickerOpener) -> PickerKey {

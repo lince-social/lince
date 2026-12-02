@@ -1,11 +1,11 @@
-//! The Definition library of a scene document (the workspace tools' `scene::library`, parity
+//! The Definition library of a scene document (the workspace components' `scene::library`, parity
 //! EM65 and EM66): the Program's part.
 //!
 //! A source scene's published definitions are read from the folder the user chose
 //! (`store::workspace_scene::library::Catalog`), one is reviewed against the draft, and the
 //! reviewed set is imported into it; the draft's own definitions are inspected, placed, required
 //! by the selected placement and kept local or allowed out. All of it runs on the command's
-//! worker. A definition is named by its place in the list the tools were given.
+//! worker. A definition is named by its place in the list the components were given.
 
 use lince_workspace::scene::library as view;
 use nucleus::canvas::scene::{DefinitionKind, Pin, Scene};

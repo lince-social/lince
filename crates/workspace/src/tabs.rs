@@ -3,7 +3,7 @@
 //! marked — in the band the Stage keeps for it at the top of the group's tile.
 //!
 //! It is an ordinary element made on demand, as the notices are (`05u` #38): the Stage tells each
-//! group (`ShellEvent::TileGroup`), the tools declare one element per group in the group's
+//! group (`ShellEvent::TileGroup`), the components declare one element per group in the group's
 //! workspace and ask for the band (`World::tab_strip`); the Stage places it, gives it the tile's
 //! width, scrolls it with the strip and hides it when the group ends
 //! (`ShellEvent::PopupDismissed`). A tab asks the Stage to show its member (`World::activate`);
@@ -111,7 +111,7 @@ struct Strip {
 
 /// What the tab strips keep apart from their rows.
 pub struct TabsState {
-    /// The scope the groups' scopes are made in (the tools' own).
+    /// The scope the groups' scopes are made in (the components' own).
     scope: ScopeId,
     strips: RefCell<Vec<Strip>>,
     /// Ended strips' ids and the turn each ended in: the next strip takes one, never in the turn

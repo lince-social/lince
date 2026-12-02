@@ -1,9 +1,9 @@
 //! The runs Instinct starts (`World::run`, Content's C-122): the handbook import and the daily
 //! habit helper ask the Cell for previews and changes that answer with data. The contract with the
-//! Program's adapter, typed, with one source of truth: a tool starts a run with
+//! Program's adapter, typed, with one source of truth: a component starts a run with
 //! [`InstinctRun::spec`]; the adapter (`crates/interface/src/adapter/instinct.rs`) reads the spec with
 //! [`InstinctRun::parse`], does the work on the Cell and answers with the reply type named here,
-//! which the tool reads with `Reply::get`. A reply is plain data: the tool writes the text the
+//! which the component reads with `Reply::get`. A reply is plain data: the component writes the text the
 //! user reads.
 
 use serde_json::{Value as J, json};
@@ -131,7 +131,7 @@ impl InstinctRun {
         .to_string()
     }
 
-    /// The run a spec asks for: `None` for another tool's spec, an error for one of Instinct's
+    /// The run a spec asks for: `None` for another component's spec, an error for one of Instinct's
     /// that does not read.
     pub fn parse(spec: &str) -> Option<Result<InstinctRun, String>> {
         if !spec.starts_with(KEY) {

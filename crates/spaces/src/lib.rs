@@ -1,4 +1,4 @@
-//! Space tools and their contracts with the Program.
+//! Space components and their contracts with the Program.
 pub mod configuration;
 pub mod demeter;
 pub mod map;

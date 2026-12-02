@@ -1,6 +1,6 @@
 //! The interface's language as Content holds it: one value beside the theme.
 //!
-//! A tool asks for a label with [`tr`]: `tr(Token::Save)` is "Save", "Salvar" or the Ithkuil word,
+//! A component asks for a label with [`tr`]: `tr(Token::Save)` is "Save", "Salvar" or the Ithkuil word,
 //! from the product's catalogue (`lince-i18n`). It is a plain function, so it is usable where the
 //! World is already borrowed (`look::button(w, row, tr(Token::Save), ..)`) and in helpers that
 //! have no World. A label with no key in the catalogue stays English text. A name that comes as

@@ -3,7 +3,7 @@
 //! pinned to the screen, filling the usable rectangle or the output, shown always, only in edit
 //! mode, on demand or revealed on hover, a stacking layer, a popup anchored to a control. Also edit
 //! mode, the elements that take keys first, and the work rectangle that tiling and camera-follow
-//! use. Every property is keyed by the placement row, so cards, tools and program windows take
+//! use. Every property is keyed by the placement row, so cards, components and program windows take
 //! them alike.
 //!
 //! **The screen layer.** Each output's overlay view shows the pinned elements of the workspace its

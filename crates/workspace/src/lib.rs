@@ -1,18 +1,18 @@
-//! Tools that act on the workspace, as ordinary elements (`05u` #38): the edit panel, the
+//! Components that act on the workspace, as ordinary elements (`05u` #38): the edit panel, the
 //! operation palette, the deletion confirmation, tooltips, the shortcut editor, the tutorial's
-//! card, Overview, and the toolbar and corner mark a new workspace starts with. Each is a tool like
+//! card, Overview, and the toolbar and corner mark a new workspace starts with. Each is a component like
 //! any other — rows, bindings, handlers and requests built by a Builder over `lince-content` — and
 //! each costs what any element costs. The defaults are ordinary saved placements pinned to the
 //! screen ([`Workspace::defaults`]), which the user can remove, move and restyle like any element.
 //!
-//! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: the
+//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: the
 //! Stage does what must be instant (modes, placement, timers, dragging), Content builds what is
-//! shown (`05ac`). A tool never runs every frame, never knows where it is on the canvas, never
+//! shown (`05ac`). A component never runs every frame, never knows where it is on the canvas, never
 //! keeps its own copy of a Record and owns nothing that outlives its scope.
 //!
 //! | Module | Contents |
 //! | --- | --- |
-//! | [`model`] | the workspace's state as the Program sets it, and the operations the tools hand back |
+//! | [`model`] | the workspace's state as the Program sets it, and the operations the components hand back |
 //! | [`toolbar`] | the toolbar (the Edit toggle, the camera controls) and its corner mark |
 //! | [`edit`] | the edit panel |
 //! | [`palette`] | the Operation palette |
@@ -29,11 +29,11 @@
 //! | [`tabs`] | the tabs of a compact group, in the band at the top of its tile |
 //! | [`switcher`] | the list of the most-recently-used switcher |
 //! | [`accordion`] | a page's collapsible section, the old edit panel's accordion |
-//! | [`item`] | the selected item's tools: the action bar, Item controls, Record properties, the choosers |
+//! | [`item`] | the selected item's components: the action bar, Item controls, Record properties, the choosers |
 //! | [`scene`] | the Scene document inspector of the Workspaces page |
 //! | [`component`] | the "Native component" inspector |
 //!
-//! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
+//! The Program installs the components once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
 //! ([`Workspace::builder`]), keeps the workspace's state in [`Workspace::model`] and carries out
 //! what [`model::Model::take_ops`] hands it.
@@ -74,7 +74,7 @@ use std::cell::RefCell;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// What the Program gives the tools from outside Content.
+/// What the Program gives the components from outside Content.
 #[derive(Clone)]
 pub struct Env {
     /// Civil time with a time-zone database, for the schedule editor (UTC only without it).
@@ -98,7 +98,7 @@ impl std::fmt::Debug for Env {
     }
 }
 
-/// What a tool of this crate is.
+/// What a component of this crate is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// The toolbar at the bottom left: the Edit toggle, then the camera controls.
@@ -186,7 +186,7 @@ struct Shared {
     declared: RefCell<Vec<(Kind, ItemId, u8)>>,
 }
 
-/// The installed workspace tools and the state they keep apart from their rows.
+/// The installed workspace components and the state they keep apart from their rows.
 #[derive(Clone)]
 pub struct Workspace {
     shared: Rc<Shared>,
@@ -199,7 +199,7 @@ impl std::fmt::Debug for Workspace {
 }
 
 impl Workspace {
-    /// Installs the tools into Content's state.
+    /// Installs the components into Content's state.
     pub fn install(w: &mut World, env: Env) -> Workspace {
         if let Some(z) = &env.zones {
             lince_controls::set_zones(z.clone());
@@ -216,7 +216,7 @@ impl Workspace {
         let switcher = w.within(scope, |w| Rc::new(switcher::SwitcherState::new(w)));
         let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), tutorial, responding, refused, tabs, switcher, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
-        // tools' own).
+        // components' own).
         let weak = Rc::downgrade(&ws.shared);
         *ws.shared.panel.asker.borrow_mut() = Some(Rc::new(move |w: &mut World, items: Vec<ItemId>| {
             if let Some(shared) = weak.upgrade() {
@@ -224,7 +224,7 @@ impl Workspace {
             }
         }));
         w.within(scope, |w| ws.listen(w));
-        // The tools of the selected item: the action bar, Item controls and their choosers
+        // The components of the selected item: the action bar, Item controls and their choosers
         // (`item`; they hear the Stage after the listener above, so the model is current).
         item::install(w, scope, &ws.shared.model, &ws.shared.panel, &ws.shared.tabs);
         // A program not responding is said by a notice of its own while it is (EL-46).
@@ -559,7 +559,7 @@ impl Workspace {
         w.set(self.shared.model.edit, on);
     }
 
-    /// Whether edit mode is on, as the tools last heard.
+    /// Whether edit mode is on, as the components last heard.
     pub fn edit_mode(&self, w: &World) -> bool {
         w.peek(self.shared.model.edit).unwrap_or(false)
     }
@@ -599,7 +599,7 @@ impl Workspace {
     }
 
     /// Opens the file picker for `ask` (Content's `World::pick_file` calls this, as the opener the
-    /// tools install): a picker element declared over the output (a closed picker's id serves
+    /// components install): a picker element declared over the output (a closed picker's id serves
     /// again), built now with the keyboard on its list, and its first listing started on a worker.
     /// Content then opens the Stage's session for it.
     pub fn open_picker(&self, w: &mut World, ask: &PickerAsk) -> Option<ItemId> {
@@ -667,7 +667,7 @@ impl Workspace {
         self.shared.panel.clone()
     }
 
-    /// Closes an item of these tools: its rows go, and so does the state kept for it.
+    /// Closes an item of these components: its rows go, and so does the state kept for it.
     pub fn close(&self, w: &mut World, item: ItemId) {
         if let Some(st) = self.shared.overviews.get(w, item) {
             overview::forget(w, &st);
@@ -711,7 +711,7 @@ impl Shared {
     }
 }
 
-/// Installs the tools (the Program's entry point, as `lince_components::Tools::install`).
+/// Installs the components (the Program's entry point, as `lince_components::Components::install`).
 pub fn install(w: &mut World, env: Env) -> Workspace {
     Workspace::install(w, env)
 }
@@ -721,7 +721,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_defaults_pin_each_tool_once_and_the_toolbar_is_revealed_by_the_corner() {
+    fn the_defaults_pin_each_component_once_and_the_toolbar_is_revealed_by_the_corner() {
         let d = Workspace::defaults();
         assert_eq!(d.len(), 8);
         let toolbar = d.iter().find(|e| e.kind == Kind::Toolbar).unwrap();

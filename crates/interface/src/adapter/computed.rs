@@ -1,7 +1,7 @@
 //! Results the adapter computes itself (P-73's refactor, `main`'s one-off): Boards' typed queries,
 //! Sand packages, the Records with a shader effect, and Records' and Life's queries as they land.
 //!
-//! Each tool's adapter file plugs its queries in with [`Query`]: how a result's rows are computed
+//! Each component's adapter file plugs its queries in with [`Query`]: how a result's rows are computed
 //! (on the Cell's runtime, off the adapter's loop) and which changes may change it. The adapter
 //! does the rest for every one of them alike: a `nucleus::rows::Feed` per subscription makes the
 //! snapshots and deltas a watched query would, so Content's windows, acknowledgements and
@@ -9,9 +9,9 @@
 //! change arriving meanwhile computing it once more; an unchanged result sends nothing; a failed
 //! computation closes the subscription with why.
 //!
-//! **A tool's queries, plugged in:** a type implementing [`Query`] in the tool's adapter file
+//! **A component's queries, plugged in:** a type implementing [`Query`] in the component's adapter file
 //! (`boards.rs`, `packages.rs`, `effects.rs`, `records.rs`, `life.rs`), and in
-//! `Adapter::request`'s `Subscribe` arm one branch that parses the tool's query text and calls
+//! `Adapter::request`'s `Subscribe` arm one branch that parses the component's query text and calls
 //! `computed_subscribe(sub, Arc::new(its query), &demand)`.
 
 use std::future::Future;
@@ -48,7 +48,7 @@ impl Event<'_> {
     }
 }
 
-/// One computed query of a tool.
+/// One computed query of a component.
 pub trait Query: Send + Sync + 'static {
     /// Whether `event` may change the result. `rows` is the newest result, when there is one: a
     /// rule may look at its members (the dependency index's rule, D4).

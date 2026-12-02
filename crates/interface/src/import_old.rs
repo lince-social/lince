@@ -405,14 +405,14 @@ fn sand_kind(old: &str) -> Result<&'static str, &'static str> {
         "Operation" => crate::files::OPERATION,
         "WorkTimer" => crate::life::TIME_CASTLE,
         "AccessControl" => crate::sync::ACCESS.kind,
-        "Visibility" => crate::spaces::tools::VISIBILITY,
+        "Visibility" => crate::spaces::components::VISIBILITY,
         "Trust" => crate::trust::CASTLE,
         "HandCamera" => crate::media::hand::KIND,
         "Video" => crate::media::VIDEO_ENTRY.kind,
         "Sync" => crate::sync::SYNC.kind,
-        "Freedoom" => crate::spaces::tools::FREEDOOM,
+        "Freedoom" => crate::spaces::components::FREEDOOM,
         "Terminal" => crate::terminal::KIND,
-        "Configuration" => crate::spaces::tools::CONFIGURATION,
+        "Configuration" => crate::spaces::components::CONFIGURATION,
         "Organ" => crate::sync::ORGAN.kind,
         "Todo" => "todo",
         "Ontology" => crate::boards::ONTOLOGY,
@@ -438,22 +438,22 @@ const fn list(key: &'static str, name: &'static str, kind: Result<&'static str, 
 const LISTS: &[List] = &[
     list("proteins", "Protein Castle", Ok(crate::records::PROTEIN)),
     list("karma_castles", "Karma Castle", Ok(crate::life::KARMA)),
-    list("simulations", "Simulation Castle", Ok(crate::spaces::tools::SIMULATION)),
+    list("simulations", "Simulation Castle", Ok(crate::spaces::components::SIMULATION)),
     list("frequency_castles", "Frequency Castle", Ok(crate::life::FREQUENCY)),
     list("transfer_castles", "Transfer Castle", Ok(crate::sync::TRANSFERS.kind)),
     list("recorders", "Recorder Castle", Ok(crate::media::RECORDER_ENTRY.kind)),
     list("documents", "Document Viewer Castle", Ok(crate::files::DOCUMENT)),
     list("demeters", "Demeter Castle", Ok(crate::demeter::KIND)),
-    list("drawings", "Drawing", Ok(crate::spaces::tools::DRAWING)),
+    list("drawings", "Drawing", Ok(crate::spaces::components::DRAWING)),
     list("extension_sands", "Extension Editor", Ok(crate::records::EXTENSIONS)),
     list("editors", "IDE Castle", Ok(crate::ide::KIND)),
     list("explorers", "File Explorer Castle", Ok(crate::files::EXPLORER)),
     list("calendars", "Calendar", Ok(crate::boards::CALENDAR)),
-    list("maps", "Map Castle", Ok(crate::spaces::tools::MAP)),
+    list("maps", "Map Castle", Ok(crate::spaces::components::MAP)),
     list("kanbans", "Kanban", Ok("kanban")),
     list("instincts", "Instinct", Ok(crate::instinct::READER)),
     List { key: "assertions", name: "Assertion Castle", frame: Some("frame"), kind: Ok(crate::boards::ASSERTIONS) },
-    List { key: "shaders", name: "Shader Castle", frame: Some("frame"), kind: Ok(crate::spaces::tools::SHADER) },
+    List { key: "shaders", name: "Shader Castle", frame: Some("frame"), kind: Ok(crate::spaces::components::SHADER) },
     list("source_views", "Source view", Err("a source view is opened from a reference in the interface: open it again from its Record")),
     list("imports", "Imported 3D model", Err("its file stays with the previous interface: drop the model on the canvas again")),
     list("shader_editors", "WGSL extension editor", Err("an effect's editor is opened from its Record in the interface")),
@@ -638,13 +638,13 @@ impl Builder {
                 "Todo" => {
                     if let Some(todo) = v.get("todo").filter(|t| t.is_object()) {
                         if let Some(protein) = todo.get("protein").and_then(Json::as_str).and_then(|p| self.text(p)) {
-                            carried.push((Text::from(crate::tool_settings::key::TODO_PROTEIN), protein));
+                            carried.push((Text::from(crate::component_settings::key::TODO_PROTEIN), protein));
                         }
                         if flag(todo.get("show_ids")) {
-                            carried.push((Text::from(crate::tool_settings::key::TODO_SHOW_IDS), Value::Bool(true)));
+                            carried.push((Text::from(crate::component_settings::key::TODO_SHOW_IDS), Value::Bool(true)));
                         }
                         if let Some(draft) = todo.get("draft").and_then(Json::as_str).filter(|d| !d.is_empty()).and_then(|d| self.text(d)) {
-                            carried.push((Text::from(crate::tool_settings::key::TODO_NEW_TASK), draft));
+                            carried.push((Text::from(crate::component_settings::key::TODO_NEW_TASK), draft));
                         }
                     }
                 }
@@ -708,7 +708,7 @@ impl Builder {
         Some(Value::Text(Text::from(text)))
     }
 
-    /// What a Castle of list `l` saved, as the settings its new tool saves the same thing under;
+    /// What a Castle of list `l` saved, as the settings its new component saves the same thing under;
     /// what has no such setting is listed.
     fn castle_state(&mut self, root: &serde_json::Map<String, Json>, l: &List, v: &Json) -> Vec<(Text, Value)> {
         let name = l.name;
@@ -776,7 +776,7 @@ impl Builder {
                 match query {
                     Some(Ok(text)) => {
                         if let Some(value) = self.text(&text) {
-                            carried.push((Text::from(crate::tool_settings::key::KANBAN_QUERY), value));
+                            carried.push((Text::from(crate::component_settings::key::KANBAN_QUERY), value));
                         }
                     }
                     Some(Err(why)) => self.report.left(name, &format!("its Protein ({why}: it shows a new Kanban's)")),
@@ -908,7 +908,7 @@ impl Builder {
 
     /// A castle of one Record — an Area whose Protein asked for that one Record, shown as its
     /// Record card: the full Record view, the Fiote Castle, the Command Castle and a window's
-    /// Record view are tools of their own in the interface, bound to the Record's identity.
+    /// Record view are components of their own in the interface, bound to the Record's identity.
     fn castle(&mut self, name: &'static str, a: &Json, c: &Json, uid: &str, f: Frame) {
         if !nucleus::valid_uid(uid, "r") {
             self.report.skip(name, "its Record was not made yet");
@@ -1603,7 +1603,7 @@ fn tiling_of(desktop: &Json) -> Option<(TileMode, f32, Vec<(WidthSpec, Vec<[u8; 
     Some((mode, gap, columns))
 }
 
-/// An Area as the tools hold it, from the previous interface's; true when a value was out of
+/// An Area as the components hold it, from the previous interface's; true when a value was out of
 /// the new ranges and the Area keeps only its name and shape. `Err`: its shape cannot be kept.
 fn area_spec(a: &Json) -> Result<(ui::Spec, bool), &'static str> {
     let outline = match a.get("shape") {
@@ -1890,9 +1890,9 @@ mod tests {
         // Its centre sat at the right edge, half-way down, at twice its size: the anchor is the
         // same fraction, the offset moves the box half its drawn width back.
         assert_eq!(todo.pin, Some(Pin { anchor: [1.0, 0.5], offset: [520.0, 0.0], scale: 2.0 }));
-        assert_eq!(setting(&scene, todo.pid, crate::tool_settings::key::TODO_PROTEIN), Some(&Value::Text("focus".into())));
-        assert_eq!(setting(&scene, todo.pid, crate::tool_settings::key::TODO_SHOW_IDS), Some(&Value::Bool(true)));
-        assert_eq!(setting(&scene, todo.pid, crate::tool_settings::key::TODO_NEW_TASK), Some(&Value::Text("buy milk".into())));
+        assert_eq!(setting(&scene, todo.pid, crate::component_settings::key::TODO_PROTEIN), Some(&Value::Text("focus".into())));
+        assert_eq!(setting(&scene, todo.pid, crate::component_settings::key::TODO_SHOW_IDS), Some(&Value::Bool(true)));
+        assert_eq!(setting(&scene, todo.pid, crate::component_settings::key::TODO_NEW_TASK), Some(&Value::Text("buy milk".into())));
     }
 
     #[test]
@@ -2067,7 +2067,7 @@ mod tests {
         assert!(crate::areas::is_drawn(&settings), "a drawn Area, with its force and shape");
         let query: protein::Protein = serde_json::from_str(text_of(&settings, crate::records::AREA_PROTEIN).expect("its query")).expect("a query the backend takes");
         assert_eq!((query.source, query.limit, query.fields), (protein::Source::Record, Some(50), None));
-        let def = crate::tools::protein_def_of(&p.summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
+        let def = crate::components::protein_def_of(&p.summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
         assert_eq!((def.columns, def.gap, def.card.width, def.closest_date, def.card.delete, def.record_cards), (3, 8.0, 400.0, true, true, false));
         assert_eq!((def.view, def.group_x.as_deref(), def.group_y), (lince_components::protein::View::Cards, Some("kind"), None));
         assert_eq!(def.card.properties.len(), 1, "the extension column is the Area's, the unknown field is left out");
@@ -2090,7 +2090,7 @@ mod tests {
         let (pid, settings) = only_area(&scene);
         let query: protein::Protein = serde_json::from_str(text_of(&settings, crate::records::AREA_PROTEIN).expect("its query")).expect("a query");
         assert!(query.include.links.is_some(), "a relation view asks for its links");
-        let def = crate::tools::protein_def_of(&scene.placements[&pid].summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
+        let def = crate::components::protein_def_of(&scene.placements[&pid].summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
         assert_eq!((def.view, def.arrows), (lince_components::protein::View::Relation, true));
         let saved = lince_records::relation::from_json(text_of(&settings, crate::records::AREA_RULES).expect("its rules")).expect("rules the new view takes");
         assert_eq!(saved.len(), 1);
@@ -2176,7 +2176,7 @@ mod tests {
     }
 
     #[test]
-    fn castles_keep_what_their_new_tools_save_the_same_way() {
+    fn castles_keep_what_their_new_components_save_the_same_way() {
         let mut doc = document();
         let at = |n: f64| serde_json::json!({ "workspace": 1, "position": [n, 0.0], "size": [400.0, 300.0], "placement": placement(10) });
         let with = |n: f64, key: &str, state: Json| {
@@ -2213,7 +2213,7 @@ mod tests {
         assert_eq!((def.month, def.start, def.end, def.setting_end, &*def.zone), (Some((2026, 9)), Some(1), Some(10), true, "America/Sao_Paulo"));
         assert_eq!(text(of(crate::instinct::READER), crate::instinct::PAGE).as_deref(), Some("Areas"));
         assert_eq!(setting(&scene, of(crate::boards::ASSERTIONS), crate::boards::key::CHOSEN), Some(&Value::List(Arc::from(vec![Value::Text("c_needs".into()), Value::Text("needs".into())]))));
-        let drawn: Json = serde_json::from_str(&text(of(crate::spaces::tools::DRAWING), "drawing.strokes").expect("its strokes")).expect("JSON");
+        let drawn: Json = serde_json::from_str(&text(of(crate::spaces::components::DRAWING), "drawing.strokes").expect("its strokes")).expect("JSON");
         assert_eq!(drawn, strokes);
         let explorer = of(crate::files::EXPLORER);
         assert_eq!((setting(&scene, explorer, crate::files::key::GRID), setting(&scene, explorer, crate::files::key::IGNORED)), (Some(&Value::Bool(true)), Some(&Value::Bool(false))));
@@ -2222,7 +2222,7 @@ mod tests {
         assert!(text(ide, crate::ide::key::TOOLS).is_some_and(|t| t.contains("rust-analyzer")));
         assert_eq!(setting(&scene, of(crate::files::DOCUMENT), crate::files::key::DOC_ZOOM), Some(&Value::Float(1.5)));
         assert_eq!(text(of(crate::records::EXTENSIONS), crate::records::UID).as_deref(), Some(UID));
-        let kanban: protein::Protein = serde_json::from_str(&text(of("kanban"), crate::tool_settings::key::KANBAN_QUERY).expect("its query")).expect("a query");
+        let kanban: protein::Protein = serde_json::from_str(&text(of("kanban"), crate::component_settings::key::KANBAN_QUERY).expect("its query")).expect("a query");
         assert_eq!(kanban.source, protein::Source::Record);
         let list = report.list(Path::new("x"));
         assert!(list.contains("File Explorer Castle: its folders") && list.contains("Document Viewer Castle: its document"), "{list}");

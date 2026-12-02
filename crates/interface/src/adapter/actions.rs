@@ -1,7 +1,7 @@
 //! Content's actions that are not Boards' typed ones (`Request::Action`): an explicit allowlist,
 //! each mapped to one engine action. Engine Action JSON is never passed through: a composition
 //! from a contact is code someone else wrote, and the engine's actions reach far wider than any
-//! tool needs.
+//! component needs.
 //!
 //! An action is a JSON object naming itself in `action`; any field not listed is refused.
 //!

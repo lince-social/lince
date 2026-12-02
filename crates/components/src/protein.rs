@@ -88,7 +88,7 @@ impl ProteinDef {
 
 /// The events a card's actions emit from the root scope, each with the card's Record (`u64`):
 /// the Program opens the Record's full view, its Simulation Castle, its effect's editor and its
-/// Extension Editor. The names are those of the tools that hear them.
+/// Extension Editor. The names are those of the components that hear them.
 pub const OPEN_RECORD: &str = "open-record";
 pub const SIMULATE: &str = "open-simulation";
 pub const EDIT_EFFECT: &str = "edit-effect";
@@ -541,7 +541,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         // placements it makes and their arrows go on while its own box is not shown.
         Areas::bind(w, item, &def);
         let Some(live) = Areas::def(w, item) else { return };
-        // The Area's own controls, built by the tool that owns them (Records: "Configure
+        // The Area's own controls, built by the component that owns them (Records: "Configure
         // Protein", "Configure color rules", its settings), when the Program installed it;
         // built again only when the Area starts or stops drawing its Records' links.
         let inner = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(card::CARD_PAD).gap(4.0), Visual::NONE);
@@ -558,7 +558,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         let status = w.bound_label(inner, LayoutStyle::default(), card::text(12.0, MUTED), move |w| Areas::status(w, item));
         w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
         // A projection preview selected in the Area's event scope (Life's TC62) is shown by the
-        // tool that owns it, against the status line, while the Area listens for selections.
+        // component that owns it, against the status line, while the Area listens for selections.
         if def.listen_record_selection
             && let Some(preview) = w.ext::<lince_component_hosts::ProjectionPreview>()
         {
@@ -665,7 +665,7 @@ pub fn remote_card_actions(w: &mut World, frame: NodeIdx, record: RecordId) {
     card_actions(w, frame, record, &actions);
 }
 
-/// A button of a card's actions that asks the Program for a tool on the card's Record.
+/// A button of a card's actions that asks the Program for a component on the card's Record.
 fn event_button(w: &mut World, parent: NodeIdx, label: &str, event: &'static str, record: RecordId) -> NodeIdx {
     action_button(w, parent, label, move |w| {
         let (name, root) = (w.rt.event_name(event), w.rt.root());
@@ -808,7 +808,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                 }
                 (None, None) => (root, None),
             };
-            // Colours another tool gives this Area's cards (the relation colour rules): the
+            // Colours another component gives this Area's cards (the relation colour rules): the
             // card's own come back when its Record is no longer named.
             if tinted && let Some(inst) = inst {
                 let tints = lince_content::tint::Tints::of(w, item);
@@ -823,8 +823,8 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             }
             // What the card offers on its Record.
             card_actions(w, frame, r, &actions);
-            // Columns another tool adds to this Area's cards (Records' extension columns): one
-            // cell per binding under the card, filled by the tool that owns them. A relation
+            // Columns another component adds to this Area's cards (Records' extension columns): one
+            // cell per binding under the card, filled by the component that owns them. A relation
             // view's card, which otherwise keeps its size, grows to hold them.
             w.effect(move |w| {
                 let bindings = w.get(columns);
@@ -954,7 +954,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             // An arrow nobody coloured is drawn in the theme's colours, resolved when the arrows
             // are handed over: handed over again when the theme changes.
             w.track_theme();
-            // A link another tool coloured (the relation colour rules) is drawn in that colour.
+            // A link another component coloured (the relation colour rules) is drawn in that colour.
             let tints = lince_content::tint::Tints::of(w, item);
             let tints = w.get(tints);
             let (pairs, labels): (Vec<(ItemId, ItemId, u32)>, Vec<lince_content::vocab::OverlayShape>) = w.untrack(|w| {

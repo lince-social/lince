@@ -16,7 +16,7 @@ use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Characters typed or pasted into the package field (O36); text the tool writes may be longer.
+/// Characters typed or pasted into the package field (O36); text the component writes may be longer.
 pub const PACKAGE_TYPED: usize = 4096;
 pub const RESERVED: &str = "Create a named Vocabulary to publish your collection; the private Local home and built-in Lince Vocabulary have reserved identities";
 pub const CHOOSE_PUBLISHED: &str = "Choose a published Vocabulary";
@@ -179,7 +179,7 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         }
         None => say(w, &o2, "Invalid translation package: empty"),
     });
-    // An exported package fills the field (O33, O34): the text the tool writes may be longer.
+    // An exported package fills the field (O33, O34): the text the component writes may be longer.
     w.effect(move |w| {
         for r in rows(w, inspect) {
             if &*t(w, r, "kind") == "package" {

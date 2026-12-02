@@ -1,5 +1,5 @@
 //! The Trust Castle (`lince-trust`) in the program (P-69's seam, as `life`): installed once
-//! in Content, added from the store, and opened for something when another tool asks ("trust-open":
+//! in Content, added from the store, and opened for something when another component asks ("trust-open":
 //! a Person's or an Organ's permitted Transfer experience, a profile's claim, an Organ's owner
 //! identity, sharing one piece of evidence). A Record the castle names is opened in full by its
 //! uid.
@@ -65,7 +65,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let root = w.rt.root();
     let open = w.rt.event_name(lince_trust::OPEN);
     let open_record = w.rt.event_name(lince_trust::OPEN_RECORD);
-    // A Record's full view is the Record tools' ("open-record" takes Content's id of the Record).
+    // A Record's full view is the Record components' ("open-record" takes Content's id of the Record).
     let record_view = w.rt.event_name(lince_records::view::OPEN_RECORD);
     w.within(root, |w| {
         w.listen(open, |w, msg| {

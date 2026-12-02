@@ -210,7 +210,7 @@ impl Sender {
     /// Asks for a copy of the saved scene as the journal holds it once it has applied everything
     /// this sender pushed before, and what the other senders' queues held when it took this
     /// request. The journal clones it on its own thread; the answer comes on the receiver. For a
-    /// tool that reads the scene off the interaction threads (a custom Castle's capture), never
+    /// component that reads the scene off the interaction threads (a custom Castle's capture), never
     /// for a frame path.
     pub fn read_scene(&mut self) -> mpsc::Receiver<Scene> {
         let (tx, rx) = mpsc::channel();

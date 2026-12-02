@@ -1,10 +1,10 @@
-//! Tools that explain the running program, on the content core: Information, Inspection and the
+//! Components that explain the running program, on the content core: Information, Inspection and the
 //! influence report — pages and sections of the edit panel, hosted through `lince-component-hosts` —
-//! and the Source view, a tool of its own. Each depends on `lince-content` (and the shared controls
+//! and the Source view, a component of its own. Each depends on `lince-content` (and the shared controls
 //! of `lince-controls`) only (`05x`).
 //!
-//! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
-//! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
+//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: a
+//! component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
 //! knows where it is on the canvas, never calls the backend and waits, and owns nothing that
 //! outlives its scope.
 //!
@@ -18,7 +18,7 @@
 //! | [`sources`] | the Sync Castle's "Sources" section: previews, importing, reviewed Karma, folder actions |
 //! | [`queries`], [`actions`], [`runs`] | the typed contract with the Program's adapter |
 //!
-//! The Program installs the tools once ([`Insight::install`]) and gives the edit panel its pages
+//! The Program installs the components once ([`Insight::install`]) and gives the edit panel its pages
 //! ([`Insight::information_page`], [`Insight::inspection_toggles`], [`Insight::influence_report`]).
 
 pub mod actions;
@@ -35,7 +35,7 @@ pub mod source;
 pub mod source_card;
 pub mod sources;
 
-/// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
+/// Fields the components read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id). Insight's range there is 500–539: what a row
 /// of one of its queries is, and the JSON text of everything else it holds.
 pub const FIELDS: [&str; 2] = ["insight_kind", "insight_data"];
@@ -46,14 +46,14 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use std::rc::Rc;
 
-/// What a native item of the Insight tools is.
+/// What a native item of the Insight components is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// The Source view (SV1–SV86).
     Source(source::SourceDef),
 }
 
-/// What the tools share apart from any page's rows.
+/// What the components share apart from any page's rows.
 struct Shared {
     sources: Rc<source::Store>,
     /// An address a Source view handed to the next "Sources" section built (SV52).
@@ -63,7 +63,7 @@ struct Shared {
     influence: Rc<influence::State>,
 }
 
-/// The installed tools and the state they keep apart from their rows.
+/// The installed components and the state they keep apart from their rows.
 #[derive(Clone)]
 pub struct Insight {
     shared: Rc<Shared>,
@@ -76,7 +76,7 @@ impl std::fmt::Debug for Insight {
 }
 
 impl Insight {
-    /// Installs the tools into Content's state. The Program's field catalogue (`World::schema`)
+    /// Installs the components into Content's state. The Program's field catalogue (`World::schema`)
     /// should name [`FIELDS`] before the first page is built.
     pub fn install(w: &mut World) -> Insight {
         let root = w.rt.root();

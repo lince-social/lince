@@ -122,7 +122,7 @@ pub struct Content {
     dyn_pending: rustc_hash::FxHashMap<crate::bus::MutationId, (WorldId, RecordKey)>,
     pub areas: rustc_hash::FxHashMap<AreaId, AreaStatus>,
     stop: bool,
-    /// Tool code ran since the last turn (a handler, a backend message, a worker's result, a
+    /// Component code ran since the last turn (a handler, a backend message, a worker's result, a
     /// build): the turn-end hooks run ([`World::on_turn_end`]).
     ran: bool,
 }
@@ -202,7 +202,7 @@ impl Content {
 
     fn handle_event(&mut self, ev: UiEvent) {
         self.open_step();
-        // Everything but the Stage's bookkeeping reaches tool code.
+        // Everything but the Stage's bookkeeping reaches component code.
         if !matches!(ev, UiEvent::Configure { .. } | UiEvent::Demand { .. } | UiEvent::Block { .. } | UiEvent::ImageFailed { .. } | UiEvent::Frame { .. } | UiEvent::ItemBlock { .. } | UiEvent::Stop) {
             self.ran = true;
         }
@@ -386,7 +386,7 @@ impl Content {
                 self.covers_input = self.covers_input.max(seq);
                 self.w.command(command, item, seq);
             }
-            // The shell's events, in content's words, to the tools that listen.
+            // The shell's events, in content's words, to the components that listen.
             UiEvent::Mode { edit } => self.w.shell_event(&crate::world::ShellEvent::Mode { edit }),
             UiEvent::PopupDismissed { popup } => self.w.shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),
             UiEvent::Tooltip { item, node, bind_gen, on, by_keyboard } => {
@@ -496,7 +496,7 @@ impl Content {
                 self.areas.insert(area, AreaStatus::Paused(reason));
                 self.w.set_area_status(area, AreaStatus::Paused(reason));
             }
-            // The influence report a tool asked for (`World::explain`).
+            // The influence report a component asked for (`World::explain`).
             DynContentEvent::Influence { query, lines, .. } => self.w.influence_answer(query, lines),
             _ => {}
         }
@@ -1005,7 +1005,7 @@ impl Content {
         let (finished, posted) = (self.w.jobs.stats.finished, self.w.jobs.stats.posted);
         self.w.jobs_landed();
         self.ran |= self.w.jobs.stats.finished != finished || self.w.jobs.stats.posted != posted;
-        // Tools' timers that came due (C-109).
+        // Components' timers that came due (C-109).
         self.ran |= self.w.run_timers(now_ns());
         // 4. Dependents again.
         self.w.flush();
@@ -1027,8 +1027,8 @@ impl Content {
         self.w.images_landed();
         // What terminals' emulators wrote: rows moved, rows filled (at most once per frame).
         self.w.terms_poll();
-        // Tool code ran in this turn: the Program's turn-end hooks act on what it left (the
-        // tools' outboxes), before layout, so what they change goes out in this transaction.
+        // Component code ran in this turn: the Program's turn-end hooks act on what it left (the
+        // components' outboxes), before layout, so what they change goes out in this transaction.
         let ran = std::mem::take(&mut self.ran) || self.w.rt.stats.runs != runs0;
         if ran && !self.w.turn_end.is_empty() {
             for h in self.w.turn_end.clone() {
@@ -1054,7 +1054,7 @@ impl Content {
         txn.shell.append(&mut self.w.shell);
         txn.access.append(&mut self.access_clicks);
         txn.ime = self.ime_state();
-        // A tool handed the keyboard focus to another item: the Stage's focus follows (C12.2).
+        // A component handed the keyboard focus to another item: the Stage's focus follows (C12.2).
         txn.focused = self.w.focus_moved.take();
         // `Tab` left an item: the Stage picks the next element (stage DS-58).
         txn.tab_out = self.tab_out.take();
@@ -1183,7 +1183,7 @@ impl Content {
             if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && bus_empty && !self.has_work() {
                 ends.heartbeat.end();
                 // A pending release (`02b` §4.2: 2 s after Live demand ends), a build's promotion
-                // dwell and the tools' timers (C-109) are what Content waits for; with none, it
+                // dwell and the components' timers (C-109) are what Content waits for; with none, it
                 // parks until something arrives. Transactions or commands left on Content's side of
                 // a full ring go out once the other side has made room, and nothing wakes Content
                 // for that: it looks again a millisecond later (C-118).

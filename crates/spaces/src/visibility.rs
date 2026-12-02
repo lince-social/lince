@@ -622,7 +622,7 @@ impl Editor {
     }
 }
 
-/// Contextual entry points from the Record, location and transfer tools.
+/// Contextual entry points from the Record, location and transfer components.
 pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mut World, Target)) {
     let row = crate::parts::row(w, parent);
     for (data, label) in [

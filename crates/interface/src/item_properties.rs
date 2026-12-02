@@ -1,8 +1,8 @@
-//! A Record's properties attached to any element or program window: the Program's part of the workspace tools' "Record properties" page
+//! A Record's properties attached to any element or program window: the Program's part of the workspace components' "Record properties" page
 //! (`lince_component_hosts::ItemRecords`, looked up by `lince_workspace::item::properties`).
 //!
 //! The Program keeps which Record is attached to what, by the Record's uid, and shows the
-//! Record's values through the adapter's ordinary watched path: the Record tools' query
+//! Record's values through the adapter's ordinary watched path: the Record components' query
 //! `record {id}` (`RecordQuery::Record`), opened by the page's item with one subscription of
 //! Content's own range, so the values follow the Record like any view's and the query pauses
 //! with the page. A uid is interned when it is attached (`adapter::rows::Interner`), so the
@@ -122,7 +122,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
             let Some((id, uid)) = w.peek(attached).and_then(|a| a.get(&target).cloned()) else {
                 return w.notices.push(Arc::from("Attach a Record first to open it."));
             };
-            // A Record's full view, placed like any the Record tools open and saved by its uid.
+            // A Record's full view, placed like any the Record components open and saved by its uid.
             let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::records::RECORD_VIEW) }, [0.0, 0.0], lince_records::view::SIZE, "Record");
             let settings = vec![(Text::from("record.id"), Value::Int(id as i64)), (Text::from("record.uid"), Value::Text(Text::from(&*uid)))];
             crate::store::add(w, vec![NewItem { placement, area: None, settings }]);

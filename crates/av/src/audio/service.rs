@@ -60,7 +60,7 @@ pub struct Devices {
     pub inputs: Result<Vec<String>, String>,
 }
 
-/// What a recording tells its tool. Called on the audio thread: it must not block.
+/// What a recording tells its component. Called on the audio thread: it must not block.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TakeEvent {
     /// The microphone is open and the take records, at this rate.

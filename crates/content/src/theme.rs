@@ -98,7 +98,7 @@ pub const fn length(slot: u8) -> f32 {
     -1.0 - (slot & 0x3F) as f32
 }
 
-/// The first value of a size reference ([`size`], [`size_plus`]): far below any size a tool
+/// The first value of a size reference ([`size`], [`size_plus`]): far below any size a component
 /// computes, so a negative size that came out of arithmetic is never taken for one.
 const SIZE_REF: f32 = -1_000_001.0;
 
@@ -351,7 +351,7 @@ impl World {
     }
 
     /// Makes the running computation follow the theme: it runs again when a theme changes (for
-    /// what a style cannot hold: a size a tool computes with, a colour it hands to something that
+    /// what a style cannot hold: a size a component computes with, a colour it hands to something that
     /// is not a style).
     pub fn track_theme(&mut self) {
         use crate::reactive::RtExt;

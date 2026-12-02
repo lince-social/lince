@@ -57,7 +57,7 @@ fn tree(big: usize) -> Tree {
     Tree(t)
 }
 
-/// A rig with the tools installed over `folders`, a requester titled "Code editor" placed on the
+/// A rig with the components installed over `folders`, a requester titled "Code editor" placed on the
 /// canvas, and what the requester hears about files.
 fn start(folders: Option<Tree>) -> (Rig, Workspace, Rc<RefCell<Vec<ShellEvent>>>) {
     let mut rig = Rig::new([1280.0, 800.0]);
@@ -220,7 +220,7 @@ fn fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart() {
         assert!(m.take_ops().is_empty(), "the same folder again");
         rig.d.c.w.peek(m.last_folders).unwrap()
     };
-    // A restart: new tools over the same folders; the Program sets what it kept.
+    // A restart: new components over the same folders; the Program sets what it kept.
     let (mut rig, ws, _) = start(Some(tree(3)));
     let m = ws.model();
     rig.w().set(m.last_folders, kept.clone());

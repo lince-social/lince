@@ -1,7 +1,7 @@
-//! The runs the Record tools start (Content's C-122) and what they answer with: the contract with
-//! the Program's adapter, typed, with one source of truth. A tool starts one with
+//! The runs the Record components start (Content's C-122) and what they answer with: the contract with
+//! the Program's adapter, typed, with one source of truth. A component starts one with
 //! `World::run(owner, None, &run.spec())`; the adapter reads it back with [`RecordsRun::parse`]
-//! and carries it out (`crates/interface/src/adapter/records.rs`); the tool reads its progress and its
+//! and carries it out (`crates/interface/src/adapter/records.rs`); the component reads its progress and its
 //! reply as the types here (`Reply::get`). Every spec is one JSON object under the key
 //! `"records-run"`, so it never collides with another crate's runs.
 
@@ -9,7 +9,7 @@ use lince_content::bus::RecordId;
 use serde_json::{json, Value as J};
 use std::sync::Arc;
 
-/// A run of the Record tools.
+/// A run of the Record components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordsRun {
     /// A Protein Castle's live results (PC39–PC49): `query` is the draft as the backend takes it
@@ -35,7 +35,7 @@ impl RecordsRun {
         }
     }
 
-    /// The Record tools' run a spec names, if it is one.
+    /// The Record components' run a spec names, if it is one.
     pub fn parse(spec: &str) -> Option<RecordsRun> {
         let v: J = serde_json::from_str(spec).ok()?;
         let body = v.get("records-run")?.as_object()?;
@@ -48,7 +48,7 @@ impl RecordsRun {
     }
 }
 
-/// What a Protein run reports, shared with the tool by reference: the query it runs, with its
+/// What a Protein run reports, shared with the component by reference: the query it runs, with its
 /// meanings resolved, and — once `loaded` — its result as the backend's rows, with the columns
 /// found in them (every property name of any row, by name, at most `query::COLUMNS`; PC54). An
 /// aggregated query's rows are its groups (PC57).

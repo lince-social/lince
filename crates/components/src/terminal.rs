@@ -969,7 +969,7 @@ pub struct TerminalDef {
 /// opened it, and its thread-safe side, to hand to the Backend's adapter.
 pub type OnOpen = Box<dyn Fn(&str, &TerminalDef, Arc<SessionIo>)>;
 
-/// The sessions, by key (one per Content thread, in `Tools`).
+/// The sessions, by key (one per Content thread, in `Components`).
 #[derive(Default)]
 pub struct SessionStore {
     sessions: RefCell<FxHashMap<Arc<str>, Rc<Session>>>,

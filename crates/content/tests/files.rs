@@ -34,7 +34,7 @@ const PICKER: ItemId = 900;
 type Heard = Rc<RefCell<Vec<ShellEvent>>>;
 
 /// An item titled "Code editor" whose button asks for a file to read and write; what the shell
-/// tells tools about files is kept in `heard`. `inside` notes whether an answer arrived while the
+/// tells components about files is kept in `heard`. `inside` notes whether an answer arrived while the
 /// button's own handler ran.
 fn editor(d: &mut StageDouble, heard: &Heard, inside: &Rc<RefCell<bool>>) {
     let flag = inside.clone();

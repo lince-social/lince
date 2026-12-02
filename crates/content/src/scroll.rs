@@ -21,7 +21,7 @@ struct Group {
     members: Vec<NodeIdx>,
 }
 
-/// The groups, by the key their tool chose.
+/// The groups, by the key their component chose.
 #[derive(Debug, Default)]
 pub struct ScrollGroups {
     groups: FxHashMap<u64, Group>,
@@ -109,7 +109,7 @@ impl ScrollGroups {
 }
 
 impl World {
-    /// Scroll node `n` scrolls with every other member of `group` (a key its tool chooses): one
+    /// Scroll node `n` scrolls with every other member of `group` (a key its component chooses): one
     /// offset, Content's, sent to all of them in the same transaction, so lists drawn by two
     /// elements stay aligned while they scroll (C-113). The wheel over a member comes to Content
     /// (its viewport is a `WHEEL` region, so it is opaque to presses between the member's own

@@ -1,14 +1,14 @@
-//! The file tools on the content core (`05q` package E; the design's `05ae`): the file explorer,
+//! The file components on the content core (`05q` package E; the design's `05ae`): the file explorer,
 //! saved Commands and their runs, operations, the document viewer, and what a drop from outside
-//! becomes. Each tool depends on `lince-content` (and the shared controls of `lince-controls`)
+//! becomes. Each component depends on `lince-content` (and the shared controls of `lince-controls`)
 //! only (`05x`).
 //!
-//! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
-//! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
+//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: a
+//! component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
 //! knows where it is on the canvas, never calls the backend and waits, and owns nothing that
 //! outlives its scope.
 //!
-//! **No tool names a path** (`05u` #40): a file is reached through a grant the user made in the
+//! **No component names a path** (`05u` #40): a file is reached through a grant the user made in the
 //! interface's picker or by a drop, and a place is that grant's source and a path inside it.
 //!
 //! | Module | Contents |
@@ -20,7 +20,7 @@
 //! | [`document`] | the document viewer: PDF and EPUB, a page or a chapter at a time |
 //! | [`drop`] | what a drop becomes: the chooser of how to show a dropped file, link or text |
 //!
-//! The Program installs the tools once ([`Files::install`]).
+//! The Program installs the components once ([`Files::install`]).
 
 pub mod command;
 pub mod credits;
@@ -35,7 +35,7 @@ use lince_content::world::{Builder, World};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// What a native item of the Files tools is.
+/// What a native item of the Files components is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// The file explorer (FE1–FE60).
@@ -48,7 +48,7 @@ pub enum Kind {
     Document(document::DocumentDef),
 }
 
-/// What the tools share apart from any item's rows.
+/// What the components share apart from any item's rows.
 struct Shared {
     explorers: Rc<explorer::Store>,
     operations: Rc<operation::Store>,
@@ -59,7 +59,7 @@ struct Shared {
     chooser: Rc<drop::Chooser>,
 }
 
-/// The installed tools and the state they keep apart from their rows.
+/// The installed components and the state they keep apart from their rows.
 #[derive(Clone)]
 pub struct Files {
     shared: Rc<Shared>,
@@ -72,7 +72,7 @@ impl std::fmt::Debug for Files {
 }
 
 impl Files {
-    /// Installs the tools into Content's state.
+    /// Installs the components into Content's state.
     pub fn install(_w: &mut World) -> Files {
         Files { shared: Rc::new(Shared { explorers: Rc::default(), operations: Rc::default(), commands: Rc::default(), castles: Rc::default(), documents: Rc::default(), chooser: Rc::default() }) }
     }
@@ -118,7 +118,7 @@ impl Files {
         }
     }
 
-    /// What item `item` saves with the workspace, when it is one of the tools' with kept state.
+    /// What item `item` saves with the workspace, when it is one of the components' with kept state.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
         let s = &self.shared;
         s.explorers.settings(w, item).map(Kind::Explorer).or_else(|| s.castles.settings(w, item).map(Kind::Command)).or_else(|| s.documents.settings(w, item).map(Kind::Document)).or_else(|| s.operations.settings(w, item).map(Kind::Operation))

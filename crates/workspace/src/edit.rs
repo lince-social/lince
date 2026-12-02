@@ -493,8 +493,8 @@ fn tiling(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(w, page, m, |s| if s.tiling { look::tr(look::Tr::TilingOn).into() } else { look::tr(look::Tr::TilingOff).into() }, |s| Setting::Tiling(!s.tiling));
 }
 
-/// Inspection (EM45, IN1; the old `inspection::controls`): the Inspection tool's own toggles when
-/// the Program installed them (`lince_component_hosts`, EL-57) — what they choose is that tool's view
+/// Inspection (EM45, IN1; the old `inspection::controls`): the Inspection component's own toggles when
+/// the Program installed them (`lince_component_hosts`, EL-57) — what they choose is that component's view
 /// state, per canvas —, else the panel's five over the Program's settings, in the old panels'
 /// wrapping row.
 fn inspection(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {

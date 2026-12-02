@@ -1,4 +1,4 @@
-//! The look and the small controls the Record tools share: colours, text styles, a frame, titles,
+//! The look and the small controls the Record components share: colours, text styles, a frame, titles,
 //! buttons, inputs, status lines and keyed children. Every control has a role and a name (X3), so
 //! screen readers and the test protocol find it; buttons take the keyboard (Tab reaches them,
 //! Enter and Space press them).
@@ -20,7 +20,7 @@ pub use lince_content::lang::{tr, tr_text, Token as Tr};
 // The colours are the shared look's (`lince_controls::look`): references to the theme's tokens,
 // which Content resolves and resolves again, in place, when the theme changes. Use them only in
 // styles; never take one's channels apart (`crates/controls/HANDOFF.md`, "Theme").
-/// Text: the item's "Sand text" — every Record tool is a Sand or a Castle, whose labels took it
+/// Text: the item's "Sand text" — every Record component is a Sand or a Castle, whose labels took it
 /// in the old interface.
 pub const INK: u32 = SAND_INK;
 /// Captions, counts, hints, ids: the old interface drew them in the text colour too.
@@ -31,7 +31,7 @@ pub const ACCENT: u32 = look::ACCENT;
 pub const DANGER: u32 = look::DANGER;
 /// Warnings (a field not saved for a while).
 pub const WARN: u32 = look::WARNING;
-/// A tool's frame.
+/// A component's frame.
 pub const PANEL: u32 = look::PANEL;
 /// Lists, fields, cards.
 pub const SURFACE: u32 = look::SURFACE;
@@ -135,13 +135,13 @@ pub fn text(size: f32, colour: u32) -> TextStyle {
     look::text(size, colour)
 }
 
-/// The frame a tool draws its rows in: a column filling the item, on the Sand's own surface, 10 px
+/// The frame a component draws its rows in: a column filling the item, on the Sand's own surface, 10 px
 /// inside, 8 px between its rows (`sand_panel::frame`).
 pub fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
     w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(8.0), sand_visual())
 }
 
-/// A tool's title, named by its text.
+/// A component's title, named by its text.
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let t = w.label(parent, LayoutStyle::default(), text(15.0, INK), s);
     w.semantics(t, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
@@ -187,7 +187,7 @@ pub fn line_when_said(w: &mut World, parent: NodeIdx, size: f32, colour: u32, na
     n
 }
 
-/// The status line of a tool: named "status", its text its value, announced politely to
+/// The status line of a component: named "status", its text its value, announced politely to
 /// assistive technology when it changes.
 pub fn status(w: &mut World, parent: NodeIdx, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
     let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), f);

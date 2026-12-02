@@ -3,7 +3,7 @@
 //! redo; copy and paste; two editors of one document.
 
 use lince_components::editor::{editor, Doc, EditorDef, Syntax, Token};
-use lince_components::{Kind as Tool, Tools};
+use lince_components::{Kind as Component, Components};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::rows::NodeIdx;
 use lince_content::text::face_from_bytes;
@@ -160,15 +160,15 @@ fn a_selection_is_copied_and_pasted_text_goes_in_at_the_caret() {
 #[test]
 fn editors_declared_by_kind_share_a_document_by_its_key() {
     let mut d = double();
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let def = EditorDef { doc: "src/main.rs".into(), text: "fn main() {}\n".into(), syntax: Syntax::Rust, tab: 4, face: 0, size: 14.0 };
     for (item, x) in [(1u32, 0.0f32), (2, 800.0)] {
-        let b = tools.builder(Tool::Editor(EditorDef { text: if item == 1 { def.text.clone() } else { "ignored".into() }, ..def.clone() }));
+        let b = components.builder(Component::Editor(EditorDef { text: if item == 1 { def.text.clone() } else { "ignored".into() }, ..def.clone() }));
         d.w().add_item(item, "Editor", b);
         d.place(item, [x, 0.0], [760.0, 600.0], Lod::Live);
     }
     d.pump();
-    let doc = tools.docs.doc("src/main.rs").expect("open");
+    let doc = components.docs.doc("src/main.rs").expect("open");
     assert_eq!(doc.borrow().text(), "fn main() {}\n", "the second editor opened the same document");
     assert_eq!(d.c.w.code_views.len(), 2);
 }
@@ -278,9 +278,9 @@ fn a_file_opens_from_its_grant_and_saves_guarded_by_its_stamp() {
     use lince_content::bus::{file_stamp, Body, Envelope, Receipt, Request, SaveOutcome};
     use lince_content::rows::Role;
     let mut d = double();
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let def = EditorDef { doc: "notes".into(), text: "".into(), syntax: Syntax::Plain, tab: 4, face: 0, size: 14.0 };
-    let doc = tools.docs.open_file(d.w(), &def, "files/notes.txt".into());
+    let doc = components.docs.open_file(d.w(), &def, "files/notes.txt".into());
     let fid = d.c.w.store.out.iter().find_map(|r| match r {
         Request::Fetch { id, source, .. } if &**source == "files/notes.txt" => Some(*id),
         _ => None,
@@ -333,7 +333,7 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     use lince_content::vocab::{FileGrant, FileMode, FileScope};
     use lince_wire::ShellRequest;
     let mut d = double();
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let picks = Rc::new(RefCell::new(0));
     let p2 = picks.clone();
     d.w().set_file_picker(Rc::new(move |_w, ask| {
@@ -342,7 +342,7 @@ fn ctrl_o_opens_the_file_the_user_picks() {
         Some(900)
     }));
     let def = EditorDef { doc: "scratch".into(), text: "scratch text\n".into(), syntax: Syntax::Plain, tab: 4, face: 0, size: 14.0 };
-    d.w().add_item(1, "Code editor", tools.builder(Tool::Editor(def)));
+    d.w().add_item(1, "Code editor", components.builder(Component::Editor(def)));
     d.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
     d.pump();
     d.pump();
@@ -355,7 +355,7 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     // Cancelled: the editor still shows its document.
     d.w().file_picker_closed(900);
     d.pump();
-    assert_eq!(tools.docs.doc("scratch").unwrap().borrow().text(), "scratch text\n");
+    assert_eq!(components.docs.doc("scratch").unwrap().borrow().text(), "scratch text\n");
     // Picked and granted: the file's document, fetched through the grant, in the same item.
     d.press_key(0x6f, Mods(Mods::CTRL));
     d.pump();
@@ -370,18 +370,18 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Fetched { id: fid, result: Ok(Arc::from(&b"fn main() {}\n"[..])) } });
     d.pump();
     d.pump();
-    let doc = tools.docs.doc(source).expect("the file's document");
+    let doc = components.docs.doc(source).expect("the file's document");
     assert_eq!(doc.borrow().text(), "fn main() {}\n");
     assert_eq!(doc.borrow().syntax(), Syntax::Rust, "coloured as its name says");
     assert!(doc.borrow().shown_in(1), "the item now shows the file");
-    assert!(!tools.docs.doc("scratch").unwrap().borrow().shown_in(1), "and no longer the scratch document");
+    assert!(!components.docs.doc("scratch").unwrap().borrow().shown_in(1), "and no longer the scratch document");
     assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::FilePicker { keep: true, .. })), "the grant is asked to be kept");
     // Its settings name the file (C-108); restored in a new session, it reads the file again.
-    let Some(Tool::Editor(saved)) = tools.settings(&d.c.w, 1) else { panic!("the editor saves the file it shows") };
+    let Some(Component::Editor(saved)) = components.settings(&d.c.w, 1) else { panic!("the editor saves the file it shows") };
     assert_eq!((&*saved.doc, &*saved.text, saved.syntax), (source, "", Syntax::Rust));
     let mut d2 = double();
-    let tools2 = Tools::install(d2.w());
-    tools2.declare(d2.w(), 1, "Code editor", Tool::Editor(saved));
+    let components2 = Components::install(d2.w());
+    components2.declare(d2.w(), 1, "Code editor", Component::Editor(saved));
     d2.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
     d2.pump();
     let fid = d2.c.w.store.out.iter().find_map(|r| match r {
@@ -392,8 +392,8 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     d2.w().apply_envelope(&Envelope { stamp: 1, body: Body::Fetched { id: fid, result: Ok(Arc::from(&b"fn main() {}\n"[..])) } });
     d2.pump();
     d2.pump();
-    assert_eq!(tools2.docs.doc(source).expect("the file's document").borrow().text(), "fn main() {}\n");
-    assert!(tools2.settings(&d2.c.w, 1).is_some(), "and saves it again");
+    assert_eq!(components2.docs.doc(source).expect("the file's document").borrow().text(), "fn main() {}\n");
+    assert!(components2.settings(&d2.c.w, 1).is_some(), "and saves it again");
 }
 
 /// An effect's source in the editor (stage DS-83): the check of the text it shows marks the lines
@@ -405,10 +405,10 @@ fn an_effects_check_marks_the_lines_of_the_text_it_checked() {
     use lince_content::rows::Role;
     use lince_wire::{source_revision, EffectDiagnostic};
     let mut d = double();
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let text = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    loop { }\n    return vec4<f32>(1.0);\n}\n";
     let def = EditorDef { doc: effect_doc(5), text: text.into(), syntax: Syntax::Plain, tab: 4, face: 0, size: 14.0 };
-    d.w().add_item(1, "Code editor", tools.builder(Tool::Editor(def)));
+    d.w().add_item(1, "Code editor", components.builder(Component::Editor(def)));
     d.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
     d.pump();
     d.pump();

@@ -323,7 +323,7 @@ pub enum UiEvent {
     /// source checked, as `effects::source_revision` names it (a hash of the text, so an editor
     /// showing that text recognises it). No `diagnostics`: the program passed and runs once its first
     /// image is ready. Otherwise every finding, each with its line and column where known; a program
-    /// shown before keeps running. Content hands it to the tools: the code editor showing that
+    /// shown before keeps running. Content hands it to the components: the code editor showing that
     /// revision of the effect's source marks the lines, and drops a report for an older revision.
     EffectChecked { effect: u64, revision: u64, diagnostics: Vec<crate::effects::EffectDiagnostic> },
     /// A compact group — a tile of workspace `workspace` with several members, one shown, as tabs

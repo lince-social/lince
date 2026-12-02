@@ -633,7 +633,7 @@ mod tests {
     use super::*;
 
     fn command() -> Command {
-        Command { command: Description { program: "chosen-tool".into(), arguments: vec![String::new(), "$(echo literal)".into(), "line\nvalue".into()], directory: Some("/tmp".into()), capabilities: Vec::new() }, allow_when_locked: false }
+        Command { command: Description { program: "chosen-program".into(), arguments: vec![String::new(), "$(echo literal)".into(), "line\nvalue".into()], directory: Some("/tmp".into()), capabilities: Vec::new() }, allow_when_locked: false }
     }
 
     #[test]
@@ -745,13 +745,13 @@ mod tests {
     fn the_terminal_is_terms_program_when_there_is_one() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        let tool = dir.path().join("myterm");
-        std::fs::write(&tool, b"#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let program = dir.path().join("myterm");
+        std::fs::write(&program, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = Some(dir.path().as_os_str().to_owned());
         assert_eq!(terminal_program(Some("myterm".into()), path.clone()), "myterm");
         assert_eq!(terminal_program(Some("xterm-256color".into()), path.clone()), "ghostty", "a terminfo name is no program");
-        assert_eq!(terminal_program(Some(tool.clone().into_os_string()), None), tool.to_string_lossy());
+        assert_eq!(terminal_program(Some(program.clone().into_os_string()), None), program.to_string_lossy());
         assert_eq!(terminal_program(None, path), "ghostty");
     }
 }

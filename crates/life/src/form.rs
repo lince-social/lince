@@ -1,7 +1,7 @@
 //! What Life's panels share: a form's texts kept apart from its rows, choices that cycle, questions
 //! asked of the Cell (`runs::Ask`) and live lists' rows (`queries::LifeQuery::Rows`).
 //!
-//! A panel is built only while it is open, so what the user typed lives here, in the tool's kept
+//! A panel is built only while it is open, so what the user typed lives here, in the component's kept
 //! state: a field writes its text into [`Texts`] as it changes, and a field built again starts
 //! from it. Nothing here runs at rest.
 
@@ -58,7 +58,7 @@ impl Texts {
         let _ = w.get(self.rev);
     }
 
-    /// Whether the signals behind the form still exist (its tool was not closed).
+    /// Whether the signals behind the form still exist (its component was not closed).
     pub fn alive(&self, w: &World) -> bool {
         w.rt_ref().signal_alive(self.rev.id)
     }
@@ -400,7 +400,7 @@ fn cell_text(w: &mut World, r: RecordId, f: Option<FieldId>) -> Arc<str> {
 
 /// One row of a live list, tracked: the computation that calls it follows that row's cells. Its
 /// name and revision are those its `life_data` gives (`"name"`, `"revision"`), else its cells': a
-/// list whose rows are Records other tools show keeps what is the list's own out of the Record's
+/// list whose rows are Records other components show keeps what is the list's own out of the Record's
 /// cells, so two queries never write one cell differently.
 pub fn row(w: &mut World, f: &RowFields, id: RecordId) -> Row {
     let data: J = serde_json::from_str(&cell_text(w, id, f.data)).unwrap_or(J::Null);

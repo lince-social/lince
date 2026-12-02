@@ -1,9 +1,9 @@
-//! The time and habit tools on the content core (`05q` package E, order 6): the Time Castle with
-//! the work timer and time limits, the Karma Castle, frequency, trust and instinct. Each tool
+//! The time and habit components on the content core (`05q` package E, order 6): the Time Castle with
+//! the work timer and time limits, the Karma Castle, frequency, trust and instinct. Each component
 //! depends on `lince-content` (and the shared controls of `lince-controls`) only (`05x`).
 //!
-//! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
-//! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
+//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: a
+//! component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
 //! knows where it is on the canvas, never keeps its own copy of a Record, never calls the backend
 //! and waits, and owns nothing that outlives its scope. Time passes through one shared second
 //! ([`clock::Clock`]) that ticks only while a readout on screen reads it (`05ab` §3).
@@ -19,7 +19,7 @@
 //! | [`form`] | what panels share: kept form texts, questions asked of the Cell, live lists |
 //! | [`queries`], [`actions`], [`runs`] | the typed contract with the Program's adapter |
 //!
-//! The Program installs the tools once ([`Life::install`]).
+//! The Program installs the components once ([`Life::install`]).
 
 pub mod actions;
 pub mod castle;
@@ -32,7 +32,7 @@ pub mod karma;
 pub mod queries;
 pub mod runs;
 
-/// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
+/// Fields the components read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id). Life's range there is 80–139, in this order:
 /// the work fields (shared with the Record view), the Time Castle's Schedule rows, the Karma
 /// rules, and `life_data`: the JSON text of a live list's row (`queries::LifeQuery::Rows`).
@@ -64,13 +64,13 @@ use lince_content::rows::NodeIdx;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::schedule::UtcOnly;
-/// The time-zone database the Program gives the tools (`Life::set_zones`), as the schedule editor's.
+/// The time-zone database the Program gives the components (`Life::set_zones`), as the schedule editor's.
 pub use lince_controls::schedule::Zones;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What a native item of the Life tools is.
+/// What a native item of the Life components is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// The Time Castle (TC1–TC106), with its stopwatch (WT).
@@ -84,10 +84,10 @@ pub enum Kind {
 /// A row a host builds for a Record (the Record view's work timer and work log).
 pub type RecordRow = Rc<dyn Fn(&mut World, NodeIdx, RecordId)>;
 
-/// What the tools share apart from any item's rows.
+/// What the components share apart from any item's rows.
 struct Shared {
     /// Owns the state that outlives items (the clock's second).
-    #[expect(dead_code, reason = "the tools' kept state is made under it as they land")]
+    #[expect(dead_code, reason = "the components' kept state is made under it as they land")]
     scope: ScopeId,
     clock: Rc<clock::Clock>,
     /// The Program's time-zone database (`UtcOnly` until it gives one).
@@ -97,7 +97,7 @@ struct Shared {
     frequencies: Rc<frequency::Store>,
 }
 
-/// The installed tools and the state they keep apart from their rows.
+/// The installed components and the state they keep apart from their rows.
 #[derive(Clone)]
 pub struct Life {
     shared: Rc<Shared>,
@@ -110,15 +110,15 @@ impl std::fmt::Debug for Life {
 }
 
 impl Life {
-    /// Installs the tools into Content's state. The Program's field catalogue (`World::schema`)
-    /// should name [`FIELDS`] before the first tool is built.
+    /// Installs the components into Content's state. The Program's field catalogue (`World::schema`)
+    /// should name [`FIELDS`] before the first component is built.
     pub fn install(w: &mut World) -> Life {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
         let clock = w.within(scope, clock::Clock::new);
         let zones: Rc<RefCell<Rc<dyn Zones>>> = Rc::new(RefCell::new(Rc::new(UtcOnly)));
         let castles = Rc::new(castle::Store::default());
-        // The cue service of every clock (TC82–TC87): its signals live in the tools' scope.
+        // The cue service of every clock (TC82–TC87): its signals live in the components' scope.
         let cues = w.within(scope, |w| castle::cues::Cues::new(w, clock.clone()));
         castles.set_cues(cues);
         Life { shared: Rc::new(Shared { scope, clock, zones, castles, karmas: Rc::new(karma::Store::default()), frequencies: Rc::new(frequency::Store::default()) }) }
@@ -198,7 +198,7 @@ impl Life {
         self.shared.frequencies.forget(w, item);
     }
 
-    /// The Record view's "Work timer" row (WT3), for the Record tools' host slot.
+    /// The Record view's "Work timer" row (WT3), for the Record components' host slot.
     pub fn work_timer_row(&self) -> RecordRow {
         let clock = self.shared.clock.clone();
         Rc::new(move |w: &mut World, parent, record| {
@@ -206,7 +206,7 @@ impl Life {
         })
     }
 
-    /// The Record view's work-log list (WT16–WT21), for the Record tools' host slot.
+    /// The Record view's work-log list (WT16–WT21), for the Record components' host slot.
     pub fn work_logs_row(&self) -> RecordRow {
         let clock = self.shared.clock.clone();
         Rc::new(move |w: &mut World, parent, record| {

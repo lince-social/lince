@@ -31,7 +31,7 @@ pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
 /// grant's source into a `file://` URI, on a drop the user makes onto a program (stage DS-43).
 pub type FileGrantsSlot = Arc<std::sync::OnceLock<engine::file_grants::FileGrants>>;
 
-/// The program windows the Stage shows and their titles, for the workspace tools' model
+/// The program windows the Stage shows and their titles, for the workspace components' model
 /// (`Model::windows`, stage DS-48): the glue sets the list on the Stage thread when a window maps,
 /// unmaps or changes its title; Content's side hears it through what it connected (its poster).
 /// Nothing runs while no window changes.
@@ -438,7 +438,7 @@ pub struct Programs {
     answered: Vec<(u32, u32)>,
     /// Each toplevel's title, as its program set it.
     titles: HashMap<SurfaceId, Arc<str>>,
-    /// The windows shown and their titles, for the workspace tools.
+    /// The windows shown and their titles, for the workspace components.
     window_list: WindowList,
     /// When each window was last pinged, by its input's time: input pings its window at most
     /// once every [`PING_EVERY_NS`].
@@ -775,7 +775,7 @@ impl Programs {
         self.stats.x_display
     }
 
-    /// The windows the Stage shows and their titles, for the workspace tools' model.
+    /// The windows the Stage shows and their titles, for the workspace components' model.
     pub fn window_list(&self) -> WindowList {
         self.window_list.clone()
     }
@@ -1446,7 +1446,7 @@ impl Programs {
                 self.unresponsive_x11.remove(&surface);
                 self.publish_windows();
             }
-            // What the workspace tools call the window (the edit panel's selection, the deletion
+            // What the workspace components call the window (the edit panel's selection, the deletion
             // dialog).
             Event::AppIdChanged { surface, app_id } => {
                 if let Some(w) = self.windows.get_mut(&surface) {
@@ -2578,7 +2578,7 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// The glue's window list (the workspace tools' `Model::windows`, DS-48): the shown window
+        /// The glue's window list (the workspace components' `Model::windows`, DS-48): the shown window
         /// with its number until its program names it, then with its title; empty once it goes.
         #[test]
         fn the_window_list_follows_titles_and_unmapping() {

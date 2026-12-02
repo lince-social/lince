@@ -312,11 +312,11 @@ fn the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions() {
 fn records_made_by_a_kanbans_plus_reach_the_columns_already_open() {
     let mut h = Harness::new();
     let column = |quantity: i64| {
-        let mut q: serde_json::Value = serde_json::from_str(&crate::tool_settings::kanban_query()).unwrap();
+        let mut q: serde_json::Value = serde_json::from_str(&crate::component_settings::kanban_query()).unwrap();
         q["where"].as_array_mut().unwrap().push(serde_json::json!({ "quantity_eq": quantity.to_string() }));
         Arc::<str>::from(q.to_string())
     };
-    h.send(Request::Subscribe { sub: 1, query: crate::tool_settings::kanban_query(), demand: crate::bus::everything() });
+    h.send(Request::Subscribe { sub: 1, query: crate::component_settings::kanban_query(), demand: crate::bus::everything() });
     h.send(Request::Subscribe { sub: 2, query: column(-2), demand: crate::bus::everything() });
     h.send(Request::Subscribe { sub: 3, query: column(-3), demand: crate::bus::everything() });
     for sub in 1..=3 {

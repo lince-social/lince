@@ -5,7 +5,7 @@
 //! the store offers, in its default size and starting settings, in a new Stage workspace that no
 //! canvas shows and nothing saves (no persistent ids, no scene operations, not in the user's
 //! order of workspaces). Each copy is declared like the store's own placement, but inert
-//! (`World::set_inert`): left out of the accessibility tree, never focused, its tool told so that
+//! (`World::set_inert`): left out of the accessibility tree, never focused, its component told so that
 //! it starts nothing, and nothing saved of it. The copies lie far apart, so a miniature's view
 //! never reaches a neighbour. The store's rows ask the Stage for a live preview of their kind's
 //! part of it (`World::preview_part`), which builds what it shows: only the rows in view have a

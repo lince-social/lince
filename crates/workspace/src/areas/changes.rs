@@ -365,7 +365,7 @@ pub fn crossing_summary(spec: &Spec, enter: bool) -> Option<String> {
 pub fn follow(w: &mut World, e: &Entry, mut matches: impl FnMut(&mut World) -> Option<Arc<RecordSet>> + 'static) {
     let (item, spec, bad, standing) = (e.item, e.spec, e.bad_drafts, e.standing);
     // Whether rules of ours are with the physics thread: an Area with no Record changes never
-    // touches the rules another tool may have given it (a Protein Area's match filter).
+    // touches the rules another component may have given it (a Protein Area's match filter).
     let mut sent = false;
     w.effect(move |w| {
         let s = w.get(spec);

@@ -15,7 +15,7 @@ fn part(id:&str,g:&api::Geometry,component:&api::Component)->Result<Part,String>
     let state=match component {
         api::Component::Builtin{state}=>state.clone(),
         api::Component::Composition{..}|api::Component::Authored{..}=>ComponentState::Composition{composition:composition(component,g)?},
-        api::Component::Native{..}=>return Err("Place this native tool directly on the canvas.".into()),
+        api::Component::Native{..}=>return Err("Place this native component directly on the canvas.".into()),
     };
     let (position,size)=shape(g)?;
     Ok(Part{id:id.into(),position,size,component:state,settings:Default::default(),events:Vec::new()})
@@ -93,7 +93,7 @@ pub(super) fn composition(c:&api::Component,g:&api::Geometry)->Result<Compositio
             doc.validate()?;
             Ok(doc)
         }
-        api::Component::Native{..}=>Err("This native tool has its own placement factory.".into()),
+        api::Component::Native{..}=>Err("This native component has its own placement factory.".into()),
     }
 }
 

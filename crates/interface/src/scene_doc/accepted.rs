@@ -1,4 +1,4 @@
-//! Accepted edits and measurements of a scene document (the workspace tools' `scene::accepted`,
+//! Accepted edits and measurements of a scene document (the workspace components' `scene::accepted`,
 //! parity EM63 and EM64): the Program's part.
 //!
 //! An edit is published to the folder's saved scene through the engine's acceptance for a

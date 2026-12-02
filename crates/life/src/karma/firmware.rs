@@ -7,7 +7,7 @@
 //! operation" stops it. The step's answer says what the status line reads and what the form
 //! learns (the ports found, the probed chip, the inspected firmware, the compiled artifact), which
 //! this form keeps and gives back to the later steps that need it. The Wi-Fi password travels only
-//! with "Provision and enable" and is never saved. Other tools are opened through named events
+//! with "Provision and enable" and is never saved. Other components are opened through named events
 //! (K120, K131 changed).
 
 use super::{Kept as Castle, Panels, plain};

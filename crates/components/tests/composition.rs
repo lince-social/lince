@@ -3,7 +3,7 @@
 //! and drives another; a button whose action goes to the backend; hostile documents rejected.
 
 use lince_components::composition::{CompositionDef, MAX_BYTES};
-use lince_components::{Kind as Tool, Tools};
+use lince_components::{Kind as Component, Components};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::reactive::RtExt;
@@ -17,15 +17,15 @@ use std::sync::Arc;
 
 const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
-fn setup() -> (StageDouble, Tools, Boards) {
+fn setup() -> (StageDouble, Components, Boards) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("start_date", 10), ("due_date", 11)]);
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let boards = Boards::install(d.w());
-    (d, tools, boards)
+    (d, components, boards)
 }
 
 /// "Habit tracker": hears the calendar's date, shows it, and tells the counter.
@@ -46,8 +46,8 @@ const COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"name
   {"id":"plus","position":[0,40],"size":[80,30],"component":{"kind":"button","label":"+1","action":{"action":"increment","record":7}}}
 ]}}"#;
 
-fn open(d: &mut StageDouble, tools: &Tools, item: u32, body: &str, x: f32) {
-    d.w().add_item(item, "Composition", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(body) })));
+fn open(d: &mut StageDouble, components: &Components, item: u32, body: &str, x: f32) {
+    d.w().add_item(item, "Composition", components.builder(Component::Composition(CompositionDef { body: Arc::from(body) })));
     d.place(item, [x, 0.0], [300.0, 120.0], Lod::Live);
     d.pump();
     d.pump();
@@ -74,13 +74,13 @@ fn text_of(d: &StageDouble, item: u32) -> Vec<String> {
 
 #[test]
 fn a_composition_hears_the_calendar_and_drives_another() {
-    let (mut d, tools, boards) = setup();
+    let (mut d, components, boards) = setup();
     boards.set_today(d.w(), days_from_civil(2026, 11, 24));
     d.w().add_item(1, "Calendar", boards.builder(Board::Calendar(CalendarDef::new(80))));
     d.place(1, [0.0, 200.0], [840.0, 680.0], Lod::Live);
     d.pump();
-    open(&mut d, &tools, 2, TRACKER, 900.0);
-    open(&mut d, &tools, 3, COUNTER, 1250.0);
+    open(&mut d, &components, 2, TRACKER, 900.0);
+    open(&mut d, &components, 3, COUNTER, 1250.0);
     d.attach();
     assert!(text_of(&d, 2).contains(&"Pick a day".to_string()), "{:?}", text_of(&d, 2));
     assert!(text_of(&d, 3).contains(&"Days chosen: 0".to_string()), "{:?}", text_of(&d, 3));
@@ -100,32 +100,32 @@ fn a_composition_hears_the_calendar_and_drives_another() {
 
 #[test]
 fn a_hostile_composition_shows_why_it_is_rejected_and_builds_nothing() {
-    let (mut d, tools, _boards) = setup();
+    let (mut d, components, _boards) = setup();
     let hostile = r#"{"format":"lince.custom_component","composition":{"name":"x","parts":[{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"settings":{"text":"=steal(\"keys\")"}}]}}"#;
-    open(&mut d, &tools, 2, hostile, 0.0);
+    open(&mut d, &components, 2, hostile, 0.0);
     let shown = text_of(&d, 2).join(" ");
     assert!(shown.contains("cannot be shown") && shown.contains("Unknown function"), "{shown}");
-    assert!(matches!(tools.compositions.checked(d.w(), 2), Some(Err(_))));
+    assert!(matches!(components.compositions.checked(d.w(), 2), Some(Err(_))));
     // A document too large is rejected before it is parsed.
     let huge = " ".repeat(MAX_BYTES + 1);
-    open(&mut d, &tools, 3, &huge, 400.0);
+    open(&mut d, &components, 3, &huge, 400.0);
     assert!(text_of(&d, 3).join(" ").contains("256 KiB"));
 }
 
-/// A part of a kind another crate's tool provides is built by the tool the Program registered: a
+/// A part of a kind another crate's component provides is built by the component the Program registered: a
 /// calendar part inside a composition, heard by the composition's own text part.
 #[test]
-fn a_calendar_part_is_built_by_the_tool_the_program_registered() {
-    let (mut d, tools, boards) = setup();
+fn a_calendar_part_is_built_by_the_component_the_program_registered() {
+    let (mut d, components, boards) = setup();
     boards.set_today(d.w(), days_from_civil(2026, 11, 24));
-    tools.compositions.parts.register("calendar", boards.builder(Board::Calendar(CalendarDef::new(81))));
+    components.compositions.parts.register("calendar", boards.builder(Board::Calendar(CalendarDef::new(81))));
     let doc = r#"{"format":"lince.custom_component","composition":{"name":"Habit calendar","parts":[
       {"id":"cal","size":[840,680],"component":{"kind":"calendar"}},
       {"id":"title","position":[0,690],"size":[260,24],"component":{"kind":"text","text":""},
        "settings":{"text":"=\"Chosen: \" + day"},
        "events":[{"event":"Date selected","action":{"action":"composition.set","value":"day","to":"=event"}}]}
     ]}}"#;
-    d.w().add_item(2, "Composition", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(doc) })));
+    d.w().add_item(2, "Composition", components.builder(Component::Composition(CompositionDef { body: Arc::from(doc) })));
     d.place(2, [0.0, 0.0], [860.0, 730.0], Lod::Live);
     d.pump();
     d.pump();
@@ -140,13 +140,13 @@ fn a_calendar_part_is_built_by_the_tool_the_program_registered() {
 /// that names no Record takes the part's Record as its argument (CC16).
 #[test]
 fn a_record_part_resolves_its_reference_and_shows_the_record_card() {
-    let (mut d, tools, _boards) = setup();
+    let (mut d, components, _boards) = setup();
     let doc = r#"{"format":"lince.custom_component","composition":{"name":"Pinned","parts":[
       {"id":"r","size":[300,80],"component":{"kind":"record","record":"r_ABC","mode":"full"},
        "events":[{"event":"Ping","action":{"action":"touch"}}]},
       {"id":"b","position":[0,85],"size":[80,30],"component":{"kind":"button","label":"Ping","action":{"action":"composition.emit","event":"Ping"}}}
     ]}}"#;
-    open(&mut d, &tools, 3, doc, 0.0);
+    open(&mut d, &components, 3, doc, 0.0);
     assert!(text_of(&d, 3).iter().any(|t| t == "Record r_ABC"), "the reference until it resolves: {:?}", text_of(&d, 3));
     // The query the part opened: by UID, with an id of Content's own range.
     let sub = d.c.w.store.out.iter().find_map(|r| match r {
@@ -173,8 +173,8 @@ fn a_record_part_resolves_its_reference_and_shows_the_record_card() {
 /// boundary, it attracts nothing and has no rules (CC11); a resize declares it again.
 #[test]
 fn a_composition_lives_in_an_isolating_area_of_its_own() {
-    let (mut d, tools, _boards) = setup();
-    open(&mut d, &tools, 1, COUNTER, 0.0);
+    let (mut d, components, _boards) = setup();
+    open(&mut d, &components, 1, COUNTER, 0.0);
     let areas = d.areas_of.get(&1).cloned().expect("the composition declared its Area");
     assert_eq!(areas.len(), 1);
     let a = &areas[0];
@@ -193,7 +193,7 @@ fn a_composition_lives_in_an_isolating_area_of_its_own() {
 /// the payload of the last event it acted on.
 #[test]
 fn items_of_one_document_share_its_check_and_template_and_keep_their_values() {
-    let (mut d, tools, _boards) = setup();
+    let (mut d, components, _boards) = setup();
     let doc = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
       {"id":"count","size":[200,24],"component":{"kind":"text","text":""},
        "settings":{"text":"=\"Days chosen: \" + num(days)"},
@@ -203,7 +203,7 @@ fn items_of_one_document_share_its_check_and_template_and_keep_their_values() {
     ]}}"#;
     let (jobs0, templates0) = (d.c.w.jobs.stats.started, d.c.w.templates.len());
     for item in 1..=12u32 {
-        d.w().add_item(item, "Composition", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(doc) })));
+        d.w().add_item(item, "Composition", components.builder(Component::Composition(CompositionDef { body: Arc::from(doc) })));
         d.place(item, [(item % 6) as f32 * 310.0, (item / 6) as f32 * 130.0], [300.0, 120.0], Lod::Live);
     }
     d.pump();
@@ -236,6 +236,6 @@ fn items_of_one_document_share_its_check_and_template_and_keep_their_values() {
     assert!(text_of(&d, 3).contains(&"Last: 2026-11-12".to_string()), "{:?}", text_of(&d, 3));
     assert_eq!(d.c.w.jobs.stats.started - jobs0, 1, "built again without a second check");
     // Closed, its values go with it.
-    tools.close(d.w(), 3);
-    assert!(tools.compositions.checked(d.w(), 3).is_none());
+    components.close(d.w(), 3);
+    assert!(components.compositions.checked(d.w(), 3).is_none());
 }

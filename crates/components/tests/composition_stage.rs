@@ -1,11 +1,11 @@
 //! A user-authored composition on the real Stage (its null host), `05e` §9–§10: a click on the
-//! calendar (a built-in tool of the boards) emits "Date selected"; the "Habit tracker"
+//! calendar (a built-in component of the boards) emits "Date selected"; the "Habit tracker"
 //! composition hears it, shows the day and emits "Habit day"; the "Day counter" composition hears
 //! that and counts; its button sends an ordinary Action to the backend. Content runs its real loop
 //! on its own thread; the click is routed by the Stage's hit test.
 
 use lince_components::composition::CompositionDef;
-use lince_components::{Kind as Tool, Tools};
+use lince_components::{Kind as Component, Components};
 use lince_content::bus::{BusEnds, FieldCatalogue, Request};
 use lince_content::content::Content;
 use lince_content::harness::{headless_content, StageDouble};
@@ -115,12 +115,12 @@ fn a_composition_hears_the_calendar_and_drives_another_on_the_real_stage() {
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
         c.w.schema = catalogue();
-        let tools = Tools::install(&mut c.w);
+        let components = Components::install(&mut c.w);
         let boards = Boards::install(&mut c.w);
         boards.set_today(&mut c.w, days_from_civil(2026, 11, 24));
         c.w.add_item(cal, "Calendar", boards.builder(Board::Calendar(CalendarDef::new(80))));
-        c.w.add_item(tracker, "Habit tracker", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(TRACKER) })));
-        c.w.add_item(counter, "Day counter", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(COUNTER) })));
+        c.w.add_item(tracker, "Habit tracker", components.builder(Component::Composition(CompositionDef { body: Arc::from(TRACKER) })));
+        c.w.add_item(counter, "Day counter", components.builder(Component::Composition(CompositionDef { body: Arc::from(COUNTER) })));
         let ends = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
         let c = c.run(content_ends, Some(ends));
         Facts { tracker: texts(&c, tracker), counter: texts(&c, counter), turns: c.turns_total, content_ns: c.busy_ns }

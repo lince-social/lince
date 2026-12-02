@@ -15,7 +15,7 @@
 //! It opens with the keyboard on Cancel, `Escape` cancels, and closing gives the keyboard back
 //! to what had it (`World::dismiss`).
 
-use super::ItemTools;
+use super::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
@@ -117,13 +117,13 @@ impl ChooserState {
 }
 
 /// Every member of a compact group, as the tab strips know them (untracked).
-fn grouped(w: &World, t: &ItemTools) -> Vec<Placed> {
+fn grouped(w: &World, t: &ItemControls) -> Vec<Placed> {
     t.tabs.strips().into_iter().filter_map(|(group, _, _)| t.tabs.state_of(group)).flat_map(|s| w.peek(s.members).unwrap_or_default()).collect()
 }
 
 /// What can join `into`'s tile (CG13): the workspace's other elements and program windows that
-/// are in no compact group and are not these tools' own, by the names the tools list them by.
-pub fn eligible(w: &World, t: &ItemTools, into: Placed) -> Candidates {
+/// are in no compact group and are not these controls' own, by the names the components list them by.
+pub fn eligible(w: &World, t: &ItemControls, into: Placed) -> Candidates {
     let grouped = grouped(w, t);
     let free = |p: Placed| p != into && !grouped.contains(&p);
     let mut out: Candidates = Vec::new();
@@ -142,7 +142,7 @@ pub fn eligible(w: &World, t: &ItemTools, into: Placed) -> Candidates {
 
 /// Opens "Create compact group" (`create`) or "Add compact members" for `into`. With no other
 /// eligible item it does not open, and Item controls says so (CG18).
-pub fn open_compact(w: &mut World, t: &Rc<ItemTools>, into: Placed, create: bool) {
+pub fn open_compact(w: &mut World, t: &Rc<ItemControls>, into: Placed, create: bool) {
     let candidates = eligible(w, t, into);
     if candidates.is_empty() {
         w.set(t.controls.status, Arc::from(NO_OTHERS));
@@ -153,7 +153,7 @@ pub fn open_compact(w: &mut World, t: &Rc<ItemTools>, into: Placed, create: bool
 
 /// Opens "Show a scratch item here" over the Stage's scratch items (`ShellEvent::Scratch`, kept
 /// in `ControlsState::scratch`). With none it does not open, and Item controls says so.
-pub fn open_scratch(w: &mut World, t: &Rc<ItemTools>) {
+pub fn open_scratch(w: &mut World, t: &Rc<ItemControls>) {
     let marked: Vec<Placed> = t.controls.scratch.borrow().clone();
     let m = t.model.clone();
     let mut candidates: Candidates = Vec::new();
@@ -171,14 +171,14 @@ pub fn open_scratch(w: &mut World, t: &Rc<ItemTools>) {
 }
 
 /// Whether `target` still exists: an element Content knows, a window of the Program's list.
-fn still_there(w: &World, t: &ItemTools, target: Placed) -> bool {
+fn still_there(w: &World, t: &ItemControls, target: Placed) -> bool {
     match target {
         Placed::Item(item) => w.items.contains_key(&item),
         Placed::Window(window) => w.peek(t.model.windows).is_some_and(|ws| ws.iter().any(|(id, _)| *id == window)),
     }
 }
 
-fn open(w: &mut World, t: &Rc<ItemTools>, ask: Ask, candidates: Candidates) {
+fn open(w: &mut World, t: &Rc<ItemControls>, ask: Ask, candidates: Candidates) {
     close(w, t);
     let st = &t.chooser;
     let (now, workspace) = (w.now_ns, t.model.notice_workspace(w));
@@ -203,7 +203,7 @@ fn open(w: &mut World, t: &Rc<ItemTools>, ask: Ask, candidates: Candidates) {
 }
 
 /// Closes the open chooser, changing nothing: the keyboard goes back to what had it (CG15).
-pub fn close(w: &mut World, t: &ItemTools) {
+pub fn close(w: &mut World, t: &ItemControls) {
     let st = &t.chooser;
     let Some(item) = st.item.take() else { return };
     *st.asked.borrow_mut() = None;
@@ -214,7 +214,7 @@ pub fn close(w: &mut World, t: &ItemTools) {
 }
 
 /// Carries out the open chooser's choice, or says why not and stays open (CG14, CG16, CG17).
-fn confirm(w: &mut World, t: &Rc<ItemTools>) {
+fn confirm(w: &mut World, t: &Rc<ItemControls>) {
     let st = &t.chooser;
     let Some((ask, candidates)) = st.asked.borrow().clone() else { return };
     let chosen = w.peek(st.chosen).unwrap_or_default();
@@ -247,7 +247,7 @@ fn confirm(w: &mut World, t: &Rc<ItemTools>) {
 }
 
 /// The dialog's builder.
-fn dialog(t: Rc<ItemTools>) -> Builder {
+fn dialog(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
         let st = &t.chooser;
         let Some((ask, candidates)) = st.asked.borrow().clone() else { return };
@@ -295,17 +295,17 @@ fn dialog(t: Rc<ItemTools>) -> Builder {
         let line = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, MUTED), move |w| w.get(status));
         w.semantics(line, Semantics { role: Role::Label, name: Some("Chooser status".into()), live: Some(Live::Polite), ..Default::default() });
         let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)) }, s, f);
-        let tools = t.clone();
-        let confirm_button = button(w, ask.confirm(), Box::new(move |w| confirm(w, &tools)));
-        let tools = t.clone();
-        let cancel = button(w, ask.cancel(), Box::new(move |w| close(w, &tools)));
+        let item_controls = t.clone();
+        let confirm_button = button(w, ask.confirm(), Box::new(move |w| confirm(w, &item_controls)));
+        let item_controls = t.clone();
+        let cancel = button(w, ask.cancel(), Box::new(move |w| close(w, &item_controls)));
         controls.extend([confirm_button, cancel]);
         // Escape cancels from any control (CG15).
         for b in controls {
-            let tools = t.clone();
+            let item_controls = t.clone();
             look::on_key(w, b, move |w, _n, ks, _repeat| {
                 if ks == keysym::ESCAPE {
-                    close(w, &tools);
+                    close(w, &item_controls);
                     return true;
                 }
                 false

@@ -381,7 +381,7 @@ fn the_tools_add_references_steps_questions_and_commands() {
 fn files_are_attached_through_the_interfaces_picker() {
     let (mut d, b) = common::setup();
     place(&mut d, &b);
-    // A picker that opens (the workspace tools install one in the Program).
+    // A picker that opens (the workspace components install one in the Program).
     d.w().set_file_picker(Rc::new(|_, _| Some(77)));
     d.click(Role::Button, "Message tools").unwrap();
     d.click(Role::Button, "Attach files").unwrap();

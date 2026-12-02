@@ -330,7 +330,7 @@ impl PipelineSet {
         self.late_error.as_deref()
     }
 
-    /// Makes every step's pipelines and blocks until they exist (tests and tools that need every
+    /// Makes every step's pipelines and blocks until they exist (tests and components that need every
     /// pipeline at once).
     pub fn wait_late(&mut self) {
         self.wanted = [true; 3];

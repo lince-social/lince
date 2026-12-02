@@ -1,13 +1,13 @@
-//! Instinct (`lince-instinct`) in the program, on the tool seam (`store::TOOLS`): the
+//! Instinct (`lince-instinct`) in the program, on the component seam (`store::COMPONENTS`): the
 //! handbook reader added from the store and saved with its open entry (I25); the book read on the
 //! lessons worker and given to the readers (I8 changed: the reader does no file I/O); the learning
 //! progress given as the lesson engine records it (I15 changed); and the reader's named events
 //! heard — a page's lesson started (TU1), a Record's full view, a Karma Castle (I61).
 //!
 //! It also holds the names of the operations a lesson's step waits for ([`performs`]), beyond
-//! those `lesson::performs` maps to the tool crates' constants: the tutorial's side of the old
+//! those `lesson::performs` maps to the component crates' constants: the tutorial's side of the old
 //! `instinct/practice/*` files, where each operation was performed and observed by reaching into
-//! its tool. Here a tool reports what the user did by name
+//! its component. Here a component reports what the user did by name
 //! (`World::report_operation`), and the step is confirmed from that report (P-81).
 //!
 //! Instinct has no default elements; its seeding only marks a workspace as seen.
@@ -102,7 +102,7 @@ pub fn install(w: &mut World) -> Rc<Installed> {
             }
         });
     });
-    // What the Program itself sees the user do, reported like a tool's operation: Edit mode
+    // What the Program itself sees the user do, reported like a component's operation: Edit mode
     // opened (I72's first step).
     w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| {
         if let ShellEvent::Mode { edit: true } = *ev {
@@ -113,7 +113,7 @@ pub fn install(w: &mut World) -> Rc<Installed> {
 }
 
 /// A Record's full view at the centre of the view, by its uid. The view's settings are the Record
-/// tools' (`records`: "record.id", the row key of the uid, and "record.uid"). A Record named by
+/// components' (`records`: "record.id", the row key of the uid, and "record.uid"). A Record named by
 /// its slug cannot be opened yet: its uid is the backend's to find.
 fn open_record(w: &mut World, reference: &str) {
     if !reference.starts_with("r_") {
@@ -234,9 +234,9 @@ pub fn progress(w: &mut World, p: &LearningProgress) {
     i.instinct.set_progress(w, shown);
 }
 
-/// The names tools report (`World::report_operation`) for the operations `lesson::performs` does
-/// not map to a tool crate's constant, each with the practice operation it performs: one name per
-/// operation of the handbook's lessons, so a tool has only to report it when the user does it.
+/// The names components report (`World::report_operation`) for the operations `lesson::performs` does
+/// not map to a component crate's constant, each with the practice operation it performs: one name per
+/// operation of the handbook's lessons, so a component has only to report it when the user does it.
 const NAMES: [(&str, Operation); 88] = [
     // The canvas, Sands, Castles and Areas (the old `practice.rs` and `practice/lessons.rs`).
     (OP_OPEN_EDIT, Operation::OpenEdit),
@@ -280,7 +280,7 @@ const NAMES: [(&str, Operation); 88] = [
     (lince_instinct::OP_HABIT_COMPLETE, Operation::CompleteHabit),
     ("save a Command", Operation::SaveCommand),
     ("run a Command", Operation::RunCommand),
-    // Tools (`practice/tools.rs`, `practice/local.rs`).
+    // Components (`practice/components.rs`, `practice/local.rs`).
     ("step a simulation", Operation::StepSimulation),
     ("stop a simulation", Operation::StopSimulation),
     ("inspect a Fiote", Operation::InspectFiote),
@@ -325,7 +325,7 @@ const NAMES: [(&str, Operation); 88] = [
     ("enable an Area sound", Operation::EnableAreaSound),
     ("assign an Area sound", Operation::AssignAreaSound),
     ("preview an Area sound", Operation::PreviewAreaSound),
-    // Spatial and reusable tools, inspecting Lince (`practice/visual.rs`,
+    // Spatial and reusable components, inspecting Lince (`practice/visual.rs`,
     // `practice/laboratory_practice.rs`).
     ("add a shader example", Operation::AddShaderExample),
     ("switch to the spatial view", Operation::SwitchSpatialView),
@@ -356,7 +356,7 @@ pub fn performs(name: &str) -> Option<Operation> {
 /// the old `instinct/practice*` files were, each line naming where its reports are made. An
 /// operation that changes Records is waited for too: a lesson's elements work on its sample Cell
 /// (`practice`), and such a report counts only from one of them (`lesson::install`), so practising
-/// never changes personal Records. A tool that starts reporting one of the other names adds its
+/// never changes personal Records. A component that starts reporting one of the other names adds its
 /// operation here.
 pub fn confirmable(operation: Operation) -> bool {
     use Operation as O;
@@ -378,7 +378,7 @@ pub fn confirmable(operation: Operation) -> bool {
         | O::MoveTask | O::SetOperation
         // `practice/automation.rs`: the Frequency Castle, the Karma Castle and its commands.
         | O::CreateFrequency | O::RunRule | O::PauseRule | O::SaveCommand | O::RunCommand
-        // `practice/tools.rs`, `practice/local.rs`: the Simulation Castle (`lince-spaces`), the
+        // `practice/components.rs`, `practice/local.rs`: the Simulation Castle (`lince-spaces`), the
         // IDE, the document viewer, the terminal, a drop's chooser.
         | O::StepSimulation | O::StopSimulation | O::OpenPracticeFile | O::EditSavePracticeFile | O::InspectLanguageTools | O::NextDocumentPage
         | O::InspectTerminal | O::InspectFileChoices | O::CancelFileChoices
@@ -493,11 +493,11 @@ mod tests {
     }
 
     #[test]
-    fn every_name_is_one_operations_and_none_repeats_the_tools_own() {
+    fn every_name_is_one_operations_and_none_repeats_the_components_own() {
         for (i, (name, operation)) in NAMES.iter().enumerate() {
             assert!(NAMES[..i].iter().all(|(n, o)| n != name && o != operation), "{name} is listed once");
             assert_eq!(performs(name), Some(*operation));
-            // The tool crates' constants are `lesson::performs`'s: the two lists never overlap.
+            // The component crates' constants are `lesson::performs`'s: the two lists never overlap.
             assert_eq!(crate::lesson::performs(name), Some(*operation), "{name} reaches the lesson engine");
         }
         // The remaining 14 operations are confirmed directly by the lesson runner.

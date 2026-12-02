@@ -4,7 +4,7 @@
 //! "Apply", undo and redo move the item; dragging the item records a scene edit; selecting the
 //! item selects its placement.
 //!
-//! The tools build the line or the button ([`controls`]) and hold the words; which item is
+//! The components build the line or the button ([`controls`]) and hold the words; which item is
 //! selected, what Room it is in and where it stands are the Program's and the Stage's.
 
 use super::{Command, Cx};

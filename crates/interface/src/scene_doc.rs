@@ -1,4 +1,4 @@
-//! A workspace's scene document (the workspace tools' Scene document inspector, parity
+//! A workspace's scene document (the workspace components' Scene document inspector, parity
 //! EM57–EM66): the Program's part, installed as `lince_workspace::scene::Host`.
 //!
 //! A document is the backend's model scene (`nucleus::canvas::scene`): parts, their placements
@@ -8,7 +8,7 @@
 //! ([`accepted`]) and the Definition library ([`library`]). It lasts until Lince closes and is
 //! written only by Save.
 //!
-//! **How a command runs.** The tools send a `Command` for the workspace the canvas shows.
+//! **How a command runs.** The components send a `Command` for the workspace the canvas shows.
 //! - A command that names a folder (Open, a first Save, Save to a new directory, the library's
 //!   Browse) first asks for it through the interface's file picker, in the name of the element
 //!   that asked; the folder granted is read from the Cell's grants. No path is typed (`05u` #40).
@@ -470,7 +470,7 @@ pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>) {
     });
 }
 
-/// A command of the tools, for the document of the workspace the canvas shows.
+/// A command of the components, for the document of the workspace the canvas shows.
 fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
     let Some(ws) = crate::workspace::active(w) else { return w.notices.push(Arc::from(ui::NOT_OPEN)) };
     let needs = {

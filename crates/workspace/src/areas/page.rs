@@ -2,7 +2,7 @@
 //! at the view's centre, the Areas of the workspace, and the chosen Area's settings — its name,
 //! whether it is on, its shape, its reach and depth, the force with its target, the filter of
 //! the Records the force moves, sorting, immunity and the size multiplier — with the relation
-//! colour rules another tool builds for it (`lince_component_hosts::RelationRules`).
+//! colour rules another component builds for it (`lince_component_hosts::RelationRules`).
 //!
 //! The Area shown is the one selected on the canvas, else the one chosen in the list. A field
 //! follows the Area while it changes elsewhere (its target dragged on the canvas); a value that
@@ -293,7 +293,7 @@ fn subheading(w: &mut World, parent: NodeIdx, s: &str) {
 }
 
 /// The settings of Area `item`, under `parent`, in the old tab's collapsible sections (General,
-/// Protein — the Area's Protein and relation colour rules, when their tool is installed —,
+/// Protein — the Area's Protein and relation colour rules, when their component is installed —,
 /// Matching Sands, Presentation and sound, Forces and reach, Shape and position, Record changes,
 /// Record creation), each kept open or closed per Area; then "Delete Area". Returns their column.
 fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> NodeIdx {
@@ -315,7 +315,7 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         let (a, e) = (areas.clone(), e.clone());
         accordion(w, col, &format!("areas.{item}.{key}"), title, move |w, body| build(w, body, &a, &e));
         // "Protein", second as in the old tab: the Area's Protein and its relation colour
-        // rules, built by the tool that owns them.
+        // rules, built by the component that owns them.
         if k == 0 && w.ext::<lince_component_hosts::RelationRules>().is_some() {
             accordion(w, col, &format!("areas.{item}.protein"), PROTEIN, move |w, body| {
                 if let Some(rules) = w.ext::<lince_component_hosts::RelationRules>() {
@@ -507,7 +507,7 @@ fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     look::status(w, col, "Area filter status", move |w| w.get(status));
 }
 
-/// "Presentation and sound": the Area's sound (built by the tool that owns it), sorting,
+/// "Presentation and sound": the Area's sound (built by the component that owns it), sorting,
 /// immunity and the size multiplier — the effects its label names.
 fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;

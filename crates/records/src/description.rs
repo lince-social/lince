@@ -1,5 +1,5 @@
 //! The description (DE): a Record's body, written in Markdown, shown and edited inside another
-//! tool's view (DE1) — the full Record view first (RV32).
+//! component's view (DE1) — the full Record view first (RV32).
 //!
 //! Three modes in one group, the current one selected (DE5–DE10 changed, X3): "Raw" (the editor),
 //! "Pretty" (the rendered body), "Side by side". The editor edits the Record's body through its

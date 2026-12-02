@@ -428,7 +428,7 @@ impl Library {
         Ok(out)
     }
 
-    /// The saved Castles, as the library tool lists them; a file that cannot be read is left out.
+    /// The saved Castles, as the library component lists them; a file that cannot be read is left out.
     pub fn list(&self) -> io::Result<Vec<CastleEntry>> {
         let mut out = Vec::new();
         for (file, bytes, path) in self.files()? {

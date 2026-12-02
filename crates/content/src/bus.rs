@@ -116,9 +116,9 @@ pub struct Groups {
     pub cells: Arc<[(RowKey, [u32; 2])]>,
 }
 
-/// Data a run answers with, or reports on its way ([`Progress::partial`]), typed by the tool's
-/// contract with the Program: the tool crate defines the type, the Program's adapter makes it,
-/// the tool reads it with [`Reply::get`]. Shared, never copied or serialised (`02b` Part 5: in
+/// Data a run answers with, or reports on its way ([`Progress::partial`]), typed by the component's
+/// contract with the Program: the component crate defines the type, the Program's adapter makes it,
+/// the component reads it with [`Reply::get`]. Shared, never copied or serialised (`02b` Part 5: in
 /// process, by reference); Content never looks inside (C-122).
 #[derive(Clone)]
 pub struct Reply(Arc<dyn std::any::Any + Send + Sync>);
@@ -128,7 +128,7 @@ impl Reply {
         Reply(Arc::new(value))
     }
 
-    /// The reply as the type the tool's contract names; `None` when it is another.
+    /// The reply as the type the component's contract names; `None` when it is another.
     pub fn get<T: std::any::Any>(&self) -> Option<&T> {
         self.0.downcast_ref::<T>()
     }
@@ -296,7 +296,7 @@ pub enum Request {
     /// and is refused if it exists. At most 64 MiB. Answered with [`Receipt::Saved`].
     SaveFile { id: MutationId, target: Arc<str>, bytes: Arc<[u8]>, expect: Option<u64> },
     /// Long work the user can Stop (`02b` §5.1 `Run`, `02f` §15 "Background work"): a preview,
-    /// an analysis, an import, a simulation, a reading. `spec` is the tool's typed request as
+    /// an analysis, an import, a simulation, a reading. `spec` is the component's typed request as
     /// text (its contract with the Program, like an action's JSON), on `record` if it concerns
     /// one. The Program runs it off its own loop (never awaited in line, so a `Stop` is never
     /// queued behind it), sends [`Body::Progress`] at most once a display period, and ends it

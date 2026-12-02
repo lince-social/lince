@@ -1,8 +1,8 @@
-//! The workspace's state as these tools show it, and what they ask the Program to do.
+//! The workspace's state as these components show it, and what they ask the Program to do.
 //!
 //! Workspaces, settings, the selection, the store's catalogue and the edit mode are not Records:
 //! they belong to the saved scene, the backend's configuration and the Stage. The Program keeps
-//! them and sets them here ([`Model`]); the tools' rows read them as signals. What the user does
+//! them and sets them here ([`Model`]); the components' rows read them as signals. What the user does
 //! with them leaves as [`Op`]s that the Program takes ([`Model::take_ops`]) and turns into
 //! scene operations, configuration writes and Stage requests (`05ac` §1: "each change is one scene
 //! operation"). Nothing here keeps a copy of a Record.
@@ -268,7 +268,7 @@ pub struct Model {
     /// another folder, and pushes [`Op::FolderChosen`] for the Program to keep (EL-49).
     pub last_folders: Signal<rustc_hash::FxHashMap<Arc<str>, PathBuf>>,
     /// The canvas workspace each output shows, by output (`ShellEvent::WorkspaceShown`, which the
-    /// tools hear themselves): where a notice is made, since an element pinned to the screen shows
+    /// components hear themselves): where a notice is made, since an element pinned to the screen shows
     /// on the output that shows its workspace.
     pub shown: Signal<rustc_hash::FxHashMap<u8, u8>>,
     /// What each Stage workspace is called, by its Stage index (absent: not named here): set by
@@ -381,7 +381,7 @@ impl Model {
         if self.is_not_responding(w, window) { format!("{title} (not responding)").into() } else { title }
     }
 
-    /// What an element or a program window is called where the tools list it (a tab of a compact
+    /// What an element or a program window is called where the components list it (a tab of a compact
     /// group, a row of the switcher; tracked): an element by the Program's name for it
     /// ([`Model::placed`], the open workspace's) or, with none, by its title; a window by its
     /// title.

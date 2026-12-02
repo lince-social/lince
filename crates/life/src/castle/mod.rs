@@ -209,7 +209,7 @@ pub(crate) type Hits = Vec<(RowKey, Vec<[f32; 2]>)>;
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
-    /// The cue service every clock hands its cues to (TC82–TC87), once the tools are installed.
+    /// The cue service every clock hands its cues to (TC82–TC87), once the components are installed.
     cues: std::cell::OnceCell<Rc<cues::Cues>>,
 }
 

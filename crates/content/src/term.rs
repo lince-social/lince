@@ -33,7 +33,7 @@
 //! bring the view back to the end.
 //!
 //! **Size.** The grid follows the view's box: after a layout that changed it, the cells that fit
-//! are reported once through [`World::terminal_on_size`], so the tool resizes the emulator and
+//! are reported once through [`World::terminal_on_size`], so the component resizes the emulator and
 //! tells the program.
 //!
 //! **Clusters.** A character with combining marks on it (or joined by a zero-width joiner) is a
@@ -985,7 +985,7 @@ pub struct TermStats {
     pub busy: u64,
     /// History rows pointed at a line (made or taken from the pool).
     pub hist_rows_filled: u64,
-    /// Grid sizes reported to the tool.
+    /// Grid sizes reported to the component.
     pub resizes: u64,
 }
 
@@ -1067,7 +1067,7 @@ impl World {
     }
 
     /// Calls `f` with the columns and rows that fit the view's box, after every layout that
-    /// changed them (the tool resizes the emulator and tells the program); and once at the next
+    /// changed them (the component resizes the emulator and tells the program); and once at the next
     /// layout for the size it has now.
     pub fn terminal_on_size(&mut self, view: NodeIdx, f: TermSizeFn) {
         if let Some(t) = self.terms.get_mut(&view) {

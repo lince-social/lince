@@ -32,7 +32,7 @@ use std::os::fd::BorrowedFd;
 pub use lince_wire::input::{AbsolutePreference, AbsolutePreferences};
 
 /// A touch screen or tablet a host reads now, as the settings page lists it (the desktop
-/// tools' "Touch and tablets"): data only, nothing is decided from it.
+/// components' "Touch and tablets"): data only, nothing is decided from it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AbsoluteDevice {
     /// The identity its preference is saved under: its name with its vendor and product ids.

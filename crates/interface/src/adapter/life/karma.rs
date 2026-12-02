@@ -6,7 +6,7 @@
 //! What reads the rule language is the view-model crate's (`lince_presentation_models::karma`),
 //! used as it is: the suggestion catalogue, the Transfer elements and their names, the schedule
 //! drafts. Numbers are written here as the Cell writes them (`nucleus::DecimalValue`), ids named
-//! and dates written out, so the tool reads plain JSON.
+//! and dates written out, so the component reads plain JSON.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,7 +28,7 @@ fn text<'a>(v: &'a J, key: &str) -> &'a str {
 }
 
 /// Content's Record id of a uid, as text: the adapter's interner gives a uid its row key
-/// (`rows::Interner`), so a tool can name a Record a JSON cell mentions.
+/// (`rows::Interner`), so a component can name a Record a JSON cell mentions.
 pub fn id_text(uid: &str) -> String {
     nucleus::rows::key_of(uid).0.to_string()
 }
@@ -501,6 +501,6 @@ mod tests {
         assert!(matches!(change(commands::SAVE, &bad, None), Some(Err(e)) if e.starts_with("Arguments must be a JSON list of strings: ")));
         assert!(matches!(change(commands::RUN, &json!({"numeric": true}), Some("r_c".into())), Some(Ok(Action::RunKarmaCommand { numeric: true, .. }))));
         assert!(matches!(change(ailuros::SAVE, &json!({"cooldown_seconds": "x"}), None), Some(Err(_))));
-        assert!(change("frequency.save", &json!({}), None).is_none(), "another tool's change");
+        assert!(change("frequency.save", &json!({}), None).is_none(), "another component's change");
     }
 }

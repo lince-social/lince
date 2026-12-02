@@ -1,4 +1,4 @@
-//! The time and habit tools (`lince-life`) in the program (P-69's seam, as `boards`):
+//! The time and habit components (`lince-life`) in the program (P-69's seam, as `boards`):
 //! installed once in Content with the time-zone database, the Time Castle added from the store and
 //! saved with its settings and its stopwatch (TC94), the Record view's work timer hosted.
 //!
@@ -101,7 +101,7 @@ pub fn starting_settings(kind: &str) -> Settings {
     vec![(Text::from(key::ZONE), Value::Text(Text::from(device_zone().unwrap_or_else(|| "UTC".into()).as_str())))]
 }
 
-/// What a Karma Castle another tool asked for starts with (K132, K133): never saved.
+/// What a Karma Castle another component asked for starts with (K132, K133): never saved.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opening {
     /// The rule whose condition opens for editing once it arrives.
@@ -366,7 +366,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
     let Some(l) = w.ext::<Installed>() else { return false };
     if kind == KARMA {
         // K26, K135: the filter, the Simulation form, the unsaved rules and the schedule editor
-        // are saved. A castle another tool asked for starts with what that tool prepared.
+        // are saved. A castle another component asked for starts with what that component prepared.
         let mut def = karma_def(settings, w.own_sub());
         if let Some(opening) = l.opening.borrow_mut().take() {
             def.focus_rule = opening.focus_rule;
@@ -419,7 +419,7 @@ pub fn device_zone() -> Option<String> {
     known(zone)
 }
 
-/// The time-zone database the tools read civil time through (the backend's `chrono-tz`).
+/// The time-zone database the components read civil time through (the backend's `chrono-tz`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ZonesDb;
 

@@ -485,7 +485,7 @@ const START_TRIM_NS: u64 = 8_000_000_000;
 /// Pokes `trimmer` once after the start-up ([`START_TRIM_NS`]) and whenever [`RELEASE_BURST`]
 /// items or more were released since the last poke (a hidden workspace's built items, P-56). The
 /// releases are checked [`CHECK_AFTER_NS`] after the canvas shows another workspace (Content's
-/// release turn may run no tool code, so no turn-end hook sees it) and after a turn of tool code
+/// release turn may run no component code, so no turn-end hook sees it) and after a turn of component code
 /// that released items (items removed) — always later, never in the turn itself: a trim during the
 /// rebuild that follows a switch back made a frame late (P-58).
 pub fn watch_releases(w: &mut World, trimmer: Trimmer) {

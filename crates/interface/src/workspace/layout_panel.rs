@@ -1,4 +1,4 @@
-//! The Layout panel's side in the Program (the tools' `layout_panel`): the exact size typed for
+//! The Layout panel's side in the Program (the components' `layout_panel`): the exact size typed for
 //! an item is carried out on the Stage thread — the placement resized from its top-left corner,
 //! the size saved as one action of the Program's undo range (`Adder::resize`).
 
@@ -21,7 +21,7 @@ impl Host for Resizer {
     }
 }
 
-/// Gives the tools' Layout panel what carries out its sizes.
+/// Gives the components' Layout panel what carries out its sizes.
 pub fn install(w: &mut World, adder: &Adder) {
     LayoutPanel::of(w).set_host(Rc::new(Resizer { adder: adder.clone() }));
 }

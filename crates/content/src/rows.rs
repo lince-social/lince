@@ -100,7 +100,7 @@ pub struct TextData {
     pub mono: Option<crate::text::Mono>,
 }
 
-/// A built-in tool's action.
+/// A built-in component's action.
 pub type ActionClosure = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx)>;
 
 /// What a press, click or key on a node does.
@@ -108,7 +108,7 @@ pub type ActionClosure = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx)>;
 pub enum Action {
     /// A registered action with two arguments (templates, compositions).
     Id(u32, [u32; 2]),
-    /// A closure (built-in tools).
+    /// A closure (built-in components).
     Fn(ActionClosure),
 }
 

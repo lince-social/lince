@@ -1,5 +1,5 @@
-//! The queries the Record tools subscribe to: the contract with the Program's adapter, typed, with
-//! one source of truth. A tool subscribes with [`RecordQuery::to_query`]; the adapter reads a
+//! The queries the Record components subscribe to: the contract with the Program's adapter, typed, with
+//! one source of truth. A component subscribes with [`RecordQuery::to_query`]; the adapter reads a
 //! subscription's query with [`parse`] and translates it into a backend watch
 //! (`crates/interface/src/adapter/records.rs`).
 
@@ -9,7 +9,7 @@ use std::sync::Arc;
 /// People offered by an assignee picker (RV41): at most this many rows.
 pub const PEOPLE: u32 = 100;
 
-/// A query of the Record tools.
+/// A query of the Record components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordQuery {
     /// One Record in full, live (RV8): its properties (`head`, `body`, `slug`, `quantity`,

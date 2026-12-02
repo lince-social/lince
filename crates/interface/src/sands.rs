@@ -1,8 +1,8 @@
-//! The Sands (`lince-sands`) in the program, on the tool seam (P-69, `store::TOOLS`):
+//! The Sands (`lince-sands`) in the program, on the component seam (P-69, `store::COMPONENTS`):
 //! installed once in Content; the Square, the Plain text Sand, the Editable text Sand, the Image
 //! Sand and the Link Sand added from the store and saved with their settings; what a drop becomes
 //! placed where it was dropped — dropped text as an Editable text Sand, a dropped picture as an
-//! Image Sand, a dropped address as a Link Sand (the file tools' chooser asks, `files`); a Link
+//! Image Sand, a dropped address as a Link Sand (the file components' chooser asks, `files`); a Link
 //! Sand's address opened in the user's browser.
 //!
 //! **A dropped 3D model** (GLB, glTF with its resources embedded, `.gcloud`) is read through its
@@ -40,9 +40,9 @@ use lince_workspace::model::StoreGroup;
 
 use crate::adding::{NewItem, Request, World3d};
 use crate::saving::Settings;
-use crate::store::{Entry, ToolKinds};
+use crate::store::{Entry, ComponentKinds};
 
-/// The saved scene's kinds of the Sands (`Content::Native`). The first three are one tool with
+/// The saved scene's kinds of the Sands (`Content::Native`). The first three are one component with
 /// different starting settings.
 pub const SQUARE: &str = "sands.square";
 pub const TEXT: &str = "sands.text";
@@ -64,8 +64,8 @@ pub const ENTRIES: [Entry; 6] = [
     Entry { kind: OVERVIEW, name: "Overview", description: "Open the workspace and window overview.", size: lince_sands::overview::SIZE, group: StoreGroup::Sands },
 ];
 
-/// The Sands on the tool seam.
-pub const TOOLS: ToolKinds = ToolKinds { is_kind, is_default, declare, forget, starting: starting_settings, seeded: SEEDED, seed_ops };
+/// The Sands on the component seam.
+pub const COMPONENTS: ComponentKinds = ComponentKinds { is_kind, is_default, declare, forget, starting: starting_settings, seeded: SEEDED, seed_ops };
 
 /// The settings of the Sands' items.
 pub mod key {
@@ -136,7 +136,7 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs the Sands in Content: their part of the drop chooser (the file tools host it), what
+/// Installs the Sands in Content: their part of the drop chooser (the file components host it), what
 /// the chooser's choice places of theirs, and a Link Sand's "Open in browser". `assets`: the data
 /// directory's asset folder (`world3d::assets_dir`), for a dropped 3D model.
 pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
@@ -146,7 +146,7 @@ pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
     w.set_ext(Rc::new(lince_component_hosts::DroppedModels));
     let preview = installed.sands.clone();
     w.set_ext(Rc::new(lince_component_hosts::DroppedSands(Rc::new(move |w: &mut World, parent: NodeIdx, source: &str, name: &str| preview.drop_preview(w, parent, source, name)))));
-    // A Sand's own settings and its text page, hosted by the workspace tools' Item controls for
+    // A Sand's own settings and its text page, hosted by the workspace components' Item controls for
     // the selected element (nothing for an element that is no Sand).
     let squares = installed.sands.squares().clone();
     w.set_ext(Rc::new(lince_component_hosts::SandSettings(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_sands::settings::panel(w, parent, &squares, item)))));
@@ -188,7 +188,7 @@ pub fn take_outside_drop(w: &mut World) -> Option<[f64; 2]> {
 
 /// An Editable text Sand holding `text` (its first 4,096 characters), at `at` of the canvas's
 /// world, or at the centre of the view: what dropped text, a text file or a kept address becomes
-/// (the file tools' ED8).
+/// (the file components' ED8).
 pub fn text_sand(w: &mut World, text: &str, at: Option<[f64; 2]>) {
     let placement = crate::adding::new_placement(Content::Native { kind: Text::from(EDITABLE) }, [0.0, 0.0], sand::DROPPED_TEXT_SIZE, "Text");
     crate::store::add_at(w, vec![NewItem { placement, area: None, settings: sand_settings(&SandDef::editable_text(text)) }], at);
@@ -200,7 +200,7 @@ fn name_of_url(url: &str) -> &str {
     path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(url)
 }
 
-/// The Sands' share of the chooser's choice (the file tools place the rest): a picture — a
+/// The Sands' share of the chooser's choice (the file components place the rest): a picture — a
 /// granted file's or an address's — as an Image Sand, an address as a Link Sand; where it was
 /// dropped, as one user action.
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {

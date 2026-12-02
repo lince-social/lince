@@ -1,6 +1,6 @@
 //! Entry points and native-only sharing requests. Passwords, grants and location
 //! invitations never become scene settings, bus specs or generic action logs.
-use crate::store::{Entry,ToolKinds};
+use crate::store::{Entry,ComponentKinds};
 use lince_content::{bus::MutationId,reactive::RtExt,vocab::ItemId,world::World};
 use lince_sync::{self as ui,Page};
 use lince_workspace::model::StoreGroup;
@@ -19,7 +19,7 @@ const fn entry(kind:&'static str,name:&'static str,description:&'static str)->En
     Entry{kind,name,description,size:[780.,660.],group:StoreGroup::Castles}
 }
 fn page(kind:&str)->Option<Page>{match kind{"sync.castle"=>Some(Page::Directory),"sync.access"=>Some(Page::Access),"sync.transfers"=>Some(Page::Transfers),"sync.location"=>Some(Page::Location),"sync.organs"=>Some(Page::Organs),_=>None}}
-pub const TOOLS:ToolKinds=ToolKinds{is_kind:|kind|page(kind).is_some(),is_default:|_|false,declare,forget:|_,_|{},starting:|_|vec![],seeded:"sync.seeded",seed_ops:|pid,_|vec![SceneOp::Setting{pid,key:"sync.seeded".into(),value:Some(Value::Bool(true))}]};
+pub const COMPONENTS:ComponentKinds=ComponentKinds{is_kind:|kind|page(kind).is_some(),is_default:|_|false,declare,forget:|_,_|{},starting:|_|vec![],seeded:"sync.seeded",seed_ops:|pid,_|vec![SceneOp::Setting{pid,key:"sync.seeded".into(),value:Some(Value::Bool(true))}]};
 fn declare(w:&mut World,item:ItemId,kind:&str,title:&str,saved:&[(Text,Value)],pid:Pid,_:u8)->bool{
     let Some(page)=page(kind)else{return false};
     let kept=w.kept_scope(item);let panel=w.within(kept,|w|ui::Panel::new(w,item,page));

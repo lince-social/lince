@@ -597,7 +597,7 @@ fn button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&m
 /// panel button ("Selected: …" once chosen; choosing one inspects it), "No components in this
 /// Organ." while there is none, and the row "Add independent local copy", "Delete component" for
 /// the chosen one; what the chosen one is.
-pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
+pub fn organ_castle(def: OrganDef, organ: Rc<Organ>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let sub = def.sub;
         let fields: Vec<_> = ["head", "body"].iter().filter_map(|f| w.schema.id(f)).collect();

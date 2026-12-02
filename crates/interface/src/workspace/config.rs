@@ -304,7 +304,7 @@ fn finish(w: &mut World, pid: Pid, result: io::Result<Config>) {
     sh.adder.workspace_dynamics(pid, config.dynamics());
     if feed.active == pid {
         feed.show_config();
-        w.set(sh.tools.model().settings, feed.settings.clone());
+        w.set(sh.components.model().settings, feed.settings.clone());
     }
 }
 

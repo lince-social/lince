@@ -17,7 +17,7 @@
 //! | [`state`] | what a castle keeps apart from its rows |
 //! | [`ui`], [`sections`], [`remote`], [`results`] | the panel |
 //!
-//! The Program installs the tool once ([`Trust::install`]).
+//! The Program installs the component once ([`Trust::install`]).
 
 pub mod form;
 pub mod remote;
@@ -42,7 +42,7 @@ use std::rc::Rc;
 /// "trust-open-record": a Record to open in full; payload its uid (`Arc<str>`). The Program
 /// places the Record's view.
 pub const OPEN_RECORD: &str = "trust-open-record";
-/// "trust-open": another tool asks for a Trust Castle opened for something; payload an
+/// "trust-open": another component asks for a Trust Castle opened for something; payload an
 /// [`Opening`] as text (`Arc<str>`, [`Opening::to_text`]): a Person's or an Organ's permitted
 /// Transfer experience ("subject:person:r_…"), a profile's signed claim ("claim:{json}"), an
 /// Organ's owner identity ("organ-root:r_…"), or sharing one piece of evidence
@@ -52,7 +52,7 @@ pub const OPEN: &str = "trust-open";
 /// The size a new Trust Castle is placed at, in logical px.
 pub const SIZE: [f32; 2] = [520.0, 540.0];
 
-/// What a native item of the Trust tools is.
+/// What a native item of the Trust Castle is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
     /// The Trust Castle.
@@ -66,7 +66,7 @@ struct Shared {
     openings: RefCell<FxHashMap<ItemId, Opening>>,
 }
 
-/// The installed tool and the state it keeps apart from its rows.
+/// The installed component and the state it keeps apart from its rows.
 #[derive(Clone)]
 pub struct Trust {
     shared: Rc<Shared>,
@@ -79,7 +79,7 @@ impl std::fmt::Debug for Trust {
 }
 
 impl Trust {
-    /// Installs the tool into Content's state.
+    /// Installs the component into Content's state.
     pub fn install(_w: &mut World) -> Trust {
         Trust { shared: Rc::new(Shared { kept: PerItem::default(), openings: RefCell::default() }) }
     }

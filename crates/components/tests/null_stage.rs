@@ -1,4 +1,4 @@
-//! The tools through the real Stage on its null host: pointer input routed by the Stage's hit
+//! The components through the real Stage on its null host: pointer input routed by the Stage's hit
 //! test against Content's hit maps, the wheel scrolling a Stage-owned scroller (`02c` §6.2,
 //! C12.3, C-41), and a Protein Area's cards placed by the Stage's Grid and Groups arrangements
 //! (`05y` §2–§4; Graph arrangements and Areas stay on the stage double until the Stage builds
@@ -7,7 +7,7 @@
 
 use lince_components::protein::ProteinDef;
 use lince_components::todo::TodoDef;
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::bus::{BusEnds, Body, Delta, Envelope, FieldCatalogue, Groups, ListOp, Request, Row, Snapshot, Value};
 use lince_content::content::Content;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
@@ -44,9 +44,9 @@ fn wait(mut pred: impl FnMut() -> bool) -> bool {
 /// What Content's thread reports when it stops: its state stays on its thread.
 #[derive(Debug)]
 struct Facts {
-    /// Cards of the tool's item that have rows: the ones the views asked for Live.
+    /// Cards of the component's item that have rows: the ones the views asked for Live.
     built: usize,
-    /// Result rows the tool's item has placements for.
+    /// Result rows the component's item has placements for.
     placed: usize,
     /// Turns run, Content's time in them, items built and released over the run.
     turns: usize,
@@ -55,7 +55,7 @@ struct Facts {
     items_released: u64,
 }
 
-/// One tool in one native item on the null host's 800 × 480 output, Content on its own thread,
+/// One component in one native item on the null host's 800 × 480 output, Content on its own thread,
 /// the backend's end of the bus here.
 struct Rig {
     stage: StageHandle,
@@ -68,7 +68,7 @@ struct Rig {
 }
 
 /// Starts the Stage with one item (its centre and size in world units) under the camera
-/// (centre, zoom), and Content with the tool `kind` declared for it.
+/// (centre, zoom), and Content with the component `kind` declared for it.
 fn start(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: Kind) -> Rig {
     start_with(centre, size, camera, kind, false)
 }
@@ -96,8 +96,8 @@ fn start_with(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: K
         if std::env::var_os("LINCE_CONTENT_BASELINE").is_some() {
             c.sched = lince_content::content::Sched { newest_first: false, units_per_txn_ns: 0, promote_dwell_ns: 0 };
         }
-        let tools = Tools::install(&mut c.w);
-        c.w.add_item(item, "Tool", tools.builder(kind));
+        let components = Components::install(&mut c.w);
+        c.w.add_item(item, "Component", components.builder(kind));
         let ends = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
         let c = c.run(content_ends, Some(ends));
         Facts {
@@ -119,10 +119,10 @@ fn start_with(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: K
 }
 
 impl Rig {
-    /// Waits until the tool opened subscription `sub`.
+    /// Waits until the component opened subscription `sub`.
     fn subscribed(&self, sub: u32) {
         let opened = || self.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub: s, .. } if *s == sub));
-        assert!(wait(opened), "the tool opened its query {sub}");
+        assert!(wait(opened), "the component opened its query {sub}");
     }
 
     fn send(&mut self, stamp: u64, body: Body) {
@@ -153,9 +153,9 @@ impl Rig {
         rx.recv_timeout(Duration::from_secs(2)).expect("the Stage answers")
     }
 
-    /// The items with a placement after the tool's own, in the order the Stage made them (the
+    /// The items with a placement after the component's own, in the order the Stage made them (the
     /// cards it spawned): ids are not contiguous, since the Stage grants Content blocks of ids in
-    /// between. Looks at most `span` ids past the tool's.
+    /// between. Looks at most `span` ids past the component's.
     fn placed_after(&mut self, span: u32) -> Vec<ItemId> {
         let item = self.item;
         (item + 1..=item + span).filter(|&i| self.item_box(i).is_some()).collect()
@@ -453,11 +453,11 @@ fn terminal_echo_latency() {
     let (io_tx, io_rx) = mpsc::channel::<Arc<SessionIo>>();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
-        let tools = Tools::install(&mut c.w);
-        tools.sessions.set_on_open(Box::new(move |_key: &str, _def: &TerminalDef, io: Arc<SessionIo>| {
+        let components = Components::install(&mut c.w);
+        components.sessions.set_on_open(Box::new(move |_key: &str, _def: &TerminalDef, io: Arc<SessionIo>| {
             let _ = io_tx.send(io);
         }));
-        c.w.add_item(item, "Terminal", tools.builder(Kind::Terminal(TerminalDef { session: "echo".into(), cols: 90, rows: 24, face: 0, size: 13.0 })));
+        c.w.add_item(item, "Terminal", components.builder(Kind::Terminal(TerminalDef { session: "echo".into(), cols: 90, rows: 24, face: 0, size: 13.0 })));
         let c = c.run(content_ends, None);
         c.w.term_stats
     });

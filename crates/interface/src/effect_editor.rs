@@ -2,7 +2,7 @@
 //! it is typed and saved into the Record's `lince.wgsl` extension.
 //!
 //! - **Opened by a named event**, [`EDIT_EFFECT`] carrying the Record (its `RecordId`), from any
-//!   tool, or by the command `effect.edit` for the selected card: an item of kind [`KIND`] is
+//!   component, or by the command `effect.edit` for the selected card: an item of kind [`KIND`] is
 //!   placed at the centre of the view, as one user action. It is saved by the Record's uid and
 //!   comes back after a restart on the same program.
 //! - **What it edits**: one program of the Record's default effect — the one its quantity selects
@@ -49,7 +49,7 @@ use crate::saving::Settings;
 
 /// The saved scene's kind of an effect editor's item (`Content::Native`).
 pub const KIND: &str = "effect-editor";
-/// The named event that opens one: any tool emits it with the Record (`RecordId`).
+/// The named event that opens one: any component emits it with the Record (`RecordId`).
 pub const EDIT_EFFECT: &str = "edit-effect";
 /// A new editor's box, logical px.
 pub const SIZE: [f32; 2] = [760.0, 600.0];
@@ -227,7 +227,7 @@ fn heading(title: &str, program: &str, mark: Mark) -> String {
     format!("{whose} · program '{program}'{state}")
 }
 
-/// Installs the effect editors in Content: `docs` is the tools' document store, `uids` the
+/// Installs the effect editors in Content: `docs` is the components' document store, `uids` the
 /// adapter's map. Hears [`EDIT_EFFECT`] and the editors' `save-document`, and previews each
 /// document whose text moved at the end of the turn. After `effects::install`.
 pub fn install(w: &mut World, docs: Rc<DocStore>, uids: Arc<Mutex<Interner>>) -> Rc<Editors> {
@@ -651,9 +651,9 @@ mod tests {
         let sent: Rc<RefCell<Vec<effects::Change>>> = Rc::default();
         let to_stage = sent.clone();
         effects::install(d.w(), Rc::new(move |c| to_stage.borrow_mut().extend(c)));
-        let tools = lince_components::Tools::install(d.w());
+        let components = lince_components::Components::install(d.w());
         let uids = Arc::new(Mutex::new(Interner::default()));
-        let ed = install(d.w(), tools.docs.clone(), uids);
+        let ed = install(d.w(), components.docs.clone(), uids);
         // A card of Record 7, and an editor of its effect declared before the query answers.
         d.w().add_item(1, "Card", Rc::new(|_: &mut World, _, _| {}));
         d.w().items.get_mut(&1).expect("the card").record = Some(7);
@@ -671,7 +671,7 @@ mod tests {
         let open = ed.open.borrow().get(&7).cloned().expect("the document opened");
         assert_eq!(&*open.name, "low", "the program a quantity of −3 selects");
         assert_eq!(d.w().peek(open.mark), Some(Mark::Saved));
-        assert_eq!(tools.docs.doc(&editor::effect_doc(7)).expect("in the tools' store").borrow().text(), low);
+        assert_eq!(components.docs.doc(&editor::effect_doc(7)).expect("in the components' store").borrow().text(), low);
         assert_eq!(sent.borrow().as_slice(), [effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }], "the card shows the saved program, once");
         assert_eq!(ed.settings(2), settings_of(7, None, Some("low"), None), "saved on the program it opened");
 
@@ -738,7 +738,7 @@ mod tests {
         d.w().remove(&[2]);
         forget(d.w(), &[2]);
         d.pump();
-        assert!(ed.open.borrow().is_empty() && tools.docs.doc(&editor::effect_doc(7)).is_none(), "the document closed with its last editor");
+        assert!(ed.open.borrow().is_empty() && components.docs.doc(&editor::effect_doc(7)).is_none(), "the document closed with its last editor");
         assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }));
     }
 

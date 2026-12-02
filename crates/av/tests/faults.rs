@@ -1,5 +1,5 @@
 //! External decoders that are missing, stuck or crashing (main's rule: such a decoder ends the
-//! stream in an error state a tool can show, never a hang), and the environment hook.
+//! stream in an error state a component can show, never a hang), and the environment hook.
 //!
 //! The decoders here are small scripts named with `process::set_tool`, which is one setting for
 //! the whole process: this file is its own test program, and its tests take turns.

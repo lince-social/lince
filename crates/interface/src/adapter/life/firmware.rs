@@ -1,10 +1,10 @@
 //! The Karma Castle's firmware setup (`lince_life::karma::firmware`, K117–K131): each step
-//! of installing and connecting an ESP, run here for the tool. Local hardware and project work
+//! of installing and connecting an ESP, run here for the component. Local hardware and project work
 //! (`lince_ailuros`: serial ports, the firmware project, compiling and flashing) runs on the
 //! runtime's blocking threads, one step per question, and ends at its next check when the
 //! question is stopped; the Cell's part (enrolling the device, preparing its Signal, enabling its
 //! access) is the engine's Signal endpoints. What a later step needs of an earlier one — the
-//! probed chip, the inspected firmware, the compiled artifact — travels with the tool's form, as
+//! probed chip, the inspected firmware, the compiled artifact — travels with the component's form, as
 //! given here.
 
 use std::path::PathBuf;
@@ -47,7 +47,7 @@ fn identity(form: &J) -> Option<lince_ailuros::serial::Identity> {
     kept(form, "identity").and_then(|v| serde_json::from_value(v).ok())
 }
 
-/// The selected device as the tool's form gives it: its revision and row data.
+/// The selected device as the component's form gives it: its revision and row data.
 struct Device {
     uid: String,
     public_key: String,

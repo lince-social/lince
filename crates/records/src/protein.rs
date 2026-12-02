@@ -1,7 +1,7 @@
 //! The Protein Castle (PC1–PC90, `05k` "Protein Castle (a saved query)" and "Results as a table"):
 //! one Protein — a name, a slug and a query — as a form on the left, with that query's live
 //! results on the right. It runs, stops and saves the query as a named Protein, loads saved ones,
-//! hands its results to a Protein Area as cards, and is the query editor other tools open for
+//! hands its results to a Protein Area as cards, and is the query editor other components open for
 //! their own query ("edit-query").
 //!
 //! - **Its data**: the results come from a run ([`RecordsRun::Protein`], Content's C-122: a
@@ -76,7 +76,7 @@ pub const NEED_NAME: &str = "Name and slug are required to save a Protein";
 pub const NEED_RECORDS: &str = "Area filters need a Record query";
 pub const PRESENT_NEEDS: &str = "Presentations need a Record query without aggregation";
 
-/// Emitted by a tool that wants its query edited (Boards' "Protein", an Area's "Configure
+/// Emitted by a component that wants its query edited (Boards' "Protein", an Area's "Configure
 /// Protein"; PC72 changed): the Program opens a castle as that item's editor. Payload: the
 /// owner's `ItemId`.
 pub const EDIT_QUERY: &str = "edit-query";
@@ -232,7 +232,7 @@ impl ProteinState {
     }
 }
 
-/// A control the Program puts under a castle it opened on another tool's draft (the old Access
+/// A control the Program puts under a castle it opened on another component's draft (the old Access
 /// Control's "Use this selector in the policy"): its label, and what it does with the castle's
 /// draft compiled as a Record query.
 #[derive(Clone)]
@@ -600,7 +600,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, save
         w.untrack(|w| if open { saved_list(w, left, &s, item, saved) } else { form(w, left, &s) });
     });
     results(w, right, st, item);
-    // The Program's control for the tool whose draft this castle edits, under the form and the
+    // The Program's control for the component whose draft this castle edits, under the form and the
     // results: a 16 px borderless button handing over the draft when it compiles as a Record query.
     if let Some(a) = accept {
         let (s, label) = (st.clone(), a.label.clone());

@@ -75,7 +75,7 @@ fn pointer(stage: &mut StageHandle, pos: [f64; 2], kinds: &[PointerCtl]) {
 
 /// The Stage and Content running the three default elements on an 800 × 480 output: the corner
 /// mark, the toolbar it reveals and the edit panel, as `Workspace::defaults` places them. The
-/// Stage's edit-mode changes, as every tool heard them, are in `modes`.
+/// Stage's edit-mode changes, as every component heard them, are in `modes`.
 struct Run {
     stage: StageHandle,
     content: std::thread::JoinHandle<bool>,
@@ -180,7 +180,7 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
     let modes = r.modes.clone();
     wait("edit mode off", || modes.lock().unwrap().as_slice() == [true, false]);
     idle(&mut r.stage, "after the edit panel closed");
-    assert!(!stop(r), "every tool heard edit mode go on and off");
+    assert!(!stop(r), "every component heard edit mode go on and off");
 }
 
 /// A hidden element whose rows Content releases composes nothing: 2 s after edit mode ends,
@@ -478,12 +478,12 @@ struct OnDemand {
 }
 
 /// Three elements — "Notes", "Terminal", "Calendar" — on a canvas at zoom 1 over an 800 × 480
-/// output (device = world + (400, 240)), with the tools installed and nothing seeded: the tab
+/// output (device = world + (400, 240)), with the components installed and nothing seeded: the tab
 /// strips and the switcher's list are made on demand.
 struct Tiled {
     stage: StageHandle,
     content: std::thread::JoinHandle<()>,
-    /// Runs work on the Content thread: the Stage's commands, as a tool runs them.
+    /// Runs work on the Content thread: the Stage's commands, as a component runs them.
     poster: lince_content::jobs::Poster,
     seen: Arc<Mutex<OnDemand>>,
     items: [ItemId; 3],

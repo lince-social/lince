@@ -5,8 +5,8 @@
 //! link, their layout children and group members, positions relative to the group's centre),
 //! writes the file into the Custom Castles directory (at most 4 MiB a file, 256 files, 32 MiB in
 //! all) and adds a Castle's items back. This module is the model the Program and the library
-//! tool share — a list and a status the Program sets, an outbox of operations it carries out — and
-//! the tool: a name field, "Save the selection", and the saved Castles with Add and Delete. The
+//! component share — a list and a status the Program sets, an outbox of operations it carries out — and
+//! the component: a name field, "Save the selection", and the saved Castles with Add and Delete. The
 //! Program drains [`Castles::take_ops`] in its turn-end hook, does the work off the Content thread
 //! and answers through `World::poster` with [`Castles::set_list`] and [`Castles::done`].
 
@@ -65,7 +65,7 @@ pub fn check_name(name: &str) -> Result<Arc<str>, &'static str> {
     Ok(Arc::from(t))
 }
 
-/// The Castles' model, shared by the library tools and the Program.
+/// The Castles' model, shared by the library components and the Program.
 pub struct Castles {
     /// The saved Castles (the Program's).
     pub list: Signal<Vec<CastleEntry>>,
@@ -190,7 +190,7 @@ fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 
 /// last, while there is something; "No custom Castles saved yet." or each saved Castle as the old
 /// store entry (its name 16 px over "A saved composition of N parts." 13 px, padded 10 in the
 /// accent border; a press adds it at the camera's centre).
-pub fn castles_tool(castles: Rc<Castles>) -> Builder {
+pub fn castles_component(castles: Rc<Castles>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         // The old panel's frame (the Sand's look, padded 10, 8 between its parts).
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).gap(crate::parts::GAP).clip(), crate::look::card_visual());

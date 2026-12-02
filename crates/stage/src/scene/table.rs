@@ -163,7 +163,7 @@ impl StagingSink for StagingSlice<'_> {
     }
 }
 
-/// A `Vec`-backed sink for tests and tools.
+/// A `Vec`-backed sink for tests and components.
 #[derive(Debug, Default)]
 pub struct VecSink(pub Vec<u8>);
 

@@ -466,7 +466,7 @@ mod tests {
     }
 
     /// The whole flow on the real Stage (null host, 800 × 480) with Content and the workspace
-    /// tools' picker (`05u` #40, stage DS-42, P-38, P-39): a component pinned to the screen asks
+    /// components' picker (`05u` #40, stage DS-42, P-38, P-39): a component pinned to the screen asks
     /// for a file to keep; the picker lists the folder; Down and Return choose its file (the
     /// Stage's gesture); the Program's extension takes the gesture with the requester's persistent
     /// id; the grants thread mints it and stores it as kept; the component hears

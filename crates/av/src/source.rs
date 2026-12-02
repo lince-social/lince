@@ -214,7 +214,7 @@ struct Run {
     playing: bool,
     /// The media's length on its own timeline, once known.
     length: Option<MediaNs>,
-    /// The clock reached the length, stopped there, and the tool was told.
+    /// The clock reached the length, stopped there, and the component was told.
     ended: bool,
     /// The decoder gave its last frame (since the last seek).
     exhausted: bool,

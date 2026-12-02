@@ -1,5 +1,5 @@
 //! The Image Sand and the Link Sand (parity M, `PARITY.md`), and the preview of a dropped
-//! picture that the file tools' drop chooser hosts.
+//! picture that the file components' drop chooser hosts.
 //!
 //! **A picture is Content's picture** (`World::image_source`): fetched once per source, decoded at
 //! the size it is shown, its bytes let go when nothing shows it. A picture's file is a grant
@@ -271,7 +271,7 @@ pub fn declare_link(store: &Rc<Store>, w: &mut World, item: ItemId, def: LinkDef
     link(store.clone(), def)
 }
 
-/// The preview of something dropped, under `parent` (the file tools' chooser puts it on the canvas
+/// The preview of something dropped, under `parent` (the file components' chooser puts it on the canvas
 /// where it was dropped): a picture — a granted file, or an address ending in a picture's
 /// extension — as the old preview was, the Image Sand itself at 45 %: its title, the picture's
 /// name, its status line and the picture as large as fits, every colour at [`PREVIEW_ALPHA`].

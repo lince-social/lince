@@ -76,7 +76,7 @@ pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
 
 /// The relation view's Protein Area definition (subscription 1), from the saved settings.
 pub fn relation_def(scene: &lince_scene::Scene, rel: &Relation) -> io::Result<lince_components::protein::ProteinDef> {
-    crate::tools::protein_def(scene, rel.area, 1, rel.member_size()).ok_or_else(|| io::Error::other("the relation view has no query"))
+    crate::components::protein_def(scene, rel.area, 1, rel.member_size()).ok_or_else(|| io::Error::other("the relation view has no query"))
 }
 
 fn glyphs(prims: &[lince_wire::Prim]) -> usize {
@@ -126,7 +126,7 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     .map_err(io::Error::other)?;
     let (area_item, edited_item, own_rows) = placed;
 
-    // Content: the field catalogue, the tools, the relation Area declared a Protein Area, the
+    // Content: the field catalogue, the components, the relation Area declared a Protein Area, the
     // edited Record's card; its own loop over the wire rings and the bus.
     let requests = link.requests.clone();
     let sink_acks = Arc::clone(&link.acks);
@@ -138,7 +138,7 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
         let mut c = Content::new(grants, fonts)?;
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
-        let _tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &members);
+        let _components = crate::components::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &members);
         let bus = BusEnds {
             rx: bus_rx,
             req: Box::new(move |r: Request| {

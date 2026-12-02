@@ -163,7 +163,7 @@ impl IdeRun {
     }
 
     /// The run `spec` asks for when it is one of the IDE's, or why it does not read; `None` for
-    /// another tool's spec.
+    /// another component's spec.
     pub fn parse(spec: &str) -> Option<Result<IdeRun, String>> {
         let v: J = serde_json::from_str(spec).ok()?;
         let kind = v.get("ide")?.as_str()?.to_string();
@@ -355,7 +355,7 @@ mod tests {
     }
 
     #[test]
-    fn another_tools_spec_is_not_read_and_a_path_is_refused() {
+    fn another_components_spec_is_not_read_and_a_path_is_refused() {
         assert_eq!(IdeRun::parse("{\"files\":\"list\"}"), None);
         assert_eq!(IdeRun::parse("not json"), None);
         assert!(matches!(IdeRun::parse(&json!({ "ide": "list", "dir": "/etc" }).to_string()), Some(Err(_))));

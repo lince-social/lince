@@ -141,7 +141,7 @@ struct Kept {
     searching: Cell<Option<MutationId>>,
     status: Signal<Arc<str>>,
     /// The "Files…" panel shows.
-    tools: Signal<bool>,
+    files_open: Signal<bool>,
     /// The entry whose deletion waits for its second press (FE25).
     confirm: Signal<Option<Arc<str>>>,
     /// The last deletion, for "Undo delete" (FE26).
@@ -204,7 +204,7 @@ impl Store {
                 found: w.signal(None),
                 searching: Cell::new(None),
                 status: w.signal(Arc::from(status)),
-                tools: w.signal(false),
+                files_open: w.signal(false),
                 confirm: w.signal(None),
                 trash: RefCell::default(),
                 busy: Cell::new(None),
@@ -636,7 +636,7 @@ fn new_entry(w: &mut World, cx: &Cx, folder: bool) {
     let k = &cx.k;
     let text = k.name_text.borrow().trim().to_string();
     if text.is_empty() {
-        w.set(k.tools, true);
+        w.set(k.files_open, true);
         return say(w, k, if folder { "Type the new folder's name, then press New folder" } else { "Type the new file's name, then press New file" });
     }
     if !place::valid_rel(&text) {
@@ -1005,11 +1005,11 @@ fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &Expl
         let panel = look::stack(w, col);
         let c = cx.clone();
         w.effect(move |w| {
-            if !w.get(c.k.tools) {
+            if !w.get(c.k.files_open) {
                 return;
             }
             let c = c.clone();
-            w.untrack(|w| tools_panel(w, panel, &c));
+            w.untrack(|w| files_panel(w, panel, &c));
         });
         search_row(w, col, &cx);
         // The status line, in the interface's ink as the old one was.
@@ -1062,13 +1062,13 @@ fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
     });
     let k = cx.k.clone();
     look::button(w, row, "Files…", move |w| {
-        let open = w.peek(k.tools).unwrap_or(false);
-        w.set(k.tools, !open);
+        let open = w.peek(k.files_open).unwrap_or(false);
+        w.set(k.files_open, !open);
     });
 }
 
 /// The "Files…" panel (FE20–FE26): the selection, the name field and the changes of files.
-fn tools_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
+fn files_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     let c = cx.clone();
     look::value_label(w, panel, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), SMALL, INK, "Selected entry", move |w| {
         let roots = w.get(c.k.roots);

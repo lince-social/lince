@@ -1,6 +1,6 @@
 //! A Sand's own settings and its text page (the old `sand_settings.rs` and
-//! `sand_text_editor.rs`; parity EM74–EM76, S24–S28), as rows another tool hosts: the workspace
-//! tools' Item controls build them for the selected element through
+//! `sand_text_editor.rs`; parity EM74–EM76, S24–S28), as rows another component hosts: the workspace
+//! components' Item controls build them for the selected element through
 //! `lince_component_hosts::SandSettings`, which the Program installs with [`panel`].
 //!
 //! Everything set here is the Sand's kept settings ([`crate::sand::Store::change`]: cleaned,

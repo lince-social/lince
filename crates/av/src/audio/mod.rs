@@ -42,7 +42,7 @@ pub const CHANNELS: usize = 2;
 /// The longest take (`01` §9.1: "recorder (audio takes up to 120 s)").
 pub const MAX_TAKE_SECONDS: u32 = 120;
 
-/// Sound as tools keep and play it: one channel of samples in −1..1 at `rate` (a recording of the
+/// Sound as components keep and play it: one channel of samples in −1..1 at `rate` (a recording of the
 /// sound library, a take from a microphone, a cue, synthesised speech).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {

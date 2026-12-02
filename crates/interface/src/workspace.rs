@@ -1,6 +1,6 @@
-//! The workspace tools' model, the Program's side (Elements' spec, `crates/workspace/HANDOFF.md`
+//! The workspace components' model, the Program's side (Elements' spec, `crates/workspace/HANDOFF.md`
 //! "For the Program: integration"; P-41): the signals the Program sets from its sources and the
-//! operations it carries out at the end of each Content turn. The tools keep no copies: a signal is
+//! operations it carries out at the end of each Content turn. The components keep no copies: a signal is
 //! set from its source and set again after an operation changes that source; an operation the
 //! Program refuses is not set again, so the panel keeps showing the old value.
 //!
@@ -200,7 +200,7 @@ fn int_of(scene: &Scene, k: &str, default: i64) -> i64 {
     }
 }
 
-/// The trash's retention in days as the scene holds it (1–365; the tools' default without one).
+/// The trash's retention in days as the scene holds it (1–365; the components' default without one).
 pub fn retention_days(scene: &Scene) -> u32 {
     int_of(scene, key::RETENTION_DAYS, i64::from(Settings::default().retention_days)).clamp(1, 365) as u32
 }
@@ -513,7 +513,7 @@ impl Items {
 /// back through the poster (a bindings save) finds it.
 pub struct Shared {
     feed: RefCell<Feed>,
-    tools: Workspace,
+    components: Workspace,
     adder: Adder,
 }
 
@@ -605,7 +605,7 @@ pub fn discard(w: &mut World, pid: Pid) {
 /// controls show.
 pub fn mark_spatial(w: &mut World, ws: u8, spatial: bool) {
     let Some(sh) = w.ext::<Shared>() else { return };
-    let m = sh.tools.model();
+    let m = sh.components.model();
     let mut map = w.peek(m.spatial).unwrap_or_default();
     if spatial {
         map.insert(ws, true);
@@ -623,11 +623,11 @@ pub fn set_commands(w: &mut World) {
         let f = sh.feed.borrow();
         crate::commands::rows(&f.table, &f.bindings, &f.undo_shown, f.logout.is_some())
     };
-    w.set(sh.tools.model().commands, rows);
+    w.set(sh.components.model().commands, rows);
 }
 
 /// The palette's Undo and Redo follow what the journal would undo and redo ("Undo move of
-/// 'Kanban'"): read at the end of a Content turn in which tool code ran — opening the palette is
+/// 'Kanban'"): read at the end of a Content turn in which component code ran — opening the palette is
 /// one — and the rows set again only when a label changed. A turn pays one short lock and a
 /// comparison; nothing runs at rest.
 fn follow_undo_names(w: &mut World, sh: &Shared) {
@@ -697,7 +697,7 @@ pub(crate) fn canvas_changed(w:&mut World, updates:Vec<Saved>, created:Vec<crate
 
 /// Sets the panel's workspace signals from the feed: the list, the trash, the settings.
 fn set_workspaces(w: &mut World, sh: &Shared) {
-    let m = sh.tools.model();
+    let m = sh.components.model();
     let f = sh.feed.borrow();
     w.set(m.workspaces, f.rows());
     w.set(m.workspace_names, f.names());
@@ -758,7 +758,7 @@ fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
             spaces.push(OverviewSpace { workspace: row as u32, stage: h.stage, content: h.content, boxes: h.boxes });
         }
     }
-    let m = sh.tools.model();
+    let m = sh.components.model();
     w.set(m.overview_spaces, spaces);
     w.set(m.overview_items, items);
 }
@@ -776,7 +776,7 @@ pub fn names_of(w: &World, stages: &[u8]) -> Vec<String> {
 /// one before. Tracked: an effect that asks is run again when the workspaces change.
 pub fn before(w: &mut World, ws: u8) -> Option<(u8, Arc<str>)> {
     let sh = w.ext::<Shared>()?;
-    let rows = sh.tools.model().workspaces;
+    let rows = sh.components.model().workspaces;
     w.with(rows, |_| ());
     // Asked from an effect, which may run while an operation holds the feed: no answer then
     // rather than a panic — the hole waits for the effect's next run (the Area or the list of
@@ -815,10 +815,10 @@ fn placed(w: &mut World, placed: crate::spaces::Placed) {
     }
 }
 
-/// Sets every signal from `feed` and returns what carries out the tools' operations (those
+/// Sets every signal from `feed` and returns what carries out the components' operations (those
 /// `elements::carry_out` hands on). Writing the bindings file runs off this thread.
-pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc<dyn Fn(&mut World, Op)> {
-    let m = tools.model();
+pub fn install(w: &mut World, components: &Workspace, feed: Feed, adder: Adder) -> Rc<dyn Fn(&mut World, Op)> {
+    let m = components.model();
     w.set(m.workspaces, feed.rows());
     w.set(m.workspace_names, feed.names());
     w.set(m.trash, feed.trash(now_ms()));
@@ -830,7 +830,7 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     if let Some(e) = &feed.bindings_error {
         w.notices.push(e.clone());
     }
-    let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone(), adder: adder.clone() });
+    let shared = Rc::new(Shared { feed: RefCell::new(feed), components: components.clone(), adder: adder.clone() });
     w.set_ext(shared.clone());
     config::install(w);
     // The interface configuration file: its status, the window layout, read again when it
@@ -857,12 +857,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
             shown(w, &sh, usize::from(output), workspace, &a);
         }
     }));
-    // Overview opens (the tools build it): its items from the Stage (P-46), a turn later.
+    // Overview opens (the components build it): its items from the Stage (P-46), a turn later.
     let a = adder.clone();
     w.on_command(lince_wire::screen::command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, _item, _seq| {
         a.held(w.poster(), Box::new(set_overview));
     }));
-    // The same when the Overview Sand's button opens it (the named event the tools answer).
+    // The same when the Overview Sand's button opens it (the named event the components answer).
     let a = adder.clone();
     let (root, opened) = (w.rt.root(), w.rt.event_name(lince_workspace::overview::OPEN_EVENT));
     w.within(root, |w| {
@@ -894,10 +894,10 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                     return;
                 }
                 let items = shared.feed.borrow().items();
-                run_command(w, &shared.tools, items, &path);
+                run_command(w, &shared.components, items, &path);
             }
-            Op::SurfaceEffect(item) => crate::spaces::tools::surface::open(w,item),
-            // "Edit native component": the inspector over the element's parts (the tools' own).
+            Op::SurfaceEffect(item) => crate::spaces::components::surface::open(w,item),
+            // "Edit native component": the inspector over the element's parts (the components' own).
             Op::EditComponent(item) => lince_workspace::component::open(w, item),
             Op::SaveBindings(b) => save_bindings(w, &shared, b, adder.clone()),
             // The Stage shows it; the feed follows `WorkspaceShown`.
@@ -1062,7 +1062,7 @@ fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: b
 }
 
 /// A command from the palette, as its binding would run it.
-fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
+fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) {
     let Some(id) = crate::commands::id_of(path) else { return };
     if let Some(cmd) = crate::commands::stage_command(id) {
         w.stage_command(cmd);
@@ -1075,10 +1075,10 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
                 w.camera(item, lince_wire::screen::CameraOp::Zoom(if id == "view.zoom-in" { step } else { 1.0 / step }));
             }
         }
-        // The Stage's mode: it answers with `ShellEvent::Mode`, which the tools follow (setting the
-        // tools' signal alone left the Stage in its mode).
+        // The Stage's mode: it answers with `ShellEvent::Mode`, which the components follow (setting the
+        // components' signal alone left the Stage in its mode).
         "edit.toggle" | "edit.toggle-native" => {
-            let on = tools.edit_mode(w);
+            let on = components.edit_mode(w);
             w.set_edit_mode(!on);
         }
         // The desktop session ends (P-82): the main thread stops the Stage as at the end of
@@ -1094,17 +1094,17 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
         // RV73; the product's "inspect window Record").
         "window.properties" => {
             if !crate::records::window_properties(w) {
-                let m = tools.model();
-                lince_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a program's window, or an item that shows a Record, first: its Record opens in a view."));
+                let m = components.model();
+                lince_workspace::refused::show(w, &components.refused_state(), &m, Arc::from("Select a program's window, or an item that shows a Record, first: its Record opens in a view."));
             }
         }
         // F5's editor for the first selected item that shows a Record (P-78).
         "effect.edit" => {
-            let m = tools.model();
+            let m = components.model();
             let selected = w.peek(m.selection).unwrap_or_default();
             match selected.iter().find_map(|item| w.items.get(item).and_then(|it| it.record)) {
                 Some(record) => crate::effect_editor::add(w, record),
-                None => lince_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a Record's card first: its effect opens in an editor.")),
+                None => lince_workspace::refused::show(w, &components.refused_state(), &m, Arc::from("Select a Record's card first: its effect opens in an editor.")),
             }
         }
         // The opening rules applied again to the selected program windows (P-90).
@@ -1140,7 +1140,7 @@ fn save_bindings(w: &mut World, shared: &Shared, b: Bindings, adder: Adder) {
             let Some(sh) = w.ext::<Shared>() else { return };
             match written {
                 Ok(()) => {
-                    let m = sh.tools.model();
+                    let m = sh.components.model();
                     sh.feed.borrow_mut().bindings = b.clone();
                     set_commands(w);
                     w.set(m.bindings, b);
@@ -1360,22 +1360,22 @@ mod tests {
         let daily_ws = daily_placed.stage;
         let daily_corner = crate::workspace::Items::of(&daily_placed.elements).corner.expect("Daily's corner mark");
 
-        // Content as the window runs it: the tools, the workspace tools with Graph's elements, the
+        // Content as the window runs it: the components, the workspace components with Graph's elements, the
         // feed with both workspaces, Daily's items waiting for its first showing.
         let (go_tx, go_rx) = mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();
         let content_adder = adder.clone();
         let content_scene = scene.clone();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let tools = lince_components::Tools::install(&mut c.w);
-            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
-            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
+            let components = lince_components::Components::install(&mut c.w);
+            let ws_elements = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { components, workspace: ws_elements.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
             let mut f = Feed::from_scene(&content_scene, a, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"));
             f.placed(a, canvas, Items::of(&graph_placed));
             f.placed(b, daily_placed.stage, daily_placed.items());
             crate::spaces::hold(&mut c.w, daily_placed);
-            let rest = install(&mut c.w, &ws_tools, f, content_adder);
-            crate::elements::carry_out(&mut c.w, &ws_tools, Rc::new(|_: &[ItemId]| {}), Some(rest));
+            let rest = install(&mut c.w, &ws_elements, f, content_adder);
+            crate::elements::carry_out(&mut c.w, &ws_elements, Rc::new(|_: &[ItemId]| {}), Some(rest));
             let poster = c.w.poster();
             std::thread::spawn(move || {
                 while let Ok(f) = go_rx.recv() {
@@ -1460,7 +1460,7 @@ mod tests {
         until("Daily shown in its place", &mut || camera(&mut stage) == ([1000.0, 0.0], 0.5));
         until("the feed follows, two left", &mut || ask(Box::new(state)) == (b, true, 2));
 
-        // The palette's "Toggle desktop edit mode" turns the Stage's mode on and off; the tools
+        // The palette's "Toggle desktop edit mode" turns the Stage's mode on and off; the components
         // follow what the Stage says.
         let edit = |go: &mpsc::Sender<Box<dyn FnOnce(&mut World) + Send>>| {
             let (rtx, rrx) = mpsc::channel();
@@ -1559,14 +1559,14 @@ mod tests {
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
             adder.content(c.w.poster());
-            let tools = lince_components::Tools::install(&mut c.w);
-            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
-            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
+            let components = lince_components::Components::install(&mut c.w);
+            let ws_elements = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { components, workspace: ws_elements.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
             let mut f = Feed::from_scene(&content_scene, a, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"));
             f.placed(a, canvas, Items::of(&graph_placed));
             f.placed(b, daily_placed.stage, daily_placed.items());
             crate::spaces::hold(&mut c.w, daily_placed);
-            let _rest = install(&mut c.w, &ws_tools, f, adder);
+            let _rest = install(&mut c.w, &ws_elements, f, adder);
             let poster = c.w.poster();
             std::thread::spawn(move || {
                 while let Ok(f) = go_rx.recv() {
@@ -1579,7 +1579,7 @@ mod tests {
         let previews = |go: &mpsc::Sender<Box<dyn FnOnce(&mut World) + Send>>| -> Vec<(u8, Vec<ItemId>)> {
             let (rtx, rrx) = mpsc::channel();
             go.send(Box::new(move |w: &mut World| {
-                let m = w.ext::<Shared>().expect("the model").tools.model();
+                let m = w.ext::<Shared>().expect("the model").components.model();
                 let v = w.peek(m.overview_spaces).unwrap_or_default().into_iter().map(|s| (s.stage, s.boxes.iter().map(|(i, _)| *i).collect())).collect();
                 let _ = rtx.send(v);
             }))
@@ -1686,9 +1686,9 @@ mod tests {
         let content_adder = adder.clone();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let tools = lince_components::Tools::install(&mut c.w);
-            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
-            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(daily_ws), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
+            let components = lince_components::Components::install(&mut c.w);
+            let ws_elements = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { components, workspace: ws_elements.clone(), canvas: std::cell::Cell::new(daily_ws), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
             let mut f = Feed::from_scene(&content_scene, graph, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"));
             f.placed(graph, canvas, Items::of(&graph_placed));
             for p in placed {
@@ -1698,8 +1698,8 @@ mod tests {
             f.save_outputs = true;
             f.outputs = shown.iter().map(|(key, _)| OutputRec { key: key.clone(), saved: content_scene.outputs.get(key).cloned().unwrap_or_default() }).collect();
             f.show(daily_ws);
-            let rest = install(&mut c.w, &ws_tools, f, content_adder);
-            crate::elements::carry_out(&mut c.w, &ws_tools, Rc::new(|_: &[ItemId]| {}), Some(rest));
+            let rest = install(&mut c.w, &ws_elements, f, content_adder);
+            crate::elements::carry_out(&mut c.w, &ws_elements, Rc::new(|_: &[ItemId]| {}), Some(rest));
             let poster = c.w.poster();
             std::thread::spawn(move || {
                 while let Ok(f) = go_rx.recv() {

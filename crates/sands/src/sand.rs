@@ -50,7 +50,7 @@ pub const SAND_ROUNDNESS: f32 = look::length(Token::Roundness);
 /// height" tokens' defaults, 248 × 184, as the old store made every Sand.
 pub const SQUARE_SIZE: [f32; 2] = [248.0, 184.0];
 pub const TEXT_SAND_SIZE: [f32; 2] = [248.0, 184.0];
-/// The size of an editable text Sand made from a drop (the file tools' ED8).
+/// The size of an editable text Sand made from a drop (the file components' ED8).
 pub const DROPPED_TEXT_SIZE: [f32; 2] = [480.0, 360.0];
 /// The most text areas a Sand has, and the most characters each holds (S22).
 pub const MAX_AREAS: usize = 128;

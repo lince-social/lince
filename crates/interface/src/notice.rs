@@ -3,8 +3,8 @@
 //!
 //! Content keeps such lines in `World::notices` ("messages for a status line"); only the Program
 //! and the code editor push them, and nothing showed them before. At the end of each Content turn
-//! in which tool code ran, the lines pushed since are taken — each is said once — and said through
-//! the workspace tools' transient notice (`refused::say`, an ordinary element pinned at the bottom
+//! in which component code ran, the lines pushed since are taken — each is said once — and said through
+//! the workspace components' transient notice (`refused::say`, an ordinary element pinned at the bottom
 //! centre, gone by itself ten seconds after its newest message, or at Dismiss):
 //!
 //! - **In order, never lost.** The lines of one turn are said together, one under the other.
@@ -31,7 +31,7 @@ pub const KEPT_LINES: usize = 3;
 
 /// The lines the notice shows, on Content's thread (a World extension).
 pub struct Notices {
-    tools: Workspace,
+    components: Workspace,
     /// The lines the notice shows now, oldest first, and the text they made: while the notice
     /// shows that text, they are still on screen.
     lines: RefCell<Vec<Arc<str>>>,
@@ -47,9 +47,9 @@ impl std::fmt::Debug for Notices {
     }
 }
 
-/// Says what tool code pushed into `World::notices`, at the end of the turn that pushed it.
-pub fn install(w: &mut World, tools: &Workspace) {
-    let notices = Rc::new(Notices { tools: tools.clone(), lines: RefCell::default(), text: RefCell::new(Arc::from("")), action: RefCell::new(None) });
+/// Says what component code pushed into `World::notices`, at the end of the turn that pushed it.
+pub fn install(w: &mut World, components: &Workspace) {
+    let notices = Rc::new(Notices { components: components.clone(), lines: RefCell::default(), text: RefCell::new(Arc::from("")), action: RefCell::new(None) });
     w.set_ext(notices.clone());
     w.on_turn_end(Rc::new(move |w: &mut World| {
         if w.notices.is_empty() {
@@ -82,7 +82,7 @@ pub fn lines_after(shown: &[Arc<str>], new: &[Arc<str>]) -> Vec<Arc<str>> {
 
 impl Notices {
     fn say(&self, w: &mut World, new: Vec<Arc<str>>, action: Option<(Arc<str>, NoticeAction)>) {
-        let (st, m) = (self.tools.refused_state(), self.tools.model());
+        let (st, m) = (self.components.refused_state(), self.components.model());
         // What the notice still shows stays above the new lines: the earlier lines while it shows
         // their text, a refused command's reason while it shows that; nothing once it has gone.
         let shown: Vec<Arc<str>> = match (st.item.get().is_some(), w.peek(st.reason)) {
@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(lines_after(&[l("x")], &many).len(), 10, "a turn's own lines are never cut");
     }
 
-    /// On the stage double with the workspace tools: lines pushed in one turn are said once, in
+    /// On the stage double with the workspace components: lines pushed in one turn are said once, in
     /// order, in one notice; a later line goes under them while the notice is there; an offered
     /// action's button runs it and closes the notice; a turn without lines says nothing.
     #[test]
@@ -129,12 +129,12 @@ mod tests {
         use lince_content::rows::Role;
         let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
         let mut d = StageDouble::new(c, block, [1280.0, 800.0]);
-        let tools = Workspace::install(d.w(), lince_workspace::Env::default());
-        install(d.w(), &tools);
+        let components = Workspace::install(d.w(), lince_workspace::Env::default());
+        install(d.w(), &components);
         d.pump();
-        let st = tools.refused_state();
+        let st = components.refused_state();
         assert!(st.item.get().is_none(), "no line, no notice");
-        // A handler pushes two lines in one turn (a posted closure is tool code).
+        // A handler pushes two lines in one turn (a posted closure is component code).
         let poster = d.w().poster();
         poster.post(|w: &mut World| {
             w.notices.push(Arc::from("Nothing to undo."));

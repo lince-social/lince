@@ -181,7 +181,7 @@ fn a_picture_that_is_not_one_draws_its_placeholder_only() {
     assert!(d.c.w.images.entries[&key].error.is_some(), "why it cannot be shown is kept");
 }
 
-/// A picture card's summary shows its picture (C-107). One the tool names, drawn as a summary
+/// A picture card's summary shows its picture (C-107). One the component names, drawn as a summary
 /// before the item was ever built, gets a thumbnail at the summary's largest drawn size (the box
 /// at the Live threshold, 0.45). A card whose root shows a picture filling it is one by itself:
 /// while it is built its summary shows its Live version, once let go the thumbnail made
@@ -200,7 +200,7 @@ fn a_picture_cards_summary_shows_its_picture() {
     d.w().add_item(1, "Picture 1", card(k1));
     d.w().add_item(2, "Picture 2", card(k2));
     let image_slot = |d: &StageDouble, item| d.prims(item).iter().find(|(p, _)| p.kind_bits() == Kind::Image as u32).map(|(p, _)| p.style >> 12);
-    // Zoomed out from the start: a summary never built, its picture named by the tool.
+    // Zoomed out from the start: a summary never built, its picture named by the component.
     d.w().summary_picture_key(2, Some((k2, ImageFit::Fill)));
     d.place(2, [400.0, 0.0], [320.0, 180.0], Lod::Summary);
     d.pump();

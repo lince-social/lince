@@ -413,17 +413,17 @@ pub fn later(w: &mut World, ws: u8, declare: Later) {
 }
 
 /// Declares the items of Stage workspace `ws` if they wait for its first showing: its elements
-/// with the workspace tools, what was added to it with the store's declarations, then what waits
+/// with the workspace components, what was added to it with the store's declarations, then what waits
 /// declared another way.
 pub fn declare_pending(w: &mut World, ws: u8) {
     let Some(pending) = w.ext::<Pending>() else { return };
     let placed = pending.placed.borrow_mut().remove(&ws);
     let later = pending.later.borrow_mut().remove(&ws).unwrap_or_default();
     if let Some(placed) = placed
-        && let Some(tools) = w.ext::<crate::store::Placing>().map(|p| p.workspace.clone())
+        && let Some(components) = w.ext::<crate::store::Placing>().map(|p| p.workspace.clone())
     {
         for e in &placed.elements {
-            tools.declare(w, e.item, e.kind, &e.title, placed.stage);
+            components.declare(w, e.item, e.kind, &e.title, placed.stage);
         }
         for (n, id) in &placed.restored {
             if let Some(item) = *id {
@@ -436,4 +436,4 @@ pub fn declare_pending(w: &mut World, ws: u8) {
     }
 }
 
-pub mod tools;
+pub mod components;

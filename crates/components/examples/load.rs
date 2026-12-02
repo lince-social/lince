@@ -21,7 +21,7 @@
 
 use lince_components::card::{CardDef, Property};
 use lince_components::protein::{ProteinDef, View};
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, SubDemand, Value};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::list::{ListDef, RowBuilder};
@@ -180,7 +180,7 @@ fn typing(cards: u64, hook: bool) -> String {
             let _ = std::mem::take(&mut *outbox.borrow_mut());
         }));
     }
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
     let tpl = lince_components::card::compile(d.w(), &def, None);
     for r in 1..=cards {
@@ -192,7 +192,7 @@ fn typing(cards: u64, hook: bool) -> String {
         }));
         d.place(item, [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0], [240.0, 110.0], Lod::Live);
     }
-    let _ = tools;
+    let _ = components;
     d.w().store_patch(&Patch { record: 5000, rev: 1, field: 1, value: Value::Text("".into()) });
     d.w().add_item(1, "Form", Rc::new(|w: &mut World, _, root| {
         let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE }, ink(14.0), FieldBinding::Cell { record: 5000, field: 1 }, false);
@@ -230,12 +230,12 @@ fn typing(cards: u64, hook: bool) -> String {
 
 fn zoom_sweep() -> String {
     let mut d = double([1920.0, 1080.0]);
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let mut def = ProteinDef::new("Relations", "graph", 7);
     def.view = View::Cards;
     def.columns = 25;
     def.card = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
-    d.w().add_item(1, "Relations", tools.builder(Kind::ProteinArea(def)));
+    d.w().add_item(1, "Relations", components.builder(Kind::ProteinArea(def)));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
     d.pump();
     let rows: Vec<Row> = (1..=1000u64).map(|r| Row { key: r, record: r, rev: 1, values: smallvec![(1, Value::Text(format!("Node {r}").into())), (3, Value::Int(-1))] }).collect();
@@ -361,7 +361,7 @@ fn editor_typing() -> String {
 }
 
 /// A 213 × 60 terminal on the double, its session's emulator thread running (`05b` §8).
-fn terminal_double(name: &str) -> (StageDouble, Tools, Arc<lince_components::terminal::SessionIo>, Arc<lince_content::term::TermShared>) {
+fn terminal_double(name: &str) -> (StageDouble, Components, Arc<lince_components::terminal::SessionIo>, Arc<lince_content::term::TermShared>) {
     use lince_components::terminal::TerminalDef;
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
@@ -370,14 +370,14 @@ fn terminal_double(name: &str) -> (StageDouble, Tools, Arc<lince_components::ter
     let mut d = StageDouble::new(c, block, [1920.0, 1200.0]);
     // Frames answered at most once per vblank of a 60 Hz display.
     d.vblank_ns = 16_666_667;
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     let def = TerminalDef { session: name.into(), cols: 213, rows: 60, face: 1, size: 14.0 };
-    d.w().add_item(1, "Terminal", tools.builder(Kind::Terminal(def)));
+    d.w().add_item(1, "Terminal", components.builder(Kind::Terminal(def)));
     d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
     d.pump();
-    let session = tools.sessions.session(name).expect("the session");
+    let session = components.sessions.session(name).expect("the session");
     let (io, shared) = (session.io(), session.shared.clone());
-    (d, tools, io, shared)
+    (d, components, io, shared)
 }
 
 /// Waits (at most 2 s) until the emulator has published past `seen`.
@@ -396,7 +396,7 @@ fn published_past(shared: &lince_content::term::TermShared, seen: u64) -> bool {
 /// takes once per frame the Stage answers (the double's display: 60 Hz), whatever the emulator
 /// parses.
 fn terminal_flood() -> String {
-    let (mut d, _tools, feeder, _shared) = terminal_double("flood");
+    let (mut d, _components, feeder, _shared) = terminal_double("flood");
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let s2 = stop.clone();
     let writer = std::thread::spawn(move || {
@@ -449,7 +449,7 @@ fn terminal_flood() -> String {
 /// The same terminal with a program at its prompt for a second: no publication, no take, no
 /// timer (the real loop parks).
 fn terminal_idle() -> String {
-    let (mut d, _tools, io, shared) = terminal_double("idle");
+    let (mut d, _components, io, shared) = terminal_double("idle");
     let g0 = shared.generation();
     io.write_output(b"user@host:~$ ");
     assert!(published_past(&shared, g0), "the prompt published");
@@ -475,7 +475,7 @@ fn terminal_idle() -> String {
 /// the others move. Content time per take, each line taken alone (the next line is printed after
 /// the take).
 fn terminal_line() -> String {
-    let (mut d, _tools, io, shared) = terminal_double("line");
+    let (mut d, _components, io, shared) = terminal_double("line");
     // A full screen first, so every row has text.
     for i in 0..60 {
         io.write_output(format!("\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n", i * 7919).as_bytes());
@@ -857,9 +857,9 @@ fn composition_events() -> String {
        "events":[{"event":"Habit day","action":{"action":"composition.set","value":"days","to":"=num(days) + 1"}}]},
       {"id":"plus","position":[0,40],"size":[80,30],"component":{"kind":"button","label":"+1","action":{"action":"increment","record":7}}}]}}"#;
     let mut d = double([1920.0, 1080.0]);
-    let tools = Tools::install(d.w());
+    let components = Components::install(d.w());
     for (item, body, x) in [(2u32, TRACKER, 0.0f32), (3, COUNTER, 400.0)] {
-        d.w().add_item(item, "Composition", tools.builder(Kind::Composition(CompositionDef { body: Arc::from(body) })));
+        d.w().add_item(item, "Composition", components.builder(Kind::Composition(CompositionDef { body: Arc::from(body) })));
         d.place(item, [x, 0.0], [300.0, 120.0], Lod::Live);
     }
     d.pump();
@@ -889,7 +889,7 @@ fn composition_events() -> String {
     let before = HELD.load(Ordering::Relaxed);
     for k in 0..100u32 {
         let item = 100 + k;
-        d.w().add_item(item, "Composition", tools.builder(Kind::Composition(CompositionDef { body: Arc::from(COUNTER) })));
+        d.w().add_item(item, "Composition", components.builder(Kind::Composition(CompositionDef { body: Arc::from(COUNTER) })));
         d.place(item, [(k % 10) as f32 * 320.0, 200.0 + (k / 10) as f32 * 130.0], [300.0, 120.0], Lod::Live);
     }
     d.pump();
@@ -953,7 +953,7 @@ fn part_ink() -> TextStyle {
     TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(30, 32, 40, 255) }
 }
 
-/// The Day counter written as a built-in tool is written with the World's calls: rows, a
+/// The Day counter written as a built-in component is written with the World's calls: rows, a
 /// computation per bound text, a closure per click and per listener.
 fn day_counter_closures() -> lince_content::world::Builder {
     use lince_content::rows::Action;
@@ -980,7 +980,7 @@ fn day_counter_closures() -> lince_content::world::Builder {
 }
 
 /// The Day counter as a built-in on the template path: the same rows, its count a computed
-/// text over a value kept for the item (it outlives the rows, as a tool's view state does), its
+/// text over a value kept for the item (it outlives the rows, as a component's view state does), its
 /// button and its listener the logic's.
 struct DayCounter {
     kept: Rc<lince_content::view_state::PerItem<Rc<[lince_content::reactive::SignalId]>>>,
@@ -1040,8 +1040,8 @@ fn composition_twin() -> String {
         ("built-in, closures", Box::new(|_d| day_counter_closures())),
         ("composition", Box::new(move |_d| composition(compiled.clone()))),
         ("composition, item path", Box::new(|d| {
-            let tools = Tools::install(d.w());
-            tools.builder(Kind::Composition(CompositionDef { body: Arc::from(DAY_COUNTER) }))
+            let components = Components::install(d.w());
+            components.builder(Kind::Composition(CompositionDef { body: Arc::from(DAY_COUNTER) }))
         })),
     ];
     let mut out = Vec::new();

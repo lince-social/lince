@@ -13,7 +13,7 @@
 //! a button asks is a Stage command on the selection; the Stage answers a refusal with its
 //! reason, which the panel shows for the group commands and the notice for the others.
 
-use super::{chooser, properties, ItemTools};
+use super::{chooser, properties, ItemControls};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
@@ -126,7 +126,7 @@ pub fn mark(w: &mut World, signal: Signal<u32>) {
 
 /// Shows the panel (made if it is not there, in the workspace the first output shows) or hides
 /// it.
-pub fn show(w: &mut World, t: &Rc<ItemTools>, on: bool) {
+pub fn show(w: &mut World, t: &Rc<ItemControls>, on: bool) {
     let st = &t.controls;
     if !on {
         if st.shown.replace(false)
@@ -166,7 +166,7 @@ pub fn show(w: &mut World, t: &Rc<ItemTools>, on: bool) {
 }
 
 /// Shows `page`, restoring a minimised panel (the bar's "Layout" and "Record properties").
-pub fn open_page(w: &mut World, t: &Rc<ItemTools>, page: Page) {
+pub fn open_page(w: &mut World, t: &Rc<ItemControls>, page: Page) {
     let st = &t.controls;
     w.set(st.page, page);
     w.set(st.minimized, false);
@@ -180,7 +180,7 @@ fn command_button(w: &mut World, parent: NodeIdx, name: &str, cmd: u32) -> NodeI
 
 /// The panel's builder: the title with the minimise button, the page buttons, and the page,
 /// built again when the subject, the page or the minimised state changes (EM88).
-fn builder(t: Rc<ItemTools>) -> Builder {
+fn builder(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         // Only the card takes presses: below a short card the canvas shows and is pressed.
         if let Some(it) = w.items.get_mut(&item) {
@@ -226,7 +226,7 @@ fn builder(t: Rc<ItemTools>) -> Builder {
     })
 }
 
-fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemTools>, target: Placed, page: Page) {
+fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, page: Page) {
     let st = &t.controls;
     // The pages.
     let tabs = look::row(w, holder, 8.0);
@@ -246,7 +246,7 @@ fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemTools>, target: Placed, page:
     }
 }
 
-fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
+fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     let st = &t.controls;
     // The old Item controls' rows first: follow slope, the W × H × D readout, the depth, the
     // steps, the material and the attached light (`spatial`).
@@ -284,7 +284,7 @@ fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
 
 /// The group `target` is a member of, as the tab strips know it (tracked through the group's
 /// members): its place counted from 0 and the number of members.
-fn membership(w: &mut World, t: &ItemTools, target: Placed) -> Option<(usize, usize)> {
+fn membership(w: &mut World, t: &ItemControls, target: Placed) -> Option<(usize, usize)> {
     t.tabs.strips().into_iter().find_map(|(group, _, _)| {
         let s = t.tabs.state_of(group)?;
         w.with(s.members, |members| members.iter().position(|m| *m == target).map(|i| (i, members.len())))
@@ -293,7 +293,7 @@ fn membership(w: &mut World, t: &ItemTools, target: Placed) -> Option<(usize, us
 
 /// The compact-group section (CG19–CG22): the subject's membership and what can be done with
 /// it. The Stage checks each command and says why it refuses (the notice shows it).
-fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
+fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     look::label(w, page, BODY, INK, COMPACT);
     let holder = look::column(w, page, 4.0);
     let t = t.clone();
@@ -303,8 +303,8 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
         w.untrack(|w| match member {
             Some((i, n)) => {
                 look::label(w, holder, SMALL, MUTED, &member_line(i + 1, n));
-                let tools = t.clone();
-                look::button(w, holder, ADD_MEMBERS, move |w| chooser::open_compact(w, &tools, target, false));
+                let item_controls = t.clone();
+                look::button(w, holder, ADD_MEMBERS, move |w| chooser::open_compact(w, &item_controls, target, false));
                 let step = look::row(w, holder, 8.0);
                 command_button(w, step, "Select previous member", command::TAB_PREVIOUS);
                 command_button(w, step, "Select next member", command::TAB_NEXT);
@@ -316,8 +316,8 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
             }
             None => {
                 look::label(w, holder, SMALL, MUTED, SINGLE);
-                let tools = t.clone();
-                look::button(w, holder, CREATE_GROUP, move |w| chooser::open_compact(w, &tools, target, true));
+                let item_controls = t.clone();
+                look::button(w, holder, CREATE_GROUP, move |w| chooser::open_compact(w, &item_controls, target, true));
                 look::paragraph(w, holder, SMALL, MUTED, COMPACT_NOTE);
             }
         });
@@ -325,7 +325,7 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
 }
 
 /// The scratch section: marking the subject, and calling a marked item here.
-fn scratch(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
+fn scratch(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     look::label(w, page, BODY, INK, SCRATCH);
     // What the subject is now: the Stage tells the scratch items whenever one is marked or
     // unmarked, so the line follows the same list the chooser reads.
@@ -337,7 +337,7 @@ fn scratch(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
     // The Stage's one command marks an item or, when it is marked, unmarks it, and tells the
     // list again.
     look::button(w, page, SCRATCH_MARK, |w| w.stage_command(command::TOGGLE_SCRATCH));
-    let tools = t.clone();
-    look::button(w, page, SCRATCH_SHOW, move |w| chooser::open_scratch(w, &tools));
+    let item_controls = t.clone();
+    look::button(w, page, SCRATCH_SHOW, move |w| chooser::open_scratch(w, &item_controls));
     command_button(w, page, SCRATCH_HIDE, command::SCRATCH_CALL);
 }

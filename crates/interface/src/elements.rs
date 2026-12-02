@@ -28,7 +28,7 @@ const FILL_NATURAL: [f32; 2] = [640.0, 480.0];
 /// The tooltip's natural size until it is shown (it is sized each time).
 const POPUP_NATURAL: [f32; 2] = [240.0, 40.0];
 
-/// Every kind of the workspace tools, with the name the saved scene gives it (`Content::Native`).
+/// Every kind of the workspace components, with the name the saved scene gives it (`Content::Native`).
 const KINDS: [(Kind, &str); 8] = [
     (Kind::CornerMark, "workspace.corner-mark"),
     (Kind::Toolbar, "workspace.toolbar"),
@@ -40,7 +40,7 @@ const KINDS: [(Kind, &str); 8] = [
     (Kind::Overview { monitor: None }, "workspace.overview"),
 ];
 
-/// The saved scene's name of a kind of the workspace tools.
+/// The saved scene's name of a kind of the workspace components.
 pub fn kind_name(kind: Kind) -> &'static str {
     let kind = match kind {
         Kind::Overview { .. } => Kind::Overview { monitor: None },
@@ -49,7 +49,7 @@ pub fn kind_name(kind: Kind) -> &'static str {
     KINDS.iter().find(|(k, _)| *k == kind).map_or("workspace.unknown", |(_, n)| n)
 }
 
-/// The kind of the workspace tools a saved native kind names, if it is one.
+/// The kind of the workspace components a saved native kind names, if it is one.
 pub fn kind_of(name: &str) -> Option<Kind> {
     KINDS.iter().find(|(_, n)| *n == name).map(|(k, _)| *k)
 }
@@ -75,14 +75,14 @@ pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
 }
 
 /// The ops of [`seed`] for `workspace`, unchecked: for a workspace being created, which the saved
-/// scene does not hold yet (they follow its `AddWorkspace` in the same batch). The tool crates'
+/// scene does not hold yet (they follow its `AddWorkspace` in the same batch). The component crates'
 /// default elements come with them (the boards' notification elements, P-69).
 pub fn seed_ops(workspace: Pid) -> Vec<SceneOp> {
     seed_ops_with(workspace, |_| true)
 }
 
-/// [`seed_ops`], with the default elements of each tool crate `tool` takes.
-fn seed_ops_with(workspace: Pid, tool: impl Fn(&crate::store::ToolKinds) -> bool) -> Vec<SceneOp> {
+/// [`seed_ops`], with the default elements of each component crate `component` takes.
+fn seed_ops_with(workspace: Pid, component: impl Fn(&crate::store::ComponentKinds) -> bool) -> Vec<SceneOp> {
     let defaults = Workspace::defaults();
     let pids: Vec<Pid> = defaults.iter().map(|_| Pid::generate()).collect();
     let pid_of = |kind: Kind| defaults.iter().position(|d| d.kind == kind).map(|i| pids[i]);
@@ -111,13 +111,13 @@ fn seed_ops_with(workspace: Pid, tool: impl Fn(&crate::store::ToolKinds) -> bool
         ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
     }
     ops.push(SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) });
-    for t in crate::store::TOOLS.iter().filter(|t| tool(t)) {
+    for t in crate::store::COMPONENTS.iter().filter(|t| component(t)) {
         ops.extend((t.seed_ops)(workspace, pid_of(Kind::CornerMark)));
     }
     ops
 }
 
-/// An element of the workspace tools as the saved scene holds it.
+/// An element of the workspace components as the saved scene holds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     pub pid: Pid,
@@ -131,7 +131,7 @@ pub struct Saved {
     pub visibility: Visibility,
 }
 
-/// The elements of the workspace tools saved in `workspace`, bottom to top of its stacking order.
+/// The elements of the workspace components saved in `workspace`, bottom to top of its stacking order.
 pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
     let Some(ws) = scene.workspaces.get(&workspace) else {
         return Vec::new();
@@ -193,28 +193,28 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
     placed.into_iter().map(|(item, s)| Placed { item, pid: s.pid, kind: s.kind, title: s.title.clone() }).collect()
 }
 
-/// Installs the workspace tools in Content and gives each placed element its builder (built as
+/// Installs the workspace components in Content and gives each placed element its builder (built as
 /// soon as it shows); `workspace` is the Stage workspace of the canvas they belong to (the
 /// toolbar's percentage follows its zoom).
 pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
     // The file picker lists folders through trusted Program code (`folders`), never a composition.
     let env = lince_workspace::Env { folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)), ..lince_workspace::Env::default() };
-    let tools = Workspace::install(w, env);
+    let components = Workspace::install(w, env);
     for p in placed {
-        tools.declare(w, p.item, p.kind, &p.title, workspace);
+        components.declare(w, p.item, p.kind, &p.title, workspace);
     }
-    tools
+    components
 }
 
-/// Carries out what the workspace tools hand the Program, at the end of each Content turn in which
+/// Carries out what the workspace components hand the Program, at the end of each Content turn in which
 /// something ran (`World::on_turn_end`; never at rest): the deletion dialog's confirmed removal and
 /// a single item's removal become `World::remove` — Content frees the rows, the Stage hides the
 /// placements for good and saves the removal itself, one undo group (its DS-36) — after
 /// `closing` has let go of what the removed items held (a terminal's session). An item from the
 /// store is added at the centre of the view (P-36). The other operations (workspaces, settings,
 /// bindings, commands) go to `rest` (the workspace model's side, P-41).
-pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])>, rest: Option<Rc<dyn Fn(&mut World, Op)>>) {
-    let model = tools.model();
+pub fn carry_out(w: &mut World, components: &Workspace, closing: Rc<dyn Fn(&[ItemId])>, rest: Option<Rc<dyn Fn(&mut World, Op)>>) {
+    let model = components.model();
     w.on_turn_end(Rc::new(move |w: &mut World| {
         for op in model.take_ops() {
             let items = match op {
@@ -302,7 +302,7 @@ mod tests {
         apply(&mut s, &[SceneOp::RemovePlacement(bar.pid)]);
         assert_eq!(seed(&s, ws), None);
         assert_eq!(saved_kinds(&s, ws).iter().filter(|k| **k == Kind::Toolbar).count(), 0);
-        // The corner mark still reveals the tools' own defaults (the notifications' bell, P-69),
+        // The corner mark still reveals the components' own defaults (the notifications' bell, P-69),
         // and the scene keeps a trigger while something is revealed by it. Those gone, it can
         // go too.
         assert!(s.apply(&SceneOp::RemovePlacement(corner.pid)).is_err(), "a trigger in use stays");
@@ -352,13 +352,13 @@ mod tests {
         use lince_content::harness::{StageDouble, headless_content};
         let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
         let mut d = StageDouble::new(c, block, [800.0, 480.0]);
-        let tools = declare(d.w(), &[], 0);
+        let components = declare(d.w(), &[], 0);
         let closed: Rc<std::cell::RefCell<Vec<ItemId>>> = Rc::default();
         let seen = closed.clone();
-        carry_out(d.w(), &tools, Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)), None);
-        // What the deletion dialog's Delete hands back, then a turn in which tool code runs (an
+        carry_out(d.w(), &components, Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)), None);
+        // What the deletion dialog's Delete hands back, then a turn in which component code runs (an
         // item built).
-        tools.model().push(Op::DeleteItems(vec![7, 8]));
+        components.model().push(Op::DeleteItems(vec![7, 8]));
         d.w().add_item(9, "Other", Rc::new(|_: &mut World, _, _| {}));
         d.place(9, [0.0, 0.0], [100.0, 100.0], lince_wire::Lod::Live);
         d.pump();
@@ -412,7 +412,7 @@ mod tests {
         let declared = placed.clone();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let _tools = declare(&mut c.w, &declared, 0);
+            let _components = declare(&mut c.w, &declared, 0);
             c.run(content_ends, None);
         });
         Run { stage, content, placed, batches, _dynamics: dynamics }

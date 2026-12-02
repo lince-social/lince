@@ -15,7 +15,7 @@ use lince_content::rows::Role;
 use lince_content::text::keys::keysym;
 use std::sync::Arc;
 
-/// A rig over an output of `size` with a 40 px bar at the top, the tools installed and the default
+/// A rig over an output of `size` with a 40 px bar at the top, the components installed and the default
 /// elements seeded.
 fn start(size: [f32; 2], scale: f32) -> (Rig, Workspace, common::Seeded) {
     let mut rig = Rig::new(size);
@@ -28,7 +28,7 @@ fn start(size: [f32; 2], scale: f32) -> (Rig, Workspace, common::Seeded) {
     (rig, ws, items)
 }
 
-/// Applies the tools' operations to the model, as the Program does.
+/// Applies the components' operations to the model, as the Program does.
 fn program(rig: &mut Rig, ws: &Workspace) -> Vec<Op> {
     let m = ws.model();
     let ops = m.take_ops();
@@ -565,9 +565,9 @@ fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
 /// Group, Ungroup and Detach run the Stage's commands (stage DS-50), under main's one-off for
 /// Content; a refusal's reason shows in the panel until the selection changes.
 #[test]
-fn em_the_information_tab_hosts_the_page_another_tool_builds() {
-    // The Information tab's page is another tool crate's (Records' IF), built through the key the
-    // Program installs (`lince_component_hosts::InformationPage`); the panel depends on no tool crate
+fn em_the_information_tab_hosts_the_page_another_component_builds() {
+    // The Information tab's page is another component crate's (Records' IF), built through the key the
+    // Program installs (`lince_component_hosts::InformationPage`); the panel depends on no component crate
     // (EL-57).
     use std::cell::Cell;
     use std::rc::Rc;
@@ -607,7 +607,7 @@ fn em_the_information_tab_hosts_the_page_another_tool_builds() {
 
 #[test]
 fn em_the_general_page_hosts_inspections_toggles_and_the_influence_report() {
-    // EM45, EM48 with EL-57: Inspection's five toggles and the influence report are another tool
+    // EM45, EM48 with EL-57: Inspection's five toggles and the influence report are another component
     // crate's parts of the General page (Records' IN1, IR1), built through the keys the Program
     // installs; each is given the Stage workspace of the panel. Not installed, the panel shows its
     // own toggles over the Program's settings and the report's line for no subject.

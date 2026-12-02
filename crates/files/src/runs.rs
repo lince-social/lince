@@ -1,11 +1,11 @@
-//! The runs the Files tools start (`World::run`, Content's C-122): work on files and saved
+//! The runs the Files components start (`World::run`, Content's C-122): work on files and saved
 //! Commands that runs off the interaction threads, answered with data. The contract with the
-//! Program's adapter, typed, with one source of truth: a tool starts a run with
+//! Program's adapter, typed, with one source of truth: a component starts a run with
 //! [`FilesRun::spec`]; the adapter (`crates/interface/src/adapter/files.rs`) reads the spec with
 //! [`FilesRun::parse`], does the work and answers with the reply type named at each run, which
-//! the tool reads with `Reply::get`.
+//! the component reads with `Reply::get`.
 //!
-//! **No tool names a path** (`05u` #40). A place is a grant's source — `file:<token>`, the
+//! **No component names a path** (`05u` #40). A place is a grant's source — `file:<token>`, the
 //! folder the user picked or dropped — followed by `/` and a path inside it ([`place`]). The
 //! adapter resolves it inside the grant and refuses what leaves it.
 //!
@@ -13,7 +13,7 @@
 //! stays under way until it is stopped or forgotten. What it has to say arrives in a mailbox —
 //! [`Mailbox`], the run's partial result, one shared value for the run's life — because progress
 //! is latest-only: a report replaces the one before it, and nothing put in the mailbox is lost
-//! that way. The tool empties it whenever the run's state changes.
+//! that way. The component empties it whenever the run's state changes.
 
 use serde_json::{Value as J, json};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -105,7 +105,7 @@ pub struct Ticket {
     pub stored: Arc<str>,
 }
 
-/// A run of the Files tools.
+/// A run of the Files components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilesRun {
     /// The entries of folder `dir` (FE30): at most 20,000, folders first, then by name; without
@@ -135,7 +135,7 @@ pub enum FilesRun {
     CommandHistory,
     /// Reads back the output of run `run` of the Command (CC32): its partial result is an
     /// [`OutputView`] — the run's screen, which the adapter writes into from the run's journal, and
-    /// the [`Playback`] the tool steers the reading with ("From start", "Next output", "Follow
+    /// the [`Playback`] the component steers the reading with ("From start", "Next output", "Follow
     /// latest"). It starts following: the whole journal, then what a run under way adds. Its
     /// progress note says how the reading stands. It goes on until it is stopped or forgotten, so
     /// a finished run's output can be read again from its start.
@@ -275,7 +275,7 @@ impl FilesRun {
         .to_string()
     }
 
-    /// The run a spec asks for: `None` when the spec is not one of the Files tools', else the run
+    /// The run a spec asks for: `None` when the spec is not one of the Files components', else the run
     /// or why it does not read.
     pub fn parse(spec: &str) -> Option<Result<FilesRun, String>> {
         let v: J = serde_json::from_str(spec).ok()?;
@@ -294,7 +294,7 @@ impl FilesRun {
                 "command-new" => FilesRun::CommandNew { head: text(&v, "head")? },
                 "doc-info" => FilesRun::DocInfo { source: text(&v, "source")? },
                 "doc-layout" => FilesRun::DocLayout { source: text(&v, "source")?, section: number(&v, "section")?, width: number(&v, "width")? },
-                _ => return Err("this run is not one the Files tools know".to_string()),
+                _ => return Err("this run is not one the Files components know".to_string()),
             })
         })())
     }
@@ -369,7 +369,7 @@ pub enum Change {
 }
 
 /// What a run that follows something has to say, in order: its partial result, one shared value
-/// for the run's life. The adapter puts, the tool takes; nothing is lost when a progress report
+/// for the run's life. The adapter puts, the component takes; nothing is lost when a progress report
 /// replaces the one before it.
 pub struct Mailbox<T>(Mutex<Vec<T>>);
 
@@ -386,7 +386,7 @@ impl<T> std::fmt::Debug for Mailbox<T> {
 }
 
 impl<T> Mailbox<T> {
-    /// Adds what the run has to say. True when the mailbox was empty: the tool is told then.
+    /// Adds what the run has to say. True when the mailbox was empty: the component is told then.
     pub fn put(&self, items: impl IntoIterator<Item = T>) -> bool {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let was_empty = held.is_empty();
@@ -414,7 +414,7 @@ pub enum Ask {
 /// What wakes the reader of an output when the user asked something.
 type AskWaker = Box<dyn Fn() + Send + Sync>;
 
-/// How the user steers the reading of a run's output: the tool asks, the adapter's reader takes
+/// How the user steers the reading of a run's output: the component asks, the adapter's reader takes
 /// what was asked, in order, and is woken for it. One shared value for the run's life, as a
 /// [`Mailbox`] is, in the other direction.
 #[derive(Default)]
@@ -430,7 +430,7 @@ impl std::fmt::Debug for Playback {
 }
 
 impl Playback {
-    /// The tool's side: asks, and wakes the reader.
+    /// The component's side: asks, and wakes the reader.
     pub fn ask(&self, ask: Ask) {
         self.asked.lock().unwrap_or_else(PoisonError::into_inner).push(ask);
         if let Some(wake) = &*self.waker.lock().unwrap_or_else(PoisonError::into_inner) {
@@ -448,7 +448,7 @@ impl Playback {
         !self.asked.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
     }
 
-    /// The reader's side: what wakes it when the tool asks. It must not block.
+    /// The reader's side: what wakes it when the component asks. It must not block.
     pub fn on_ask(&self, wake: impl Fn() + Send + Sync + 'static) {
         *self.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(wake));
     }
@@ -513,7 +513,7 @@ mod tests {
         for run in all {
             assert_eq!(FilesRun::parse(&run.spec()), Some(Ok(run.clone())), "{}", run.spec());
         }
-        assert_eq!(FilesRun::parse(r#"{"life":"simulate"}"#), None, "another tool's run");
+        assert_eq!(FilesRun::parse(r#"{"life":"simulate"}"#), None, "another component's run");
         assert!(matches!(FilesRun::parse(r#"{"files":"list"}"#), Some(Err(_))), "a run of ours that does not read");
     }
 
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn a_mailbox_keeps_everything_in_order() {
         let m: Mailbox<u32> = Mailbox::default();
-        assert!(m.put([1, 2]), "the first report tells the tool");
+        assert!(m.put([1, 2]), "the first report tells the component");
         assert!(!m.put([3]), "more while it waits does not");
         assert_eq!(m.take(), [1, 2, 3]);
         assert!(m.take().is_empty());

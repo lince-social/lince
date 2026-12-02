@@ -5,7 +5,7 @@
 //! content over it, each text on a scrim (`lince_content::over_effect`). An item is encoded that
 //! way only **once its effect passed the Stage's check**: a program that fails never draws, and
 //! its item must keep its own backdrop. So this follows two things, at the end of each turn in
-//! which tool code ran:
+//! which component code ran:
 //!
 //! - which items show which effect (`effects::Installed::shown_reports`: the item, the report
 //!   that names the program's text, mesh or not), and

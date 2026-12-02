@@ -2,10 +2,10 @@
 //! (EM69–EM70), each kind with its default size — a composition 1,000 × 900 (CC11) — and
 //! `Op::AddItem` adding one at the centre of the view; the Organ library's Add (a composition
 //! from a saved component); and the declaration of any added or restored placement: its builder
-//! from its kind and settings (a native tool, a default element, a Protein Area, a code editor on
+//! from its kind and settings (a native component, a default element, a Protein Area, a code editor on
 //! a granted file).
 //!
-//! The Program's tools live in Content's World as an extension ([`Placing`]), so code that has
+//! The Program's components live in Content's World as an extension ([`Placing`]), so code that has
 //! only the World (a request's `done`, run through Content's poster) declares with them.
 
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use lince_components::composition::{self, CompositionDef};
 use lince_components::editor;
 use lince_components::organ::{OrganDef, OrganOp};
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
@@ -62,11 +62,11 @@ pub const KINDS: &[Entry] = &[
     crate::sands::ENTRIES[5],
     Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
     Entry { group: StoreGroup::Sands, ..crate::sync::ACCESS },
-    crate::spaces::tools::ENTRY,
+    crate::spaces::components::ENTRY,
     Entry { kind: crate::trust::CASTLE, name: "Trust", description: "Signed contacts, permitted evidence paths and independent checks of claims.", size: lince_trust::SIZE, group: StoreGroup::Sands },
     Entry { group: StoreGroup::Sands, ..crate::media::VIDEO_ENTRY },
     crate::terminal::ENTRY,
-    crate::spaces::tools::CELL_ENTRY,
+    crate::spaces::components::CELL_ENTRY,
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
     Entry { kind: "todo", name: "Todo", description: "A live task queue with completion, undo, and saved Proteins.", size: [520.0, 540.0], group: StoreGroup::Sands },
     Entry { kind: crate::boards::ONTOLOGY, name: "Ontology", description: "Manage Linguas, concepts, hierarchy and Record assertions.", size: [520.0, 540.0], group: StoreGroup::Sands },
@@ -74,10 +74,10 @@ pub const KINDS: &[Entry] = &[
     // old `stuff` build) and the media test.
     crate::sands::ENTRIES[3],
     crate::sands::ENTRIES[4],
-    crate::spaces::tools::FREEDOOM_ENTRY,
+    crate::spaces::components::FREEDOOM_ENTRY,
     crate::media::PREVIEW_ENTRY,
     // The old Castles, group by group.
-    Entry { group: StoreGroup::Castles, ..crate::spaces::tools::DRAWING_ENTRY },
+    Entry { group: StoreGroup::Castles, ..crate::spaces::components::DRAWING_ENTRY },
     Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
     // The Dropdown Sand (`records`, RX2): the Extension Editor narrowed to one choice field.
     Entry { kind: crate::records::DROPDOWN, name: "Dropdown Sand", description: "Single or multiple choices", size: [660.0, 640.0], group: StoreGroup::Castles },
@@ -101,11 +101,11 @@ pub const KINDS: &[Entry] = &[
     crate::demeter::ENTRY,
     Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse directories, search paths, and open files in an IDE Castle.", size: lince_files::explorer::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_ide::SIZE, group: StoreGroup::Castles },
-    crate::spaces::tools::SHADER_ENTRY,
+    crate::spaces::components::SHADER_ENTRY,
     Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
     Entry { kind: crate::boards::CALENDAR, name: "Calendar", description: "Browse dates and plan Records.", size: [840.0, 680.0], group: StoreGroup::Castles },
-    crate::spaces::tools::MAP_ENTRY,
-    crate::spaces::tools::SIMULATION_ENTRY,
+    crate::spaces::components::MAP_ENTRY,
+    crate::spaces::components::SIMULATION_ENTRY,
     Entry { kind: "kanban", name: "Kanban", description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.", size: [4_760.0, 720.0], group: StoreGroup::Castles },
     // Castles the old store did not have.
     COMPOSITION,
@@ -120,14 +120,14 @@ pub const KINDS: &[Entry] = &[
 /// The composition's store entry: what the Organ library's Add places too.
 pub const COMPOSITION: Entry = Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles };
 
-/// A tool crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
+/// A component crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
 /// them are its default elements — seeded into every workspace once (a new one's with its other
 /// defaults, an earlier one's at start; P-31's rule, so a removed one stays removed) and restored
 /// through the additions' path like the store's kinds — and how an item of one is declared: its
 /// builder from its kind and settings, its view state watched for saving (`saving`). Its store
 /// entries go in [`KINDS`], its fields in `fields::FIELDS`; it is installed in Content in
-/// `window::run`. A tool crate adds one line to [`TOOLS`].
-pub struct ToolKinds {
+/// `window::run`. A component crate adds one line to [`COMPONENTS`].
+pub struct ComponentKinds {
     pub is_kind: fn(&str) -> bool,
     pub is_default: fn(&str) -> bool,
     /// (World, item, kind, title, settings, persistent id, Stage workspace) → declared.
@@ -138,13 +138,13 @@ pub struct ToolKinds {
     pub starting: fn(&str) -> Vec<(Text, Value)>,
     /// The workspace setting that says its default elements were seeded.
     pub seeded: &'static str,
-    /// A workspace's default elements of this tool, with the setting that says so; the
+    /// A workspace's default elements of this component, with the setting that says so; the
     /// workspace's corner mark, when it has one, can reveal them.
     pub seed_ops: fn(Pid, Option<Pid>) -> Vec<SceneOp>,
 }
 
-/// The tool crates wired into the Program.
-pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOLS, crate::sands::TOOLS, crate::fiote::TOOLS, crate::media::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
+/// The component crates wired into the Program.
+pub const COMPONENTS: &[ComponentKinds] = &[crate::driver::panel::COMPONENTS, crate::sync::COMPONENTS, crate::sands::COMPONENTS, crate::fiote::COMPONENTS, crate::media::COMPONENTS, crate::spaces::components::COMPONENTS, ComponentKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -152,7 +152,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::boards::starting_settings,
     seeded: crate::boards::SEEDED,
     seed_ops: crate::boards::seed_ops,
-}, ToolKinds {
+}, ComponentKinds {
     // The boards' call window (B-51): a set added after the notification elements, so seeded by
     // its own setting into the workspaces that already have them.
     is_kind: crate::boards::is_call,
@@ -162,7 +162,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::boards::starting_settings,
     seeded: crate::boards::CALL_SEEDED,
     seed_ops: crate::boards::call_ops,
-}, ToolKinds {
+}, ComponentKinds {
     is_kind: crate::life::is_kind,
     is_default: crate::life::is_default,
     declare: crate::life::declare,
@@ -170,7 +170,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::life::starting_settings,
     seeded: crate::life::SEEDED,
     seed_ops: crate::life::seed_ops,
-}, ToolKinds {
+}, ComponentKinds {
     is_kind: crate::trust::is_kind,
     is_default: crate::trust::is_default,
     declare: crate::trust::declare,
@@ -178,7 +178,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::trust::starting_settings,
     seeded: crate::trust::SEEDED,
     seed_ops: crate::trust::seed_ops,
-}, ToolKinds {
+}, ComponentKinds {
     is_kind: crate::instinct::is_kind,
     is_default: crate::instinct::is_default,
     declare: crate::instinct::declare,
@@ -186,7 +186,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::instinct::starting_settings,
     seeded: crate::instinct::SEEDED,
     seed_ops: crate::instinct::seed_ops,
-}, ToolKinds {
+}, ComponentKinds {
     is_kind: crate::records::is_kind,
     is_default: crate::records::is_default,
     declare: crate::records::declare,
@@ -194,8 +194,8 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::records::starting_settings,
     seeded: crate::records::SEEDED,
     seed_ops: crate::records::seed_ops,
-}, ToolKinds {
-    // F5's editor (P-78): the Program's own tool on the same seam; opened for a Record, never
+}, ComponentKinds {
+    // F5's editor (P-78): the Program's own component on the same seam; opened for a Record, never
     // from the store.
     is_kind: crate::effect_editor::is_kind,
     is_default: crate::effect_editor::is_default,
@@ -204,8 +204,8 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::effect_editor::starting_settings,
     seeded: crate::effect_editor::SEEDED,
     seed_ops: crate::effect_editor::seed_ops,
-}, ToolKinds {
-    // The file tools (`files`): the file explorer, the Operation Sand, the Command Castle, the
+}, ComponentKinds {
+    // The file components (`files`): the file explorer, the Operation Sand, the Command Castle, the
     // document viewer.
     is_kind: crate::files::is_kind,
     is_default: crate::files::is_default,
@@ -214,7 +214,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::files::starting_settings,
     seeded: crate::files::SEEDED,
     seed_ops: crate::files::seed_ops,
-}, ToolKinds {
+}, ComponentKinds {
     // The IDE (`ide`): files in tabs on the code editor, a project's folders, the language tools.
     is_kind: crate::ide::is_kind,
     is_default: crate::ide::is_default,
@@ -223,7 +223,7 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     starting: crate::ide::starting_settings,
     seeded: crate::ide::SEEDED,
     seed_ops: crate::ide::seed_ops,
-}, ToolKinds {
+}, ComponentKinds {
     // Insight: the Source view, opened by references, never from the store (SV1).
     is_kind: crate::insight::is_kind,
     is_default: crate::insight::is_default,
@@ -234,14 +234,14 @@ pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOL
     seed_ops: crate::insight::seed_ops,
 }];
 
-/// The ops that give saved workspace `workspace` the default elements of every tool crate that has
+/// The ops that give saved workspace `workspace` the default elements of every component crate that has
 /// not given it them yet (none for a workspace the scene does not hold).
-pub fn seed_tools(scene: &Scene, workspace: Pid) -> Vec<SceneOp> {
+pub fn seed_components(scene: &Scene, workspace: Pid) -> Vec<SceneOp> {
     if !scene.workspaces.contains_key(&workspace) {
         return Vec::new();
     }
     let corner = crate::elements::saved(scene, workspace).into_iter().find(|e| e.kind == lince_workspace::Kind::CornerMark).map(|e| e.pid);
-    TOOLS.iter().filter(|t| !scene.settings.contains_key(&(workspace, Text::from(t.seeded)))).flat_map(|t| (t.seed_ops)(workspace, corner)).collect()
+    COMPONENTS.iter().filter(|t| !scene.settings.contains_key(&(workspace, Text::from(t.seeded)))).flat_map(|t| (t.seed_ops)(workspace, corner)).collect()
 }
 
 /// The store's catalogue as the edit panel lists it.
@@ -273,7 +273,7 @@ pub fn starter_composition() -> Arc<str> {
 pub(crate) fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     match kind {
         "composition" => vec![(Text::from(COMPOSITION_BODY), Value::Text(Text::from(&*starter_composition())))],
-        k => TOOLS.iter().find(|t| (t.is_kind)(k)).map_or_else(Vec::new, |t| (t.starting)(k)),
+        k => COMPONENTS.iter().find(|t| (t.is_kind)(k)).map_or_else(Vec::new, |t| (t.starting)(k)),
     }
 }
 
@@ -287,9 +287,9 @@ pub struct Sand {
     pub size: [f32; 2],
 }
 
-/// The Program's tools in Content's World, for declarations made with only the World.
+/// The Program's components in Content's World, for declarations made with only the World.
 pub struct Placing {
-    pub tools: Tools,
+    pub components: Components,
     pub workspace: Workspace,
     /// The Stage workspace the canvas shows (the elements' toolbar follows its zoom); it follows
     /// the shown workspace (P-44).
@@ -333,9 +333,9 @@ pub fn set_placed(w: &mut World) {
     w.set(m.placed, placed);
 }
 
-/// Items removed: they leave the Sands, the tool crates' records and the saved view state's watch.
+/// Items removed: they leave the Sands, the component crates' records and the saved view state's watch.
 pub fn forget(w: &mut World, items: &[ItemId]) {
-    for t in TOOLS {
+    for t in COMPONENTS {
         (t.forget)(w, items);
     }
     crate::saving::forget(w, items);
@@ -361,21 +361,21 @@ fn text_setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str>
     settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(&**t) } else { None })
 }
 
-/// The tool a native kind is built with, from its settings; `None` for a kind the Program does
+/// The component a native kind is built with, from its settings; `None` for a kind the Program does
 /// not build (it shows as its summary).
-fn tool_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Option<Kind> {
+fn component_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Option<Kind> {
     Some(match kind {
         "composition" => Kind::Composition(CompositionDef { body: Arc::from(text_setting(settings, COMPOSITION_BODY).map_or_else(|| starter_composition().to_string(), str::to_string)) }),
         "castles" => Kind::Castles,
         "organ" => Kind::Organ(OrganDef { sub: w.own_sub() }),
-        "todo" => Kind::Todo(crate::tool_settings::todo_def(settings, w.own_sub())),
-        "kanban" => Kind::Kanban(crate::tool_settings::kanban_def(settings, w.own_sub())),
+        "todo" => Kind::Todo(crate::component_settings::todo_def(settings, w.own_sub())),
+        "kanban" => Kind::Kanban(crate::component_settings::kanban_def(settings, w.own_sub())),
         _ => return None,
     })
 }
 
 /// Declares an added or restored placement shown by item `item`: a default element with the
-/// workspace tools, a native tool with its kind, a Protein Area from its settings (its own
+/// workspace components, a native component with its kind, a Protein Area from its settings (its own
 /// subscription); anything else shows as its summary. A member of an Area needs nothing: the
 /// Stage bound it to its row, and the Area's cards are Content's. An item of the canvas shown.
 pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
@@ -388,7 +388,7 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
         w.store.cell_sources.insert(item, source);
     }
-    crate::spaces::tools::surface::restore(w,item,n,ws);
+    crate::spaces::components::surface::restore(w,item,n,ws);
     declare_base(w,item,n,ws);
     crate::canvas_host::native_parts::decorate(w,item,n);
 }
@@ -404,17 +404,17 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             if let Some(source) = text_setting(&n.settings, EDITOR_SOURCE) {
                 let syntax = if source.ends_with(".rs") { editor::Syntax::Rust } else { editor::Syntax::Plain };
                 let def = editor::EditorDef { doc: Arc::from(source), text: Arc::from(""), syntax, tab: 4, face: w.mono_face, size: EDITOR_SIZE };
-                let doc = p.tools.docs.open_file(w, &def, Arc::from(source));
+                let doc = p.components.docs.open_file(w, &def, Arc::from(source));
                 w.add_item(item, &title, editor::editor(doc, def.face, def.size));
                 // The file the user picks there later is saved in its place (C-108, P-75).
-                let (docs, kept) = (p.tools.docs.clone(), Arc::<str>::from(source));
+                let (docs, kept) = (p.components.docs.clone(), Arc::<str>::from(source));
                 crate::saving::watch(
                     w,
                     item,
                     n.placement.pid,
                     &n.settings,
                     Rc::new(move |_: &mut World, item| match docs.picked(item) {
-                        Some(def) => crate::tool_settings::settings_of(&Kind::Editor(def), EDITOR_SOURCE),
+                        Some(def) => crate::component_settings::settings_of(&Kind::Editor(def), EDITOR_SOURCE),
                         None => vec![(Text::from(EDITOR_SOURCE), Value::Text(Text::from(&*kept)))],
                     }),
                 );
@@ -425,21 +425,21 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             let declared = if let Some(k) = crate::elements::kind_of(kind) {
                 p.workspace.declare(w, item, k, &title, p.canvas.get());
                 false
-            } else if let Some(t) = TOOLS.iter().find(|t| (t.is_kind)(kind)) {
-                // A tool crate's elements and tools (P-69), their view state watched for saving.
+            } else if let Some(t) = COMPONENTS.iter().find(|t| (t.is_kind)(kind)) {
+                // A component crate's elements and components (P-69), their view state watched for saving.
                 (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
             } else if &**kind == crate::terminal::KIND {
                 // A Terminal from the store ("Open shell", P-92): a shell session of its own.
                 let def = crate::terminal::open(item);
-                p.tools.declare(w, item, &title, Kind::TerminalCastle(def));
+                p.components.declare(w, item, &title, Kind::TerminalCastle(def));
                 true
-            } else if let Some(k) = tool_kind(w, kind, &n.settings) {
+            } else if let Some(k) = component_kind(w, kind, &n.settings) {
                 // A Todo's settings and a Kanban's query are saved as they change (P-75).
                 let watched = matches!(k, Kind::Todo(_) | Kind::Kanban(_));
-                p.tools.declare(w, item, &title, k);
+                p.components.declare(w, item, &title, k);
                 if watched {
-                    let tools = p.tools.clone();
-                    crate::saving::watch(w, item, n.placement.pid, &n.settings, Rc::new(move |w: &mut World, item| tools.settings(w, item).map_or_else(Vec::new, |k| crate::tool_settings::settings_of(&k, EDITOR_SOURCE))));
+                    let components = p.components.clone();
+                    crate::saving::watch(w, item, n.placement.pid, &n.settings, Rc::new(move |w: &mut World, item| components.settings(w, item).map_or_else(Vec::new, |k| crate::component_settings::settings_of(&k, EDITOR_SOURCE))));
                 }
                 true
             } else {
@@ -471,10 +471,10 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             if crate::records::declare_drawn_protein(w, item, n, ws.unwrap_or(p.canvas.get()), sub) {
                 return;
             }
-            if let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) {
+            if let Some(def) = crate::components::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) {
                 // A calendar of its workspace can link it (C54).
                 crate::boards::note_area(w, ws.unwrap_or(p.canvas.get()), item, n.placement.pid, &title, &def.query);
-                p.tools.declare(w, item, &title, Kind::ProteinArea(def));
+                p.components.declare(w, item, &title, Kind::ProteinArea(def));
                 // Its relation colour rules, if it saved any (records, RL70).
                 crate::records::area_declared(w, item, &n.settings);
             } else if crate::areas::is_drawn(&n.settings) {
@@ -566,7 +566,7 @@ pub fn add_grouped(w: &mut World, mut items: Vec<NewItem>, groups: Vec<lince_sce
 }
 
 /// The placements of workspace `ws` restored through the additions' path (P-36), bottom to top:
-/// native items of the kinds the store adds and of every kind a tool crate builds — its default
+/// native items of the kinds the store adds and of every kind a component crate builds — its default
 /// elements (the boards' notification elements, P-69) and what its events place (a Record's full
 /// view, an effect's editor; P-78) —, Protein Areas other than `skip` (the relation Area, placed
 /// its own way with the default elements) and those Areas' saved members. Positions are where
@@ -581,8 +581,8 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .iter()
         .filter_map(|pid| scene.placements.get(pid))
         .filter(|p| match &p.content {
-            // A tool crate's kinds: its default elements, and whatever else it builds.
-            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || TOOLS.iter().any(|t| (t.is_default)(kind) || (t.is_kind)(kind)) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
+            // A component crate's kinds: its default elements, and whatever else it builds.
+            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || COMPONENTS.iter().any(|t| (t.is_default)(kind) || (t.is_kind)(kind)) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
             Content::Area => areas.contains(&p.pid),
             Content::Member { owner, .. } => areas.contains(owner),
             _ => false,
@@ -591,7 +591,7 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .collect()
 }
 
-/// The library's connection to other Organs (`organ::RemoteOrgan`): the sync tools' Organ
+/// The library's connection to other Organs (`organ::RemoteOrgan`): the sync components' Organ
 /// connections (connect, log in, a Protein read there), one panel per library item; what fails
 /// becomes the library's status. A contact's UID is the adapter's for its Record.
 fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
@@ -689,11 +689,11 @@ mod tests {
         assert!(placed_of(&sands, 3).is_empty());
     }
 
-    /// A restart brings back what a tool crate's events placed, not only the store's kinds and the
+    /// A restart brings back what a component crate's events placed, not only the store's kinds and the
     /// default elements (P-78): a Record's full view and an effect's editor are saved placements
     /// like any other; a kind nobody builds stays out.
     #[test]
-    fn what_a_tools_event_placed_is_restored_with_the_stores_kinds() {
+    fn what_a_components_event_placed_is_restored_with_the_stores_kinds() {
         use lince_scene::{NewPlacement, NewWorkspace, Placement, Workspace as SavedWorkspace, WorldPos, ZAt};
         let mut scene = Scene::new();
         let ws = Pid::generate();
@@ -789,9 +789,9 @@ mod tests {
         let (declared_tx, declared) = std::sync::mpsc::channel::<usize>();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let tools = Tools::install(&mut c.w);
+            let components = Components::install(&mut c.w);
             let workspace = Workspace::install(&mut c.w, lince_workspace::Env::default());
-            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
+            c.w.set_ext(Rc::new(Placing { components, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
             let worker = crate::castles::Worker::spawn(
                 library,
                 Box::new(move || read_from.lock().ok().map(|s| s.clone())),
@@ -880,10 +880,10 @@ mod tests {
         stage.stop().expect("a clean stop");
     }
 
-    /// A Record's full view opened by a tool's `open-record` comes back after a restart (round
+    /// A Record's full view opened by a component's `open-record` comes back after a restart (round
     /// 12's finding, P-78), on the real Stage's null host with Content: the event places the view
     /// as one saved addition that names its Record; after a restart the saved scene restores it,
-    /// the Stage places it where it was, and Content declares it again with the Record tools.
+    /// the Stage places it where it was, and Content declares it again with the Record components.
     /// Before, only the store's kinds and the default elements were restored.
     #[test]
     fn a_record_view_opened_by_an_event_comes_back_after_a_restart() {
@@ -915,9 +915,9 @@ mod tests {
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, content_fonts).expect("content");
             c.w.schema = lince_content::bus::FieldCatalogue::new(&catalogue());
-            let tools = Tools::install(&mut c.w);
+            let components = Components::install(&mut c.w);
             let workspace = Workspace::install(&mut c.w, lince_workspace::Env::default());
-            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
+            c.w.set_ext(Rc::new(Placing { components, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
             crate::records::install(&mut c.w, Arc::new(Mutex::new(crate::adapter::rows::Interner::default())));
             let poster = c.w.poster();
             std::thread::spawn(move || {
@@ -927,7 +927,7 @@ mod tests {
             });
             c.run(content_ends, None);
         });
-        // A tool asks for Record 7's full view (Boards' calendar, the Record view's own button).
+        // A component asks for Record 7's full view (Boards' calendar, the Record view's own button).
         go_tx
             .send(Box::new(|w: &mut World| {
                 let (root, name) = (w.rt.root(), w.rt.event_name(lince_records::view::OPEN_RECORD));
@@ -969,13 +969,13 @@ mod tests {
         assert_eq!(found.len(), 1, "one item of the Record view's size");
         assert_eq!(found[0].1, [300.0, -200.0]);
         stage.stop().expect("a clean stop");
-        // ...and Content declares it again with the Record tools.
+        // ...and Content declares it again with the Record components.
         let (c, block) = lince_content::harness::headless_content(fonts).expect("content");
         let mut d = lince_content::harness::StageDouble::new(c, block, [800.0, 480.0]);
         d.w().schema = lince_content::bus::FieldCatalogue::new(&catalogue());
-        let tools = Tools::install(d.w());
+        let components = Components::install(d.w());
         let workspace = Workspace::install(d.w(), lince_workspace::Env::default());
-        d.w().set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: None, view: 0, sands: Default::default() }));
+        d.w().set_ext(Rc::new(Placing { components, workspace, canvas: std::cell::Cell::new(0), adder: None, view: 0, sands: Default::default() }));
         crate::records::install(d.w(), Arc::new(Mutex::new(crate::adapter::rows::Interner::default())));
         declare(d.w(), 5, &restored[0]);
         assert!(d.w().items.contains_key(&5), "declared again as a Record view");

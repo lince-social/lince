@@ -1,5 +1,5 @@
 //! The link between a scene document's placement and a canvas item in a Room (the workspace
-//! tools' `scene::bridge`, parity EM61 and EM62): the Program's part.
+//! components' `scene::bridge`, parity EM61 and EM62): the Program's part.
 //!
 //! The scene's root uses one Room's frame: a placement's metres are the item's place in that
 //! frame, 100 canvas units to the metre, turned by the Room's home orientation around its home.

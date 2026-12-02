@@ -5,7 +5,7 @@
 //! Simulation service copies the Cell's data, steps the copy and yields after every step, so the
 //! adapter's Stop (the task aborted) ends the work at its next await and its temporary copy goes
 //! with it. Its report comes back as Life's typed [`SimReport`], with names resolved here (a
-//! Record's head, a rule's name, else the id), so the tool holds no list of Records to name them.
+//! Record's head, a rule's name, else the id), so the component holds no list of Records to name them.
 //! While it runs, the service reports each step ([`step_progress`]): the evaluations done of the
 //! run's limit and the simulated day reached, which the Simulation panel shows as its bar and text.
 //!
@@ -50,7 +50,7 @@ pub(super) fn due_after(due: Option<Instant>, now: Instant) -> Instant {
     due.map_or(now, |due| due.max(now)) + READING_EVERY
 }
 
-/// Life's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+/// Life's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(match LifeRun::parse(spec)? {
         LifeRun::Simulate(request) => simulation(&request, uid).map(|r| Box::new(Simulate(r)) as Box<dyn Run>),
@@ -115,7 +115,7 @@ impl Run for Simulate {
             // The Simulation service runs inside this task, so it reaches the observer set here.
             let preview = engine.act(Action::PreviewKarmaProposal { request: self.0 }, None);
             let outcome = engine::karma_preview::with_progress(step_progress(ctx), preview).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
-            // No report: the tool says so.
+            // No report: the component says so.
             let Some(data) = outcome.data else { return Ok(None) };
             let report: Report = serde_json::from_value(data).map_err(|e| Arc::<str>::from(format!("Could not read Simulation result: {e}")))?;
             let names = names(&engine, &report).await;
@@ -386,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn specs_of_other_tools_are_not_lifes() {
+    fn specs_of_other_components_are_not_lifes() {
         assert!(run(r#"{"boards":"search"}"#, None, &|_| None).is_none());
         assert!(run("not json", None, &|_| None).is_none());
         assert!(run(&LifeRun::Reading { source: "sum(@balance, 30d)".into() }.spec(), None, &|_| None).is_some_and(|r| r.is_ok()));

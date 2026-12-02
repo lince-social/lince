@@ -4,7 +4,7 @@
 //! Every question of the castle is a run of its own task: the backend's request is built here
 //! from the form the user typed (what does not read is the run's error, in the user's words), the
 //! engine's action is awaited inside the task, so Stop — the task aborted — ends the wait at its
-//! next await, and the reply goes back as plain JSON with what the tool cannot make without the
+//! next await, and the reply goes back as plain JSON with what the component cannot make without the
 //! backend's types: a patch of the form when a reply fills fields (a saved query, a claim or a
 //! recipe revised, custody settings), recorded numbers as text, an offer's hash, a signed
 //! original's canonical text.
@@ -44,7 +44,7 @@ macro_rules! decode {
     };
 }
 
-/// Trust's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+/// Trust's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(Ok(Box::new(Asked(TrustRun::parse(spec)?))))
 }
@@ -755,7 +755,7 @@ fn plan(what: What, arg: &J, form: &Form) -> Result<Plan, String> {
     }
 }
 
-/// The engine's reply as the tool reads it (`lince_trust::runs`).
+/// The engine's reply as the component reads it (`lince_trust::runs`).
 fn shape(what: What, form: &Form, data: Option<J>) -> Result<J, String> {
     let data = data.unwrap_or(J::Null);
     let mut result = if data["identity"].is_object() {

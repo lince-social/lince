@@ -1,4 +1,4 @@
-//! The recorder, players and shared controls of the media tools.
+//! The recorder, players and shared controls of the media components.
 pub mod dsp;
 pub mod recorder;
 pub mod video;

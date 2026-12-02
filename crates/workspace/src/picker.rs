@@ -1,8 +1,8 @@
 //! The interface's file picker (`05u` #40; the Stage's side is stage DS-42, Content's C-93): no
 //! component names a path. A component asks Content for a file or a folder
-//! (`World::pick_file`); Content calls the opener the workspace tools install
+//! (`World::pick_file`); Content calls the opener the workspace components install
 //! ([`crate::Workspace::open_picker`]), which declares this element — trusted, built-in code and an
-//! ordinary element, built like any tool — over the requester's output. It shows who asks and for
+//! ordinary element, built like any component — over the requester's output. It shows who asks and for
 //! what ("Code editor wants to read and write a file"), lists folders through the Program's
 //! [`Folders`] service on a worker, and lets the user browse and choose by mode and scope. Its
 //! confirm button ("Open" to read, "Save" to read and write) and its entries carry the Stage's
@@ -219,7 +219,7 @@ pub fn new_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\0']) && name.len() <= 255
 }
 
-/// The key Content gave the tools' picker opener (`World::set_file_picker`, C-102): a picker hands
+/// The key Content gave the components' picker opener (`World::set_file_picker`, C-102): a picker hands
 /// over a choice only with it (`World::file_picked_with`).
 pub type Key = Rc<RefCell<Option<lince_content::files::PickerKey>>>;
 
@@ -228,7 +228,7 @@ pub struct PickerState {
     pub item: Cell<ItemId>,
     pub ask: PickerAsk,
     pub folders: Option<Arc<dyn Folders>>,
-    /// The tools' model: where each requester last chose ([`Model::last_folders`]).
+    /// The components' model: where each requester last chose ([`Model::last_folders`]).
     model: Rc<Model>,
     key: Key,
     /// The folder shown.

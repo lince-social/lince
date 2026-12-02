@@ -1,4 +1,4 @@
-//! The Record tools' typed queries and actions (`lince_records::{queries, actions}`), answered
+//! The Record components' typed queries and actions (`lince_records::{queries, actions}`), answered
 //! by the adapter (`main`'s one-off for the Records workstream, 27 November).
 //!
 //! - **`record {id}`**: one Record, live, through the adapter's ordinary watched path: a Protein of
@@ -59,7 +59,7 @@ static SCHEMA_VALUES: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("s
 /// Refused when the assignment meaning is not bound (RV42).
 const NO_ASSIGNMENT: &str = "Assignment meaning unavailable; inspect feature meanings";
 
-/// A query of the Record tools the adapter computes.
+/// A query of the Record components the adapter computes.
 pub enum Computed {
     /// No rows: a Record this run has not seen.
     Empty,
@@ -187,7 +187,7 @@ fn text_of(v: Option<&J>) -> Option<String> {
     }
 }
 
-/// A row as the Record tools' lists show it: identity, title, slug.
+/// A row as the Record components' lists show it: identity, title, slug.
 fn listed(r: &J) -> J {
     json!({ "uid": r.get("uid"), "head": r.get("head"), "slug": r.get("slug") })
 }
@@ -308,7 +308,7 @@ fn extension_rows(inspection: &nucleus::record_extension::Inspection, mut id_of:
         .collect()
 }
 
-/// Whether `field` is one the Record tools write themselves (`Adapter::records_write`).
+/// Whether `field` is one the Record components write themselves (`Adapter::records_write`).
 pub fn writes(field: FieldId) -> bool {
     Some(field) == *SCHEMA_VALUES
 }
@@ -417,7 +417,7 @@ fn schema_request(new: bool, revision: u64, definition: &str, uid_of: impl Fn(Re
 /// A live Protein's rows are read again at most this often while the Cell's data keeps changing.
 const PROTEIN_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The Record tools' run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+/// The Record components' run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(match RecordsRun::parse(spec)? {
         RecordsRun::Protein { query } => Ok(Box::new(ProteinRun { query, relation: false }) as Box<dyn Run>),
@@ -502,7 +502,7 @@ impl Run for ProteinRun {
 }
 
 impl super::Adapter {
-    /// A subscription to one of the Record tools' queries: the Protein to watch for one Record,
+    /// A subscription to one of the Record components' queries: the Protein to watch for one Record,
     /// or `None` when it is computed here (or closed).
     pub(super) fn records_subscribe(&mut self, sub: SubId, query: RecordQuery, demand: &SubDemand) -> Option<Arc<str>> {
         let uid = |interner: &Arc<Mutex<Interner>>, record: RecordId| lock(interner).uid(record).map(|u| u.to_string());
@@ -565,7 +565,7 @@ impl super::Adapter {
         Some((source.strip_prefix("organ/")?.to_owned(), Arc::clone(source)))
     }
 
-    /// One of the Record tools' typed actions; its answer is `id`'s receipt.
+    /// One of the Record components' typed actions; its answer is `id`'s receipt.
     pub(super) async fn records_action(&mut self, session: &mut transport::Session, id: MutationId, action: RecordAction) {
         match action {
             RecordAction::Assign { record, person, on } => match self.assignment(record, person, on).await {

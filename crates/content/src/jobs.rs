@@ -1,5 +1,5 @@
 //! Work off the Content thread (`05n`, `05b` §7: "syntax colours are re-parsed on a worker from a
-//! snapshot; the new colours arrive a frame later"). A tool hands a pure function and its inputs
+//! snapshot; the new colours arrive a frame later"). A component hands a pure function and its inputs
 //! (a rope's snapshot, bytes) to a worker and gets the result back on the Content thread in a
 //! later turn: nothing on the typing path waits for it. Two workers in the real loop, woken
 //! results wake Content; under the stage double the work runs inline and its result lands in the
@@ -50,7 +50,7 @@ struct PostBox {
 /// A handle through which another thread hands the Content thread work to run in its next turn,
 /// after the backend's messages and before dependents run, waking it (the Program's answers: a
 /// Castle saved, a list of files read). `Send + Sync + Clone`; the closures it carries are the
-/// sender's code, so they touch the World only through its API, like a tool.
+/// sender's code, so they touch the World only through its API, like a component.
 #[derive(Clone)]
 pub struct Poster(Arc<PostBox>);
 

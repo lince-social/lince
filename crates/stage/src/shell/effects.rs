@@ -15,7 +15,7 @@ pub fn effect_diagnostics(found: &[lince_world::effect::Diagnostic]) -> Vec<Effe
 
 impl<H: Host> Stage<H> {
     /// The check of effect `effect`'s program at source revision `revision` finished with `found`
-    /// (empty: it passed): Content hears `UiEvent::EffectChecked` and hands it to the tools (DS-83).
+    /// (empty: it passed): Content hears `UiEvent::EffectChecked` and hands it to the components (DS-83).
     /// For whoever learns the result: the Program, which names the effect and its revision.
     pub fn effect_checked(&mut self, effect: u64, revision: u64, found: &[lince_world::effect::Diagnostic]) {
         self.send_ui(UiEvent::EffectChecked { effect, revision, diagnostics: effect_diagnostics(found) });

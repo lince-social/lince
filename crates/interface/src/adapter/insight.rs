@@ -59,7 +59,7 @@ fn row(uid: &str, kind: &str, data: J) -> J {
     json!({ "uid": uid, "insight_kind": kind, "insight_data": data.to_string() })
 }
 
-/// The information service's state in the tools' words.
+/// The information service's state in the components' words.
 fn info(i: &cell::information::Information) -> Info {
     use cell::information::{Availability as A, UpdatePhase as P};
     let text = |s: &str| Arc::<str>::from(s);
@@ -171,7 +171,7 @@ async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String
     Ok(rows)
 }
 
-/// Insight's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+/// Insight's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(spec: &str, record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(match InsightRun::parse(spec)? {
         InsightRun::OpenSource { address } => Ok(Box::new(OpenSource { address }) as Box<dyn Run>),
@@ -409,7 +409,7 @@ async fn greeting(cell: cell::CellRuntime) -> super::runs::Outcome {
 
 impl super::Adapter {
     /// The Laboratory's greeting through the user's own assistant ([`greeting`]): it needs the
-    /// Cell's assistant, which a run of the tools' table does not get. `false`: another run.
+    /// Cell's assistant, which a run of the components' table does not get. `false`: another run.
     pub(super) fn laboratory_run(&mut self, id: MutationId, spec: &str) -> bool {
         if spec != crate::driver::panel::GREETING {
             return false;

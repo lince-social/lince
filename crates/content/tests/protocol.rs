@@ -56,7 +56,7 @@ fn a_freed_rows_name_leaves_the_index_when_its_slot_is_used_again() {
     assert_eq!(d.find(Role::Button, "Gone soon"), None, "the freed row's name left the index");
 }
 
-/// A tool's timer runs once, in a turn, when it is due; a cancelled one never runs; what it
+/// A component's timer runs once, in a turn, when it is due; a cancelled one never runs; what it
 /// changes goes out like any handler's change (C-109).
 #[test]
 fn a_timer_runs_once_when_due_and_a_cancelled_one_never() {
@@ -583,7 +583,7 @@ fn a_local_field_undoes_and_redoes_its_own_text() {
     d.press_key(keysym::LOWER_Z, ctrl);
     assert_eq!(text(&d), "buy oat");
     d.w().hold_field_history(f, false);
-    // An undo whose save is refused: the tool puts the text back, and the step is there again.
+    // An undo whose save is refused: the component puts the text back, and the step is there again.
     d.press_key(keysym::LOWER_Z, ctrl);
     assert_eq!(text(&d), "buy ");
     d.w().set_field_text(f, "buy oat");
@@ -788,10 +788,10 @@ fn the_wheel_reaches_a_nodes_handler() {
     assert_eq!(months.get(), 1, "a wheel aimed at another binding does nothing");
 }
 
-/// A tool hands the keyboard focus to another item (a notification opening its thread): the
+/// A component hands the keyboard focus to another item (a notification opening its thread): the
 /// Stage's focus follows with the next transaction, and keys go there.
 #[test]
-fn a_tool_hands_the_keyboard_focus_to_another_item() {
+fn a_component_hands_the_keyboard_focus_to_another_item() {
     let mut d = double();
     for (item, name) in [(1u32, "First"), (2, "Second")] {
         d.w().add_item(item, name, Rc::new(move |w: &mut World, _, root| {
@@ -1064,7 +1064,7 @@ fn strokes_are_drawn_as_lines_over_their_node() {
 /// The promotion dwell (C-61) is for cards that sweep through a view in motion (`Demand::moving`).
 /// A card shown while the view is still, and an element shown by request, are built as soon as
 /// they are asked for: one Content declared, pinned to the screen or opened as a popup, or one a
-/// tool marked immediate (a toolbar shown by a reveal), even when the view moves.
+/// component marked immediate (a toolbar shown by a reveal), even when the view moves.
 #[test]
 fn elements_shown_by_request_skip_the_promotion_dwell() {
     use lince_content::world::{Builder, DeclareAt};
@@ -1224,10 +1224,10 @@ fn a_tooltip_is_shown_at_once_over_its_control() {
     assert!(!d.c.w.tooltip_setting(), "the tooltip setting is off by default (TT5)");
 }
 
-/// The Program's turn-end hook runs once at the end of a turn in which tool code ran (a click
+/// The Program's turn-end hook runs once at the end of a turn in which component code ran (a click
 /// here), before that turn's transaction, and never at rest.
 #[test]
-fn a_turn_end_hook_runs_after_tool_code_and_never_at_rest() {
+fn a_turn_end_hook_runs_after_component_code_and_never_at_rest() {
     let mut d = double();
     let clicks = Rc::new(Cell::new(0));
     let h = clicks.clone();
@@ -1248,7 +1248,7 @@ fn a_turn_end_hook_runs_after_tool_code_and_never_at_rest() {
     for _ in 0..10 {
         d.pump();
     }
-    assert!(seen.borrow().is_empty(), "at rest: no turn ran tool code, the hook never ran");
+    assert!(seen.borrow().is_empty(), "at rest: no turn ran component code, the hook never ran");
     d.click(Role::Button, "Press me").unwrap();
     assert_eq!(*seen.borrow(), vec![1], "once, after the click's handler");
     for _ in 0..10 {
@@ -1287,10 +1287,10 @@ fn removing_items_frees_their_rows_and_tells_the_stage_at_once() {
     assert_eq!(d.shell.iter().filter(|r| matches!(r, lince_wire::ShellRequest::Remove { .. })).count(), 1);
 }
 
-/// The Stage's selection reaches tools as a shell event, in the order selected (for the edit
+/// The Stage's selection reaches components as a shell event, in the order selected (for the edit
 /// panel), and a Stage command goes out as a request.
 #[test]
-fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
+fn the_selection_reaches_components_and_a_stage_command_goes_out() {
     let mut d = double();
     let heard: Rc<RefCell<Vec<Vec<u32>>>> = Rc::default();
     let h = heard.clone();
@@ -1308,11 +1308,11 @@ fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Command { command } if *command == lince_wire::screen::command::DELETE_SELECTION)));
 }
 
-/// A compact group's members and the switcher's session reach tools as shell events, and a tool
+/// A compact group's members and the switcher's session reach components as shell events, and a component
 /// names its tab strip and activates a placement through the World (stage DS-87, DS-89; Elements'
 /// tab strip and switcher list).
 #[test]
-fn tile_groups_and_the_switcher_reach_tools_and_a_tab_strip_is_asked_for() {
+fn tile_groups_and_the_switcher_reach_components_and_a_tab_strip_is_asked_for() {
     use lince_content::vocab::{Placed, SwitchEntry, SwitcherEvent};
     use lince_content::world::ShellEvent;
     let mut d = double();
@@ -1476,7 +1476,7 @@ fn an_undo_chord_no_element_uses_undoes_the_scenes_change() {
 
 /// A press on a control that can be dragged out becomes a drag after 5 px of travel: the offer is
 /// built then, once, and the Stage is asked (`ShellRequest::DragOut`); a shorter travel stays a
-/// click. Where it ended reaches the control, and a drop on the canvas reaches every tool
+/// click. Where it ended reaches the control, and a drop on the canvas reaches every component
 /// (stage DS-43).
 #[test]
 fn a_press_that_travels_5_px_drags_content_out() {
@@ -1711,7 +1711,7 @@ fn scroll_into_view_moves_every_container_that_holds_the_node() {
     assert_eq!(d.scroll_offset(1, so), Some(400.0 + 6.0 - 200.0), "the outer one shows the inner one");
 }
 
-/// Program windows travel with the selection and the delete request (stage DS-48), and a tool
+/// Program windows travel with the selection and the delete request (stage DS-48), and a component
 /// closes the confirmed ones with `World::close_windows`.
 #[test]
 fn windows_come_with_the_selection_and_are_closed_on_request() {
@@ -1895,7 +1895,7 @@ fn previews_follow_their_nodes_and_go_with_them() {
     let wider = sent(&d);
     assert_eq!(wider.len(), 3);
     assert!(wider.iter().all(|p| p.2[2] == 644.0 && p.3 != 0), "{wider:?}");
-    // Taken away by its tool, then with its node.
+    // Taken away by its component, then with its node.
     d.shell.clear();
     d.w().preview(previews[0], 0, None);
     d.pump();

@@ -19,7 +19,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-/// Runs when the user changes a text (never for a text the tool sets).
+/// Runs when the user changes a text (never for a text the component sets).
 type Typed = Rc<dyn Fn(&mut World, usize)>;
 
 /// The form's texts, as typed: kept while their fields are not built.
@@ -210,7 +210,7 @@ enum Step {
     OpenSnapshot(J),
 }
 
-/// What a Trust Castle is opened for, by another tool.
+/// What a Trust Castle is opened for, by another component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Opening {
     /// A Person's or an Organ's permitted Transfer experience: analysed at once.
@@ -526,7 +526,7 @@ impl State {
         }
     }
 
-    /// What the castle was opened for (by another tool).
+    /// What the castle was opened for (by another component).
     pub fn open(self: &Rc<Self>, w: &mut World, opening: &Opening) {
         let subject = |s: &Rc<State>, w: &mut World, organ: bool, uid: &str| {
             s.texts.set(w, T::Contact as usize, uid);

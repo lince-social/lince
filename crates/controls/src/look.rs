@@ -1,4 +1,4 @@
-//! The look the controls and the workspace tools share, and the small parts they are made of: colours, text styles,
+//! The look the controls and the workspace components share, and the small parts they are made of: colours, text styles,
 //! labels, buttons, text inputs, status lines. Every control has a role and a name (X3), so screen
 //! readers and the test protocol find it; buttons take the keyboard (Tab reaches them, Enter and
 //! Space press them, Content's defaults).
@@ -6,7 +6,7 @@
 //! Colours are references to the theme's tokens ([`crate::theme`]): constants, used wherever a
 //! literal was, that Content resolves against the theme and resolves again when it changes, in
 //! place. In every colour scheme they keep every text at a contrast of at least 3.0 against the
-//! surface it sits on (`05am` §4). A tool's own colour is [`token`], [`mixed`] or [`faded`].
+//! surface it sits on (`05am` §4). A component's own colour is [`token`], [`mixed`] or [`faded`].
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};

@@ -1,4 +1,4 @@
-//! Step 6 of `05ah` for the workspace tools: what one change computes is counted and kept under a
+//! Step 6 of `05ah` for the workspace components: what one change computes is counted and kept under a
 //! bound, and does not grow with the data behind it.
 
 mod common;

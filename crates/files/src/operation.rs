@@ -2,7 +2,7 @@
 //! `@slug` sets a Record's quantity to zero, `/command` runs a command — with up to six
 //! suggestions from a catalogue of every Record's slug and title.
 //!
-//! The same field opens over the screen with Ctrl+K (the workspace tools' palette); this is the
+//! The same field opens over the screen with Ctrl+K (the workspace components' palette); this is the
 //! one the store places on the canvas. It is as tall as what it shows: 40 px at rest, growing
 //! under its field while it has the keyboard and something to say (the Stage follows its natural
 //! height). The catalogue is one subscription of two fields, paused with the element; each key

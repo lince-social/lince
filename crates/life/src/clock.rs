@@ -1,4 +1,4 @@
-//! Wall-clock time for the tools that show it, at the cost of what is shown (`05ab` §3).
+//! Wall-clock time for the components that show it, at the cost of what is shown (`05ab` §3).
 //!
 //! One signal holds the current second. A timer aligned to the next second advances it, and it is
 //! armed only while a computation reads the second: a countdown or a clock built on screen reads it
@@ -47,7 +47,7 @@ impl std::fmt::Debug for Clock {
 }
 
 impl Clock {
-    /// A clock whose signal belongs to the current scope (the tools' shared scope).
+    /// A clock whose signal belongs to the current scope (the components' shared scope).
     pub fn new(w: &mut World) -> Rc<Clock> {
         let now = system_ms();
         Rc::new(Clock { second: w.signal(now.div_euclid(1000)), armed: Cell::new(None), source: RefCell::new(Rc::new(system_ms)), mono: RefCell::new(None), ticks: Cell::new(0) })

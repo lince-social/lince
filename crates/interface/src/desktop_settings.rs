@@ -39,7 +39,7 @@ use std::sync::Arc;
 use lince_content::world::World;
 use lince_stage::host::Host;
 use lince_stage::stage::Stage;
-use lince_desktop_settings::Desktop as Tool;
+use lince_desktop_settings::Desktop as Component;
 use lince_desktop_settings::model::{self, Change, Section};
 use lince_desktop_settings::state::Notes;
 use lince_wire::input::{AbsolutePreference, AbsolutePreferences, KeyboardSettings, validate_absolute};
@@ -323,7 +323,7 @@ impl<H: Host> StageSide for Stage<H> {
 
 /// What the program keeps of the desktop settings in Content (`World::ext`).
 pub struct Installed {
-    tool: Tool,
+    component: Component,
     /// None in a run with no Stage thread to ask.
     adder: Option<Adder>,
     data: PathBuf,
@@ -380,11 +380,11 @@ enum Answer {
 /// Installs the editors in Content and reads the settings; `adder` reaches the Stage thread,
 /// `data` is lince-interface's data directory, `physical`: Lince is the desktop on the displays.
 pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool) {
-    let tool = Tool::install(w, Rc::new(carry_out));
-    tool.set_notes(w, Notes { physical });
-    let page = tool.clone();
+    let component = Component::install(w, Rc::new(carry_out));
+    component.set_notes(w, Notes { physical });
+    let page = component.clone();
     w.set_ext(Rc::new(lince_component_hosts::DesktopSettings(Rc::new(move |w: &mut World, parent| page.page(w, parent)))));
-    let installed = Rc::new(Installed { tool, adder, data: data.to_path_buf(), physical, input: RefCell::default(), previewed: RefCell::default() });
+    let installed = Rc::new(Installed { component, adder, data: data.to_path_buf(), physical, input: RefCell::default(), previewed: RefCell::default() });
     w.set_ext(installed.clone());
     work(w, &installed, Write::Nothing, Answer::Quiet);
     rules::refresh(w);
@@ -437,7 +437,7 @@ fn carry_out(w: &mut World, change: Change) {
         Change::Keyboard(k) => {
             let wire = KeyboardSettings { layout: k.layout, variant: k.variant, options: k.options, repeat_rate: k.repeat_rate, repeat_delay_ms: k.repeat_delay_ms };
             if let Err(why) = wire.validate() {
-                return me.tool.say(w, Section::Keyboard, &why);
+                return me.component.say(w, Section::Keyboard, &why);
             }
             (interface(move |doc: &mut Doc| drop(doc.insert("keyboard".into(), keyboard_json(&wire)))), "Saved. The layout and the key repeat apply now.")
         }
@@ -458,7 +458,7 @@ fn carry_out(w: &mut World, change: Change) {
             let mut all = me.input.borrow().absolute.clone();
             all.insert(t.device.clone(), AbsolutePreference { output: t.output.clone(), calibration: t.calibration, buttons: t.buttons.iter().copied().collect() });
             if let Err(why) = validate_absolute(&all) {
-                return me.tool.say(w, Section::Tablets, &why);
+                return me.component.say(w, Section::Tablets, &why);
             }
             (interface(move |doc: &mut Doc| put_absolute(doc, &all)), tablets_said(me.physical))
         }
@@ -484,7 +484,7 @@ fn carry_out(w: &mut World, change: Change) {
         ),
         Change::External { id, command } => {
             let Some(action) = Action::ALL.into_iter().find(|a| action_key(*a) == *id) else {
-                return me.tool.say(w, Section::External, "This command is not one of the desktop's.");
+                return me.component.say(w, Section::External, "This command is not one of the desktop's.");
             };
             let capability = action.capability().and_then(|c| serde_json::to_value(c).ok());
             let key = id.to_string();
@@ -514,7 +514,7 @@ fn carry_out(w: &mut World, change: Change) {
         }
         Change::Program { id, command } => {
             let Some(program) = Program::ALL.into_iter().find(|p| program_key(*p) == &*id) else {
-                return me.tool.say(w, Section::Programs, "This program is not one of the session's.");
+                return me.component.say(w, Section::Programs, "This program is not one of the session's.");
             };
             let key = program_key(program);
             (
@@ -532,7 +532,7 @@ fn carry_out(w: &mut World, change: Change) {
         }
         Change::Display { name, choice } => {
             if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
-                return me.tool.say(w, Section::Displays, "This display has no name to save a choice under.");
+                return me.component.say(w, Section::Displays, "This display has no name to save a choice under.");
             }
             let name = name.to_string();
             let (shown, taken) = (name.clone(), choice.clone());
@@ -676,12 +676,12 @@ fn mode_words(m: &lince_stage::host::OutputMode) -> String {
 /// The answer is the Displays section's status line.
 fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk) {
     const NO_HOST: &str = "A display's mode needs a running display host.";
-    let Some(adder) = me.adder.clone() else { return me.tool.say(w, Section::Displays, NO_HOST) };
+    let Some(adder) = me.adder.clone() else { return me.component.say(w, Section::Displays, NO_HOST) };
     // What was typed is checked here, before the Stage thread is asked.
     let wanted = match &ask {
         model::ModeAsk::Try(text) => match model::parse_mode(text) {
             Ok(mode) => Some(mode),
-            Err(why) => return me.tool.say(w, Section::Displays, &why),
+            Err(why) => return me.component.say(w, Section::Displays, &why),
         },
         _ => None,
     };
@@ -710,12 +710,12 @@ fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk
         };
         poster.post(move |w: &mut World| {
             if let Some(me) = w.ext::<Installed>() {
-                me.tool.say(w, Section::Displays, &said);
+                me.component.say(w, Section::Displays, &said);
             }
         });
     });
     if !adder.desktop(job) {
-        me.tool.say(w, Section::Displays, NO_HOST);
+        me.component.say(w, Section::Displays, NO_HOST);
     }
 }
 
@@ -921,7 +921,7 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
     if spawned.is_err()
         && let Answer::Saved(section, _) = answer
     {
-        me.tool.say(w, section, "Not saved: the settings could not be written now.");
+        me.component.say(w, section, "Not saved: the settings could not be written now.");
     }
 }
 
@@ -936,7 +936,7 @@ fn shown(w: &mut World, read: Read, outputs: &[Output], devices: Option<Vec<mode
     me.show(w, &read, outputs);
     // The touch screens and tablets connected now, and what an opening rule's editor chooses
     // among (the outputs are the displays' rows).
-    me.tool.set_devices(w, devices);
+    me.component.set_devices(w, devices);
     rules::choices(w, &me);
     // Overview's lists scroll at their edges at the speed the file holds, from the next drag step.
     lince_workspace::overview::set_edge_speed(w, read.edge_scroll);
@@ -947,9 +947,9 @@ fn shown(w: &mut World, read: Read, outputs: &[Output], devices: Option<Vec<mode
                 w.notices.push(Arc::from(format!("The desktop settings were not read: {problem}")));
             }
         }
-        (Answer::Saved(section, said), Ok(())) if refused.is_empty() => me.tool.say(w, section, said),
-        (Answer::Saved(section, _), Ok(())) => me.tool.say(w, section, &format!("Saved, but not applied: {}", refused.join(" "))),
-        (Answer::Saved(section, _), Err(why)) => me.tool.say(w, section, &format!("Not saved: {why}")),
+        (Answer::Saved(section, said), Ok(())) if refused.is_empty() => me.component.say(w, section, said),
+        (Answer::Saved(section, _), Ok(())) => me.component.say(w, section, &format!("Saved, but not applied: {}", refused.join(" "))),
+        (Answer::Saved(section, _), Err(why)) => me.component.say(w, section, &format!("Not saved: {why}")),
     }
     *me.input.borrow_mut() = read.input;
 }
@@ -957,7 +957,7 @@ fn shown(w: &mut World, read: Read, outputs: &[Output], devices: Option<Vec<mode
 impl Installed {
     /// Gives the editors what the files hold and which outputs there are.
     fn show(&self, w: &mut World, read: &Read, outputs: &[Output]) {
-        let sh = self.tool.shared().clone();
+        let sh = self.component.shared().clone();
         let focus = read.input.focus;
         sh.focus.load(w, model::Focus { click: focus.click, pointer_follow: focus.pointer_follow, warp: focus.warp });
         let k = read.input.keyboard.clone().unwrap_or_default();
@@ -967,7 +967,7 @@ impl Installed {
         let p = &read.park.pointer;
         sh.pointer.load(w, model::Pointer { tap: p.tap, natural_scroll: p.natural_scroll, left_handed: p.left_handed, acceleration: p.acceleration });
         let tablets = read.input.absolute.iter().map(|(device, p)| model::Tablet { device: device.clone(), output: p.output.clone(), calibration: p.calibration, buttons: p.buttons.iter().map(|(from, to)| (*from, *to)).collect() }).collect();
-        self.tool.set_tablets(w, tablets);
+        self.component.set_tablets(w, tablets);
         let external = Action::ALL
             .into_iter()
             .map(|action| model::ExternalRow {
@@ -978,7 +978,7 @@ impl Installed {
                 command: read.park.external.0.get(&action).map(|c| command_of(&c.command, c.allow_when_locked)).unwrap_or_default(),
             })
             .collect();
-        self.tool.set_external(w, external);
+        self.component.set_external(w, external);
         let programs = Program::ALL
             .into_iter()
             .map(|program| model::ProgramRow {
@@ -988,12 +988,12 @@ impl Installed {
                 command: read.park.program(program).map(|d| command_of(d, false)).unwrap_or_default(),
             })
             .collect();
-        self.tool.set_programs(w, programs);
+        self.component.set_programs(w, programs);
         let chosen = |name: &str| read.displays.iter().find(|(n, _)| n == name).map(|(_, c)| c.clone()).unwrap_or_default();
         let mut displays: Vec<model::DisplayRow> = outputs.iter().map(|o| model::DisplayRow { name: Arc::from(o.name.as_str()), live: Some((o.width, o.height, o.refresh_mhz, o.scale)), choice: chosen(&o.name) }).collect();
         // A display with a saved choice that is not connected now keeps its row.
         displays.extend(read.displays.iter().filter(|(name, _)| !outputs.iter().any(|o| o.name == *name)).map(|(name, choice)| model::DisplayRow { name: Arc::from(name.as_str()), live: None, choice: choice.clone() }));
-        self.tool.set_displays(w, displays);
+        self.component.set_displays(w, displays);
     }
 }
 

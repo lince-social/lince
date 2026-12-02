@@ -100,7 +100,7 @@ pub trait TemplateLogic {
     fn event(&self, _w: &mut World, _inst: u32, _k: u16, _msg: &EventMsg) {}
 
     /// Builds part `k` of instance `inst` under `node` ([`TemplateDef::part`]): what a row list
-    /// cannot say, such as a card shown by a query of its own or another tool.
+    /// cannot say, such as a card shown by a query of its own or another component.
     fn build(&self, _w: &mut World, _inst: u32, _k: u16, _node: NodeIdx) {}
 }
 

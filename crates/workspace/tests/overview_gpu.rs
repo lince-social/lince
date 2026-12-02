@@ -1,5 +1,5 @@
 //! Overview's live previews on the GPU (EL-51; stage DS-76, DS-77): the real Stage on a headless
-//! output of 1920 × 1080 at 60 Hz and Content's real loop with the workspace tools. Overview opens
+//! output of 1920 × 1080 at 60 Hz and Content's real loop with the workspace components. Overview opens
 //! over five workspaces of 100 cards each (the Stage draws them as their labelled boxes: no
 //! Content builds them), with a button over each card, and its list is scrolled by the wheel at
 //! the display's rate, down and back up. Prints one JSON line per phase: the Stage's frames (how

@@ -4,7 +4,7 @@
 //! suspends the column, which says so and can be resumed.
 
 use lince_components::kanban::KanbanDef;
-use lince_components::{Kind, Tools};
+use lince_components::{Kind, Components};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, MutationOk, Receipt, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble, Wait};
 use lince_content::rows::Role;
@@ -21,14 +21,14 @@ const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../i
 const TODO: u32 = 64 + 2;
 const REVIEW: u32 = 64 + 5;
 
-fn board() -> (StageDouble, Tools) {
+fn board() -> (StageDouble, Components) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("concept", 6)]);
-    let tools = Tools::install(d.w());
-    d.w().add_item(1, "Board", tools.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
+    let components = Components::install(d.w());
+    d.w().add_item(1, "Board", components.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
     d.place(1, [0.0, 0.0], [1900.0, 700.0], Lod::Live);
     d.pump();
     d.attach();
@@ -36,7 +36,7 @@ fn board() -> (StageDouble, Tools) {
     let rows = vec![row(1, -1), row(2, -1), row(3, -4)];
     d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 4, rev: 1, total: 3, keys: Arc::from(vec![1u64, 2, 3]), window: 0..3, rows: Arc::from(rows) })) });
     d.pump();
-    (d, tools)
+    (d, components)
 }
 
 /// The next event Dynamics sends Content, within five seconds.
@@ -53,7 +53,7 @@ fn next_event(rx: &mut lince_wire::Receiver<DynContentEvent>) -> Option<DynConte
 
 #[test]
 fn a_move_across_two_columns_is_decided_by_dynamics_and_written_once() {
-    let (mut d, _tools) = board();
+    let (mut d, _components) = board();
     let (links, mut ends) = lince_dynamics::local_links();
     let dynamics = lince_dynamics::spawn(Default::default(), links);
     // The Stage's part: a flat world without stepping (membership is still worked out when a

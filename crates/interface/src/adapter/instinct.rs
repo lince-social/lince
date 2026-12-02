@@ -1,10 +1,10 @@
 //! Instinct's runs (`lince_instinct::runs`), answered by the adapter: the handbook import's
 //! preview and import, the daily habit's preview and import, the habit task's quantity followed,
 //! and its completion. Each is an engine action of the local owner session whose data becomes the
-//! reply the tool's contract names, its lines already written; a refusal is the run's error.
+//! reply the component's contract names, its lines already written; a refusal is the run's error.
 //!
 //! An import that was sent is never cut half-way: it runs on a task of its own, so a Stop ends
-//! the run and the import still finishes or fails as a whole (the tool's notice says so, I38).
+//! the run and the import still finishes or fails as a whole (the component's notice says so, I38).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +18,7 @@ use crate::bus::{Progress, Reply};
 /// The habit task's quantity is read again at most this often while the Cell's data keeps changing.
 const TASK_EVERY: Duration = Duration::from_secs(1);
 
-/// Instinct's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+/// Instinct's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(InstinctRun::parse(spec)?.map(|run| Box::new(Asked(run)) as Box<dyn Run>))
 }

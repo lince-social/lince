@@ -273,7 +273,8 @@ impl Placement {
             content,
             pos,
             natural,
-            depth: 8.0,
+            // The old interface's default slab depth (`topology::DEFAULT_DEPTH`, 10 units).
+            depth: 10.0,
             orientation: None,
             pin: None,
             flags: PlacementFlags::default(),

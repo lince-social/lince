@@ -1,7 +1,7 @@
 # Decisions taken while building `lince-life`
 
-The time and habit tools (the Time Castle with the work timer and time limits, the Karma Castle,
-frequency, trust and instinct) on the content core. What each tool can do comes from today's
+The time and habit components (the Time Castle with the work timer and time limits, the Karma Castle,
+frequency, trust and instinct) on the content core. What each component can do comes from today's
 product (its parity list, `PARITY.md`); how it does it comes from the design
 (`04-tuned-architecture.md`, `05ab`, `05ag`, `05k`, `05e`, `05f`, `05ah`, `05u`, and
 `crates/components/PORTING.md`). Every place where the code departs from the design, fills a gap
@@ -12,7 +12,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 ## Method
 
 - **LF-1 — Parity first, from the product; behaviour from the design** (the owner's clean-room
-  rule). Each tool's capabilities were collected from `crates/interface/src/native/<tool>*`, its
+  rule). Each component's capabilities were collected from `crates/interface/src/native/<component>*`, its
   tests, its Laboratory rules, its labels in `crates/i18n`, its view models in
   `crates/presentation-models` and the backend calls it makes, into `PARITY.md` as behaviour lines
   (`05ah` step 1). The old modules were read for *what* only; nothing of their structure, state
@@ -32,10 +32,10 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   shown has no timer at all, and a shown countdown re-runs its own label and nothing else. The wall
   clock is a source the Program or a test replaces (`Clock::set_source`), so tests advance a fake
   clock and run Content's timers instead of waiting.
-- **LF-4 — Shell, Program and other tools' parts are listed but not built here** (reading of `05ac`, `05x`;
+- **LF-4 — Shell, Program and other components' parts are listed but not built here** (reading of `05ac`, `05x`;
   as lince-boards B-07). Store entries, restore messages, the component API, custom Castles, credits, the
   Laboratory and the tutorial's lesson engine appear in the lists for completeness; they belong to the shell
-  and the Program (the saved scene). Parts another tool builds — the Protein Area that listens to "Record
+  and the Program (the saved scene). Parts another component builds — the Protein Area that listens to "Record
   selected" (TC60–TC62), the Protein Castle that edits the castle's schedule source (TC88–TC90), the
   customisation panel (TC93), the Record card's "Work timer" field (WT3) — are reached through named events
   or a builder the Program installs with `World::set_ext`, never a dependency.
@@ -98,7 +98,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 
 - **LF-14 — The work timer is hosted, never depended on** (agreed with Records). It shows in the castle's
   "Stopwatch" tab, and as the Record view's "Work timer" row and work-log list: `Life::work_timer_row` and
-  `Life::work_logs_row` give the Program closures it puts in the Record tools' `Hosted` slot; neither crate
+  `Life::work_logs_row` give the Program closures it puts in the Record components' `Hosted` slot; neither crate
   names the other. Its fields (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are Life's, in the
   Program's catalogue range 80–99.
 - **LF-15 — Start, Pause and log edits are typed actions** (WT12, WT18 changed). `LifeAction::Timer` and
@@ -176,7 +176,7 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   a new castle's, so a keystroke saves one short text and a 64 KiB "Controlled inputs" is never copied (the
   saved scene shares the text). A saved text over its limit, or copied checks over 1 MiB, come back as a new
   castle's (K136 changed: nothing is skipped).
-- **LF-22 — Other tools through named events** (K95–K97 changed). "Open Simulation" emits `open-simulation` with
+- **LF-22 — Other components through named events** (K95–K97 changed). "Open Simulation" emits `open-simulation` with
   the castle's item. "Use Simulation checks and limits" emits `simulation-limits-wanted` with a token and applies
   the first `simulation-limits` answer that carries the token (the span as milliseconds, the evaluations, the real
   span; its checks and limits kept as JSON and sent with the run); a second answer with the same token means two
@@ -426,7 +426,7 @@ code and run later.
 
 - **LF-33 — Three generic shapes carry what the panels ask of the Cell** (gap; `05ag`, `05f` §8). Karma's
   remaining panels and the Frequency Castle need some forty different reads and writes. Each is one of three
-  shapes of the typed contract, named by a constant in the tool's own module and documented there with what it
+  shapes of the typed contract, named by a constant in the component's own module and documented there with what it
   sends and reads: a **question** (`runs::Ask { what, form, follow }` → `runs::Answer`, plain JSON: a run, so it
   can be stopped, a newer one drops an older answer, and with `follow` the answer comes again when the Cell's
   data changes — three changes at once, then one a second, LF-28); a **change** (`actions::LifeAction::Do { what,
@@ -443,9 +443,9 @@ code and run later.
   `05x`; open question Q3 settled). The suggestion catalogue, the Transfer elements and their names, the rule's
   bindings, the schedule drafts and the Frequency form's whole logic (`lince-presentation-models`, `models`
   feature: engine-free of the old interface, but built on `nucleus`) are called from the adapter as they are;
-  the tool keeps a draft as opaque JSON beside the texts it edits and passes back what it did not edit (a
+  the component keeps a draft as opaque JSON beside the texts it edits and passes back what it did not edit (a
   schedule's time-zone rules, a frequency's original definition). Only text that needs no backend type is
-  computed in the tool: inserting a suggestion at the caret, the countdowns, the lines.
+  computed in the component: inserting a suggestion at the caret, the countdowns, the lines.
 - **LF-35 — A hint names its tokens with one question; only calls are evaluated** (K46, K47, K49; LF-25
   changed). `karma.names` is asked on the rule and follows the data: each token is a Record (its head and
   quantity) or a Frequency (its next beat, written by the adapter in the device's time; the countdown reads the
@@ -482,7 +482,7 @@ code and run later.
   is never saved, and its field empties after a confirmed write. The folder is typed, or chosen through a named
   event ("choose-folder" / "folder-chosen") nobody answers yet; "Edit firmware", "Firmware resources" and "Open
   Video Castle" are named events ("open-file", "open-signal-video").
-- **LF-41 — A castle another tool asks for is opened by the Program** (K132, K133, I61 changed). "open-rule"
+- **LF-41 — A castle another component asks for is opened by the Program** (K132, K133, I61 changed). "open-rule"
   (the Time Castle's, a rule's uid), "open-rule-draft" (a prepared rule as JSON) and "open-karma" (a filter)
   each add a Karma Castle at the view's centre; what it starts with (the rule to open, the prepared rule) is
   handed to the castle when it is declared and never saved.

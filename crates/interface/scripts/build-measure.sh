@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds lince-interface for measuring the window: the development profile, with the crates on the
-# frame path (the Stage, Content and its tools, wire, Dynamics, the text stack, the Vulkan binding,
+# frame path (the Stage, Content and its components, wire, Dynamics, the text stack, the Vulkan binding,
 # the Compositor and its Wayland server stack) optimised and without debug assertions. Crates the backend also uses are left alone, so the
 # backend is not rebuilt; it stays unoptimised: it is not on the frame path (it answers once at the
 # start and on edits). Profile overrides are passed with --config, not written to Cargo.toml.

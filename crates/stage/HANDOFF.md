@@ -220,8 +220,8 @@ Compositor's one-off's):
   workspace switch, `FocusPolicy` (`set_focus_policy`), `Host::warp_pointer`,
   `set_keyboard_settings`. Program: `crates/interface/src/input_settings.rs` reads `focus`,
   `resize_step`, `overview.hover_delay_ms`, `keyboard` and `absolute` from `interface.lingua`'s
-  document at start and applies them (three hunks in `window.rs`). No tool edits these fields
-  yet (the configuration tool is codex's chunk): they are written by hand. The toolbar has no
+  document at start and applies them (three hunks in `window.rs`). No component edits these fields
+  yet (the configuration component is codex's chunk): they are written by hand. The toolbar has no
   Focus / Unfocus control yet: Elements adds it with `w.stage_command(command::FOCUS_TOGGLE)`.
 - **Monitors** (DS-114, `shell/monitors.rs`): the sixteen `*.monitor-*` commands;
   `Host::output_origin`.
@@ -409,7 +409,7 @@ fifth below, else left or right half; only when both workspaces are tiled, the c
 tiled member, nothing filling an output), `Strip::put_beside`, a release inside the element's
 own workspace rearranging it at once, one over another workspace kept as a pending place that
 `reconcile` takes when the Program has carried the move out, dropped on a refusal; Content must
-forward the event to the tool. Then: tiling in 3D; the strip snapping to a column after a swipe
+forward the event to the component. Then: tiling in 3D; the strip snapping to a column after a swipe
 and tiles sliding to their slots; a 3D strip during a slide; the nested host's touch; a touch
 press starting a preview drag; the remaining timed tests on the virtual clock (`step_clock`).
 
@@ -524,7 +524,7 @@ what was left after it, in order (main's round-8 queue first).
    workstream's, DS-66).
 
 **Waiting on other workstreams** (routed by main): from DS-54/55 — Content forwarding
-`UiEvent::WorkspaceShown` to its tools as a shell event, Elements' Overview handling
+`UiEvent::WorkspaceShown` to its components as a shell event, Elements' Overview handling
 `CLOSE_OVERVIEW`, the Program calling `set_view_workspace` / `set_workspace_order` /
 `set_workspace_camera` for its panel's `SwitchWorkspace` and `OpenWorkspace` (and mapping
 `workspace.next`, `.previous`, `.select-N` to the new commands), and render's sampling of a hidden
@@ -853,7 +853,7 @@ normal|slow --producers N`, `--no-grid`, `--items 0 --edges 0`; environment
 program that draws MS after its callback), `--static-windows N`, `--program-size WxH|full`; ANV's shader statistics
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
-**Round 10's tools.** Memory: `measure.sh memory` (`BIN` new, `MEM_MID_BIN`, `MEM_OLD_BIN`: H1, the
+**Round 10's components.** Memory: `measure.sh memory` (`BIN` new, `MEM_MID_BIN`, `MEM_OLD_BIN`: H1, the
 pictures, a program window, H1 nested), then
 `python3 /home/user/.claude/jobs/c9fcd6a7/tmp/render-scripts/memsum.py <out>` or read
 `resources.memory.audit_end`; any process from outside with `python3 crates/stage/scripts/memory.py
@@ -1831,7 +1831,7 @@ DR-88).
 
 ## From Elements (28 November evening; additive, code only, never compiled or run)
 
-- `UiEvent::Scratch { items }` (`crates/wire/src/event.rs`): the scratch items in the order they are called, sent by `Stage::scratch_tell` (`shell/scratch.rs`) at the end of `scratch_changed` — every path that sets or clears the flag — and from `shell/recycle.rs` when a marked row goes. Content passes it on as `ShellEvent::Scratch`; the workspace tools' "Show a scratch item here" lists it.
+- `UiEvent::Scratch { items }` (`crates/wire/src/event.rs`): the scratch items in the order they are called, sent by `Stage::scratch_tell` (`shell/scratch.rs`) at the end of `scratch_changed` — every path that sets or clears the flag — and from `shell/recycle.rs` when a marked row goes. Content passes it on as `ShellEvent::Scratch`; the workspace components' "Show a scratch item here" lists it.
 - Not checked: that the event sent while a saved scene loads reaches Content (it is sent before Content's first turn, like the tile groups').
 
 ## Gated GPU paths (render's port lines, 28 November evening; validated the same night)
@@ -2090,7 +2090,7 @@ then move the upper item and read the pixel its shadow left (restored: the damag
 the fullscreen paths too (`direct_candidate`, `covering_surface`, the overlay planes): a covering
 window now has a shadow command of its own before its surface command.
 
-**The overlay** (DR-101) serves three tools: a relation's name on each arrow
+**The overlay** (DR-101) serves three components: a relation's name on each arrow
 (`components::protein`'s arrows effect, `OverlayShape::EdgeLabel`, names from
 `lince-records`' `rules::tints`), Inspection's marks (`lince-insight`'s `inspection::marks`) and
 a drawn Area's depth in a 3D view (`OverlayShape::Volume`, DR-102, sent by
@@ -2174,7 +2174,7 @@ list above, "Not built, and what each needs", are this section's.
   `place_holes`), `stage/compose.rs` (`BASE_VIEWS_PER_OUTPUT`, `holes_last`, the view loop's
   order, the grid of a hole and the grid's cut in `record`).
 - **The wire and Content:** `ShellRequest::Hole`; `World::hole` (`crates/content/src/place.rs`).
-- **The tools and the Program:** `Spec::hole`, `Entry::hole_shows`, `hole_part`
+- **The components and the Program:** `Spec::hole`, `Entry::hole_shows`, `hole_part`
   (`crates/workspace/src/areas.rs`), the Areas tab's "Hole to workspace below"
   (`areas/page.rs`), saved as `area.hole`, sent by an effect of `crates/interface/src/areas.rs` with
   the workspace `crates/interface/src/workspace.rs` `before` names.

@@ -2,7 +2,7 @@
 
 From `crates/interface/src/native/ide.rs` and `ide/*` (17 files), its tests and `ide/info.txt`.
 Each line is **built**, **changed** (built another way, with the reason) or **left** (not built,
-with what it waits on). Where the code is: `lince-ide` (the tool), `components/src/editor.rs`
+with what it waits on). Where the code is: `lince-ide` (the component), `components/src/editor.rs`
 (the code editor, E), `interface/src/ide.rs` (P) and `interface/src/adapter/ide.rs` (A).
 
 ## The castle

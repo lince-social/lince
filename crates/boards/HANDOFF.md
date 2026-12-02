@@ -2,7 +2,7 @@
 
 The boards of the interface core: notifications, the assertion view and editor, the calendar and
 its date picker, threads with message content, communication, and the ontology, built on
-`lince-content` (and the shared controls of `lince-controls`) only (`05x`). What each tool can do is its
+`lince-content` (and the shared controls of `lince-controls`) only (`05x`). What each component can do is its
 parity list (`PARITY.md`; status tables at its end, rounds 1, 3 and 4); how it does it, and every departure
 from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
@@ -34,7 +34,7 @@ archives" filter (json, jsonl, xml): the Stage's picker filters nothing. Test:
 
 ## State (28 November, end of round 4)
 
-| Tool | Module | State |
+| Component | Module | State |
 | --- | --- | --- |
 | Notifications | `src/notifications.rs` | built, tested (incl. the real Stage), measured; tutorial operations (B-46) |
 | Assertion view ("Assertion Castle") | `src/assertions/view.rs` | built, tested, measured |
@@ -94,7 +94,7 @@ archives" filter (json, jsonl, xml): the Stage's picker filters nothing. Test:
   rebuilds its last block; step status and question answers as writes of the message's `parts`; attachments
   through the interface's picker and fetch; tool transcripts as a query of 256 entries.
 - **The assertion editor** (B-43–B-45): draft mode, undo/redo, `hosted`.
-- **Tutorial operations** (B-46): named strings each tool checks and reports.
+- **Tutorial operations** (B-46): named strings each component checks and reports.
 - **The ontology** (B-47–B-50): inspections as queries (`BoardQuery::Inspect`), fifteen new actions.
 - **Communication** (B-51) and **the date picker** (B-52).
 - **Content, under `main`'s one-off** (`504a05a1`): the test protocol's name index forgets a row whose slot

@@ -3,7 +3,7 @@
 What each shared control lets the user see and do, taken from today's product, as the list every
 rebuilt control is checked against (`05ah` step 1). **What** a control can do comes from the
 product; **how** it does it on the new core comes from the design. The controls are ordinary
-components any tool composes (`05u` #38). The workspace tools' lists and the decisions behind both
+components any component composes (`05u` #38). The workspace components' lists and the decisions behind both
 crates are in `crates/workspace/` (`PARITY.md`, `DECISIONS.md`).
 
 **Reading the lists.** Lines are numbered per control with a prefix, so tests can name them:
@@ -94,7 +94,7 @@ Sources: `native/slider.rs`; its Laboratory cases `ranges_snap_to_steps_and_supp
 | SL7, SL8 | press anywhere on the track or drag the thumb | the Stage drags the thumb and reports the value (approved, later); until then a press lands on one of up to 32 parts | **changed** (`05k`; interim EL-07) |
 | SL6, SL10, SL12 | grey line; arrows, Home, End | the filled part in the accent colour; Page Up/Down; the wheel | **added** |
 
-The product's inspection connection "Slider changed number" belongs to the Inspection tool's list.
+The product's inspection connection "Slider changed number" belongs to the Inspection component's list.
 
 ---
 
@@ -197,4 +197,4 @@ Sources: `native/schedule_editor.rs` and its Laboratory case `time_editor_escape
 | SE16, SE17, SE21 | a panel in the Box's own layer, placed from the field's bounds | a popup placed by the Stage, above everything | **changed** (`05m` §10 layer 8) |
 
 The time-zone database is the Program's (`set_zones`): Content has none (`05x`). SE19 (pending) is
-read by the Protein Area, Content's tool; the editor offers it when that tool moves.
+read by the Protein Area, Content's component; the editor offers it when that component moves.

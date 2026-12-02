@@ -1,6 +1,6 @@
 # Hand-off: `lince-workspace`
 
-Tools that act on the workspace, as ordinary elements on the content core (`05u` #38): the edit
+Components that act on the workspace, as ordinary elements on the content core (`05u` #38): the edit
 panel, the toolbar and its corner mark, the Operation palette, the deletion confirmation, tooltips,
 the shortcut editor, the tutorial's card, Overview and the interface's file picker (`05u` #40). Owned by the Elements workstream (guard name
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-58, also for
@@ -26,7 +26,7 @@ committed, and what waits is listed, in its order, under "Remaining, in order" a
   row runs `World::activate`. It never takes the keyboard: the Stage holds the session's keys. It
   is made in the workspace of the output the session names (`Opened { output }`).
   `Workspace::switcher_state()` (`item`, `is_open`, `entry`, `count`, `selected`).
-- **Parts of the edit panel other tool crates build** (EL-57; `crates/component-hosts`): the Information
+- **Parts of the edit panel other component crates build** (EL-57; `crates/component-hosts`): the Information
   tab's page, Inspection's toggles and the influence report on the General page. See "Hosted
   parts" below for the keys and the install lines.
 - **A popup's Escape reaches text fields made after it opened** (`lince-controls`
@@ -57,7 +57,7 @@ EL-43) — was built in rounds 3 and 6; their tests pass (`edit_panel`
 
 ### Hosted parts: the keys, and the install lines for Records' next round
 
-The edit panel depends on no tool crate. A part another crate builds is a key in
+The edit panel depends on no component crate. A part another crate builds is a key in
 `crates/component-hosts/src/lib.rs` that the Program installs with `World::set_ext` and the panel looks
 up when it builds the page (EL-57). All three are in the tree; none is installed yet.
 
@@ -68,7 +68,7 @@ up when it builds the page (EL-57). All three are in the tree; none is installed
 | `InfluenceReport(Rc<ForCanvas>)` | `(world, section, workspace)` | `edit.rs` `general`, under "Rules affecting a Sand" and its note (EM48, IR1) | "Select a Sand to inspect its evaluated rules." |
 
 `workspace` is the Stage workspace the panel belongs to. The Program installs them where it
-installs the Record tools (`crates/interface/src/records.rs`), once the provider exists:
+installs the Record components (`crates/interface/src/records.rs`), once the provider exists:
 
 ```rust
 w.set_ext(Rc::new(lince_component_hosts::InformationPage(Rc::new(move |w: &mut World, page| records.information_page(w, page)))));
@@ -80,12 +80,12 @@ w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(move |w: &mut W
 
 - A page is built each time its tab is chosen and its rows go when another is (EL-11): keep what
   the part holds — queries, toggles, what the user typed — outside its rows (`PerItem`, or a scope
-  of the provider's own), as every tool's view state.
+  of the provider's own), as every component's view state.
 - Neither key carries the selection. The report's subject (IR3) and the inspected element (IN6,
-  IN35) come from the Stage's selection, which any tool hears itself: `World::on_shell` with
+  IN35) come from the Stage's selection, which any component hears itself: `World::on_shell` with
   `ShellEvent::Selection { items, windows }` and `ShellEvent::Mode { edit }`.
 - The report narrowed to one Area (IR2) gets a key of its own when the Areas page exists.
-- Tests: `edit_panel` `em_the_information_tab_hosts_the_page_another_tool_builds`,
+- Tests: `edit_panel` `em_the_information_tab_hosts_the_page_another_component_builds`,
   `em_the_general_page_hosts_inspections_toggles_and_the_influence_report` (each installed and not
   installed).
 
@@ -299,7 +299,7 @@ naga's expected 10684; `target/next-content/measure/overview-lvp-*.log`).
 
 ## State (2026-11-26, round 3)
 
-| Tool | Module | Parity | Status |
+| Component | Module | Parity | Status |
 | --- | --- | --- | --- |
 | Edit panel | `edit.rs` | EM | Delete in edit mode runs the Stage's `DELETE_SELECTION` (its root's keys, EL-38); frame, tabs, General (with the selection: named, "Delete selection", one item's actions), Workspaces, Sand store, Shortcuts (the editor), Park and Licenses pages; default geometry = the owner's requirement (`edit_panel_usable_bounds`); its frame is its body in edit mode (EDIT_BODY) |
 | Toolbar, corner mark | `toolbar.rs` | CC, EM1 | Edit toggle, Tiling, Recenter, Bring here, zoom −/%/+, each with an anchored tooltip of its name (CC12); what does not fit its width opens from "More controls" (EL-41); pinned at the bottom-left, revealed by the corner mark; their boxes are their bodies in edit mode only (EDIT_BODY, DS-38) |
@@ -422,8 +422,8 @@ ws.set_edit_mode(w, on); ws.edit_mode(&w)  // what ShellEvent::Mode carries (ins
 ## For the Program: integration
 
 The spec agreed through main on 26 November (item 4 of the Elements queue). Every type exists in
-`lince_workspace::model` (`ws.model()`); nothing here changes the tools. **The rule:** the
-tools keep no copies. The Program sets each signal from its source and sets it again after it
+`lince_workspace::model` (`ws.model()`); nothing here changes the components. **The rule:** the
+components keep no copies. The Program sets each signal from its source and sets it again after it
 applies an `Op` (`w.set` drops equal values, so re-setting is free); a change the Program refuses is
 simply not re-set, and the panel keeps showing the old value.
 
@@ -446,7 +446,7 @@ simply not re-set, and the panel keeps showing the old value.
 | `spatial: FxHashMap<u8, bool>` (EL-48) | each Stage workspace's mode (absent: flat) | start, after `Op::SetSpatial`, after `view.spatial` / `view.flat`, a workspace loaded spatial |
 | `last_folders: FxHashMap<Arc<str>, PathBuf>` (EL-49) | `<data>/picker-folders.json` | start (the picker updates it itself after a choice) |
 
-Fed by the Stage through the tools' own listeners (nothing to do): `selection`, `zooms`, `edit`,
+Fed by the Stage through the components' own listeners (nothing to do): `selection`, `zooms`, `edit`,
 `shown` (EL-50).
 
 **B. Ops the Program carries out** (`model.take_ops()` in its turn-end hook; `DeleteItems`,
@@ -608,7 +608,7 @@ tutorial's cut-out and gate (EL-40, EL-43), the picker's name field (EL-54).
 
 The owner's order stopped every `cargo` run mid-round: **nothing below was compiled**. Commit 961bc44f.
 
-- **`src/item.rs`** (EL-59): the selected item's tools share one subject (`ItemTools::target`): in edit mode the first selected element that is not one of these tools' own, else the first selected window. Installed by `Workspace::install` (`item::install`), kept as a World extension (`World::ext::<item::ItemTools>()`).
+- **`src/item.rs`** (EL-59): the selected item's components share one subject (`ItemControls::target`): in edit mode the first selected element that is not one of these components' own, else the first selected window. Installed by `Workspace::install` (`item::install`), kept as a World extension (`World::ext::<item::ItemControls>()`).
 - **`src/item/bar.rs`** (EM26–EM29, EL-59): the action bar beside the subject, a popup against the element's root (`World::popup`, above or below) or pinned to a window's top edge (`World::pin_to_window`). Layout, Area, Record, Pin, the four orders, Delete, Group, Ungroup, Detach: Stage commands on the selection. Put back after the Stage closes popups at a press beside it.
 - **`src/item/controls.rs`** (EM86–EM88, CG19–CG22, EL-60): the Item controls panel pinned at the right, moved by its title in edit mode, minimised with "−" / "+", two pages (Controls, Record properties). Size steps, pin, orders, floating, the compact-group section, the scratch section, and a Sand's settings when installed.
 - **`src/item/chooser.rs`** (CG11–CG18, EL-61): "Create compact group" / "Add compact members" (`World::join_tile`) and "Show a scratch item here" (`World::activate`).
@@ -619,14 +619,14 @@ The owner's order stopped every `cargo` run mid-round: **nothing below was compi
 **Not built, and why**
 - The bar for a subject whose rows are not built (too small on the screen to be Live): a popup needs a control's box. It waits for the next change of the selection. A Stage placement "beside the selection" (EM27: the side that fits best, nearest the clicked point) would replace the popup.
 - "Configure Protein" on the bar: a Protein Area has it under its own title (`lince_component_hosts::AreaControls`). The group's date-event boundary (C71): the interface has no date-event boundary of a group.
-- Item controls' depth, X / Y / Z steps, rotation, model, material, light, room and floor controls (EM87): no Stage command moves, turns or deepens an element; they wait on the Stage and the 3D tools.
+- Item controls' depth, X / Y / Z steps, rotation, model, material, light, room and floor controls (EM87): no Stage command moves, turns or deepens an element; they wait on the Stage and the 3D components.
 - The Layout panel (`layout/panel.rs`, chunk 5e): the bar's "Layout" opens Item controls' size steps.
 - **The scratch chooser lists only items marked through Item controls** (`ControlsState::scratch`): the Stage tells Content nothing about scratch marks, so one marked by a key binding is missing. It needs an event from the Stage (the marked placements, as `TileGroup` does for groups), then `chooser::open_scratch` reads that list. `scratch/chooser.rs` is left unticked for this.
 - A window's metadata on the Record properties page is its title and number only (`Model::windows` holds titles).
 - The Scene document inspector, its accepted edits, bridge and library, and the "Native component" inspector (list item 6): not started.
 
 **To check at the first compile and run**
-- `tests/costs.rs` asserts computations per event: the item tools add one computation that follows the mode and the selection, so "entering edit mode" and a selection change run one more.
+- `tests/costs.rs` asserts computations per event: the item components add one computation that follows the mode and the selection, so "entering edit mode" and a selection change run one more.
 - `tests/edit_panel.rs` and `null_stage.rs` index `toolbar::CONTROLS` by position: Focus was appended, so they hold.
 - No tests were written for `item` (they could not be run); the pure helpers to test first: `chooser::eligible`, `controls::member_line`, `item::sync` on the stage double (select in edit mode: the bar is anchored, the panel shown).
 
@@ -643,7 +643,7 @@ The owner's order stopped every `cargo` run mid-round: **nothing below was compi
   Program sets `gap` and gives `set_canvas_source`. The theme itself is
   `lince_controls::theme::Themes`; see "Theme" in `crates/controls/HANDOFF.md` for the calls, the
   limits and the remaining sweep.
-- The theme reaches these tools through `look`: its constants are references to the theme's tokens
+- The theme reaches these components through `look`: its constants are references to the theme's tokens
   now. Converted here: the corner mark (`toolbar::CORNER_COLOUR`, with its transparency token),
   the overview's canvas, the drawn Areas' lines (`areas/view.rs`), the edit panel's width
   ("Panel width"), the tooltip's width, corners and measuring.
@@ -738,7 +738,7 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
 
 ## Parity, round 3a (29 November, Elements; commit db0d738a)
 
-- **The item bar** (`item/bar.rs`): centred over its subject (`PopupSide::AboveCentred`; both `place_popup`s, wire's and `lince_controls::screen`'s, centre the same way); after Delete, "Ungroup this component" and "Ungroup Sands" only for a grouped selection and "Group selected Sands" only for several not all in one group, in the old order; the last button the events boundary (EventsLocal / EventsShared, `command::EVENT_BOUNDARY_TOGGLE`). What the bar knows of grouping and flags comes from the Stage: `World::follow_subject` (`ShellRequest::Subject`), answered with `ShellEvent::Subject` at once and whenever the subject's flags or groups change (`stage/src/shell/placing.rs`, compared once per turn, one branch while nothing is followed), kept in `ItemTools::placement`.
+- **The item bar** (`item/bar.rs`): centred over its subject (`PopupSide::AboveCentred`; both `place_popup`s, wire's and `lince_controls::screen`'s, centre the same way); after Delete, "Ungroup this component" and "Ungroup Sands" only for a grouped selection and "Group selected Sands" only for several not all in one group, in the old order; the last button the events boundary (EventsLocal / EventsShared, `command::EVENT_BOUNDARY_TOGGLE`). What the bar knows of grouping and flags comes from the Stage: `World::follow_subject` (`ShellRequest::Subject`), answered with `ShellEvent::Subject` at once and whenever the subject's flags or groups change (`stage/src/shell/placing.rs`, compared once per turn, one branch while nothing is followed), kept in `ItemControls::placement`.
 - **Item controls' old rows** (`item/spatial.rs`, at the top of the Controls page): "Follow slope: on / off" (not for Areas), the "W × H × D / World pinned · Fixed depth" readout, the depth field and "Set depth", the old wrapping row (World pin, Reset depth, Width / Height steps, Depth ±10, X / Y / Z ±20 with the old Y as the height, Rotate X / Y / Z by 45°), "Material and attached light" (status, eleven buttons, nine fields, "Apply material and light fields", the limits note). The flags are Stage commands (`WORLD_PIN_TOGGLE`, `FOLLOW_SLOPE_TOGGLE`); depth, moves, turns, material and light go to the scene worker through `lince_component_hosts::ItemPlacement` (`crates/interface/src/canvas_host/item.rs`), because a flat workspace's Stage rows hold no elevation, orientation or depth. The attached light is a light placement in the item's group (made with a group when the item has none). The separate "Item size" line and "Size" heading are gone (their steps sit in the old row).
 - **Toolbar** (`toolbar.rs`): "Edit floor topology" (the Floor icon) after 2D / 3D, through `lince_component_hosts::FloorEditor`: the workspace's Topology Castle shown and given the keyboard, or one placed. `SIZE` is 553 wide (2D / 3D 59 and the percentage 58, as the old ones measured with their borders; the bell at x 555 as the old one).
 - **Areas tab**: "Add square" / "Add circle" select the new Area once it is declared (`Areas::create_selected`, `World::select`).

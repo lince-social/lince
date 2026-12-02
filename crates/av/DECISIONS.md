@@ -183,10 +183,10 @@ workstream's part lands; **reading**: a choice between possible readings.
   showing what is over, and drops what it had queued. The end is the clock reaching the
   media's length, whether or not the decoder gave its last frame; if it had not (the stream
   was hidden), the picture of the end is owed and shown when the stream next is.
-- **MD-13 — A tool hears about changes, and asks for the position** (reading of `05aa` "It
+- **MD-13 — A component hears about changes, and asks for the position** (reading of `05aa` "It
   never makes Content run per frame"). `Event`s (ready with the source's description, state
   changes, a failure) go through a callback the Program gives, on changes only;
-  `Player::position` reads the clock whenever the tool wants a number. Nothing is sent per
+  `Player::position` reads the clock whenever the component wants a number. Nothing is sent per
   frame. `Player::settle` and `Player::turns` exist for tests and measurements only.
 
 ## Sound (`src/audio`)
@@ -259,7 +259,7 @@ workstream's part lands; **reading**: a choice between possible readings.
   (woken when its one-second ring is half full) into one recording of at most 120 s
   (`MAX_TAKE_SECONDS`, the product's limit), ended by `finish`, by its limit, or by its
   microphone stopping (what it had is kept, then the reason is told). A take is a `Clip`: the
-  sound library's WAV files are the tools' (`sound/library.rs`, reused as it is).
+  sound library's WAV files are the components' (`sound/library.rs`, reused as it is).
 
 ## Cameras (`src/camera.rs`)
 
@@ -287,10 +287,10 @@ workstream's part lands; **reading**: a choice between possible readings.
 
 ## Content's node (`crates/content/src/media.rs`, under main's one-off)
 
-- **MD-29 — A tool shows a stream with `World::media`, and gets the stream as a `MediaSource`**
+- **MD-29 — A component shows a stream with `World::media`, and gets the stream as a `MediaSource`**
   (the hand-off's step 7; gap: the design says what the Stage does with a stream and not how a
-  tool, which depends on Content alone, names one). A tool cannot hold a `StreamSource`: it
-  crosses to the Stage once and is gone when the node is. So what a tool holds is a
+  component, which depends on Content alone, names one). A component cannot hold a `StreamSource`: it
+  crosses to the Stage once and is gone when the node is. So what a component holds is a
   `MediaSource`: the pictures' size and a function that gives a consumer end, made by the
   Program around a `Player` (`Player::stream`, a new end while the source plays on) or a
   `Camera` (`Camera::preview`, one more viewer). `World::media` calls it once per node made:
@@ -299,7 +299,7 @@ workstream's part lands; **reading**: a choice between possible readings.
   else: a frame damages that chunk alone, and the displayed size the Stage tells the decoder
   is the node's box (the picture's own rectangle when the node is laid out by the pictures'
   shape). The slot is of the pictures' range and comes back the same way. Content takes no
-  turn for a frame; a tool learns of state changes through whatever the Program posts to it
+  turn for a frame; a component learns of state changes through whatever the Program posts to it
   (`World::poster`), never per frame.
 
 ## Decoding at the displayed size

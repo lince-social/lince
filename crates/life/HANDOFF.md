@@ -1,8 +1,8 @@
 # Handoff: `lince-life`
 
-The time and habit tools of the interface core — the Time Castle with the work timer and
+The time and habit components of the interface core — the Time Castle with the work timer and
 time limits, the Karma Castle, frequency, trust and instinct — built on `lince-content` (and the
-shared controls of `lince-controls`) only (`05x`). What each tool can do is its parity list
+shared controls of `lince-controls`) only (`05x`). What each component can do is its parity list
 (`PARITY.md`, status table at its end); how it does it, and every departure from the design, is
 in `DECISIONS.md` (LF-1 onwards). Demeter is not here: it is `crates/interface/src/demeter/`, with its panel in `crates/spaces`.
 
@@ -72,7 +72,7 @@ the Time Castle, Karma and Frequency.
 | The Time Castle, the work timer | `src/castle/**` | as round 3 (built, tested, measured) |
 | What panels share (round 4) | `src/form.rs` | kept form texts, a choice that cycles, the latest question of a kind, a live list's rows, plain refusals (LF-33) |
 | The typed contract | `src/{queries,actions,runs}.rs` | round 3's, plus the three generic shapes: `LifeQuery::Rows`, `LifeAction::Do`, `LifeRun::Ask` → `Answer` (LF-33); `SaveRule` carries the fields' links |
-| The Karma Castle | `src/karma.rs` | the rule table (round 1–2), now with shared fields (links), the execution line, info marks, "History" on each row, the panel buttons, the unsaved rules saved, a rule opened for another tool (K132) |
+| The Karma Castle | `src/karma.rs` | the rule table (round 1–2), now with shared fields (links), the execution line, info marks, "History" on each row, the panel buttons, the unsaved rules saved, a rule opened for another component (K132) |
 | Karma's hint | `src/karma/hint.rs` | what tokens name (one question, following the data), readings of calls, the keyboard's way (LF-35) |
 | Karma's suggestions | `src/karma/suggest.rs` | a popup under the editor; Up, Down, Enter, Escape; links and elements (LF-36) |
 | Karma's panels | `src/karma/{schedules,sim,history,commands,ailuros,firmware}.rs` | each built only while open, in one scrolling area (LF-37); the Simulation as round 2–3 |
@@ -168,7 +168,7 @@ deleted: the next agent's first build is a full one.
   `karma::OPEN_KARMA`. The Frequency Castle emits `frequency-saved` (`Arc<str>` slug).
 - Operations reported: `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE`,
   `castle::timer::{OP_START, OP_STOP}` (the Program's lesson engine does not map them yet).
-- Every question, change and live list is named by a constant in the tool's module, with what it sends
+- Every question, change and live list is named by a constant in the component's module, with what it sends
   and reads: `karma::{EXECUTION, suggest::SUGGEST, hint::NAMES, history::HISTORY, schedules::*,
   commands::*, ailuros::*, firmware::FIRMWARE}`, `frequency::{FREQUENCIES, SAVE, DELETE}`.
 
@@ -178,8 +178,8 @@ deleted: the next agent's first build is a full one.
   (Life with `ZonesDb`, a chrono-tz database the schedule editor could share), `declare` (settings read
   with defaults for anything unreadable, watched through `saving::watch`), `forget`, `seed_ops` (no
   default elements), `starting_settings` (the device's zone from `TZ` or `/etc/localtime`); store `KINDS`
-  ("Time Castle", 420 × 420, Sands) and `TOOLS`; `window.rs` installs Life after the boards; fields
-  80–96 and Life's `TOOL_FIELDS` line.
+  ("Time Castle", 420 × 420, Sands) and `COMPONENTS`; `window.rs` installs Life after the boards; fields
+  80–96 and Life's `COMPONENT_FIELDS` line.
 - `a79f0bf0` (P-73's plug-ins): `crates/interface/src/adapter/life.rs` — `Computed(LifeQuery)` for the
   schedule (Schedule rows given Life's names, the forecast's status as a row), a stopwatch's Record and
   the Karma rules; `mutation` (the stopwatch's Timer/WorkLog, journaled) and `engine_action` (Karma's

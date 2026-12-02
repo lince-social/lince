@@ -1,35 +1,35 @@
 # Parity lists of the six boards
 
-What each tool lets the user see and do, taken from today's product, as the list every rebuilt
-tool is checked against (`05ah` step 1). **What** a tool can do comes from the product; **how** it
+What each component lets the user see and do, taken from today's product, as the list every rebuilt
+component is checked against (`05ah` step 1). **What** a component can do comes from the product; **how** it
 does it on the new core comes from the design. A behaviour that is not on a list is not kept by
 accident and not dropped by accident: it is found now, or it is a defect later.
 
-**Sources.** For each tool: its modules in `crates/interface/src/native/` (read for *what* only),
+**Sources.** For each component: its modules in `crates/interface/src/native/` (read for *what* only),
 its tests, its Laboratory rules (the `laboratory_cases` of its tests), its labels in
 `crates/i18n/src/lib.rs`, and the places that register it, save its settings or call into it. Each
 section names its sources.
 
 **Reading the lists.**
 
-- Lines are numbered per tool with a prefix, so tests can name them: **N** notifications, **A**
+- Lines are numbered per component with a prefix, so tests can name them: **N** notifications, **A**
   the assertion view, **E** the assertion editor, **C** the calendar, **T** threads, **M**
   communication (media preview and calls), **O** the ontology.
 - A line is behaviour only: what is shown (exact labels in quotes), what the user can do, every
   limit, every message. Product strings are quoted as the product writes them.
 - **changed** marks a line where the new core does something different on purpose, with the
-  design's default and its source. Each tool's section ends with a table of its changed lines,
+  design's default and its source. Each component's section ends with a table of its changed lines,
   as `05ah` "Where the new core would change what the user sees". Nothing is changed silently.
 - The design's general defaults that produce most changed lines: one continuous list instead of
   pages (`05u` #31); edits shown at once, a refusal bringing the old value back with its reason
   (`05f` §8); nothing running while idle — no polling, no per-frame updates (`04` principle 6);
-  data as row changes, never whole row sets compared again (`05f` §3); a tool built only while
-  something shows it large enough, its queries paused while hidden (`05e` §11); tools talking
+  data as row changes, never whole row sets compared again (`05f` §3); a component built only while
+  something shows it large enough, its queries paused while hidden (`05e` §11); components talking
   through named events inside a boundary (`05e` §10).
 
 **The lists.**
 
-| Tool | Lines | Changed on the new core | Product sources (lines) |
+| Component | Lines | Changed on the new core | Product sources (lines) |
 | --- | --- | --- | --- |
 | N — notifications | 65 | 5 groups: one screen-space stack; a continuous list; a repeat re-uses its toast; nothing re-checked per frame; notices on the ordered lane | `notifications*` (1,480) |
 | A — the assertion view | 45 | continuous list; Renumber shown at once with per-Record refusals; keyboard reordering; row changes; named events | `assertion_castle*` (1,715) |
@@ -401,7 +401,7 @@ tutorial and handbook. It has no i18n keys: every label is English.
 
 | # | Behaviour |
 | --- | --- |
-| C1 | A tool window, 840 × 680 by default; what does not fit is clipped |
+| C1 | A component window, 840 × 680 by default; what does not fit is clipped |
 | C2 | Header: "‹" "{year}" "›" "‹" "{month}" "›" "×", named "Previous year", "Choose year", "Next year", "Previous month", "Choose month", "Next month", "Close calendar" |
 | C3 | Every control is a button at least 28 × 28 with a one-line label; its tooltip is its accessible name; rows of controls wrap when narrow |
 | C4 | Second row: "Start: yyyy-mm-dd" and "End: yyyy-mm-dd" (the date replaces the placeholder), "×", "Protein" and the time zone's name (e.g. "UTC"), named "Select Start date", "Select End date", "Clear selected period", "Choose a Protein Spawn Area", "Choose the timezone for projected dates" |
@@ -538,7 +538,7 @@ tutorial and handbook. It has no i18n keys: every label is English.
 | --- | --- | --- | --- |
 | C34, C35 | 3 entries per day per page, a month-wide pager | each day cell lists all its entries in a list that scrolls inside the cell (only entries in view exist); no pager | **changed** (`05u` #31) |
 | C13, C15, C23, C24, C53 | each answer is the month's whole row set, compared and re-counted for 42 days; navigating drops the query and opens a new one, with the Area's rows standing in meanwhile | one live query with a date range: one Record's date change moves one entry between two cells; navigating changes the range; no stand-in rows; "{N} Records" counts the calendar's own result | **changed** (`05f` §3, `05aj` §3) |
-| C55 | linking turns on a setting of the Area | the calendar asks for head, start and due in its own query; the Area is untouched | **changed** (`05e` §10: tools do not reach into each other) |
+| C55 | linking turns on a setting of the Area | the calendar asks for head, start and due in its own query; the Area is untouched | **changed** (`05e` §10: components do not reach into each other) |
 | C65, C66 | one date save at a time per Record ("Wait for … to finish saving"); entries move with the next whole answer; a refusal shows on the Area | the date shows at once in the field and in every calendar; saves may overlap; the two "Wait…" refusals go; a refusal moves the entry back with its reason in the popup | **changed** (`05f` §8) |
 | C7 | "•" moves only when something else redraws | one timer at local midnight moves "•" | **changed** (time-based change only) |
 | C57, C59, C80 | per-frame checks; a calendar fully built whenever its workspace is shown | no per-frame work; built only while shown large enough; its query pauses while hidden | **changed** (`05e` §11) |
@@ -617,7 +617,7 @@ messaging; i18n key `Message`; the handbook.
 | T28 | Typing in a tab's title renames the thread, saved as you type (T19's states in the page's first status line); renames from elsewhere appear live |
 | T29 | Giving a tab's title the keyboard (click or Tab) shows that thread; the first thread shows at the start; if the shown one leaves, the first remaining one shows |
 | T30 | Switching threads keeps each thread's unsent text, attachments, open editors and loaded messages |
-| T31 | Another tool can ask for a conversation (opening a delegated conversation or a task): it shows when it arrives, its composer takes the keyboard; until then "The requested conversation is not available in this Fiote yet." |
+| T31 | Another component can ask for a conversation (opening a delegated conversation or a task): it shows when it arrives, its composer takes the keyboard; until then "The requested conversation is not available in this Fiote yet." |
 
 **Deleting a thread**
 
@@ -661,7 +661,7 @@ messaging; i18n key `Message`; the handbook.
 | T52 | Limits shown in the composer status: "Use at most 16 content parts per message.", "Message contents exceed 4 MiB.", "Attachments exceed the 4 MiB message limit.", "The attachment encoding is invalid.", "A text part exceeds 64 KiB.", "Choose a filename without a directory or control characters.", "The attachment media type is invalid.", "Use a named Record, file, or HTTP resource reference." |
 | T53 | Attached items are listed in order: attachments as cards, others as "Question for {responder}: {prompt}", the step list's text, plain text, or "{name} · reference: {uri}", each with "Remove"; a text or JSON attachment also has "Convert this attachment to text" ("File snapshot: {name}\n{text}"; refusals "Choose a text attachment.", "Only text attachments can be converted.", "This attachment is not UTF-8 text.") |
 | T54 | Private conversations offer only "Attach files" and "Paste image" |
-| T55 | Dictation (from the speech tool): "Dictation inserts editable text and never sends it", "Dictate", "Stop and transcribe", "Cancel dictation", "Speech settings", "Insert recognized text" |
+| T55 | Dictation (from the speech component): "Dictation inserts editable text and never sends it", "Dictate", "Stop and transcribe", "Cancel dictation", "Speech settings", "Insert recognized text" |
 
 **Mentions (not in private threads)**
 
@@ -957,7 +957,7 @@ assertions, Terms and translations, Record history, Knowledge sources.
 | O33 | A shown publication: "Publication: {name} · revision {r} · {n} Concepts", "Source Organ: {id}", then its meanings (original name, latest definition) 30 per page ("Previous published meanings" / "Next published meanings"); its JSON replaces the package field's text |
 | O34 | "Export shared translations" puts the chosen Vocabulary's translation package in the field (at most 256 meanings, 4 MiB); "Inspect translation package" shows "Translation package: {n} meanings · {m} missing source meanings", each meaning's added terms and definition, and "Importing adds shared terms. Saved definitions and feature meanings keep their selected identities." |
 | O35 | "Add reviewed translations" adds only missing shared terms, never preferred, with refusals ("Adopt the missing source meanings before importing their translations", "A translation package cannot change saved meaning definitions; inspect and adopt its Vocabulary separately", "A translated meaning can contain at most 512 shared terms", …) |
-| O36 | The package field takes at most 4,096 typed or pasted characters (a longer paste is refused whole); text the tool writes may be longer |
+| O36 | The package field takes at most 4,096 typed or pasted characters (a longer paste is refused whole); text the component writes may be longer |
 
 **Concepts and hierarchy**
 
@@ -1060,7 +1060,7 @@ What the protocol tests check (the stage double; the real Stage where noted), wh
 checked, and what is not built. "Shell or Program" marks lines that belong to the shell, the Program or the
 backend (DECISIONS B-07).
 
-| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program or backend |
+| Component | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program or backend |
 | --- | --- | --- | --- | --- |
 | N | N2–N6, N8–N12, N13 changed, N14–N19, N21–N23, N25–N28, N30, N32, N34, N36, N38, N50–N59, N63 (N5, N21, N63 also through the real Stage) | N20, N24, N29, N31 (polite live region), N33 changed, N65 | N60, N61 (tutorial operations), N64 (Portuguese labels) | N1, N7, N35, N37, N39–N49, N62 |
 | A | A1–A7, A10, A12–A17, A19, A21–A25, A27 changed, A28, A31, A34 changed, A35, A36, A38, A39 changed | A11 (the same Record twice), A15 (choice ignored when gone), A18, A20, A26, A29, A30, A32 (a cancelled press; Escape does not end a drag), A33 (dragging: B-17, never compiled or run) | — | A8, A9, A37, A40–A45 |
@@ -1074,9 +1074,9 @@ backend (DECISIONS B-07).
 
 Rows changed since round 1; the rest of the round-1 table stands.
 
-| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program or backend |
+| Component | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program or backend |
 | --- | --- | --- | --- | --- |
-| T | T4–T7, T11, T12, T16, T18, T21–T23 (changed), T26, T27, T29, T30, T32–T34, T35 (limits), T36, T37 changed, T38–T41, T43 (Stop), T45, T46 (except dictation), T51, T53, T54, T56–T60, T61 (as links under the field, B-34), T62, T63 (built-in commands), T64–T66, T67 changed, T68, T69 changed (decline), T70–T72 (text preview), T73–T75, T76 changed, T80–T82, T84, T85 (text limit), T88 (tabs), T91 (the operation) | T3, T8, T9, T13 (Markdown; Mermaid as code), T14, T15, T17 changed, T19, T20, T24, T25, T28, T31 (named events can ask), T44, T47, T48, T50 (drops on the field: the Stage's drop), T52, T55 (refused: no speech), T69 (submit, expiry), T72 (pictures), T83, T86 (call bar: section M), T87, T89, T90 | T49 (clipboard images), T55 (dictation), T63 (an agent's own commands: the Fiote's catalogue), T72 (audio and video playback), T76–T79 (the Fiote's session details and conversation pane: the Fiote tool) | T42 ("/login" opens the Fiote's setup), T51 "Reference local file" (changed: the picker names no path, `05u` #40) |
+| T | T4–T7, T11, T12, T16, T18, T21–T23 (changed), T26, T27, T29, T30, T32–T34, T35 (limits), T36, T37 changed, T38–T41, T43 (Stop), T45, T46 (except dictation), T51, T53, T54, T56–T60, T61 (as links under the field, B-34), T62, T63 (built-in commands), T64–T66, T67 changed, T68, T69 changed (decline), T70–T72 (text preview), T73–T75, T76 changed, T80–T82, T84, T85 (text limit), T88 (tabs), T91 (the operation) | T3, T8, T9, T13 (Markdown; Mermaid as code), T14, T15, T17 changed, T19, T20, T24, T25, T28, T31 (named events can ask), T44, T47, T48, T50 (drops on the field: the Stage's drop), T52, T55 (refused: no speech), T69 (submit, expiry), T72 (pictures), T83, T86 (call bar: section M), T87, T89, T90 | T49 (clipboard images), T55 (dictation), T63 (an agent's own commands: the Fiote's catalogue), T72 (audio and video playback), T76–T79 (the Fiote's session details and conversation pane: the Fiote Castle) | T42 ("/login" opens the Fiote's setup), T51 "Reference local file" (changed: the picker names no path, `05u` #40) |
 | E | E41 (undo and redo), E39, E42, E43 (`entries`), E44, E14, E4 (draft mode) | E1, E2 (hosting: `editor::hosted` for the Record card and the full Record view, through the Program, B-45), E45 (the Area's creation defaults: its host) | E6 (multi-line input: Shift+Enter) | E48 (the lesson: its operation is reported) |
 | N, C, O | N61 (the named operations; the tutorial may forbid them) | C78 ("open a dated Record"), O81 (the ontology's operations reported) | N64 (Portuguese labels) | N60 (the lesson's steps: the Program's lesson engine) |
 | O | O28–O30, O33, O34 (export fills the field), O29 (reserved Local), O31 (adopting a package), O62, O63 (context, restore), O64 (preview and apply), O67–O71 (search, sources, item, keep) | O27 (the rest of the buttons: inspect pasted package, inspect and add translations), O32, O35, O36, O51, O56, O58 (its uses), O63 (the other wording choices) | O66 and O71's archives, imports, storage, previews and saving (B-49) | O31 (adopted into this Cell's Organ, B-48) |
@@ -1091,7 +1091,7 @@ boards make (`adapter/boards/flow_tests.rs`); "against the Cell" lines by the ad
 engine's actions in a temporary database (`adapter/boards/live_tests.rs`); the Content side of each is the
 boards' own suites above.
 
-| Tool | End to end | Against the Cell | Answered, not yet checked | Still waiting |
+| Component | End to end | Against the Cell | Answered, not yet checked | Still waiting |
 | --- | --- | --- | --- | --- |
 | T | T7 (the message list), T13/T61/T62 (a mention sent as a link and its Record named), T37 (a send with content parts), T71 (an attachment's bytes) | T6 (threads; T80's privacy), T14 (plan), T15 (parts), T57 (the mention search's ranking), T67 (a step's status written back), T73, T74 (tool call and transcript thread) | T69 (a question's answer: the engine checks the responder), T81 (private authors), T82 (delivery stages), T76 (Stop) | T49, T55, T63, T72 (audio, video), T77–T79 (as round 3) |
 | N | N38 changed (a notice deleted leaves the log: the deletion was refused in lince-interface before round 4) | — | N34–N37 (served since round 2) | — |

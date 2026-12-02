@@ -1,6 +1,6 @@
 # lince-files — parity lists
 
-What each tool does, from the old modules (`crates/interface/src/native/{file_explorer,operation,command_castle,document_viewer,external_drop}`) and `01-interface-feature-description.md`. Each line is **built**, **changed** (with the new behaviour) or **dropped** (with the reason). Nothing here was run: the code compiles (`cargo check --tests`), by the owner's order of 28 November.
+What each component does, from the old modules (`crates/interface/src/native/{file_explorer,operation,command_castle,document_viewer,external_drop}`) and `01-interface-feature-description.md`. Each line is **built**, **changed** (with the new behaviour) or **dropped** (with the reason). Nothing here was run: the code compiles (`cargo check --tests`), by the owner's order of 28 November.
 
 ## File explorer (FE) — `src/explorer.rs`
 
@@ -41,7 +41,7 @@ What each tool does, from the old modules (`crates/interface/src/native/{file_ex
 
 ## Operation Sand (OS) — `src/operation.rs`
 
-The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/workspace/src/palette.rs`, parity OP). This is the Sand the store places on the canvas.
+The Operation over the screen (Ctrl+K) is the workspace components' palette (`crates/workspace/src/palette.rs`, parity OP). This is the Sand the store places on the canvas.
 
 | # | Behaviour | State |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | CC8 | A Command of another Organ is read only ("Open a local Command Record…") | dropped: the new core shows the local Cell's Records |
 | CC20 | "Run" starts the script; one run of the castle at a time; "Sending…", "Running on this machine" | built |
 | CC22 | "Stop" on a running run; "Stop requested" | built |
-| CC30–CC31 | Recent runs, newest first: time · Running / Exit n / the error · duration | built; the time is UTC (the tools have no time-zone database of their own) |
+| CC30–CC31 | Recent runs, newest first: time · Running / Exit n / the error · duration | built; the time is UTC (the components have no time-zone database of their own) |
 | CC32 | A press on a run opens it: where it ran, its script, its output in a terminal | built: the adapter writes the run's journal into a terminal screen the castle shows; the old "Terminal" panel's Copy screen, Paste, Scroll up, Scroll down, Licenses and credits. "Paste" sends the clipboard's text (line breaks as Return, at most 1 MiB) to the run while its output is followed live (`FilesRun::CommandInput`); otherwise the panel says "This output is read-only". Typing into the screen (the old "click the terminal to type") is not back |
 | CC33 | "Recent runs · 10 finished runs retained · 256 MiB output limit per run"; removing the castle keeps commands running | built |
 | CC34 | Credits of the terminal | built: the castle's own "Licenses and credits" before "Show output on Run", its cards 240 high under that row (`src/credits.rs`: portable-pty and DejaVu Sans Mono, the new Terminal's list; the old also named libghostty and Wasmi, not used now); also in the Program's licences list |
@@ -94,7 +94,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | DV12 | Strips of 512 px, overlapping by 2, only those near the view | built: a virtual list of pictures, each fetched when it shows |
 | DV20 | The reading place of each of 128 documents and the zoom are saved | built; the place is kept to the strip, not the pixel |
 | DV21 | Documents up to 256 MiB | changed: up to the backend's limit for a fetched file (64 MiB today) |
-| DV22 | Embedded in a Record's description | dropped here: the description is the Record tools' |
+| DV22 | Embedded in a Record's description | dropped here: the description is the Record components' |
 | DV23 | Credits of the PDF and EPUB libraries | built: in the Program's licences list (`crates/interface/src/licences.rs`) |
 
 ## What a drop becomes (ED) — `src/drop.rs`
@@ -106,7 +106,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | ED3 | The chooser: the file's name, what can show it, the choices, "Cancel"; Escape cancels | built, pinned at the top left |
 | ED4 | "Display as …" once the preview is ready | built without a preview: the choice places the element |
 | ED5 | The kind by extension, and why other formats are refused | built |
-| ED6 | Image Sand; 3D model | not available yet: the chooser says so (their elements are the media and spaces tools') |
+| ED6 | Image Sand; 3D model | not available yet: the chooser says so (their elements are the media and spaces components') |
 | ED7 | Document Viewer Castle | built |
 | ED8 | Plain text Sand; "Use editable text Sand" (4,096 characters) | built: plain text opens the file in the code editor (reading only: a drop is not consent to overwrite); the editable Sand is a composition of one text part |
 | ED9 | A link: "Use Link Sand", "Download preview" | changed: a link to a PDF or EPUB opens in the document viewer; any link can be kept as a text Sand; the Link Sand is not available yet |

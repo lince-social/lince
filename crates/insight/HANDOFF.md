@@ -1,6 +1,6 @@
 # lince-insight: hand-off
 
-Tools that explain the running program, on the content core: **Information**, **Inspection** and
+Components that explain the running program, on the content core: **Information**, **Inspection** and
 the **influence report** (pages and sections of the edit panel, hosted through
 `crates/component-hosts` keys) and the **Source view** (a canvas item). Built by
 `crates/components/PORTING.md`; what each does, line by line, is `PARITY.md`.
@@ -32,7 +32,7 @@ none has run.
 | Information page, Sync activity | `src/information.rs`, `queries.rs`, `actions.rs`, `rows.rs` | `crates/interface/src/insight.rs` (install lines, the key `SyncActivity`), `adapter/insight.rs` (two computed queries, six actions) |
 | Inspection's toggles, Click and Hover | `src/inspection.rs`, `selection.rs` | install line |
 | Influence report | `src/influence.rs` | install line; the evaluation comes through Content (`lince_content::explain`); the rule settings are the Program's (`crates/interface/src/workspace/config.rs`, codex's, `Insight::set_rules`) |
-| Source view | `src/source.rs`, `outline.rs`, `outline/tree.rs`, `runs.rs` | kind `insight.source` (`store::TOOLS`), events, `adapter/insight.rs` (`run`) |
+| Source view | `src/source.rs`, `outline.rs`, `outline/tree.rs`, `runs.rs` | kind `insight.source` (`store::COMPONENTS`), events, `adapter/insight.rs` (`run`) |
 | Record source card | `src/source_card.rs` | the key `RecordSourceCard`; `adapter/insight.rs` (`InspectRecord`, `record_control`) |
 | The restart after an update | the button's event | `crates/interface/src/insight.rs` (`Restart`, `hear_restart`, `start_again`), four exact edits in `window.rs` |
 
@@ -53,12 +53,12 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   `ShellRequest::Explain` → the Stage → `DynCmd::Explain` → `DynContentEvent::Influence` →
   `World::influence`. Dynamics answers a row with no body with no lines.
 - **Events the Program hears** (`crates/interface/src/insight.rs`): `open-source` (a new Source
-  view), `open-record-uid` (the Record tools' `open-record`), `open-link` (the file tools'
+  view), `open-record-uid` (the Record components' `open-record`), `open-link` (the file components'
   chooser), `open-resource` (a Source view, the document viewer, or a notice for media),
   `open-laboratory` (a notice), `restart-for-update` (the restart).
 - **The source card's controls** go as `InsightAction::RecordControl { record, control }`: the
   adapter reads the Record's own `lince.controls` through the engine's inspection and applies
-  the control at that place; engine action JSON never passes through a tool.
+  the control at that place; engine action JSON never passes through a component.
 
 ## What is left, in order
 
@@ -107,7 +107,7 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   time) makes it on a blocking thread: an image's own file (hash checked, cut to its region), a video's
   frame (`lince_resources::video::preview`, 512 × 288) or a document's excerpt (`lince_document`, 512 px),
   as a PNG. `lince-interface` now depends on `lince-resources` (`Cargo.lock` gets the line at the first build).
-- Shown under a Record source card's resource (`source_card.rs`), and offered to other tools as
+- Shown under a Record source card's resource (`source_card.rs`), and offered to other components as
   `lince_component_hosts::SourcePreview` (`(world, parent, resource json)`, installed in
   `crates/interface/src/insight.rs`): **the Video Castle's poster and the embedded media card (codex's) look it up
   there; neither does yet.**
@@ -139,7 +139,7 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   next one built — takes the address and opens it.
 - **The media block in the Source view** (SV35, SV60–SV64): `outline::Line::Resource`, the last
   line of a previewed Record that has a resource, built by `source::media_block`: the name, "Open
-  source" (`open-resource`) and the media tools' card (`lince_component_hosts::EmbeddedResource`), else
+  source" (`open-resource`) and the media components' card (`lince_component_hosts::EmbeddedResource`), else
   the preview picture.
 - **The card's extras** (SV67–SV69) in `source_card.rs`: rows `Offline`, `Keep`, `LocalCopy`,
   `Interval` after the resource; `keep` starts a run on the Record (`InsightRun::KeepOffline`,

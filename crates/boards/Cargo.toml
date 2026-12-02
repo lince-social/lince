@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 description = "Lists and boards on the content core: calendar, threads, communication, notifications, assertions, ontology."
 
-# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a GPU
 # binding or the backend. `lince-controls` gives the shared controls (popups, the question form);
 # `serde_json` reads and writes message content parts and question forms (`nucleus::message`).
 
@@ -18,7 +18,7 @@ serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 
 [dev-dependencies]
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
-# Tests only: the tools driven through the real Stage on its null host.
+# Tests only: the components driven through the real Stage on its null host.
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 

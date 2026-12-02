@@ -1,12 +1,12 @@
-# Parity lists of the Record tools
+# Parity lists of the Record components
 
-What each Record tool lets the user see and do, taken from today's product, as the list every rebuilt
-tool is checked against (`05ah` step 1). **What** a tool can do comes from the product; **how** it does
+What each Record component lets the user see and do, taken from today's product, as the list every rebuilt
+component is checked against (`05ah` step 1). **What** a component can do comes from the product; **how** it does
 it on the new core comes from the design (`crates/components/PORTING.md`, `05ah`, `05ai`). A behaviour
 that is not on a list is not kept by accident and not dropped by accident: it is found now, or it is a
 defect later.
 
-**Sources.** For each tool: its modules in `crates/interface/src/native/` (read for *what* only), its
+**Sources.** For each component: its modules in `crates/interface/src/native/` (read for *what* only), its
 tests, its Laboratory rules, its labels in `crates/i18n/src/lib.rs`, the backend rules and messages it
 shows, and the places that register it, save its settings or call into it. Each section names its
 sources. The lists were drafted on 27 November by six read-only agents of this workstream, one per
@@ -14,7 +14,7 @@ group of modules, and assembled here.
 
 **Reading the lists.**
 
-- Lines are numbered per tool with a prefix, so tests can name them (`DECISIONS.md` RE-2): **RV** the
+- Lines are numbered per component with a prefix, so tests can name them (`DECISIONS.md` RE-2): **RV** the
   full Record view, **RX** Record extensions, **RC** Record creation and search, **RL** the relation
   Castle, **PC** the Protein Castle, **DE** the description, **SV** the source view, **IF** information,
   **IN** inspection, **IR** the influence report.
@@ -27,19 +27,19 @@ group of modules, and assembled here.
 - The design's general defaults behind most changed lines: one continuous list instead of pages (`05u`
   #31); edits shown at once, a refusal bringing the old value back with its reason (`05f` §8); nothing
   running while idle — no polling, no per-frame checks (`04` principle 6); data as row changes, never
-  whole row sets compared again (`05f` §3); a tool built only while something shows it large enough, its
-  queries paused while hidden (`05e` §11); tools talking through named events inside a boundary (`05e`
+  whole row sets compared again (`05f` §3); a component built only while something shows it large enough, its
+  queries paused while hidden (`05e` §11); components talking through named events inside a boundary (`05e`
   §10); every action reachable from the keyboard, every control with a role and a name (X3).
 
 **The lists.**
 
-| Tool | Lines | Changed on the new core | Product sources (lines) |
+| Component | Lines | Changed on the new core | Product sources (lines) |
 | --- | --- | --- | --- |
 | RV — the full Record view ("Record Castle") | 89 | edits shown at once with refusals in place; row changes; queries paused while hidden; windowed People query; work logs as one list; named events for openers and actions; a named disclosure | `record_view` (821, unreachable since 17 September), `record_presentation` (324), `full_record*` (1,183), and the shared Record card of `protein_area/record_layout.rs` |
 | RX — Record extensions | 78 | one live reading instead of 3 s polling; applied values shown at once; continuous lists; a windowed picker; readings paused while hidden; named events | `record_extensions*` (3,743) |
 | RC — Record creation and search ("Record Castle" store entry) | 80 | one windowed search query; row changes; creation shown at once; queries paused while hidden; named events; roles and names | `record_creation*` (2,244) |
 | RL — the relation Castle | 77 | one membership instead of pages; row changes; rules as a demand change; nothing while hidden or idle | `relation_castle*` (2,504) |
-| PC — the Protein Castle | 90 | a continuous results list; row changes; Save shown at once; queries paused while hidden; named events with the tools it edits for | `protein_castle*` (2,341) |
+| PC — the Protein Castle | 90 | a continuous results list; row changes; Save shown at once; queries paused while hidden; named events with the components it edits for | `protein_castle*` (2,341) |
 | DE — the description | 83 | a virtual block list; no per-frame checks; row changes (no refetch of pictures while typing); drawings shown at once; named events; roles and names | `description*` without its shader part (about 3,340 of 11,422) |
 | SV — the source view | 86 | one continuous outline; live card rows with changes shown at once; no per-frame checks; built only while shown; named events; roles and names | `source_view*` (2,997) |
 | IF — information (edit panel) | 54 | sync activity pushed instead of polled every 3 s; history as one list; roles and names | `information*` (1,445) |
@@ -56,7 +56,7 @@ product, are not carried over (RE-5).
 
 ## RV — the full Record view ("Record Castle")
 
-Sources: the tool's own files `native/record_view.rs` (821), `native/record_presentation.rs` (324), `native/full_record.rs` (677), `full_record/window.rs` (141), `full_record/window/{creation,tests}.rs` (132, 233). The Record card the view shows, read for behaviour only: `protein_area/rows.rs` (1,971), `protein_area/record_layout.rs` (1,571), `protein_area/model.rs` (291), `protein_area/availability.rs` (467) with `availability/presentation.rs` (247) and its tests `availability/{loading,recovery,creation,authentication}.rs` (373, 213, 337, 121), `protein_area/assignees.rs` (690) with `assignees/{presentation,preparation}.rs` (258, 179), `protein_area/property_actions.rs` (484), `protein_area/history.rs` (381), `protein_area/local.rs` (385, part), `protein_area/presentation.rs` (722) and the strings of `presentation/{ui,fields}.rs` (582, 682), parts of `protein_area.rs` (1,576), `protein_area/ui.rs` (1,158), `protein_area/preparation.rs` (199), `protein_area/rows/geometry.rs` (251) and the Laboratory list of `protein_area/tests.rs` (3,192); the field catalogue `protein-authority/src/query/record_schema.rs` (74); `save_feedback.rs` (303); parts of `record_binding.rs` (2,867). The arrangements: `component_push.rs` (313), `component_push/tests.rs` (716), `nucleus/src/component.rs` (187). Openers and hosted parts (call sites of `full_record::open`, `Open`, `open_in`, `open_fiote` in 25 modules, by grep): `record_creation.rs` (927), `description.rs` (682), `item_properties.rs` (293), `layout/desktop/inspection.rs` (104), `layout/desktop/opening/ui.rs` (426), `layout/desktop.rs` (2,094, part), `park/src/presentation/records/inspection.rs` (55), `fiote/session.rs` (1,739) and `fiote/session/management.rs` (916) (parts), `time_castle/events.rs` (487, part), `location.rs` (421), `map_castle.rs` (495), `visibility_castle.rs` (140), `trust_castle.rs` (1,292), `source_view.rs` (2,171), `schedule_editor.rs` (415), `capture.rs` (187), `castle_feed.rs` (357), `work_timer.rs` (566) (parts). Registration and saving: `sand_store.rs` (693), `edit_mode.rs` (3,116, the store groups), `app.rs` (319), `cell_bridge.rs` (1,471, the Records subscription), `operation.rs` (911) and `operation/incoming.rs` (239), `workspace.rs` (3,137), `workspace/recovery.rs` (731), `area.rs` (1,115), `area/editing.rs` (211), `deletion.rs` (515), `canvas_host/{apply,authoring,snapshot,area}.rs` (422, 1,755, 430, 167); the tutorial `instinct/practice/lessons.rs` (643) and `practice/src/practice.rs` (571); `laboratory/{catalogue,components}.rs` (102, 338). i18n: only `Saving` ("Saving…", used by the unreachable canvas cards below) and `ShortcutWindowRecord` ("Window properties"). Laboratory: five cases in `record_layout.rs` (`title_only_records_hide_properties_and_controls_until_opened`, `empty_fields_collapse_and_dates_share_a_row_without_replacing_editors`, `new_controls_follow_disclosure_and_title_never_has_an_inner_box`, `relation_records_keep_every_non_title_property_in_a_saved_accordion`, `fiote_castle_starts_in_conversations`), `every_builtin_store_component_has_a_safe_nonempty_preview` (`laboratory/components.rs`), the Protein Area's `relationship_and_work_log_controls_apply_backend_actions`, `clicking_any_property_reports_the_record_and_source_once`, `field_settings_retain_unchanged_wrapping_and_apply_real_changes`, and six cases in `record_view.rs` that only exercise the unreachable canvas cards. No handbook text outside `.lingua` files mentions the view (grep of `institute/`).
+Sources: the component's own files `native/record_view.rs` (821), `native/record_presentation.rs` (324), `native/full_record.rs` (677), `full_record/window.rs` (141), `full_record/window/{creation,tests}.rs` (132, 233). The Record card the view shows, read for behaviour only: `protein_area/rows.rs` (1,971), `protein_area/record_layout.rs` (1,571), `protein_area/model.rs` (291), `protein_area/availability.rs` (467) with `availability/presentation.rs` (247) and its tests `availability/{loading,recovery,creation,authentication}.rs` (373, 213, 337, 121), `protein_area/assignees.rs` (690) with `assignees/{presentation,preparation}.rs` (258, 179), `protein_area/property_actions.rs` (484), `protein_area/history.rs` (381), `protein_area/local.rs` (385, part), `protein_area/presentation.rs` (722) and the strings of `presentation/{ui,fields}.rs` (582, 682), parts of `protein_area.rs` (1,576), `protein_area/ui.rs` (1,158), `protein_area/preparation.rs` (199), `protein_area/rows/geometry.rs` (251) and the Laboratory list of `protein_area/tests.rs` (3,192); the field catalogue `protein-authority/src/query/record_schema.rs` (74); `save_feedback.rs` (303); parts of `record_binding.rs` (2,867). The arrangements: `component_push.rs` (313), `component_push/tests.rs` (716), `nucleus/src/component.rs` (187). Openers and hosted parts (call sites of `full_record::open`, `Open`, `open_in`, `open_fiote` in 25 modules, by grep): `record_creation.rs` (927), `description.rs` (682), `item_properties.rs` (293), `layout/desktop/inspection.rs` (104), `layout/desktop/opening/ui.rs` (426), `layout/desktop.rs` (2,094, part), `park/src/presentation/records/inspection.rs` (55), `fiote/session.rs` (1,739) and `fiote/session/management.rs` (916) (parts), `time_castle/events.rs` (487, part), `location.rs` (421), `map_castle.rs` (495), `visibility_castle.rs` (140), `trust_castle.rs` (1,292), `source_view.rs` (2,171), `schedule_editor.rs` (415), `capture.rs` (187), `castle_feed.rs` (357), `work_timer.rs` (566) (parts). Registration and saving: `sand_store.rs` (693), `edit_mode.rs` (3,116, the store groups), `app.rs` (319), `cell_bridge.rs` (1,471, the Records subscription), `operation.rs` (911) and `operation/incoming.rs` (239), `workspace.rs` (3,137), `workspace/recovery.rs` (731), `area.rs` (1,115), `area/editing.rs` (211), `deletion.rs` (515), `canvas_host/{apply,authoring,snapshot,area}.rs` (422, 1,755, 430, 167); the tutorial `instinct/practice/lessons.rs` (643) and `practice/src/practice.rs` (571); `laboratory/{catalogue,components}.rs` (102, 338). i18n: only `Saving` ("Saving…", used by the unreachable canvas cards below) and `ShortcutWindowRecord` ("Window properties"). Laboratory: five cases in `record_layout.rs` (`title_only_records_hide_properties_and_controls_until_opened`, `empty_fields_collapse_and_dates_share_a_row_without_replacing_editors`, `new_controls_follow_disclosure_and_title_never_has_an_inner_box`, `relation_records_keep_every_non_title_property_in_a_saved_accordion`, `fiote_castle_starts_in_conversations`), `every_builtin_store_component_has_a_safe_nonempty_preview` (`laboratory/components.rs`), the Protein Area's `relationship_and_work_log_controls_apply_backend_actions`, `clicking_any_property_reports_the_record_and_source_once`, `field_settings_retain_unchanged_wrapping_and_apply_real_changes`, and six cases in `record_view.rs` that only exercise the unreachable canvas cards. No handbook text outside `.lingua` files mentions the view (grep of `institute/`).
 
 It is the form that shows one Record in full: a "Record Castle", an Area on the canvas holding one Record card, found by the Record's id or slug, with every editable property, its assertions, description, assignees, dates, work and threads, and a row of actions on the Record. Narrowed, the same view is the Record component that automation and compositions present (full, description, call), and with the Fiote flag it is the Fiote Castle. The card's shape (title, identity, filled properties, toolbar, accordion) is the product's shared Record card, also used by Protein Areas whose template is "Record Castle" and by the Relation Castle; the lines below are what the Record view shows with it.
 
@@ -227,14 +227,14 @@ It is the form that shows one Record in full: a "Record Castle", an Area on the 
 | RV41 | at most 100 matches, filtered locally from every Person | a windowed query of People, re-issued as the filter changes, in one continuous list | **changed** (`05u` #31, `05k`) |
 | RV44 | one work log at a time with "Previous work log", "Next work log" and "N / M" | the Record's logs in one continuous list, a new log at its end | **changed** (`05u` #31) |
 | RV20, RV25 | the disclosure is a "⌄"/"⌃" glyph named only by its tooltip | a button named "Show properties" / "Hide properties" carrying its expanded state, reached with Tab in every mode | **changed** (X3) |
-| RV2, RV3, RV58–RV60 | openers call the view directly and always place a new one at the view centre; the actions call the Map, visibility, location, trust, simulation, presentation, shader and extension tools directly | named events ("open Record", "edit extensions", "simulate", …) inside the boundary; the shell places what opens | **changed** (`05e` §10) |
+| RV2, RV3, RV58–RV60 | openers call the view directly and always place a new one at the view centre; the actions call the Map, visibility, location, trust, simulation, presentation, shader and extension components directly | named events ("open Record", "edit extensions", "simulate", …) inside the boundary; the shell places what opens | **changed** (`05e` §10) |
 | RV64 | "Record clicked" is sent to the whole application and nothing hears it | a named event "Record clicked" inside the boundary | **changed** (`05e` §10) |
 
 ### Cross-references
 
-**Embedded from other tools.** The assertion editor (Boards E1–E48); the "▦" date picker (Boards C58–C69); "Date / time" (controls SE); the thread view, its Fiote panes and the call bar (Boards T1–T91, T76–T79, M3, M60–M64); the description editor, its rendered mode and Records embedded in it (the description list); the source card (the source view list); Record extension fields and "Extensions…" (RX); "Find or create a Record" and its Command form (the Record creation list); the presentation editor behind "Change presentation…" (shared with the Protein Castle and Protein Areas); the login form and the Area's settings ("New Records: …", the delete setting, "Record selected listener", the "Record Castle" template button) (the Protein Area); the work timer (its own tool); the Command Castle, the Fiote dashboard, the Map, visibility, location, trust and simulation tools, the shader effect editor and surface effects; the Park window panels and capture rules (Park and compositor lists).
+**Embedded from other components.** The assertion editor (Boards E1–E48); the "▦" date picker (Boards C58–C69); "Date / time" (controls SE); the thread view, its Fiote panes and the call bar (Boards T1–T91, T76–T79, M3, M60–M64); the description editor, its rendered mode and Records embedded in it (the description list); the source card (the source view list); Record extension fields and "Extensions…" (RX); "Find or create a Record" and its Command form (the Record creation list); the presentation editor behind "Change presentation…" (shared with the Protein Castle and Protein Areas); the login form and the Area's settings ("New Records: …", the delete setting, "Record selected listener", the "Record Castle" template button) (the Protein Area); the work timer (its own component); the Command Castle, the Fiote dashboard, the Map, visibility, location, trust and simulation components, the shader effect editor and surface effects; the Park window panels and capture rules (Park and compositor lists).
 
-**Parts of this tool embedded elsewhere.** The Record card shape (RV18–RV27) is built on the new core by Content's `crates/components/src/card.rs` (B-05): every Protein Area card with the "Record Castle" template, the Kanban's cards and the Relation Castle use it. The Shader Castle is a Record view of a shader Record (RV32's 480 px). Compositions' Record parts (CC18) and the Call Castle (Boards M3) are RV65's arrangements.
+**Parts of this component embedded elsewhere.** The Record card shape (RV18–RV27) is built on the new core by Content's `crates/components/src/card.rs` (B-05): every Protein Area card with the "Record Castle" template, the Kanban's cards and the Relation Castle use it. The Shader Castle is a Record view of a shader Record (RV32's 480 px). Compositions' Record parts (CC18) and the Call Castle (Boards M3) are RV65's arrangements.
 
 **Shell, Program and backend.** Shell: the store entries and groups (Workspace EM69), the canvas deletion question (CF), "Window properties" (SK, unbound) and Item properties, workspace save and restore with its recovery messages (RV81–RV84), the tutorial overlay (TU26 keeps sample Record views usable). Program: the canvas program's draft guard (RV86) and its view of the Record Castle as a native "area". Backend: the Record query and its includes, the text and property changes (title and description text, slug, quantity, work fields, work logs, assertions, assignment), "Delete this Record", the Fiote directory request, component presentation, the collaborative text journal.
 
@@ -244,9 +244,9 @@ It is the form that shows one Record in full: a "Record Castle", an Area on the 
 
 ## RX — Record extensions
 
-Sources: the tool's files `native/record_extensions.rs` (1,584) and `record_extensions/{ui,drafts,feeds,persistence,tests}.rs` (1,071, 132, 158, 75, 723); the model `nucleus/src/record_extension.rs` (267) with `record_extension/{schema,selection}.rs` (127, 119); the backend, read for its rules and messages: `engine/src/record_extensions.rs` (1,053), `engine/src/record_extensions/preparation.rs` (142), `engine/src/actions/dispatch/record_extensions.rs` (210). Hosts and registration: `protein_area/rows.rs` (1,971; the "Extensions…" button and extension columns), `protein_area/model.rs` (291; columns left out of the query), `protein_area/ui.rs` (1,158; "Add extension column…"), `sand_panel.rs` (185; its fields), `dropdown.rs` (the shared dropdown), `edit_mode.rs` (3,116; the store group), `app.rs` (319; the plugin), `workspace.rs` (3,137) and `workspace/recovery.rs` (731; "Extension Sands"), `sand_placement/scratch.rs` (the `saved!` macro). No i18n keys and no Laboratory case; seven tests (five in `tests.rs`: replies kept per request and source, schema creation with a dropdown's apply, discard, undo and restore, renamed choices keeping their ids with a conflict keeping the draft, columns that never query unknown properties and lose their controls without permission, 512 choices paged and searchable with keyboard focus kept; two in `drafts.rs` on cleared values). No handbook text outside `.lingua` files mentions it (grep of `institute/`).
+Sources: the component's files `native/record_extensions.rs` (1,584) and `record_extensions/{ui,drafts,feeds,persistence,tests}.rs` (1,071, 132, 158, 75, 723); the model `nucleus/src/record_extension.rs` (267) with `record_extension/{schema,selection}.rs` (127, 119); the backend, read for its rules and messages: `engine/src/record_extensions.rs` (1,053), `engine/src/record_extensions/preparation.rs` (142), `engine/src/actions/dispatch/record_extensions.rs` (210). Hosts and registration: `protein_area/rows.rs` (1,971; the "Extensions…" button and extension columns), `protein_area/model.rs` (291; columns left out of the query), `protein_area/ui.rs` (1,158; "Add extension column…"), `sand_panel.rs` (185; its fields), `dropdown.rs` (the shared dropdown), `edit_mode.rs` (3,116; the store group), `app.rs` (319; the plugin), `workspace.rs` (3,137) and `workspace/recovery.rs` (731; "Extension Sands"), `sand_placement/scratch.rs` (the `saved!` macro). No i18n keys and no Laboratory case; seven tests (five in `tests.rs`: replies kept per request and source, schema creation with a dropdown's apply, discard, undo and restore, renamed choices keeping their ids with a conflict keeping the draft, columns that never query unknown properties and lose their controls without permission, 512 choices paged and searchable with keyboard focus kept; two in `drafts.rs` on cleared values). No handbook text outside `.lingua` files mentions it (grep of `institute/`).
 
-A Record extension gives Records extra typed fields from a reusable schema. A schema is itself a Record ("Reusable extension schema") holding 1–64 named fields of five types (text, number, checkbox, single choice, multiple choices); a choice may carry up to 16 preset assertions. Attaching a schema to a Record lets the user fill its fields; selecting a choice adds that choice's assertions to the Record, and deselecting it removes the ones the selection added, never those made by hand. Three tools show it: the Extension Editor (schemas, their fields and choices, and one Record's values), the Dropdown Sand (one choice field of one Record), and extension columns (one field per column inside Record cards).
+A Record extension gives Records extra typed fields from a reusable schema. A schema is itself a Record ("Reusable extension schema") holding 1–64 named fields of five types (text, number, checkbox, single choice, multiple choices); a choice may carry up to 16 preset assertions. Attaching a schema to a Record lets the user fill its fields; selecting a choice adds that choice's assertions to the Record, and deselecting it removes the ones the selection added, never those made by hand. Three components show it: the Extension Editor (schemas, their fields and choices, and one Record's values), the Dropdown Sand (one choice field of one Record), and extension columns (one field per column inside Record cards).
 
 **Where it appears**
 
@@ -405,9 +405,9 @@ A Record extension gives Records extra typed fields from a reusable schema. A sc
 
 ### Cross-references
 
-**Embedded from other tools.** The "Add field" and "Field type" menus are the shared dropdown (controls DD); the panel's text fields are the shared panel field; the Record and concept pickers run Record and concept queries (Protein).
+**Embedded from other components.** The "Add field" and "Field type" menus are the shared dropdown (controls DD); the panel's text fields are the shared panel field; the Record and concept pickers run Record and concept queries (Protein).
 
-**Parts of this tool embedded elsewhere.** "Extensions…" sits in the Record view's actions (RV60); extension columns sit in Protein Area templates and Record cards (RV48), added from the Area's template settings ("Add extension column…", the Protein Area list). Content's template card (`crates/components/src/card.rs`) shows a property it does not know as its local value only, so a column needs its own field kind there (open question).
+**Parts of this component embedded elsewhere.** "Extensions…" sits in the Record view's actions (RV60); extension columns sit in Protein Area templates and Record cards (RV48), added from the Area's template settings ("Add extension column…", the Protein Area list). Content's template card (`crates/components/src/card.rs`) shows a property it does not know as its local value only, so a column needs its own field kind there (open question).
 
 **Shell, Program and backend.** Shell: the store entries and the closing of edit mode (Workspace EM11, EM69), workspace save and restore with "Extension Sands" (RX73–RX75), scratch placement of panels, deletion. Backend: the `RecordExtensions` requests (inspect, create, save, apply), revision checks, idempotent change receipts (RX9), schema Records with their visibility rule, the management of preset assertions (RX44), write permissions per schema, and the refusal of other writes (RX78).
 
@@ -596,7 +596,7 @@ goes with it on Cancel.
 
 ### Cross-references
 
-- **Embedded from other tools.** The assertion editor in draft mode (Boards, `crates/boards/PARITY.md` E4,
+- **Embedded from other components.** The assertion editor in draft mode (Boards, `crates/boards/PARITY.md` E4,
   E14, E39, E42–E44; its completion E23–E30), hosted through the builder the Program installs (`DECISIONS.md`
   RE-4): RC9, RC27, RC52, RC55, RC57. In this form a composing assertion input is refused with RC55's text, not
   E42's "Finish editing assertions before creating the Record". The schedule editor's "Date / time" (Elements,
@@ -605,9 +605,9 @@ goes with it on Cancel.
 - **What it fills.** The full Record view (RV, this crate) shows the chosen or created Record in a Record Castle
   (RC47, RC66); the Command Castle (not in this crate's list) shows a Command (RC47, RC71) and owns "Find Command"
   (RC3). Their placement, size, query and saving after the form closes are theirs.
-- **Parts of this tool used elsewhere.** The Command Castle's "Find Command" is this form's Command variant (RC3,
+- **Parts of this component used elsewhere.** The Command Castle's "Find Command" is this form's Command variant (RC3,
   RC11, RC68–RC71). The label-wrapping rule of RC16 is also used by the Command Castle's captions, notes and run
-  history: a text behaviour of the shared controls rather than of this tool.
+  history: a text behaviour of the shared controls rather than of this component.
 - **The shell.** The store entries, their card text, miniature and size, placement at the centre of the view, edit
   mode staying open after placing (RC1, RC2; `crates/workspace/PARITY.md` EM68–EM70, EM11); the frame as a
   canvas item, its group with its Castle, moving and resizing them together, its 3D placement (RC7, RC17, RC18);
@@ -645,10 +645,10 @@ Laboratory case of its own (one Area-panel case places it, RL77).
 
 The store's "Relation Castle" is not a kind of item of its own: it places a circular Area of Influence whose Protein
 shows every Record as a Record card, draws a labelled arrow for each relation between two shown Records (an assertion
-from one Record to another), and turns on the Area's force-directed graph layout. What this tool itself adds is the
+from one Record to another), and turns on the Area's force-directed graph layout. What this component itself adds is the
 arrows and the colour rules that recolour cards and arrows from Record data, with their editor; the cards, the query,
 paging and the Protein's options are the Protein Area's, and the layout's forces and settings are the Area's — listed
-here only where this tool sets them or where they behave differently for it. Any Protein Area with "Assertion arrows:
+here only where this component sets them or where they behave differently for it. Any Protein Area with "Assertion arrows:
 on" gets the same arrows and rules.
 
 **The store entry and what it places**
@@ -796,14 +796,14 @@ on" gets the same arrows and rules.
 
 ### Cross-references
 
-- **Built by other tools, used here.** The cards, the query, the 200-per-page paging, the card toolbar and accordion,
+- **Built by other components, used here.** The cards, the query, the 200-per-page paging, the card toolbar and accordion,
   the toggles "Assertion arrows" and "New Records: title only", and presentations: the Protein Area (already
   rebuilt; `05y`). The query editor ("Configure Protein"): the Protein Castle (PC). The force layout, its five
   settings and its panel section (RL31–RL34): the Area — the Dynamics workstream's graph layout (`crates/dynamics`
   "Graph layout", `01b` R24–R27 and R49, `05g` §6); the arrows on the new core are the Stage's edge primitives
   (`05y` §7). The dropdowns and the colour picker: the shared controls. The edit panel and its Areas tab: the shell
   (Edit mode; `lince-workspace` EM13 already lists "relation-style editing also need[s] the Areas tab open").
-- **Parts of this tool used elsewhere.** The rule colours enter every themed part through theme resolution (they win
+- **Parts of this component used elsewhere.** The rule colours enter every themed part through theme resolution (they win
   over a card's own tokens), the component authoring inspector and its refusal (RL54, canvas host). Nothing else
   embeds the arrows: in the product they exist only for relation links.
 - **Lines that belong to the shell, the Program or the backend.** Shell: RL1–RL4 (store entry, placement, the
@@ -827,7 +827,7 @@ Laboratory cases) — 2,341 lines in all. Read for *what* only: the query model 
 `protein/src/meanings.rs` (102), `engine/src/actions/dispatch/saved_proteins.rs` (87); the parts of the Protein Area
 that open, drive or mirror it: `protein_area.rs` (1,576), `protein_area/ui.rs` (1,158), `protein_area/model.rs` (291),
 `protein_area/filter.rs` (244), `protein_area/presentation.rs` (722), `presentation/ui.rs` (582),
-`presentation/tests.rs` (854); the other tools that open it: `castle_feed.rs` (357), `time_castle/source.rs` (344),
+`presentation/tests.rs` (854); the other components that open it: `castle_feed.rs` (357), `time_castle/source.rs` (344),
 `access_control/ui.rs` (1,800), `workspace_sync.rs` (2,061), `demeter_castle.rs` (1,395), `custom_castle.rs` (605),
 `canvas_item.rs` (992), `instinct/practice.rs` (2,224), `instinct/practice/tests.rs` (1,430); `practice_cells.rs`
 (242); `canvas_host/registry.rs` (249), `canvas_host/lifecycle.rs` (386), `canvas_host/snapshot.rs` (430);
@@ -975,7 +975,7 @@ listed here; only what this Castle adds on top of it.
 | PC70 | Refusals: the backend's message, e.g. "slug `<slug>` is a <kind> record, not a saved protein", "invalid Protein: …", or a concept that cannot be resolved |
 | PC71 | Saving and the saved list always use the local Cell (the practice Cell for a practice Area's editor), even in the editor of an Area that reads another Organ |
 
-**As another tool's query editor**
+**As another component's query editor**
 
 | # | Behaviour |
 | --- | --- |
@@ -997,7 +997,7 @@ listed here; only what this Castle adds on top of it.
 | PC82 | "Remove this Castle from the workspace" asks the shell's deletion question ("Delete 1 canvas item(s)?") unless that is turned off; removing it ends its live results and saved list, and later answers are ignored; the Time Castle's editor closes at once |
 | PC83 | Store entry "Protein Castle", "Build a query and browse live results.", "720 × 680", an entry of its own in the Castles group; placed at the centre of the view on the active workspace, shrunk to the visible window less 48 px at the current zoom |
 | PC84 | Component kind "protein" ("Protein Castle", "A live query and its result components. query is the ordinary Protein JSON, with referenced Record UIDs also listed in bindings."): settings name (default "Protein", at most 1,024 bytes), slug (at most 1,024), query (at most 65,536 bytes); up to 32 bindings, which must list every Record identity in the query ("List the query's referenced Record UIDs in bindings."); "Invalid Protein query JSON."; an invalid draft is refused with its problem; placing does not run it |
-| PC85 | Other tools open it on their own query: the Time Castle's source editor ("Clock schedule", "Apply schedule source"), access control ("Authority selector" with "Use this selector in the policy"), workspace sync ("Workspace read ceiling" with "Use this selector"), Demeter ("Shopping — <name>", run at once); custom Castles keep its draft and place it again, not running |
+| PC85 | Other components open it on their own query: the Time Castle's source editor ("Clock schedule", "Apply schedule source"), access control ("Authority selector" with "Use this selector in the policy"), workspace sync ("Workspace read ceiling" with "Use this selector"), Demeter ("Shopping — <name>", run at once); custom Castles keep its draft and place it again, not running |
 | PC86 | Tutorial: the practice steps that preview a Protein or present its properties open the practice Area's editor, set it to the two sample Records and run it ("The query editor is unavailable. Skip or Close."). Each query field also carries a tutorial marker naming its place in the query, which no lesson reads today |
 | PC87 | Keyboard: every control is reached with Tab; a dropdown opens with Enter or a click, Tab moves through its choices, Enter chooses, Escape closes it keeping its caption and gives focus back to it |
 | PC88 | Laboratory: nested filters keep exact quantities and incomplete drafts are refused; form controls, saving and restoring an unfinished draft without running; filter, sort, save, load, live update and aggregate on a real Cell; late answers, errors and 10,000-row results; the workspace case restoring position, size and an unfinished query; the mandatory Protein Area case, which drives this editor by keyboard and pointer ("Add a condition", "Condition", "Kind", "Record kind", "Run this query and keep results live") |
@@ -1024,7 +1024,7 @@ listed here; only what this Castle adds on top of it.
 
 ### Cross-references
 
-- **Built by other tools, used here.** The dropdowns, one-line fields and icon buttons: the shared controls. The
+- **Built by other components, used here.** The dropdowns, one-line fields and icon buttons: the shared controls. The
   presentation panel, the cards it makes, "Undo presentation"'s history and their messages ("Fields or local edits
   changed. Review this updated preview and apply again.", "Could not apply this presentation. The source may be
   closed or the workspace may have reached its Area limit.", …): the Protein Area (already rebuilt). The deletion
@@ -1033,7 +1033,7 @@ listed here; only what this Castle adds on top of it.
   save this source to the clock and close the editor", "Choose a valid Cell and Record query for the clock", "Choose
   a Protein from this practice Cell.", "Enter a Cell organ UID"): the Time Castle. The "Use this selector…" buttons:
   access control and workspace sync.
-- **Parts of this tool used elsewhere.** It is the query editor of the Protein Area ("Configure Protein" in the Area
+- **Parts of this component used elsewhere.** It is the query editor of the Protein Area ("Configure Protein" in the Area
   panel and the pencil "Configure Protein" on a selected Area in Edit mode; opened at the view centre, a second press
   brings the open one to the front, only in Edit mode) and so of the relation Castle (RL30); of Area filters; of the
   Assertion Castle ("Protein": 40 units to the right of it, any older editor closed first); of the Time Castle's
@@ -1088,7 +1088,7 @@ into the text.
 
 | # | Behaviour |
 | --- | --- |
-| DE1 | It is a Record's "body" field (titled "Description" by the Record schema) inside another tool's view; it has no store entry, item kind, factory or palette command of its own |
+| DE1 | It is a Record's "body" field (titled "Description" by the Record schema) inside another component's view; it has no store entry, item kind, factory or palette command of its own |
 | DE2 | In a Record's full view ("Record Castle", 520 × 640) and in Record cards the body is editable and opens in "Pretty"; "Raw" and "Side by side" show the editor 280 px tall |
 | DE3 | In field-template cards the body is read-only by default (a 280 × 100 field) and opens in "Pretty"; a template that makes it editable gets an editor 8 px shorter than the field (92 px by default) in "Side by side", under a 13 px "Description" label when the template shows labels, with a save-state line (DE16) |
 | DE4 | The Shader Castle's Record shows its body in "Side by side" with the editor 480 px tall |
@@ -1161,7 +1161,7 @@ into the text.
 | --- | --- |
 | DE47 | "![…](asset:{Record id}/{64 hexadecimal digits})" shows a drawing or picture stored with that Record; an invalid reference reads "Invalid description asset reference." |
 | DE48 | "Loading drawing or image…" while it watches the owning Record live; if that Record cannot be read, has no body or its description is locked: "Asset unavailable or access removed."; otherwise it asks the backend for the asset |
-| DE49 | A PNG or WebP shows at its pixel width, never wider than the description, without a frame; a drawing shows read-only in a frame titled "Drawing", with the Drawing tool's copy and export buttons in the frame's controls panel |
+| DE49 | A PNG or WebP shows at its pixel width, never wider than the description, without a frame; a drawing shows read-only in a frame titled "Drawing", with the Drawing Castle's copy and export buttons in the frame's controls panel |
 | DE50 | A drawing of the description's own Record, in an editable description and not inside an embedded Record, also has "Edit drawing…" in its controls panel: an editable copy opens in the editor's row, beside the editor and the rendered body, with "Saving replaces this drawing's image references in this description. Close drawing to cancel."; inserting replaces every image reference to it outside code; with none left: "The drawing reference changed or was removed. Insert it as a new drawing." |
 | DE51 | Messages: "Asset unavailable: {reason}" (the backend's "Description asset is unavailable.", "Invalid asset reference.", "Unknown asset format."; locally "Asset exceeds its size limit." above 4 MiB, or a decoding error); "Asset request timed out." after 30 s; "Description assets are busy. Try again." with 64 requests pending; "Connect to the Record's Cell first." without a connection |
 | DE52 | Every change to the owning Record — its title or its body, so every edit of a description that holds its own pictures — clears the picture and fetches it again (as the code reads); a lost connection gives "Asset unavailable or access removed."; a reply overtaken by a newer request or by lost access is ignored. **changed** |
@@ -1183,8 +1183,8 @@ into the text.
 | DE58 | At most 32 embedded views per canvas item (one Record card or view, nested ones included) and 6 levels counting the Record that holds the description (so 5 nested levels inside a Record's view); beyond, or for an empty target or one over 8,192 bytes: "Transclusion limit reached." with "Open linked source" (no button for an empty or over-long target) |
 | DE59 | Until it loads: "Loading transclusion…" (with "Working…" under it during a Source lookup) |
 | DE60 | It is found by the Source lookup, relative to the surrounding Record or document, inside a Record's view or a Source view, or for a Record id, an address, a target with "/" or ".lingua", or one starting "#"; otherwise by a live query for one Record by id or slug (its id, title and body) |
-| DE61 | It shows a button "{title} · Open Record" (its title, else its id; at most 256 characters) that opens it as a link does; then its body, read-only, rendered by every rule of this list (its links resolved from the embedded Record, relative addresses from its base); then, for a Record without a base address or file, the Source tool's card of it (related Records, declared controls) |
-| DE62 | An embedded file Record (PDF or EPUB, audio or video, a GLB or glTF model, a picture, another file) shows the file in place of the button, through the Source tool's media part; a model shows the embedded 3D model viewer (orbit, pan, zoom); from a remote source a local-file resource shows nothing |
+| DE61 | It shows a button "{title} · Open Record" (its title, else its id; at most 256 characters) that opens it as a link does; then its body, read-only, rendered by every rule of this list (its links resolved from the embedded Record, relative addresses from its base); then, for a Record without a base address or file, the Source component's card of it (related Records, declared controls) |
+| DE62 | An embedded file Record (PDF or EPUB, audio or video, a GLB or glTF model, a picture, another file) shows the file in place of the button, through the Source component's media part; a model shows the embedded 3D model viewer (orbit, pan, zoom); from a remote source a local-file resource shows nothing |
 | DE63 | Live: any change to the embedded Record, its title included, rebuilds the whole embedded view with the new content; an identical update changes nothing; it never shows an editor. **changed** |
 | DE64 | "Record unavailable or access removed." when no Record comes back, access is revoked or the connection is lost (the previous content is removed first); "Transclusion cycle stopped." with "Open linked source" when that Record is already above it, itself included; "Description unavailable." without a body; "Description is locked." for a locked description; "Description exceeds the transclusion size limit." above 16 KiB |
 | DE65 | Source lookup outcomes: no single matching Record: "Record unavailable or access removed." and "Open linked document"; refused: the backend's reason under "Loading transclusion…"; offline: "Connect to the Cell before opening this source." |
@@ -1199,7 +1199,7 @@ into the text.
 | DE69 | "Transclude…" opens a panel at the end of the description: "Transclude a Record by UID or slug. Its current description appears read only.", a field (multi-line, at most 256 characters), "Insert transclusion" and "Cancel"; each press opens another panel |
 | DE70 | "Insert transclusion" trims the text and drops leading "@" and "#"; empty, or holding "[", "]", "\|", ":", "/", "\\" or a line break: "Enter a Record UID or slug."; otherwise it appends a blank line, "![[target]]" and a line break to the end of the text and closes the panel |
 | DE71 | Its refusals: "The description is read only or disconnected.", "Description was closed.", "Finish typing or pasting before inserting.", "Description exceeds its text limit."; each message is added as one more line in the panel. "Cancel" closes the panel |
-| DE72 | "Draw…" opens the Drawing tool's editable surface under the description, with "Close drawing"; each press opens another |
+| DE72 | "Draw…" opens the Drawing Castle's editable surface under the description, with "Close drawing"; each press opens another |
 | DE73 | "Insert native", "Insert PNG" or "Insert WebP" stores the drawing with the Record ("Preparing drawing asset…", then "Saving drawing asset…") and appends a blank line and "![Native drawing](asset:…)" or "![Drawing image](asset:…)" to the text; success: "Inserted into the description. Record text contains an asset reference."; later inserts from that surface replace that reference instead of adding one. **changed** |
 | DE74 | Insert refusals: "Wait for the asset to finish saving.", "Description is read only or disconnected.", "Four drawings are being saved. Try again shortly.", "The description is read only or disconnected.", "Choose a Record description.", "The destination description changed. Insert again.", "Finish typing or pasting before inserting." ("…before replacing."), "Description exceeds its text limit.", "Asset request timed out. Try again.", "Description assets are busy. Try again.", "Connect to the Record's Cell first.", "Unexpected asset response."; from the backend: "Description is read only.", "Asset exceeds 4 MiB.", "This Record's assets exceed 64 MiB.", "Asset format does not match its contents.", "Invalid native drawing.", "Invalid asset encoding.", "Asset exceeds its size limit.", "Description asset is unavailable."; a PNG or WebP at most 2,048 × 2,048 px |
 
@@ -1230,12 +1230,12 @@ into the text.
 | DE14, DE45, DE51 ("timed out"), DE54, DE67, DE68 | editors compared every frame; loaders, live queries and request timeouts checked every frame; lost live queries asked again every frame until a connection exists | a change, a reply, a deadline or a reconnection wakes the description; nothing runs while it is idle | **changed** (`04` principle 6) |
 | DE52, DE63, DE75–DE77 | each change reads the whole text again and compares block lists; an embedded Record's update rebuilds its whole view; any change to an asset's owning Record fetches the picture again; Source-lookup embeds are asked again at every edit | the body changes by text operations and only the touched blocks are read again; an embedded Record's field change updates that part only; a stored picture is fetched once per digest (its content cannot change); edits elsewhere leave pictures and embedded views as they are | **changed** (`05f` §3) |
 | DE73, DE74 | the reference appears only once the asset is stored ("Preparing drawing asset…", "Saving drawing asset…") | the picture block appears at once with a placeholder; a refusal removes it from the text and shows its reason | **changed** (`05f` §8) |
-| DE35–DE38, DE50, DE61, DE72 | direct calls open the Source view, the Record Castle, handbook and practice pages and the Drawing tool | named events inside the boundary — "open reference", "open Record", "draw into description", "edit drawing" — answered by the shell or the owning tool | **changed** (`05e` §10) |
+| DE35–DE38, DE50, DE61, DE72 | direct calls open the Source view, the Record Castle, handbook and practice pages and the Drawing Castle | named events inside the boundary — "open reference", "open Record", "draw into description", "edit drawing" — answered by the shell or the owning tool | **changed** (`05e` §10) |
 | DE10, DE15, DE33, DE34 | nothing marks the current mode; "Draw…" and "Transclude…" look active but do nothing while the body cannot be edited; a paragraph's links share one Tab stop and one name, and the selected one is not shown | the modes are one group with the current one selected; the two buttons are disabled while editing is impossible; each link is its own Tab stop with the link role, named by its text and target, drawn focused | **changed** (X3) |
 
 ### Cross-references
 
-**Parts embedded from other tools** (listed with the tool whose code builds them, `DECISIONS.md` B-05)
+**Parts embedded from other components** (listed with the component whose code builds them, `DECISIONS.md` B-05)
 
 - The Record text session (`record_binding*`): the collaborative body text, its save states, the 10 s border, drafts
   and other people's cursors and selections in the editor (DE12–DE18) — the Record view's or text session's list;
@@ -1243,17 +1243,17 @@ into the text.
 - The editable text control (caret, selection, input methods, undo, paste) — the shared controls.
 - The media frame (`embedded_media.rs`) around pictures, diagrams and drawings (DE42, DE46, DE49, DE53), shared with
   the Source view's media, documents and video; DE46 moves to whichever list takes the frame.
-- The Drawing tool (`drawing.rs`): its surface and buttons behind "Draw…" and "Edit drawing…" and in the read-only
+- The Drawing Castle (`drawing.rs`): its surface and buttons behind "Draw…" and "Edit drawing…" and in the read-only
   "Drawing" frame; DE49–DE50 and DE72–DE74 keep only what the description adds or says.
-- The Source tool (`source_view*`): the "Source" view that links open (DE35, DE37), the Source lookup, its card under
+- The Source component (`source_view*`): the "Source" view that links open (DE35, DE37), the Source lookup, its card under
   an embedded Record (DE60–DE61, DE65) and its media part for file Records (DE62).
 - The embedded 3D model viewer (`embedded_media/model.rs`: GLB or glTF up to 128 MiB, "Reset view", "Zoom in",
   "Zoom out", "Expand / compact", "Download / keep offline") — 3D workstream; the document viewer and the audio and
-  video player — their own tools.
+  video player — their own components.
 - The Record's full view ("Record Castle") that links open (DE37, DE38) — the Record view; the link item with "Open
   in browser" — the media Sands; handbook and practice navigation (DE36) — the handbook reader and the tutorial.
 
-**This tool embedded elsewhere**
+**This component embedded elsewhere**
 
 - Thread message bodies render through it (`crates/boards/PARITY.md` T13; editing there is T18–T20); thread mentions
   open through its link rules (DE35–DE38).
@@ -1263,7 +1263,7 @@ into the text.
 - A composition's Record part in description mode (`components/PARITY-compositions.md` CC18) and a component push
   in description mode (a "Record Castle" with only the title and the body); the Shader Castle's Record (DE4).
 - Its module also holds two helpers that are not its behaviour: the shared caption button (caption as tooltip and
-  name, at least 30 px tall) used by about 30 tools, and the bold heading style of the handbook reader and practice.
+  name, at least 30 px tall) used by about 30 components, and the bold heading style of the handbook reader and practice.
 
 **Shell, Program, backend** (B-07)
 
@@ -1318,9 +1318,9 @@ operation-palette command and no tutorial hook; no handbook text outside `.lingu
 A source is a document Lince reads knowledge from: chiefly a Lingua (`.lingua`) publication with the documents it
 imports, but also a folder of them, a ZIP archive, a text file, a media file or a web address, named by a path, a URI or
 a reference. The Source view opens one, shows its Records as an outline of documents, lets the user read them and follow
-their links, and opens their resources. The same tool, as the Sync castle's "Sources" section, previews the source with
+their links, and opens their resources. The same component, as the Sync castle's "Sources" section, previews the source with
 its inputs, options, rules and vocabulary, adds it to the Cell, checks for and accepts updates, audits folder links,
-extracts archives and exports. The module also builds three parts other tools show: the Record source card (a Record's
+extracts archives and exports. The module also builds three parts other components show: the Record source card (a Record's
 resource, its related Records in and out, its declared controls), the media block of a resource, and the opening of any
 reference followed from rich text. Its `incoming` module handles the backend's answers; the user's "incoming references"
 are the card's "←" rows (SV70).
@@ -1333,7 +1333,7 @@ are the card's "←" rows (SV70).
 | SV2 | A caption "Source file, folder or URI" over a one-line field (up to 4,096 characters) holding the address, then a button "Open source" |
 | SV3 | A status line: "Open a source or follow a Record reference." at first; "Working…" while a request is out; "Ready." after an answer; otherwise the refusal's text |
 | SV4 | Under the status, a controls area (not scrolled), then a content area 340 px tall (at least 80), scrolling |
-| SV5 | The Sync castle's "Sources" section is the same tool: a heading "Sources", the same field (empty at first), "Open source" and status, a content area 120 px tall, then a field "Export or ZIP extraction folder" and buttons "Audit folder links", "Preview import", "Extract ZIP", "Export source references", "Export source with media" |
+| SV5 | The Sync castle's "Sources" section is the same component: a heading "Sources", the same field (empty at first), "Open source" and status, a content area 120 px tall, then a field "Export or ZIP extraction folder" and buttons "Audit folder links", "Preview import", "Extract ZIP", "Export source references", "Export source with media" |
 | SV6 | The canvas item only reads: it never offers "Add to Cell", "Preview import" or the folder actions; a browsed source offers "Import through Sync" (SV52). Previews (SV37–SV51) come from the Sources section's actions |
 
 **Opening a source**
@@ -1489,13 +1489,13 @@ are the card's "←" rows (SV70).
 
 ### Cross-references
 
-- **Embedded here from other tools.** A previewed Record's body is the description's read-only rich text, with its
+- **Embedded here from other components.** A previewed Record's body is the description's read-only rich text, with its
   links and transclusions (DE). The media block's frame and its keys (right-click, Menu, F10, Escape) are embedded
   media's; its inline views are the Document viewer's embedded reader (PDF/EPUB), the Video castle's embedded player and
-  the glTF model viewer; the image preview (`resource_preview.rs`) is registered by this tool but is a shared media
+  the glTF model viewer; the image preview (`resource_preview.rs`) is registered by this component but is a shared media
   part. "Licenses and credits" is the shared credits list (`sand_panel`, `credits`). Message content (Boards) is not
   embedded anywhere in the source view.
-- **This tool's parts embedded elsewhere.** The Sync castle's "Sources" section (SV5, SV46–SV55) lives inside the Sync
+- **This component's parts embedded elsewhere.** The Sync castle's "Sources" section (SV5, SV46–SV55) lives inside the Sync
   castle, which also sets that section's address and opens it (SV52). The Record source card (SV65–SV74) is in every Protein Area row with Record cards, the full Record view's
   included (RV), and in transcluded Records (DE). The media block also shows transcluded resources (DE). Opening a
   reference (SV75–SV77) serves every rich-text link the description routes, threads' `record:` links included (T13), and
@@ -1664,10 +1664,10 @@ is one per program. Credits are not on it: they are the separate tab "Licenses a
 
 ### Cross-references
 
-- **Embedded from other tools.** The shared button control. "Laboratory" opens the Laboratory (its own tool). The update
-  notice and the "Open Information" button inside its card and toast are drawn by the notifications tool (N17, N25,
+- **Embedded from other components.** The shared button control. "Laboratory" opens the Laboratory (its own component). The update
+  notice and the "Open Information" button inside its card and toast are drawn by the notifications component (N17, N25,
   N47, N64), with the button built here (`information::open_button`).
-- **Parts of this tool embedded elsewhere.** The whole "Sync activity" section (IF26–IF41) is the last section of the
+- **Parts of this component embedded elsewhere.** The whole "Sync activity" section (IF26–IF41) is the last section of the
   Sync Castle (`sync_castle.rs`); it is listed here because this module builds it (B-05). Both copies share one state
   and one page. The Sync Castle's own buttons use this module's button helper only.
 - **The shell.** The tab, its icon, its place among the tabs, the page rebuilt on each tab change and the Edit panel's
@@ -1680,7 +1680,7 @@ is one per program. Credits are not on it: they are the separate tab "Licenses a
   revision); the sync overview (page of 100, pending lists of 100, reasons of 1,024 bytes), the history policy and its
   limits, clearing history, and the local-interface-only refusal.
 - **Design.** `05k` lists "Owner backup, Information: forms; version, update state, credits as a virtual list". Today
-  credits are the "Licenses and credits" tab (EM82, `credits.rs`) and Owner backup is a tool of its own; neither is part
+  credits are the "Licenses and credits" tab (EM82, `credits.rs`) and Owner backup is a component of its own; neither is part
   of this page.
 
 ---
@@ -1691,7 +1691,7 @@ Sources: `native/inspection.rs` (856), `inspection/drawing.rs` (198), `inspectio
 (seven Laboratory cases). Where it lives and who reads what it chose: `native/edit_mode.rs` (3,116: the toggles on
 General, the Escape binding, the panel's connection names), `canvas_item.rs` (992), `canvas_selection.rs` (1,406),
 `deletion.rs` (515), `custom_castle.rs` (605), `topology/ui.rs` (682), `topology/area_reach.rs` (246),
-`topology/assets.rs` (1,395). The connections it draws, as each tool declares them: `actions.rs` (731),
+`topology/assets.rs` (1,395). The connections it draws, as each component declares them: `actions.rs` (731),
 `canvas_controls.rs` (882), `notifications.rs` (328), `credits.rs` (306), `sand_placement.rs` (661), `slider.rs`
 (361), `effect.rs` (449). Also `shortcuts.rs` (654: the interaction reference), `scoped_events.rs` (215) and
 `calendar.rs` (406) (the named events it does not show), `presentation-models/src/tokens.rs` (407: its colours),
@@ -1811,14 +1811,14 @@ interaction") are not shown.
 | --- | --- | --- | --- |
 | IN5, IN6 | the mouse only: a click or the hover inspects | also from the keyboard: with "Click: on", moving keyboard focus to an element of the canvas inspects it as a click does; Escape lets go as today | **changed** (X3) |
 | IN11–IN28 | while a toggle is on or an element is inspected, the whole canvas is walked and the marks compared every frame | marks are recomputed only when the inspected element, a toggle, or an element's geometry, visibility, text or wiring changes; an idle canvas costs nothing | **changed** (`04` principle 6) |
-| IN29–IN32 | connections are the direct calls a control would make, named by each action | tools and controls talk through named events inside boundaries; the overlay draws each named event from its emitter to the listeners in its scope, labelled with the event's name, and outlines the boundary that stops it | **changed** (`05e` §10) |
+| IN29–IN32 | connections are the direct calls a control would make, named by each action | components and controls talk through named events inside boundaries; the overlay draws each named event from its emitter to the listeners in its scope, labelled with the event's name, and outlines the boundary that stops it | **changed** (`05e` §10) |
 
 ### Cross-references
 
-- **Embedded from other tools.** The connection names (IN29–IN32) are declared by the tools that own the actions: the canvas
+- **Embedded from other components.** The connection names (IN29–IN32) are declared by the components that own the actions: the canvas
   controls, notifications, the Edit panel, licences, grouping and deletion on the item bar, placement, the 2D/3D and item
   controls, the slider, Sand boxes and the Record view's text fields. The toggles are ordinary buttons of the Edit panel.
-- **Parts of this tool used elsewhere.** The inspected element is edit mode's selected item: the item action bar follows
+- **Parts of this component used elsewhere.** The inspected element is edit mode's selected item: the item action bar follows
   it, or the hovered element with "Hover: on", and anchors at the last press (EM26, EM27); "Edit native component" and
   "Sand surface effect…" (EM47) and "Item controls" act on it; the Delete key uses it when nothing is selected (CF1); saving
   a custom Castle uses it when nothing is selected; the selected Area's reach preview shows only while that Area is the
@@ -1830,7 +1830,7 @@ interaction") are not shown.
   reference's "Click a Sand" — "Select it and inspect its settings" (`shortcuts.rs`) is the shortcut editor's (SK).
 - **The Program and the backend.** Nothing.
 - **Design.** `05k` describes Inspection as "a virtual list over a ring of recent events; the event ring, read only while
-  the tool is shown". The product has no such list: it draws static wiring, and named events between components are not
+  the component is shown". The product has no such list: it draws static wiring, and named events between components are not
   shown (open question for the workstream).
 
 ---
@@ -1943,11 +1943,11 @@ protect Records: pausing the workspace's rules or one Area, and the two limits o
 
 ### Cross-references
 
-- **Embedded from other tools.** The boundary lines and Area statuses (IR14, IR23–IR26) are the Area triggers' messages
+- **Embedded from other components.** The boundary lines and Area statuses (IR14, IR23–IR26) are the Area triggers' messages
   (`area_mutation.rs`, R40–R43), shown here as they are. The forces, slots, sizes and immunity are the Areas' evaluation
   (`area_effects.rs`, and Dynamics in 3D, `topology/influence.rs`, R44–R47). The rule settings and their file belong to
   the workspace settings, as do physics and the settings errors (EM43).
-- **Parts of this tool embedded elsewhere.** The section is part of the General tab (EM48) and of the selected Area's
+- **Parts of this component embedded elsewhere.** The section is part of the General tab (EM48) and of the selected Area's
   settings on the Areas tab (EM81 onward, `area_panel.rs`). Its controls are pressed by the Areas' and physics' cases.
 - **The shell.** The subject comes from the canvas selection and from Inspection (IN6, IN35, `05al`); the Edit panel and
   the collapsible section; holes closing on a pause (R48, `topology/holes.rs`); sounds stopping (`sound_area.rs`).
@@ -1960,16 +1960,16 @@ protect Records: pausing the workspace's rules or one Area, and the two limits o
 
 ## What the content core already covers (27 November)
 
-Read from `crates/components` and `crates/content` before building: what a Record tool can reuse, and
+Read from `crates/components` and `crates/content` before building: what a Record component can reuse, and
 how far it goes.
 
-| Tool | Already built | Lines it reaches |
+| Component | Already built | Lines it reaches |
 | --- | --- | --- |
 | RV | `components::card::record_card_body`: the Record card's shape, read only — title, an identity line, the assertions as text, filled properties as rows, the toolbar's two buttons, an accordion in four groups whose members differ from the product's (RV24, open question 1). `card::description` and `card::body_document`: a body rendered as Markdown blocks. Composition Record parts in three arrangements. `card::call_placeholder` | parts of RV18, RV21–RV23, RV26, RV32 (rendered mode only), RV65 (call), RV68 (CC18, done); nothing editable |
 | RX | — | — |
 | RC | — | — |
 | RL | the Protein Area's relation view (`components::protein`, `View::Relation`): the graph arrangement through Dynamics, arrows between members (`World::set_edges`), template cards | RL15–RL21 (without the 4,096 cap), RL31–RL34; not the colour rules (RL35–RL54) or their editor (RL55–RL69); the store preset (RL1–RL9) is the Program's |
-| PC | the Protein Area itself, as the cards a Castle hands over to | PC59–PC62 in part; not the form, running, the table, saving or editing for another tool |
+| PC | the Protein Area itself, as the cards a Castle hands over to | PC59–PC62 in part; not the form, running, the table, saving or editing for another component |
 | DE | `content::markdown`: blocks with stable ids — headings, bold and italic faces, inline code and link colours, quotes, code blocks as monospace lines, tables as rows of cells, task items whose checkbox edits the body, pictures by demand (16 MiB), rules; a long body as a measured virtual list parsed on a worker. Text fields bound to a Record field through its text session (collaborative typing, save states) | parts of DE11–DE29 and DE39; not Raw / Pretty / Side by side, link navigation, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
 | SV, IF, IN, IR | — | — |
 
@@ -1977,9 +1977,9 @@ how far it goes.
 
 What the protocol tests check (the stage double; the real Stage where noted), what is built but not yet
 checked, and what is not built. "Elsewhere" marks lines that belong to the shell, the Program, the
-backend or another workstream's tool (each section's cross-references).
+backend or another workstream's component (each section's cross-references).
 
-| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
+| Component | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- | --- |
 | RV | RV8, RV9 changed, RV12–RV15, RV17, RV18, RV20 changed, RV21–RV24, RV25 changed, RV26–RV28, RV31 (also through the real Stage), RV33–RV37, RV38, RV46, RV47 (hosted, RE-6), RV49 changed, RV50 (through the real Stage), RV52 changed, RV55, RV57, RV59 changed, RV60 changed, RV62, RV65, RV81, RV82, RV85, RV87 changed (idle composes nothing, real Stage), RV39, RV40, RV41 changed, RV42, RV43 (the assignee picker, RE-15) | RV7 (grows to 1,000 px, then scrolls), RV16, RV19, RV29, RV30 (RE-8), RV32, RV44–RV45 (hosted, Life's), RV53, RV54 changed, RV63 | RV10, RV11, RV48 (extension columns, RX70), RV51, RV56 (undo, RE-10), RV58, RV61 (the source card, SV), RV64 (RE-13), RV69, RV70–RV72 (the Fiote variant), RV73–RV77 (application windows), RV83, RV88 | RV1–RV6 (openers and placement: the Program, through "open-record"), RV66–RV67 (presented components), RV68 (CC18, `lince-components`), RV78–RV80 (store), RV84, RV86 (restore, the draft guard), RV89 (tutorial) |
 | RX | RX11 changed (one live query, no polling), RX22, RX23 changed, RX24, RX25 changed, RX26, RX29, RX31, RX33, RX34 changed, RX35, RX36 changed, RX37, RX39, RX40–RX42, RX45, RX46 changed, RX47–RX49, RX50 changed, RX52, RX73 (RE-17) | RX5, RX6, RX7 (the Record's title; no reference field), RX8 changed, RX10, RX13 changed, RX14 changed, RX17, RX28, RX30, RX32, RX38, RX54 | RX9, RX12, RX15, RX16, RX18, RX19, RX20–RX21, RX27, RX43, RX51, RX55–RX65 (schema editing), RX66–RX68 (the picker), RX69 (Dropdown Sand), RX70–RX72 (columns), RX74, RX76 (RE-18) | RX1 (the Program hears "edit-extensions" and places an editor), RX2–RX4 (store, Area templates), RX44, RX53, RX78 (the backend), RX75, RX77 |
@@ -2002,7 +2002,7 @@ in deferred units; measured 1.15 ms warm, `DECISIONS.md` "Measurements"); an und
 Changes to round 1's table, and the creation form. RV37's date picker, RV38, RV44–RV47 now come through
 the keys of `lince-component-hosts` (`DECISIONS.md` RE-19); the view's hosted-parts test checks each key.
 
-| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
+| Component | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- | --- |
 | RV | as round 1, and RV37 (the "▦" picker beside Start and Due, hosted), RV44–RV46 (hosted, Life's keys), RV47 (hosted, the `Threads` key) | as round 1 | as round 1 | as round 1 |
 | RC | RC8, RC9 (its fields; the draft editor when hosted), RC10, RC14, RC15 (also through the real Stage), RC19 changed, RC20 changed, RC23, RC24, RC25 changed (also through the real Stage), RC31, RC33, RC35, RC36, RC37, RC38, RC40, RC41, RC43, RC44, RC45, RC47, RC49, RC50, RC51, RC54, RC56, RC62, RC63, RC66, RC72, RC73, RC74, RC76, RC78 changed (an idle form composes nothing, real Stage) | RC7, RC12 (sizes changed, RE-25), RC13, RC16, RC32 (placed as the Stage places popups), RC39, RC42, RC46, RC52 (through the hosted draft editor), RC55, RC57, RC60, RC64, RC65 | RC2, RC3, RC11, RC26, RC68–RC71 (the Command variant), RC4, RC48 (a form over an existing castle), RC9's "Date / time" buttons (an unbound date picker, asked of Boards), RC21, RC27 (conditions on assertions), RC28, RC29 (conditions on rows), RC34 (the "100 of N" line), RC53 (Area defaults), RC77 changed | RC1 (the store entry: the Program's line), RC5 (one form per castle: by construction), RC6 (Laboratory), RC17, RC18 (the form is the castle, RE-22), RC58, RC59, RC61 (the backend's and the transport's refusals), RC67 (the backend: one step), RC75 changed (RE-22), RC79 changed |
@@ -2011,7 +2011,7 @@ the keys of `lince-component-hosts` (`DECISIONS.md` RE-19); the view's hosted-pa
 
 Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
 
-| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
+| Component | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- | --- |
 | RV | as round 2, and RV56 (the one-line properties through their own history; the assignees' changes undone and redone as new changes, RE-26), RV43 (Escape also from a person's row, RE-30), RV82 (title only and the accordion saved and restored by the Program, RE-31) | as round 2 | as round 2 without RV56; of RV82, a custom presentation, styles and room placements | as round 2; of RV56, assertions and work logs are Boards' and Life's parts |
 | RC | as round 2, and RC41 (a press on a match with the keyboard handed back to its field, RE-29), RC9's "Date / time" (hosted: Boards' `DateChoice`, RE-38), RC34 ("100 of N matches shown", RE-37) | as round 2 | as round 2 without RC9's buttons and RC34; RC23 changed (loading shows before the first answer only, RE-28) | as round 2 |
@@ -2020,7 +2020,7 @@ Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
 
 ## Status after round 4 (28 November: the port to completion, code only — nothing here was run)
 
-| Tool | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
+| Component | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- |
 | PC | PC1–PC3, PC5–PC10, PC11 (a refused edit keeps the field's text as it was), PC12 changed (RE-42), PC13–PC37, PC39–PC47 and PC49 (through a run, RE-41), PC51–PC58 (PC51–PC52 changed: one continuous list; RE-43), PC59–PC62 changed (RE-45), PC63–PC66, PC67–PC70 (RE-47, RE-48), PC72–PC76 changed (RE-44), PC79–PC80, PC82 changed (RE-46), PC83, PC87 (the shared dropdown), PC90's statuses but the two of the connection | PC48 and the "No Cell connection" refusals (no connection state in Content), PC71 (one Cell on the new core), PC77–PC78 changed (RE-44), PC81 (an invalid saved query starts as a new one), PC84–PC86 | PC4 (the wheel: Content's scroll nodes), PC38 (the backend, at Run and Save), PC50 (the Program: one local Cell), PC88 (Laboratory), PC89 |
 | RL | RL1–RL2, RL5, RL7–RL8, RL10 (the store entry and the Area it places, RE-50); RL35–RL48 as a model with its checks and evaluation, no editor and no colouring yet (RE-51) | RL23 (labels), RL11–RL13 and RL49–RL53 (the colour inputs and the colours shown), RL55–RL69 (the editor) | RL15–RL22, RL24–RL27, RL31–RL34 (`components::protein`, Dynamics, the Stage), RL3–RL4, RL70–RL75 (the Program, the shell) |
@@ -2028,7 +2028,7 @@ Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
 
 ## Status after round 5 (28 November: code only — nothing here was run)
 
-| Tool | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
+| Component | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- |
 | RL | as round 4, and RL11–RL14 (the colours' run, RE-54), RL35–RL48 at work, RL49, RL51, RL52's line and arrowhead, RL53 (cards and arrows coloured, RE-55), RL50 changed (RE-56), RL55–RL69 (the editor, RE-53; RL56 changed: a window of its own, and a key for the Areas page), RL70's rules (saved with the Area, given back when it is declared) | RL23 and RL52's label (RE-57), RL54 (component authoring is not on the new core), RL71's report of skipped Areas (invalid rules are left out, silently) | as round 4 |
 | PC | as round 4, and PC72's "Configure Protein" on a Protein Area (RE-58) | as round 4 | as round 4 |
@@ -2036,10 +2036,10 @@ Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
 
 ## Status after round 6 (28 November: code only — nothing here was run)
 
-| Tool | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
+| Component | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- |
 | RX | as round 4, and RX3 changed (a popup of the Area's own button, with the columns' removal), RX4, RX27 (every field that is not archived), RX70–RX72 (RE-64) | RX12, RX15, RX16, RX18, RX19, RX51, RX76 | as round 3 |
-| RV | as round 3, and RV48 (extension columns), RV70 (the Fiote arrangement; its content a hosted part, RE-66), RV72 ("open-fiote-castle"), RV73 (the header; no app id yet), RV74, RV77 changed (the view owns the creation, RE-65), "Simulate" and "Inspect permitted Transfer experience" under "Record actions" (RE-67) | RV10, RV11, RV51, RV56, RV58, RV64, RV69, RV83, RV88 | RV71 (the store's "Fiote Castle": the backend's request, the assistant's tool), RV75 (the desktop tools' panels), RV76 (capture: the Stage's) |
+| RV | as round 3, and RV48 (extension columns), RV70 (the Fiote arrangement; its content a hosted part, RE-66), RV72 ("open-fiote-castle"), RV73 (the header; no app id yet), RV74, RV77 changed (the view owns the creation, RE-65), "Simulate" and "Inspect permitted Transfer experience" under "Record actions" (RE-67) | RV10, RV11, RV51, RV56, RV58, RV64, RV69, RV83, RV88 | RV71 (the store's "Fiote Castle": the backend's request, the assistant's component), RV75 (the desktop components' panels), RV76 (capture: the Stage's) |
 | DE | as round 5, and DE30 changed back to the product's: a link opens on a press in the text itself (RE-68) | as round 5 | as round 5 |
 
 ## Status after round 7 (28 November: code only — never compiled, nothing run)
@@ -2055,6 +2055,6 @@ The Protein Area (the old `protein_area*`; no parity list of its own: the lines 
 | `protein_area/filter.rs` | "Use a Protein filter for existing Sands" (`View::MatchOnly`), and the Protein Castle on a drawn Area's filter (RE-72) | the second filter ("Match for property changes": Record changes on entry are not on the new core) |
 | `protein_area/date_order.rs` | "Nearest to today first", again at local midnight (RE-73) | — |
 | `protein_area/presentation/fields.rs`, `presentation/ui.rs` | a field's width, height and wrapping; "Present as" with its preview, "Apply presentation", "Undo presentation" (RE-74) | the fields' comparison, local values in the preview |
-| `record_creation.rs` | RC2 changed, RC11, RC26, RC68, RC69, RC71 changed (the Command form, RE-75); RC70 as the product; RC4, RC48 (the form over a castle's Record, RE-76) | RC3 (the form over a Command Castle: the files tools' castle has its own finder) |
+| `record_creation.rs` | RC2 changed, RC11, RC26, RC68, RC69, RC71 changed (the Command form, RE-75); RC70 as the product; RC4, RC48 (the form over a castle's Record, RE-76) | RC3 (the form over a Command Castle: the files components' castle has its own finder) |
 | `record_creation/search/preparation.rs` | RC27 changed (chips only), RC28, RC29 (RE-77) | — |
 

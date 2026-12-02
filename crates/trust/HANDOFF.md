@@ -2,7 +2,7 @@
 
 ## What it is
 
-The Trust Castle on the content core: the port of `crates/interface/src/native/trust_castle*` (port-chunks.md, chunk 3, 10 files). One tool, `Kind::Castle`, installed by the Program with `Trust::install` and built by `Trust::builder`. It depends on `lince-content` and `lince-controls` only.
+The Trust Castle on the content core: the port of `crates/interface/src/native/trust_castle*` (port-chunks.md, chunk 3, 10 files). One component, `Kind::Castle`, installed by the Program with `Trust::install` and built by `Trust::builder`. It depends on `lince-content` and `lince-controls` only.
 
 | Where | What |
 | --- | --- |
@@ -24,7 +24,7 @@ The Trust Castle on the content core: the port of `crates/interface/src/native/t
 ## How it works
 
 - **Every question is a run** (`World::run`): `State::ask` sends `TrustRun::spec()`, one at a time, and reads the answer in `State::receive` by its `kind`. Stop is `World::stop`. An answer for an older draft is dropped by a generation count.
-- **The adapter builds the backend's request from the form** (`adapter/trust.rs`, `plan`): the tool holds no backend type. Where a reply fills fields, the adapter answers with a patch of the form (`"form"`), which `State::apply_patch` takes.
+- **The adapter builds the backend's request from the form** (`adapter/trust.rs`, `plan`): the component holds no backend type. Where a reply fills fields, the adapter answers with a patch of the form (`"form"`), which `State::apply_patch` takes.
 - **Asking around** is the one run that reports as it goes (`What::RemoteStart`, `ask_around`): Start, then the job asked once a second, each state the run's partial result, until the job rests. `State::wire` follows that run in the castle's kept scope, so it is followed whether or not the panel has rows. A run that ends any other way makes the Cell forget the job (`ForgetJob`).
 - **Rows**: one section at a time has rows (`ui::part` on `State::section`); the result below it is built from the newest reply and the page shown.
 
@@ -38,13 +38,13 @@ nix develop .#interface -c env CARGO_BUILD_JOBS=2 RUSTC_WORKSPACE_WRAPPER=$PWD/.
 ## Waits on the backend
 
 - **Progress and a prompt Stop inside one analysis.** `AnalyzeQuery`, `ContactPaths`, a claim check and `Remote::Verify` are single engine actions: the adapter awaits them inside the run's task, so Stop ends the wait at the action's next await, and no progress comes until the answer. The engine would have to report steps (as `karma_preview::with_progress` does for a Simulation) for a bar.
-- **A session change.** The old panel cleared everything on `SessionAuthenticated` or a lost connection (T12). The new program has no such signal to tools.
+- **A session change.** The old panel cleared everything on `SessionAuthenticated` or a lost connection (T12). The new program has no such signal to components.
 - **Mutations are not journaled.** Signing, importing, policies and "Stop this serving approval" go straight to `engine.act` from the run, as the old panel's `ClientMessage::Act` did; they are not in the adapter's journal of typed mutations, so there is no "Saved locally · syncing…" for them and no undo.
 
 ## Left to do
 
 1. **Run it.** The first run should open a castle from the store, see the identity choices arrive, and make one analysis. The JSON field names the panel reads from replies are the old panel's; the lines that replaced a decoded backend type (a claim's statement line, the recipe review, `sections::provenance`) read serde's names and were not seen against a real reply.
-2. **The buttons that open a castle from other tools** emit `lince_trust::OPEN` ("trust-open") with `Opening::to_text()` as `Arc<str>`. They belong to the tools that show them and are not written yet:
+2. **The buttons that open a castle from other components** emit `lince_trust::OPEN` ("trust-open") with `Opening::to_text()` as `Arc<str>`. They belong to the components that show them and are not written yet:
    - a Person's or Organ's Record view: "Inspect permitted Transfer experience" (`Opening::Subject`);
    - a profile's claim: "Inspect and independently check this claim" (`Opening::Claim`, the document's JSON);
    - Organ identity: "Compare or recover Organ owner identity" (`Opening::OrganRoot`);
@@ -56,6 +56,6 @@ nix develop .#interface -c env CARGO_BUILD_JOBS=2 RUSTC_WORKSPACE_WRAPPER=$PWD/.
 ## Decisions
 
 - The form travels with every question (a few kilobytes of JSON): the adapter is stateless, and a reply can be checked against exactly what was asked.
-- The tool reads replies as JSON and never decodes a backend type; what needs one (a hash, canonical bytes, a recorded number, a query loaded into fields) is the adapter's.
-- A claim check is kept under the whole form (PARITY T95), not under hashes the tool cannot compute.
+- The component reads replies as JSON and never decodes a backend type; what needs one (a hash, canonical bytes, a recorded number, a query loaded into fields) is the adapter's.
+- A claim check is kept under the whole form (PARITY T95), not under hashes the component cannot compute.
 - No field ids are used (the range 420–459 is free): the castle shows replies, never Record cells.

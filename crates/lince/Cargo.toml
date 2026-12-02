@@ -11,7 +11,7 @@ keywords = ["registry", "automation", "self-hosted"]
 
 [features]
 default = ["ui"]
-# The handbook's backend (the import, the daily habit helper). The interface's Instinct tools
+# The handbook's backend (the import, the daily habit helper). The interface's Instinct components
 # are always part of it.
 instinct = ["cell/instinct"]
 # The native window (Linux: the interface is `lince-interface`'s library). Off for a headless server

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures the elements (the shared controls and the workspace tools) under the shared measuring
+# Measures the elements (the shared controls and the workspace components) under the shared measuring
 # lock (07-workstreams.md §4), recording the ambient conditions with every run.
 #
 #   measure.sh <out-dir> [binary, default: target/next-elements/fast/examples/measure]

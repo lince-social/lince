@@ -75,7 +75,7 @@ when the page is built again: nothing per keystroke).
 - Final sweep (30 November): "Inspect and independently check this claim", "Inspect permitted
   Transfer experience" and "Compare or recover Organ owner identity" open the Trust Castle focused
   on that claim, that Organ or its owner identity, as the old `open_view` with a subject
-  (`transfer::open_trust_for` emits the Trust tools' "trust-open" with an `Opening`); "Choose
+  (`transfer::open_trust_for` emits the Trust Castle's "trust-open" with an `Opening`); "Choose
   image…" is greyed with its form where the profile cannot be edited (inert, announced as
   unavailable; the old `disable_edit_form`); "Shared workspaces" places a Sync Castle on that Organ,
   its "Host Organ" typed and connected, as the old `workspace_sync::open_organ`

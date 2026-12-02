@@ -1,6 +1,6 @@
 # lince-spaces — hand-off
 
-The space tools on the content core, with their Program side in `crates/interface`; this file
+The space components on the content core, with their Program side in `crates/interface`; this file
 is about the one that needed a hand-off, Demeter's panel.
 
 ## Demeter (28 November)

@@ -2,8 +2,8 @@
 
 The Content workstream of the interface core owns `crates/content` (the Content thread:
 reactive core, rows, layout, text, encoding, the Record store, accessibility, the test protocol)
-and `crates/components` (the built-in tools on it). Decisions are in
-[`DECISIONS.md`](DECISIONS.md) (C-01…); the guide for building a tool is
+and `crates/components` (the built-in components on it). Decisions are in
+[`DECISIONS.md`](DECISIONS.md) (C-01…); the guide for building a component is
 [`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
 in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
 
@@ -24,7 +24,7 @@ key in a long description cost its whole text — 17 ms at 58 KB):
   (`World::scroll_offsets`, `scroll_adjusts`) and are built in steps (`World::fields_owe`). A key
   lays out and draws one paragraph; an arrow key draws nothing. The caret is brought into view
   when input moves it. A single-line field is one paragraph drawn by the field's own chunk.
-- **For the tools nothing changes** in what they call. `Field::editor` is gone (nothing used it);
+- **For the components nothing changes** in what they call. `Field::editor` is gone (nothing used it);
   `Field::area()` gives the paragraphs; a multi-line field's AccessKit role is
   `MultilineTextInput`, and its node carries no value (its runs are its text; `Access::values`
   still holds every field's text for the test protocol).
@@ -38,7 +38,7 @@ field on the new engine, and Records' and Boards' suites. **Not run since** (the
 28 November: compile checks only): the last edits — the switch and the old path removed, the
 field rewritten around the one engine, the test reference moved to `whole.rs`, `Access::values`
 restored for fields, `World::area_owed`, a lint fix in `field_rows::materialise`. Everything
-compiles (`cargo check --tests --examples` of content, components, the tool crates, lince-interface;
+compiles (`cargo check --tests --examples` of content, components, the component crates, lince-interface;
 clippy clean on content and components). **Run first:** `cargo test -p lince-content
 -p lince-components`, then controls' and lince-workspace's suites (they read fields' values; they
 failed on a mistake of mine since fixed, and were not run again), then Life's `castle` and
@@ -118,7 +118,7 @@ unless it is a big bug. These three were in round 11's queue and are **not built
    shell). Left: the stage double reading the request's `mimes` instead of `World::paste_mimes`;
    the primary selection (`SetPrimary { id, mimes }`, `PastePrimary { item, seq, mimes }`): a field
    whose selection becomes non-empty offers it, a middle press in a field pastes it.
-3. **The Protein Area through `Tools::declare`** (the Program still adds Protein Areas with
+3. **The Protein Area through `Components::declare`** (the Program still adds Protein Areas with
    `add_item`; the one-line move makes an Area seen only as a summary place its cards).
 
 ## Round 10 (2026-11-27, from 20:18): what is added
@@ -131,7 +131,7 @@ unless it is a big bug. These three were in round 11's queue and are **not built
   turn and asks once; `World::forget_run` supersedes (stopped, forgotten, a late answer dropped by
   id); `World::on_run_end`. Wire: `Request::{Run, Stop}`, `Body::Progress` (latest-only),
   `Receipt::{Done, Stopped}`; `bus::{Reply, Progress}` (`Reply::new`, `Reply::get::<T>()`, typed by
-  the tool crate, never serialised). `ReceiptState::Accepted` gains `reply` (an action answers data
+  the component crate, never serialised). `ReceiptState::Accepted` gains `reply` (an action answers data
   through `Receipt::Done`). A run is its owner item's: it outlives a release and a rebuild and goes
   with the item's removal. Module `src/runs.rs`. Tests: `runs::tests` (3), `tests/runs.rs`.
 
@@ -177,7 +177,7 @@ unless it is a big bug. These three were in round 11's queue and are **not built
 
 - **Input events in order** (C-129, Life's LF-23): each input event's dependents run before the
   next event is handled (`Content::handle` flushes after input), so keys sent at once see what the
-  keys before them made; tools' own `w.flush()` calls are no longer needed.
+  keys before them made; components' own `w.flush()` calls are no longer needed.
 
 - **The test protocol builds no text runs** (C-130, Boards' 3.5–4× finding): `StageDouble::attach()`
   keeps the name index only; `attach_reader()` attaches as a screen reader (texts' runs). Figures
@@ -213,7 +213,7 @@ invocations of three runs each: the median of nine, range in brackets):
   beside the picture's), `image.rs` (`image_aspect` and `image_width` answer for a media node
   too, so layout treats it as a picture), `harness.rs` (the stage double keeps the streams by
   slot: `StageDouble::streams`). Test, written and never run: `tests/media.rs` (2). Not built:
-  a summary's thumbnail of a stream (a summary shows the title), and nothing tells a tool the
+  a summary's thumbnail of a stream (a summary shows the title), and nothing tells a component the
   size the picture is drawn at (the Stage tells the decoder itself, `stage/media.rs`).
 
 ## Made by shell under main's one-off (27–28 November, round 12; Content paused)
@@ -235,7 +235,7 @@ invocations of three runs each: the median of nine, range in brackets):
   `World::paste` sends no types (text), `ask_paste` the node's accepted types
   (`ShellRequest::Paste { item, seq, mimes }`); `SetPrimary` / `PastePrimary` exist on the wire
   for a middle click and nothing in Content sends them yet. `UiEvent::TileGroup` and
-  `UiEvent::Switcher` (stage DS-87, DS-89) are not forwarded to tools yet either.
+  `UiEvent::Switcher` (stage DS-87, DS-89) are not forwarded to components yet either.
 
 ## Made by Life under main's one-off (27 November)
 
@@ -248,7 +248,7 @@ invocations of three runs each: the median of nine, range in brackets):
   (`World::save_status` of the card's fields, the body and the quantity is not `Clean`) the query stays
   and its status line reads `protein::UNSAVED_EDITS`. The binding now keeps a notice signal
   (`PerItem<Bound>`). The switched query is view state: the Program saves nothing new. Test:
-  `tests/tools.rs::a_listening_area_shows_the_selected_record_unless_edits_are_unsaved`.
+  `tests/components.rs::a_listening_area_shows_the_selected_record_unless_edits_are_unsaved`.
 
 ## Made by the Program under main's one-off (27 November, round 11)
 
@@ -313,7 +313,7 @@ invocations of three runs each: the median of nine, range in brackets):
   picture) and before its children, one `Kind::Line` prim each with its width in an interned GPU
   style (`params[0]`), square ends. A side table like `paints`, released with the node in
   `release_node`; replacing the strokes repaints the node's boundary chunk only, an empty list
-  removes them. Strokes take no input: a tool's press handler works out what is under its point.
+  removes them. Strokes take no input: a component's press handler works out what is under its point.
   For the Time Castle's dial (`05ab` §1 "a custom drawing node"): the spiral track, bands, rim
   ticks and the hand; the hand lives in its own owner node, so its once-a-second step re-encodes
   one prim. Test: `tests/protocol.rs::strokes_are_drawn_as_lines_over_their_node`.
@@ -328,7 +328,7 @@ invocations of three runs each: the median of nine, range in brackets):
   saved-mode editor), builds it in place of the assertions' text, editable, for the card's Record;
   without it the text shows as before. `lince-components` depends on the new contracts crate
   `lince-component-hosts` (keys and handle traits only, on `lince-content`), never on lince-boards. Test:
-  `tests/tools.rs` `the_record_card_hosts_the_assertion_editor_the_program_installed`.
+  `tests/components.rs` `the_record_card_hosts_the_assertion_editor_the_program_installed`.
 
 ## What it is
 
@@ -345,7 +345,7 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `rows`, `style`, `template`, `list` | the node table, interned styles, compiled templates, virtual lists (uniform and measured, anchored) |
 | `layout` | five linear passes, clean subtrees skipped |
 | `text` | the word cache (Parley-shaped at a reference size; words with digits set from pieces), colour spans on labels and paragraphs, monospace lines on a cell grid, editable fields (Parley's editor), text sessions |
-| `code` | the code view: uniform lines in a virtual list, read from the tool's text, caret and selection by column |
+| `code` | the code view: uniform lines in a virtual list, read from the component's text, caret and selection by column |
 | `image` | pictures: decode on workers at the size shown, slots, versions, release |
 | `jobs` | work on two workers, its result back on the Content thread in a later turn |
 | `term` | the terminal: the emulator's own grid published into a shared screen (a publication number per ring row), a view's copy of it taken at the Stage's frame callback while Live, rows drawn straight from cells (`text::CellTable`); the history the Stage scrolls back through (rows only while scrolled back); the grid size that fits the view; clusters shaped once |
@@ -366,7 +366,7 @@ bus (`bus.rs`), the Program translating to and from the backend.
 the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code editor
 (`editor`: sideways scrolling, find), the terminal (`terminal`), user compositions
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
-library (`organ`); `Tools` installs them for the Program.
+library (`organ`); `Components` installs them for the Program.
 
 ## Made by Stage · shell under main's one-off (round 10, 2026-11-27, Content paused)
 
@@ -443,7 +443,7 @@ medians of six [spread].
 | composition, × 1,000 (aa0fd996) | 6.72 µs [6.51–9.46] | 2.92 µs [2.82–3.04] | 6.82 KB |
 | composition through the Program's item path (its own Area, CC11), × 1,000 (aa0fd996) | 7.53 µs [7.17–8.72] | 2.96 µs [2.84–3.16] | 7.67 KB |
 | the same item path before (2534ea49) | 16.51 µs [14.61–21.95] | 4.16 µs [3.91–4.39] | 10.91 KB |
-| built-in with closures (how most tools are written), × 1,000 (aa0fd996) | 6.86 µs [6.30–9.18] | 2.70 µs [2.62–3.49] | 6.03 KB |
+| built-in with closures (how most components are written), × 1,000 (aa0fd996) | 6.86 µs [6.30–9.18] | 2.70 µs [2.62–3.49] | 6.03 KB |
 | × 100: template / composition / item path (aa0fd996) | 6.81 / 7.34 / 7.33 µs | 2.33 / 2.49 / 2.52 µs | 6.83 / 6.89 / 7.74 KB |
 | × 1 (one instance after one built and removed): template / composition / item path | 12.0 / 12.4 / 14.6 µs | 3.06 / 3.01 / 3.20 µs | 2.21 / 2.28 / 3.29 KB |
 
@@ -501,7 +501,7 @@ pass, clippy clean.
 
 ## Round 7 (2026-11-26): what was added
 
-- **Tools' timers** (C-109): `World::after(delay_ns, f) -> TimerId`, `cancel_timer`,
+- **Components' timers** (C-109): `World::after(delay_ns, f) -> TimerId`, `cancel_timer`,
   `next_timer`, `run_timers(now)`; Content's loop parks until the earliest timer too, so a pending
   one costs one wake when due. First user: the refused-command notice (lince-workspace EL-50).
 - **A text field's inline text boxes** (C-110, queue item 4): non-secret fields get Parley's
@@ -552,15 +552,15 @@ unchanged; all pass.
   `Cancelled`); `DragOffer::moving()` allows a move; the control's `DragEndFn` removes what it
   offered on `Moved`; a Move for a copy-only offer counts as a copy. No built-in offers a move.
 - **A picture card's summary shows its picture** (C-107, queue item 6): an item whose root shows a
-  picture filling it does so by itself; a tool names one with `World::summary_picture(item,
+  picture filling it does so by itself; a component names one with `World::summary_picture(item,
   source, max_bytes, fit)` or `summary_picture_key` (needed for an item drawn as a summary before
   it was ever built). The Live version while one is at hand, else a thumbnail decoded on the
   workers at the box's size at the Live threshold (0.45), at most 128 px on its longer side; a
   band of constant screen height behind the title; the clip rounded, and made again on a resize.
-- **An editor saves the file it shows** (C-108): `Tools::settings` answers `Kind::Editor` with
+- **An editor saves the file it shows** (C-108): `Components::settings` answers `Kind::Editor` with
   the picked file's grant source and no text; declared again, the editor reads the file through
   the grant (`editor::is_file_source`); Ctrl+O asks with `keep: true`. Waits for the Program to
-  save tools' settings and the Backend to persist grants.
+  save components' settings and the Backend to persist grants.
 - **Clippy clean** over content, components, controls and lince-workspace (`--all-targets
   --no-deps`).
 - **In lince-workspace and controls, under main's one-off (Elements paused):** EL-43–EL-46 (the
@@ -605,7 +605,7 @@ translucent rect more per card, a small share of the 0.6 M more fragments per fr
   60 Hz from 103–109 to 48–64 µs (figures below).
 - **Drag out** (C-97): `World::drag_out(node, offer, end)`; after 5 px the offer is built and
   `ShellRequest::DragOut` sent; `DragOutEnded` reaches the control (`DragEnd`) and a canvas drop
-  reaches every tool (`ShellEvent::Dropped`). The Record card's title drags the card out as text.
+  reaches every component (`ShellEvent::Dropped`). The Record card's title drags the card out as text.
 - **The editor opens a picked file** (C-99): Ctrl+O, the grant's source through
   `DocStore::open_file`, the item rebuilt with `World::set_builder`.
 - **A contact's packages in the Organ library** (C-100): the catalogue, a package's manifest
@@ -632,7 +632,7 @@ translucent rect more per card, a small share of the 0.6 M more fragments per fr
   next element in reading order; a modal item still wraps (`World::modal` keeps `World::modals`).
   `UiEvent::FocusEnter { item, from_end }` focuses the first control of `focus_order(item)`, or the
   last, by keyboard. `UiEvent::WorkspaceShown` is forwarded as `ShellEvent::WorkspaceShown { output,
-  workspace }` for the tools' model. Tested on the Stage (`crates/stage/tests/tab_null.rs`);
+  workspace }` for the components' model. Tested on the Stage (`crates/stage/tests/tab_null.rs`);
   content's own tests unchanged.
 
 Round 5 tests: content 47 unit, files 6, markdown 3, null_stage 4 (the real Stage: the terminal,
@@ -654,7 +654,7 @@ package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/aft
 ## Round 4 (2026-11-26): what was added
 
 - **The terminal's basics** (C-81–C-84): the grid follows the view's box (`World::terminal_on_size`;
-  the tool resizes its session, the program is told through the pseudo-terminal); the history
+  the component resizes its session, the program is told through the pseudo-terminal); the history
   (10,000 lines, shared `Line`s) the Stage scrolls back through — history rows exist only while
   scrolled back, so a flood or a prompt pays nothing for it; new lines, a key and a paste come
   back to the end; Shift+Page Up/Down scroll 10 lines; clusters (combining marks, variation
@@ -675,7 +675,7 @@ package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/aft
 
 ## State (2026-11-25, round 3; round 4 above)
 
-Built and tested: everything in the table above, the four tools, the real-Stage input path
+Built and tested: everything in the table above, the four components, the real-Stage input path
 (keys, input method, resize, pointer, wheel), placements on the real Stage (Grid, Groups, Graph
 through Dynamics), Dynamics' rule writes and Area status, the bus change (actions, receipts as
 tracked states, fetches), the interface-control items (commands, shell events, roles, the focus
@@ -721,21 +721,21 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 Round 9: see the round's commits (049434c3, aa0fd996, 06df85f9 and the hand-off commits).
 
 Round 8: see the round's commits; not built: read-only text and the code view as text runs
-(C-110's rest), compositions on the template path, the text tools, the picker's name field.
+(C-110's rest), compositions on the template path, the text components, the picker's name field.
 
 Round 7: nothing uncommitted at the last commit. Not built: a built-in that offers a move (C-106);
 read-only text and the code view as text runs (C-110); compositions on the template path; the
-text tools.
+text components.
 
 Round 6: nothing uncommitted at the last commit. Not built: narrowing `World::shell`; a built-in
 that offers a move (C-106); the Program naming its never-built picture items' summary pictures
 (`World::summary_picture`, told to the Program).
 
 Round 5: see the last commit's message; the HANDOFF is committed with it. Not built yet: the
-real-Stage nearest-centre test; `Tools::settings` for an editor showing a picked file; removing
+real-Stage nearest-centre test; `Components::settings` for an editor showing a picked file; removing
 content at a drag-out's move end (`DragOutEnded` does not say whether the program took a copy or
 a move); narrowing `World::shell` (pub: built-in code that depends on `lince-wire` —
-the Program — can push any request; tool crates cannot name `ShellRequest`).
+the Program — can push any request; component crates cannot name `ShellRequest`).
 
 Round 4: nothing uncommitted at the last commit.
 
@@ -817,16 +817,16 @@ not compile, every test target here waits for it.
 
 ## Public API and neighbours
 
-Tools use `lince_content::world::World` and `lince_content::vocab` only (PORTING.md lists the
+Components use `lince_content::world::World` and `lince_content::vocab` only (PORTING.md lists the
 calls). For the Program: `World::on_turn_end(Rc<dyn Fn(&mut World)>)` runs once at the end of a
-turn in which tool code ran, before layout and publication, never at rest;
+turn in which component code ran, before layout and publication, never at rest;
 `World::remove(items)` frees the rows (an owner's cards' too) and sends `ShellRequest::Remove`;
-`World::stage_command(command)`; `ShellEvent::Selection` (C-78). Tools:
+`World::stage_command(command)`; `ShellEvent::Selection` (C-78). Components:
 `World::image_source(parent, l, v, source, max_bytes, fit)` shows a picture fetched once per source
 (C-79). Content depends on `lince-wire` (the contract with the Stage and Dynamics), Parley,
 swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
-real Dynamics thread in tests). Consumers: `crates/interface` (the Program: `Tools`, the bus,
-`Content::run`), `crates/boards`, `crates/controls` and the other tool crates.
+real Dynamics thread in tests). Consumers: `crates/interface` (the Program: `Components`, the bus,
+`Content::run`), `crates/boards`, `crates/controls` and the other component crates.
 
 Round 9 additions: `template::{TemplateLogic, Click}`, `SlotProp::Computed`,
 `TemplateDef::{computed_text, on_logic_click, listen, part, logic, semantics, event_name}`,
@@ -873,7 +873,7 @@ files (2 ignored).
   935 touching cards that never sleeps (being fixed there). Time that test with the Program's
   overrides (`--config profile.dev.package.lince-dynamics.opt-level=3`, the same for rapier3d
   and parry3d) or the fast profile, and say so with the figures.
-- The Program still adds Protein Areas with `add_item`; the one-line move to `Tools::declare`
+- The Program still adds Protein Areas with `add_item`; the one-line move to `Components::declare`
   makes an Area seen only as a summary place its cards.
 - `UiEvent::Demand` carries no distance: "nearest the view's centre first" relies on the
   Stage's order of demand events (asked of Stage · shell).
@@ -903,7 +903,7 @@ files (2 ignored).
 
 Round 10 did the queue's items 1–5 (C-122 runs, C-123 list steps, C-124 kept rows, C-125 field
 undo, C-126 recut, C-127 pasted pictures, C-128 streamed blocks) and C-129 (input in order), C-130
-(test protocol without runs). The tools are using them: Life's Karma Simulation on runs (the
+(test protocol without runs). The components are using them: Life's Karma Simulation on runs (the
 Program's adapter `runs.rs`, P-76), Records' one-line fields on `hold_field_history` and its
 description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`recut`.
 
@@ -923,7 +923,7 @@ description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`r
    attached (each changed label is laid out twice today, about 12 µs more; C-130 took it out of
    the test protocol's figures only).
 4. **C-116's follow-up:** release a composition's template when no item uses it.
-5. The Protein Area through `Tools::declare` (open question below); a cache of cuts shared by two
+5. The Protein Area through `Components::declare` (open question below); a cache of cuts shared by two
    views of one body (low value since C-126).
 
 6. **Links in Markdown that can be opened** (Records' request, DE30–DE34, DE57; ac14b0ebcdb3e1b1f,
@@ -938,8 +938,8 @@ description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`r
 
 ## Next steps, in order (after round 9, 2026-11-26; the owner's priority: interface speed first)
 
-1. **The text tools: done.** The phrase comes from round 2's plan ("the text tools, the code
-   buffer and the terminal grid"): the text-based tools — the code editor, the terminal and
+1. **The text components: done.** The phrase comes from round 2's plan ("the text components, the code
+   buffer and the terminal grid"): the text-based components — the code editor, the terminal and
    Markdown — all built in rounds 3–5 (main, round 9).
 2. ~~Overview's edge scrolling driven by the Stage's drag between previews~~ (done in round 10 by
    shell under main's one-off: stage DS-81, `World::preview_drag`, above).
@@ -959,19 +959,19 @@ description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`r
 ## Next steps after round 8 (kept for reference)
 
 1. Read-only text and the code view's lines as text runs (done in round 9, C-117).
-2. Compositions on the template path (done in round 9, C-116), then the text tools.
+2. Compositions on the template path (done in round 9, C-116), then the text components.
 3. The picker's name field: blocked on a create-only grant.
 4. Overview: edge scrolling, a hover highlight (round 9's queue).
 
 ## Next steps after round 7 (kept for reference)
 
 1. Compositions on the template path (about 1.2× a built-in today: compile a composition into
-   the `template` module's form so it builds as a built-in does); the text tools.
+   the `template` module's form so it builds as a built-in does); the text components.
 2. Read-only text (paragraphs, Markdown blocks) and the code view's lines as text runs (C-110's
    rest), so a screen reader moves through documents by character and word.
 3. Smaller: a built-in that offers a move where nothing can be lost (a field's selected text
-   dragged into a program, removed on `Moved`, undoable: C-106); the Program saving tools'
-   settings (`Tools::settings`, C-108) and naming never-built picture items' summary pictures
+   dragged into a program, removed on `Moved`, undoable: C-106); the Program saving components'
+   settings (`Components::settings`, C-108) and naming never-built picture items' summary pictures
    (`World::summary_picture`).
 
 Done in round 7 from the round-6 list: inline text boxes for fields (C-110), the picker's last
@@ -981,8 +981,8 @@ folders (lince-workspace EL-49), a summary thumbnail from the Live decode (C-111
 ## Next steps after round 6 (kept for reference)
 
 1. Inline text boxes in the accessibility tree; compositions on the template path (about 1.2×
-   a built-in); the text tools.
-2. Smaller: the Program saving tools' settings (`Tools::settings`, now also an editor's picked
+   a built-in); the text components.
+2. Smaller: the Program saving components' settings (`Components::settings`, now also an editor's picked
    file, C-108); the picker's last folders across restarts (lince-workspace, EL-47); a summary
    thumbnail from the Live decode (one decode instead of two when a card is let go: the worker
    could resize the decoded Live pixels).
@@ -990,8 +990,8 @@ folders (lince-workspace EL-49), a summary thumbnail from the Live decode (C-111
 ## Next steps after round 5 (kept for reference)
 
 1. The summary chunk's look (done, C-107); inline text boxes in the accessibility tree; the text
-   tools; compositions on the template path (about 1.2× a built-in).
-2. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
+   components; compositions on the template path (about 1.2× a built-in).
+2. Smaller: the editor's picked file in `Components::settings`; the Stage could ensure an item's text
    once per transaction instead of once per patched chunk (render's; told to main).
 
 The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
@@ -1017,7 +1017,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 4. Builds nearest the view's centre: C-60 builds the newest demands in the Stage's order (DS-22:
    nearest first); a test with the real Stage that a burst builds centre-first would pin it.
 5. The summary chunk's look; inline text boxes in the accessibility tree (`SetTextSelection`);
-   the text tools; compositions on the template path (about 1.2× a built-in today).
+   the text components; compositions on the template path (about 1.2× a built-in today).
 6. Queued by main on 26 November, not started: the drag-out side (`ShellRequest::DragOut`,
    `UiEvent::DragOutEnded`; shell 41ce4c8f), and components opening the file picker
    (`ShellRequest::FilePicker`, `UiEvent::FileGranted` / `FileRefused`; shell b0178abc) — a
@@ -1026,7 +1026,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 ## From Insight, round 2 (28 November; additive, code only, never run)
 
 - `src/explain.rs`: `World::explain(item)` asks Dynamics for an element's influence report through the Stage (`ShellRequest::Explain`), `World::influence(item)` reads the newest answer (tracked), `World::area_owner(area)` names an Area by its owner; `Content::dynamics` passes `DynContentEvent::Influence` on (`World::influence_answer`).
-- State is one `World::ext` entry (`explain::Reports`); nothing is asked unless a tool asks, and nothing repeats by itself.
+- State is one `World::ext` entry (`explain::Reports`); nothing is asked unless a component asks, and nothing repeats by itself.
 
 ## Components
 
@@ -1041,7 +1041,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
   `close`), `Kind::Terminal`. The emulator parses into its own `Grid`, holding no lock, and
   publishes into the session's `TermShared` after a 16 KiB piece once Content took the last
   publication, and before it waits; `Session::resize` reaches it through the output queue.
-- Composition parts of other crates' kinds: `tools.compositions.parts.register(kind, builder)`.
+- Composition parts of other crates' kinds: `components.compositions.parts.register(kind, builder)`.
 - `src/editor.rs`: the code editor, `Kind::Editor`; the columns follow the caret (C-87), find
   (Ctrl+F, F3, C-90), a document opened from a granted file (`DocStore::open_file`) saved with
   Ctrl+S, guarded by the hash of what was read (C-92).
@@ -1052,26 +1052,26 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 - `src/card.rs`: descriptions as Markdown blocks (`description`, the first 4 KiB, at most 24
   blocks); `body_document` for a long body (C-88).
 
-- `Tools::install(w)`, `Tools::builder(kind)`, `Tools::declare(w, item, title, kind)` (binds a
-  Protein Area's or Kanban's data at declaration), `Tools::settings(w, item)` (what to save),
-  `Tools::close(w, item)`.
+- `Components::install(w)`, `Components::builder(kind)`, `Components::declare(w, item, title, kind)` (binds a
+  Protein Area's or Kanban's data at declaration), `Components::settings(w, item)` (what to save),
+  `Components::close(w, item)`.
 - State: the Todo's parity lines (`05ah`) except the ones marked "changed"; the Kanban with its
   columns' rules, a drop through Dynamics, settings and Resume; the Protein Area with Grid,
   Groups, Graph (through Dynamics), match-only filters and arrows; the Record card with its
   accordion kept per Record.
-- Tests: `tests/tools.rs` (the double), `tests/null_stage.rs` (the real Stage; the relation
+- Tests: `tests/components.rs` (the double), `tests/null_stage.rs` (the real Stage; the relation
   view also with the real Dynamics thread), `tests/dynamics.rs` (the Kanban with the real
   Dynamics thread).
-- Next: the tools follow the priority above (readable-only builds, measured costs).
+- Next: the components follow the priority above (readable-only builds, measured costs).
 
 ## From Records, round 5 (28 November; additive, code only, never run)
 
-- **A colour per card instance and per arrow** (Records' relation colour rules): `template::InstanceTint` with `World::tint_instance` (an instance's fills, root border and texts; `None` gives the template's own back), `World::set_edges_coloured` (a colour per edge, through the existing edge drawing), and `tint.rs` (`Tints`: one signal per Area, set by the tool that works the colours out, read by `components::protein` where it builds a card and lists its arrows). `components::protein` also hosts the Area's own controls (`lince_component_hosts::AreaControls`).
+- **A colour per card instance and per arrow** (Records' relation colour rules): `template::InstanceTint` with `World::tint_instance` (an instance's fills, root border and texts; `None` gives the template's own back), `World::set_edges_coloured` (a colour per edge, through the existing edge drawing), and `tint.rs` (`Tints`: one signal per Area, set by the component that works the colours out, read by `components::protein` where it builds a card and lists its arrows). `components::protein` also hosts the Area's own controls (`lince_component_hosts::AreaControls`).
 - **Markdown's links and transclusions**: `Block::links` (targets of Markdown links, autolinks, `[[target]]`, `[[Title|target]]`, `@slug`; part of a block's identity), `BlockKind::Embed` (`![[target]]` alone in a paragraph), and two hooks found with `World::ext`: `markdown::OpenLink` (with one installed, a block with links shows a control per link under its text: Content's labels have no hit test from a point to a byte) and `markdown::BlockHook` (a host builds a transclusion, a picture or a code block itself). `md_block_update` makes a block with links again. Records installs both (`lince_records::body`).
 
 ## From Records, round 6 (28 November; additive, code only, never run)
 
-- **Columns another tool adds to an Area's cards** (Records' extension columns): `columns::Columns` (`src/columns.rs`), one signal of bindings per Area, set by the tool and read by `components::protein`'s card builder, which makes one 180 px cell per binding and hands it to `lince_component_hosts::ExtensionColumn`.
+- **Columns another component adds to an Area's cards** (Records' extension columns): `columns::Columns` (`src/columns.rs`), one signal of bindings per Area, set by the component and read by `components::protein`'s card builder, which makes one 180 px cell per binding and hands it to `lince_component_hosts::ExtensionColumn`.
 - **A point to a byte of a label** (a link opened in the text itself): `TextSys::byte_at` and `World::label_byte_at` lay the label's text out again with Parley on demand (a press), as `access_runs` does, and answer the character under the point; nothing is kept per label. `markdown` gives each text of a block with links a press handler (`md_link_press`) that opens the link under the point through `markdown::OpenLink`; the control per link under the text stays as the keyboard's way.
 
 ## Made by Theme under main's one-off (28 November; Content paused; lince-content checked with `cargo check --tests`, nothing run)

@@ -14,7 +14,7 @@ What the old Sands gave the user (`crates/interface/src/native/{sand,sand_text,e
 8. S8 — a removed effect or a missing target does nothing. **Built** (no listener of that name).
 9. S9 — hover events when the pointer enters and leaves. **Changed:** `sand-hovered-on` and `sand-hovered-off` with the Square's name, only for a Square whose setting `sand.hover` is on.
 10. S10 — the keyboard focus ring on a Square reached by Tab. **Built** (Content's ring, for every focusable control).
-11. S11 — the shared border and roundness of every button and field (`button_borders`, `button_roundness`). **Dropped here:** the look of controls is `lince-controls`' (`look`), the theme tokens are the workspace tools'.
+11. S11 — the shared border and roundness of every button and field (`button_borders`, `button_roundness`). **Dropped here:** the look of controls is `lince-controls`' (`look`), the theme tokens are the workspace components'.
 12. S20 — a Plain text Sand from the store: one static text area. **Built** (248 × 184; the area fills the Sand, 16 px from its edges).
 13. S21 — an Editable text Sand: one editable area, "Editable text in Sand". **Built.**
 14. S22 — at most 4,096 characters an area, 128 areas a Sand. **Built.**

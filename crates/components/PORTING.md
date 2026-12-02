@@ -1,18 +1,18 @@
-# Building a tool on the content core
+# Building a component on the content core
 
-How to port one of the product's tools to the interface core. The design is `05ah`
+How to port one of the product's components to the interface core. The design is `05ah`
 (moving a component, seven steps), `05e` (components as rows), `05f` (data) and `05y` (the
 Protein Area). The Todo (`src/todo.rs`) is the worked example throughout; the Record card, the
 Protein Area and the Kanban (`src/card.rs`, `src/protein.rs`, `src/kanban.rs`) show the rest.
 
-A tool lives in its own crate (`crates/components`, `crates/boards`, ...) and depends on
+A component lives in its own crate (`crates/components`, `crates/boards`, ...) and depends on
 `lince-content` only (`05x`): never on `lince-stage`, `lince-wire`, a GPU binding or a backend
 crate. Everything you need is `lince_content::world::World`'s API and the plain types in
 `lince_content::vocab`. Tests may use `lince-stage` and `lince-wire` as dev-dependencies.
 
 ## 1. The five lists, and where each goes
 
-`05ah` step 2 describes a tool by five lists. Each maps onto one part of the API.
+`05ah` step 2 describes a component by five lists. Each maps onto one part of the API.
 
 | List (`05ah`) | What it is in code | Todo |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ crate. Everything you need is `lince_content::world::World`'s API and the plain 
 | **Its handlers** | `w.on_click(node, Action::Fn(..))`, `Handlers::key`, a field's `on_submit`, receipts through the store | j/k/Space/Enter on the list; "Done"; "Undo completion"; "Add task" |
 | **Its bindings to the outside** | named events (`w.emit` / `w.listen`, §6), Area rules (§7), requests to the backend through the store, named operations for the tutorial (`w.operation_allowed`, `w.report_operation`) | it reports "complete a task" and "undo a task", which the tutorial may forbid |
 
-A tool is a function `fn(Def) -> Builder`: the builder runs inside the item's scope when the
+A component is a function `fn(Def) -> Builder`: the builder runs inside the item's scope when the
 views first ask for the item at a readable size (Live demand), and everything it creates is
 disposed when the item is released. The Todo:
 
@@ -82,13 +82,13 @@ pub fn todo(def: TodoDef) -> Builder {
   bytes: `text::mono_col`, `text::mono_byte`. Give the view focus, `.key_mods`/`.key` and
   `.text` handlers (below) to edit through it. The code editor (`src/editor.rs`) is the worked
   example: `editor(doc, face, size)` over a `Doc`, or `Kind::Editor(EditorDef { doc: key, .. })`
-  through `Tools`, documents shared by key.
+  through `Components`, documents shared by key.
 - **A terminal**: `w.terminal(parent, l, v, shared, style)` shows a `term::TermShared` screen. An
   emulator thread parses into a `term::Grid` of its own (cells, `scroll_up`, the cursor), holding
   no lock, and calls `shared.publish(&mut grid)` after a piece when `shared.taken()`, and before it
   waits for more output; Content takes the rows that changed once per frame while a view shows
   it at Live, and draws each row straight from its cells. `shared.write(|grid| ..)` writes the
-  shared screen directly, for tests. The terminal tool (`src/terminal.rs`: a VT/xterm emulator per
+  shared screen directly, for tests. The terminal component (`src/terminal.rs`: a VT/xterm emulator per
   `Session`, keys back as bytes) is the worked example.
 - **A value control** (a slider, the colour picker's square): `.value = Some((ValueSpec { axes,
   steps, thumb: Some(thumb_owner_node) }, Rc::new(|w, node, fraction, phase| ..)))` in its
@@ -202,7 +202,7 @@ Stage's: never set it, never read it to draw.
   Effects that must run whether or not the item has rows (an Area's data binding) are made the
   same way, once. The builder finds or creates its state there; field text is kept on release with `w.on_cleanup`
   (registered after the fields, it runs before they go). The Program reads what to save with
-  `Tools::settings` and gives it back as the tool's `Def`. Never put view state in rows: rows
+  `Components::settings` and gives it back as the component's `Def`. Never put view state in rows: rows
   are disposed.
 - A list row bound by index shows another Record when the result changes: call
   `w.rebind(row)` when its Record changes, so a press aimed at what it showed does nothing.
@@ -210,11 +210,11 @@ Stage's: never set it, never read it to draw.
   An effect owns what it creates while running and disposes it before re-running, so building
   rows inside an effect is the way to show or hide a part (`card.rs`, property slots).
 
-## 6. Events between tools
+## 6. Events between components
 
 Named events are how components drive each other, built-in or made by users: a user's
 composition (`src/composition.rs`, `Kind::Composition`) listens and emits with the same names. A
-tool that emits a payload others may hear sends plain values (`Arc<str>` text, a `u64` Record,
+component that emits a payload others may hear sends plain values (`Arc<str>` text, a `u64` Record,
 a number): compositions read those.
 
 `let name = w.rt().event_name("record-selected"); w.emit(scope, name, Rc::new(payload));` and
@@ -248,7 +248,7 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
   input-method commit path), `press(keysym)`, `type_keys(s)`, `ime(ev)`, `wheel(pos, dy)`,
   `wait(Wait::Visible | Absent | Value | Focused, turns)`, and `readable(node)` (the `05am` §4
   definition on published prims). Feed data with `d.c.bus.push_back(Envelope { .. })` after the
-  tool has subscribed. `d.zoom`, `d.owned`, `d.arrangement`, `d.edges_of`, `d.rules_sent` show
+  component has subscribed. `d.zoom`, `d.owned`, `d.arrangement`, `d.edges_of`, `d.rules_sent` show
   placements and Dynamics commands.
 - **The real Stage, no GPU**: `lince_stage::harness::spawn_null(..)` with `Content::run(ends,
   Some(BusEnds { rx, req, acked, access, access_actions }))` on its own thread, data through
@@ -269,16 +269,16 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 
 - **Step 1, the parity list**: collect every capability from the product's code, tests,
   Laboratory rules and handbook text, as numbered lines (the Todo has 35). Behaviour is designed
-  fresh; a line where the tool differs is marked "changed" with its default (the Todo's
+  fresh; a line where the component differs is marked "changed" with its default (the Todo's
   continuous list, edits shown at once).
-- **Step 5, the parity run**: every line becomes a protocol test against the new tool; a line
-  that differs without a decision is settled before the tool ships.
+- **Step 5, the parity run**: every line becomes a protocol test against the new component; a line
+  that differs without a decision is settled before the component ships.
 - **Step 6, measure**: Content time per event (`StageDouble::content_ns` around each input, or
   `Content::records`), computations per field change (`w.rt.stats.runs_last_flush`, assert an
   upper bound in a test), no frames while idle (the real-Stage test), and the daily scene.
   Measure under the lock; report median and spread of three runs with the conditions.
 
-## 10. What a tool may not do (`05ah`)
+## 10. What a component may not do (`05ah`)
 
 | It cannot | Because, in this API |
 | --- | --- |
@@ -289,14 +289,14 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 | hold a query, listener or resource after it is gone | listeners and rows belong to its scope; a query opened with `open_query` pauses with the item and ends when it is closed |
 | draw into a texture of its own | it builds rows; Content encodes primitives |
 
-## 11. Installing a tool for the Program
+## 11. Installing a component for the Program
 
-A crate exposes `fn tool(def: Def) -> Builder` (and a `Def` the Program saves with the
+A crate exposes `fn component(def: Def) -> Builder` (and a `Def` the Program saves with the
 workspace). The Program creates the item with `w.add_item(item, title, builder)`, sets
 `record` in `w.items.get_mut(&item)` for an item that shows one Record, and gives the Stage
 its placement (in either order: a `Configure` or `Demand` that arrives first is kept, C-44).
-It closes an item with `Tools::close` (or `w.remove_item` for a kind with no kept state): the
+It closes an item with `Components::close` (or `w.remove_item` for a kind with no kept state): the
 rows, the placements it owns, the queries it opened and its kept state go.
-In `crates/components`, `Tools::install(w)` returns the shared view state and
-`Tools::builder(Kind)` the builder of each kind. Keep `Def` types plain data so the Program can
+In `crates/components`, `Components::install(w)` returns the shared view state and
+`Components::builder(Kind)` the builder of each kind. Keep `Def` types plain data so the Program can
 save and restore them.

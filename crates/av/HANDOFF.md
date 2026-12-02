@@ -7,11 +7,11 @@ clock at each latch; sound goes out through one mixer whose device callback sets
 microphone and a camera are each acquired once and shared. Every choice is in `DECISIONS.md`
 (MD-1 to MD-30).
 
-**This crate is the core the media tools are built on; the tools are not here.** They are
+**This crate is the core the media components are built on; the components are not here.** They are
 `crates/media-components` (the video castle, embedded media, the media Sand, sound and the sound Area,
-the recorder, speech, capture, the hand camera, the media parts of communication), a tools crate
-on `lince-content`, with its Program side in `crates/interface`. "Building a tool on this", below,
-says how a tool reaches this crate.
+the recorder, speech, capture, the hand camera, the media parts of communication), a components crate
+on `lince-content`, with its Program side in `crates/interface`. "Building a component on this", below,
+says how a component reaches this crate.
 
 ## State (28 November, round 2)
 
@@ -57,13 +57,13 @@ device, camera or microphone was opened.
 5. Only then, with the owner's word: `--features device` on the real output, microphone and
    camera.
 
-## Building a tool on this
+## Building a component on this
 
-A tool depends on `lince-content` alone, so it never names a type of this crate. The Program
-(`crates/interface`) owns the players, the audio service and the cameras, and gives the tool plain
-handles. Nothing below is wired into `lince-interface` yet: the agent that ports the tools adds the
+A component depends on `lince-content` alone, so it never names a type of this crate. The Program
+(`crates/interface`) owns the players, the audio service and the cameras, and gives the component plain
+handles. Nothing below is wired into `lince-interface` yet: the agent that ports the components adds the
 dependency (`lince-av = { path = "../av", features = ["device"] }`), these objects and the
-contract with its tools crate (a host trait installed with `World::set_ext`, as the terminal's
+contract with its components crate (a host trait installed with `World::set_ext`, as the terminal's
 `SessionIo`, is the direct way; events come back with `World::poster`).
 
 **Once, at start (the Program).** Child programs must not inherit the Stage's GPU driver
@@ -102,7 +102,7 @@ let source = MediaSource::new(info.size, {
     let player = player.clone();
     move || first.lock().ok()?.take().or_else(|| Some(player.lock().ok()?.stream()))
 });
-// In the tool's builder, on the Content thread:
+// In the component's builder, on the Content thread:
 let picture = w.media(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE, &source, ImageFit::Contain);
 // Controls, from any thread (they are messages to the media thread):
 player.lock()?.pause();        // play(), seek(ns), set_volume(0.0..=1.0), set_muted(bool)
@@ -123,12 +123,12 @@ let playing = audio.mixer().play(cue.clone(), 0.7, Some(Box::new(move |whole| { 
 playing.stop(); // with the next buffer; playing.set_gain(..); playing.playing()
 ```
 
-The output opens for the first sound and closes two seconds after the last. A tool that
+The output opens for the first sound and closes two seconds after the last. A component that
 replaces its own sound (a preview, a spoken reply) keeps the `ClipHandle` and stops the one
 before. `Mixer::play` returns `AudioError::Busy` when 64 sounds wait: show `to_string()`.
-Cues that other tool crates ask for (the Time Castle's blip and spoken titles, `lince-life`'s
+Cues that other component crates ask for (the Time Castle's blip and spoken titles, `lince-life`'s
 LF-9; an Area's sound on crossing) need a key in `crates/component-hosts` (through main): the
-Program installs a function there that calls `Mixer::play`, and the asking tool looks it up
+Program installs a function there that calls `Mixer::play`, and the asking component looks it up
 with `World::ext`, as hosted parts do.
 
 **A recording.** A take is gathered by the audio thread from the one acquisition of the
@@ -172,7 +172,7 @@ shape; build it again when `Opened { size }` differs.
 on the thread that has the decoded frames `configure(Layout)`, `take()` a memory, fill it and
 `publish(mem, pts, damage)` (`src/camera.rs`'s `run` is the model: 40 lines).
 
-**Tests of a tool** need none of this: Content's stage double keeps the streams a node hands
+**Tests of a component** need none of this: Content's stage double keeps the streams a node hands
 over (`StageDouble::streams`), and a test's `MediaSource` can make a `stream` pair itself
 (`crates/content/tests/media.rs`).
 

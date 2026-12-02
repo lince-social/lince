@@ -3,11 +3,11 @@ name = "lince-component-hosts"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The shapes of tools hosted inside other tools' views: keys and handle traits, no logic."
+description = "The shapes of components hosted inside other components' views: keys and handle traits, no logic."
 
 # Hosts (components, lince-records, lince-life) depend on this crate and look a part up with
-# `World::ext`; the tools that provide a part do not: the Program adapts them into these shapes
-# when it installs them. Content only, as every tool (`05x`).
+# `World::ext`; the components that provide a part do not: the Program adapts them into these shapes
+# when it installs them. Content only, as every component (`05x`).
 
 [dependencies]
 serde_json = { workspace = true }

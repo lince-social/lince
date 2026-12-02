@@ -1,10 +1,10 @@
 # Handoff: `lince-records`
 
-The Record tools of the interface core — the full Record view with its extensions, Record creation,
+The Record components of the interface core — the full Record view with its extensions, Record creation,
 the relation and Protein castles, the description editor, the source view, information, inspection and
 the influence report — built on `lince-content` only (`05x`), by `crates/components/PORTING.md`. Part of
 package G (the switch): each old module in `crates/interface/src/native/` is rebuilt natively against its
-parity list, then retired. What each tool can do is its parity list (`PARITY.md`, ten tools; the status
+parity list, then retired. What each component can do is its parity list (`PARITY.md`, ten components; the status
 tables at its end, one per round); how it does it, and every departure from the design, is in
 `DECISIONS.md` (RE-1 onwards).
 
@@ -62,12 +62,12 @@ This round also owned `crates/components/src/protein.rs` (the Protein Area).
 - **The Program** (`crates/interface/src/records.rs`): `area_section` (the key), `follow_area` (saves
   `area.protein` and `area.presentation` as the definition changes), `declare_drawn_protein`
   (called first in `store::declare_in`'s Area arm), `keep_area_today` (local midnight),
-  `save_owner_query` (a drawn Area's filter takes the query its editor ran). `tools::protein_def_of`
+  `save_owner_query` (a drawn Area's filter takes the query its editor ran). `components::protein_def_of`
   reads `area.presentation`.
 
 - **The creation form** (`src/create.rs`, RE-75 to RE-77): the Command form (`Mode::Command`,
   `RecordAction::CreateCommand`, the event `command-chosen` → `records::command_chosen` places the
-  files tools' Command Castle), "Find another Record" over a castle's Record, and the matches
+  files components' Command Castle), "Find another Record" over a castle's Record, and the matches
   narrowed by the draft editor's chips and the assignee and work-log rows (`queries::Narrow`; the
   adapter's `narrowed`, `related`, `labels`). `CastleDef` has a `mode`; `RecordQuery::Find` a
   `narrow`.
@@ -113,7 +113,7 @@ Built and wired into lince-interface (`DECISIONS.md` RE-64 to RE-68):
   conversations are not available here yet."); "open-fiote-castle" places one (the setting
   `record.fiote`).
 - **"Simulate"** ("open-simulation" with the Record) and **"Inspect permitted Transfer
-  experience"** ("record-trust-subject"; the Program emits the Trust tools' "trust-open") under
+  experience"** ("record-trust-subject"; the Program emits the Trust Castle's "trust-open") under
   "Record actions".
 - **A link opens in the text itself**: Content's `TextSys::byte_at` / `World::label_byte_at`
   and `markdown`'s press on a block's text; the controls under the text stay for the keyboard.
@@ -146,10 +146,10 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
   passed its lavapipe run. RL23's 180 × 32 box and clipping are dropped: one line at the UI
   label size, centred.
 - **`description/assets.rs`**: done, ticked (28 November night; read end to end, never run). The
-  Drawing tool is codex's (`crates/spaces/src/drawing/`), reached through two keys of
+  Drawing Castle is codex's (`crates/spaces/src/drawing/`), reached through two keys of
   `lince-component-hosts`: an editable description gives its column, its mode row and its Record to
   `DrawingDescription` (`description.rs`), which adds "Draw…" there and registers the
-  description as a place a drawing can be inserted ("Choose description…" in the Drawing tool;
+  description as a place a drawing can be inserted ("Choose description…" in the Drawing Castle;
   "Insert native / PNG / WebP" writes `![Drawing](asset:…)` at the caret as one text
   operation); a stored `asset:` picture goes to `DrawingAsset` (`body.rs`, `picture`), which
   shows it and, for a native drawing in a registered description, "Edit drawing…". Without the
@@ -163,7 +163,7 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
     both need the window's saved Program placement as its identity (the glue knows it);
   - the command acts on a *selected* window (edit mode); the focused one needs the glue to say
     which window has the keyboard;
-  - RV75 (the desktop tools' panels under "Record actions") and RV76 (capture exclusion).
+  - RV75 (the desktop components' panels under "Record actions") and RV76 (capture exclusion).
 - **The Fiote Castle's content and its store entry** (RV70–RV71): `crates/fiote-castle` installs
   `FioteCastle`; the store's entry needs the backend's request for the local Organ's Fiotes.
 - **Columns:** a card that is built keeps its schema query after its Area's last column is
@@ -246,9 +246,9 @@ hunk correctly.
 
 ## State (28 November, round 4: the port to completion — code only, nothing of round 4 was run)
 
-| Tool | Prefix | State |
+| Component | Prefix | State |
 | --- | --- | --- |
-| The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-component-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Round 3: undo and redo in the one-line properties and the assignees (RV56, RE-26), the title-only and accordion choices saved by the Program (RV82, RE-31). Measured in rounds 1 and 3 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
+| The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other components through the keys of `lince-component-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Round 3: undo and redo in the one-line properties and the assignees (RV56, RE-26), the title-only and accordion choices saved by the Program (RV82, RE-31). Measured in rounds 1 and 3 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
 | Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`), **the picker** (`src/pick.rs`, RE-35: "Browse Records", a preset's "Choose …"), the Record opened by a typed reference (RE-36), **the Dropdown Sand** (RE-39: the editor narrowed to one choice field, its own store kind). Not yet: extension columns (RE-18) |
 | Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel"; round 3: the matches kept while their query is issued again, a press on a match with the keyboard handed back (RE-28, RE-29), "100 of N matches shown" (RE-37), "Date / time" through Boards' `DateChoice` (RE-38). Not yet: the Command variant, Area defaults, conditions on assertions and rows |
 | The relation Castle | RL | **the store entry** (round 4): "Relation Castle" places a round Area whose Protein asks for every Record's links and shows as a relation view (the Program's `records::relation_area`; arrows and the graph layout are `components::protein`'s). Its colour rules exist as a model with its checks and evaluation (`src/relation.rs`, RE-51; tests written, never run). Not yet: the labels on arrows (the Stage's edges carry none), the rules' editor and the colours shown (next step 2) |
@@ -256,14 +256,14 @@ hunk correctly.
 | The description | DE | **core built** (`src/description.rs`), round 1; round 3: the body cut again only around an edit (RE-27). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…"; the wgsl fence's live preview (`description/shader*`) is a render agent's (`main`, 28 November) |
 | The source view, information, inspection, the influence report | SV, IF, IN, IR | **not this crate's any more** (`main`, 28 November): a new agent builds them in `crates/insight`. Their parity lists stay in `PARITY.md` |
 
-**In lince-interface** (round 4: the kind `records.protein-castle` with its store entry and settings — name, slug and query as typed —, the events "edit-query" (one editor per owner), "query-run" (a Protein Area's query saved) and "present-protein" (a Protein Area of the castle's query), the store entry "Relation Castle"; the adapter's Protein run and `SaveProtein`), and from the rounds before, all committed: the tools installed and saved (`crates/interface/src/records.rs`, b0602326:
+**In lince-interface** (round 4: the kind `records.protein-castle` with its store entry and settings — name, slug and query as typed —, the events "edit-query" (one editor per owner), "query-run" (a Protein Area's query saved) and "present-protein" (a Protein Area of the castle's query), the store entry "Relation Castle"; the adapter's Protein run and `SaveProtein`), and from the rounds before, all committed: the components installed and saved (`crates/interface/src/records.rs`, b0602326:
 Records saved by uid, RE-20), the Extension Editor, the Dropdown Sand and the Record Castle in the store,
-"open-record" / "edit-extensions"; the parts of other tools through the lince-component-hosts keys (883e0ffb); the adapter
+"open-record" / "edit-extensions"; the parts of other components through the lince-component-hosts keys (883e0ffb); the adapter
 (`crates/interface/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
 line (295892e8); per-Record view state saved (3db2c1e4); the schema request (939d14c4); the picker's and
 the reference's queries (bf5cc5ed); the `records.dropdown` kind and its store line (b2004741).
 A view or an editor placed by one of these events comes back after a restart (the Program's 86e15dc1:
-`store::restorable` restores every kind a tool crate builds; its test opens a Record's view by
+`store::restorable` restores every kind a component crate builds; its test opens a Record's view by
 "open-record" on the null Stage and finds it again).
 
 Tests: `tests/view.rs` (24), `tests/assign.rs` (6), `tests/ext.rs` (16: the editor, its schema form, the

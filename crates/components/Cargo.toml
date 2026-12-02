@@ -3,7 +3,7 @@ name = "lince-components"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The built-in tools of the interface, on the content core."
+description = "The built-in components of the interface, on the content core."
 
 # `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a
 # GPU binding or the backend.
@@ -12,7 +12,7 @@ description = "The built-in tools of the interface, on the content core."
 lince-content = { path = "../content" }
 # The old icons and icon buttons, and tooltips (the Custom heading's info, refresh and save).
 lince-controls = { path = "../controls" }
-# Parts of other tools hosted in the Record card (the assertion editor), looked up with
+# Parts of other components hosted in the Record card (the assertion editor), looked up with
 # `World::ext` (the Program installs them; P-74).
 lince-component-hosts = { path = "../component-hosts" }
 rustc-hash = "=2.1.3"
@@ -27,12 +27,12 @@ smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 workspace = true
 
 [dev-dependencies]
-# Tests only: the tools driven through the real Stage on its null host.
+# Tests only: the components driven through the real Stage on its null host.
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
-# Tests only: a built-in tool of another crate whose events a composition hears (the calendar).
+# Tests only: a built-in component of another crate whose events a composition hears (the calendar).
 lince-boards = { path = "../boards" }
-# Tests only: the tools with the real Dynamics thread (an Area's rules decided there).
+# Tests only: the components with the real Dynamics thread (an Area's rules decided there).
 lince-dynamics = { path = "../dynamics" }
 # Measurements only: pictures to land (`examples/load`).
 image = { workspace = true }

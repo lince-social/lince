@@ -16,9 +16,9 @@ From the old module (`crates/interface/src/native/trust_castle*`, 10 files and `
 - T10 **built** — A change of the draft (typing, a choice, a condition) drops the reviews waiting for a signature, and an answer that comes for the older draft is dropped with "Draft changed. Refresh retained disclosures to see completed requests."
 - T11 **built** — A refusal shows as the notice, in the Cell's words without its category prefix; a form that does not read is refused by the adapter in the old texts ("Choose 1–366 days", …).
 - T12 **dropped** — "The viewer changed. Private drafts and results were cleared." on a new session or a lost connection: the new program has no session change yet (one viewer per run). A different Person named by the identity choices still clears everything (T6).
-- T13 **built** — "Open … Record" buttons open the Record's full view: the castle emits "trust-open-record" with the uid, the Program turns it into the Record tools' "open-record".
+- T13 **built** — "Open … Record" buttons open the Record's full view: the castle emits "trust-open-record" with the uid, the Program turns it into the Record components' "open-record".
 - T14 **built** — Copy buttons use the clipboard (`World::copy_text`) and say what was copied.
-- T15 **changed** — Opened by other tools through one named event, "trust-open" (`Opening`): a Person's or Organ's permitted Transfer experience (analysed at once), a profile's signed claim, an Organ's owner identity, sharing one piece of evidence. The old "focused" views that hid the rest of the form are the matching tab. The buttons that emit it live in the tools that showed them (the Record view, the profile, Organ identity, receipts): see HANDOFF.
+- T15 **changed** — Opened by other components through one named event, "trust-open" (`Opening`): a Person's or Organ's permitted Transfer experience (analysed at once), a profile's signed claim, an Organ's owner identity, sharing one piece of evidence. The old "focused" views that hid the rest of the form are the matching tab. The buttons that emit it live in the components that showed them (the Record view, the profile, Organ identity, receipts): see HANDOFF.
 - T16 **changed** — Nothing of a castle is saved with the workspace except an opening it has not taken up yet (drafts and results are private, as before).
 
 ## Contacts (`ui.rs`)
@@ -80,7 +80,7 @@ From the old module (`crates/interface/src/native/trust_castle*`, 10 files and `
 - T92 **built** — A claim inspected or checked: provenance, the exact activity definition, the statement, "Check locally using my source policy", export, its Record, revision and withdrawal for one's own, copy; a check's support line and its analysis; a credential check.
 - T93 **changed** — Enumerations in a claim's lines are written as the Cell writes them ("at_least", "quantity") where the old panel printed Rust's names ("AtLeast", "Quantity").
 - T94 **built** — A profile claim snapshot: its lines, the withdrawn and expired notes, "Inspect snapshot signing authority without importing", "Check snapshot locally using my source policy".
-- T95 **changed** — The check kept of a snapshot (at most eight): the old panel matched it by the hashes of the document and of the checking query; the tool matches the document and the whole form, so it shows again only while nothing in the form differs from when the check was made.
+- T95 **changed** — The check kept of a snapshot (at most eight): the old panel matched it by the hashes of the document and of the checking query; the component matches the document and the whole form, so it shows again only while nothing in the form differs from when the check was made.
 
 ## Recipes (`recipe_controls.rs`)
 
@@ -90,5 +90,5 @@ From the old module (`crates/interface/src/native/trust_castle*`, 10 files and `
 ## Not ported
 
 - T110 **dropped** — The old module's own Laboratory fixtures (`tests.rs`): tests are written with the new code (port rule 5).
-- T111 **dropped** — The backend's performance counters around the panel (`nucleus::performance`): a tool crate does not depend on the backend.
+- T111 **dropped** — The backend's performance counters around the panel (`nucleus::performance`): a component crate does not depend on the backend.
 - T112 **none** — Sound cues: the old module plays none, so there is no call site to leave for the media core.

@@ -286,7 +286,7 @@ requirement needs it).
   of Content's store. Quantity edits go as Content's `Mutate` through the adapter, so they are
   journaled (P-17) and their receipts counted. `e2e` runs the whole path: the adapter feeds
   Content's own bus ring (`bus_ring` on Content's wake) and takes Content's requests and
-  acknowledgements; Content builds the relation view with the tools (P-16); the real Stage on its
+  acknowledgements; Content builds the relation view with the components (P-16); the real Stage on its
   null host draws it; the accessibility tree goes to the adapter thread without a platform side
   (P-20).
 
@@ -354,9 +354,9 @@ requirement needs it).
   send during a pointer drag. Only the shown workspace gets a world (hidden means no work).
   Superseded in the window by P-27.
 
-- **P-16 — The tools on the saved scene** (wiring of `lince-components`). Content installs the
-  tools once (`Tools::install`). The relation view's Area is an item of its own, the bottom of its
-  workspace, built by `Tools::builder(Kind::ProteinArea(def))`; its definition comes from the
+- **P-16 — The components on the saved scene** (wiring of `lince-components`). Content installs the
+  components once (`Components::install`). The relation view's Area is an item of its own, the bottom of its
+  workspace, built by `Components::builder(Kind::ProteinArea(def))`; its definition comes from the
   saved settings (`area.protein` the query, `area.layout` the view, `area.card` the card's field
   list, default title, quantity and kind), each card property sized so the card fits its members'
   natural size (280 × 112 in the fixture: three clipped lines). Its members are the rows of its
@@ -494,7 +494,7 @@ requirement needs it).
 
 - **P-27 — The relation view through the Stage's graph path** (supersedes P-15 and P-22 in the
   window; asked by `main`). The window declares the saved relation Area to Content as a Protein
-  Area (`Tools::declare`): Content holds its query and arranges it as a graph; the Stage makes the
+  Area (`Components::declare`): Content holds its query and arranges it as a graph; the Stage makes the
   workspace's Dynamics world from that arrangement, spawns each result row as a card hidden until
   Dynamics has settled it (`AfterPhysics`, 120 ticks), shows it where that step left it, and the
   layout runs on; the links (the `links` include, R28) become Content's edge set and the bodies'
@@ -609,7 +609,7 @@ requirement needs it).
 
 - **P-32 — Content and the Cell start with the window** (`05h` §5; supersedes the order of P-24).
   The Cell opens on a thread of its own as soon as the saved scene is read, while the Stage and
-  Content start; Content starts as soon as the Stage has granted it, with the tools, the default
+  Content start; Content starts as soon as the Stage has granted it, with the components, the default
   elements and the relation Area declared. Its requests for the backend (the Area's query) wait
   in a holder until the adapter runs and then go first, in order; acknowledgements before the
   adapter are dropped (there is nothing to acknowledge). The default elements are therefore live
@@ -618,7 +618,7 @@ requirement needs it).
   last flipped frame contained.
 
 - **P-33 — Terminals start their programs through the Backend's terminal module** (the Backend's
-  fd985485; `05b` §8). Where the program installs the tools, the sessions' on-open hook hands
+  fd985485; `05b` §8). Where the program installs the components, the sessions' on-open hook hands
   each new session's `SessionIo` to `adapter::terminal::start` with the session's grid, normal
   thread priority (`05n` §7) and `WAYLAND_DISPLAY` naming the Stage's compositor when it runs,
   so the windows a terminal's program opens open inside Lince. It runs on the Content thread and
@@ -678,10 +678,10 @@ requirement needs it).
   (`adding::SharedSink`: the journal's sender shared on the Stage thread), so it is ahead of any
   batch the Stage pushes after it — a move right after an add is never refused. Then Content runs
   the request's `done` through its poster and declares each item's builder (`store::declare`:
-  a default element with the workspace tools, a native tool by its kind and settings, a Protein
+  a default element with the workspace components, a native component by its kind and settings, a Protein
   Area from its settings with a subscription of Content's own range, a code editor on the file
   its `editor.source` names — opened through that file's grant and saved back only if it did not
-  change on disk, Content's C-92; anything else shows as its summary). The Program's tools are a World extension (`store::Placing`) so code holding only
+  change on disk, Content's C-92; anything else shows as its summary). The Program's components are a World extension (`store::Placing`) so code holding only
   the World can declare. At start, what was added in earlier runs (the store's kinds, Protein
   Areas other than the relation Area, and those Areas' saved members) is restored by the same
   placing function before the first frame and declared the same way. The store's catalogue
@@ -756,7 +756,7 @@ requirement needs it).
   the file or folder it is, never kept. The element hears `FileGranted` as from the picker. A drop
   on the bare canvas is still only counted (making an item of it is P-23's). Checks: the engine's
   `a_kept_grant_is_restored_under_its_own_token`; grants' store, restore and mint tests; the whole
-  flow on the null Stage with Content and the workspace tools' picker (a pinned component asks,
+  flow on the null Stage with Content and the workspace components' picker (a pinned component asks,
   Down and Return, the grant reaches it, stored; after a restart back under its token while pinned,
   let go when not); a real Wayland program's file dropped on an element (`programs::end_to_end`).
 
@@ -914,13 +914,13 @@ requirement needs it).
 
 - **P-46 — Overview's items come from the Stage when Overview opens** (Elements' spec,
   `overview_items`; OV15–OV17). The Program listens for the Stage's `OPEN_OVERVIEW` beside the
-  tools (Content keeps every handler of a command) and asks the Stage thread, through its
+  components (Content keeps every handler of a command) and asks the Stage thread, through its
   extension, what each saved workspace it holds shows: one pass over the placement table, the
   saved placements (an item with a persistent id: an Area's cards are its result, not the user's
   placements, unless the user changed one) that are neither hidden nor removed and have a size,
   bottom to top, with their boxes. A turn later the Content thread names each item by its title
-  (the tools' `item_name`), marks the one with the keyboard focus, and fits each workspace's
-  boxes into its preview (900 × 180, the tools' card) whole, centred and in proportion; the rows
+  (the components' `item_name`), marks the one with the keyboard focus, and fits each workspace's
+  boxes into its preview (900 × 180, the components' card) whole, centred and in proportion; the rows
   are the panel's workspace rows (trashed ones left out). Elements pinned to the screen are on
   the screen layer, not listed. Not yet: program windows (Overview opens an item by its item id;
   a window has none), and items moving while Overview is open (the list is taken when it opens).
@@ -1079,12 +1079,12 @@ requirement needs it).
   over the 3D view (`commands::held`). Checks: the chords bound for the defaults (unit).
 
 - **P-54 — The palette's edit-mode toggle asks the Stage** (fix of P-41's `run_command`). "Toggle
-  desktop edit mode" and "Toggle edit mode" set only the workspace tools' signal, so the panel
+  desktop edit mode" and "Toggle edit mode" set only the workspace components' signal, so the panel
   thought edit mode was on while the Stage stayed in its normal mode: no edit gestures, no
   elements shown only in edit mode. They now ask the Stage (`World::set_edit_mode`), which answers
-  with `ShellEvent::Mode`, and the tools follow that, as for any other path. Their keyboard
+  with `ShellEvent::Mode`, and the components follow that, as for any other path. Their keyboard
   chords still wait for Stage commands of their own (shell's next round, with zoom). Checks: on the
-  null Stage, the palette's toggle turns the Stage's mode on and off and the tools follow.
+  null Stage, the palette's toggle turns the Stage's mode on and off and the components follow.
 
 - **P-55 — A workspace turned to 3D and back by the user** (Elements' `Op::SetSpatial { workspace,
   spatial }` and `Model::spatial`, f120699a, in the shape agreed with the Program; item 3 of the
@@ -1125,7 +1125,7 @@ requirement needs it).
   of `{requester, folder}`, most recent first, at most 32 requesters (`folders::Kept`). It is read
   on the main thread at start, before Content runs (a file over 64 KiB, unreadable or not JSON
   counts as none; an entry with an empty requester, a relative folder or a requester already seen
-  is left out), and set into `Model::last_folders` when the workspace tools install.
+  is left out), and set into `Model::last_folders` when the workspace components install.
   `Op::FolderChosen { requester, folder }` (the picker has already updated the signal) puts the
   requester first, drops the oldest past 32, and hands the whole list to the `picker-folders`
   writer, a lowered thread that writes only the newest list waiting, atomically (a file beside it,
@@ -1203,7 +1203,7 @@ requirement needs it).
   of forbidding it). Content pokes it once 8 s after start (the start-up's own garbage) and when
   16 items or more were released since the last poke, checked 2.3 s after the canvas shows another
   workspace (after Content's 2 s grace; a later switch puts the check off, so a run of switches
-  gives one) or after a turn of tool code that released items — never in the releasing turn
+  gives one) or after a turn of component code that released items — never in the releasing turn
   itself. `--no-trim` turns it off. **Measured** (fast-r11, 3 runs each, trim and no-trim
   interleaved in one hold): 3 s after leaving the workspace, RSS 212.6 MiB against 232.0 (cards),
   230.0 against 258.4 (pictures), 217.1 against 234.1 (one vkcube window); each trim took 2.3–4.4
@@ -1363,7 +1363,7 @@ requirement needs it).
   owner tries it in a real Park session.
 
 - **P-69 — The boards in the program: installed, their notification elements as defaults, their
-  tools from the store with their view state saved** (`main`'s round 11, item 1; Boards' API and
+  components from the store with their view state saved** (`main`'s round 11, item 1; Boards' API and
   contracts; `05u` #38; parity N, C, A, O). `boards.rs`, `saving.rs`, `store.rs`.
   - **Installed** in Content right after the field catalogue (`boards::install`), with one notice
     log subscription for every bell, panel and toast stack: each workspace has its own three (N33)
@@ -1371,7 +1371,7 @@ requirement needs it).
   - **The notification elements are defaults**, ordinary pinned placements seeded once per
     workspace (P-31's rule, marker `notifications.seeded`, so a removed one stays removed): a new
     workspace gets them with its other defaults (`elements::seed_ops`), an earlier one at start
-    (`store::seed_tools`). The bell (48 × 48, the corner layer) is revealed by the corner mark
+    (`store::seed_components`). The bell (48 × 48, the corner layer) is revealed by the corner mark
     with the toolbar's 1 s delay, after the toolbar's controls (offset [676, −4], its button level
     with the toolbar's), and "Always show controls" shows it too. The panel (420 × 640) sits 16 px
     from the right and 12 px from the top in the menu layer (N7: above the toolbar and the edit
@@ -1379,7 +1379,7 @@ requirement needs it).
     16 px from the left and 64 px from the bottom, above the corner controls and under the edit
     panel (N29).
     - Gap (N1): the bell's parity place is inside the toolbar, before the Edit toggle. The toolbar
-      is Elements' element and hosts no other tool's control, so the bell is its own element beside
+      is Elements' element and hosts no other component's control, so the bell is its own element beside
       it, which the user moves or removes like any element.
     - Gap (N7): a pinned element has a fixed size, so the panel's height no longer follows the
       output's (its bottom 8 px above the bell). 640 fits a 768 px output under the 12 px margin,
@@ -1387,15 +1387,15 @@ requirement needs it).
     - Known issue: the Stage keeps a revealed element shown while the pointer is on it or its
       trigger, so with the pointer on the toolbar the bell hides after 1 s while the toolbar stays.
       Asked of shell through `main`: elements revealed by one trigger keep each other shown.
-  - **Restored through the additions' path**: `store::restorable` takes the tools' default kinds
+  - **Restored through the additions' path**: `store::restorable` takes the components' default kinds
     and `adding::place_with` resolves a reveal's trigger among the elements placed before it (the
     corner mark); `store::declare_in` declares them.
-  - **The store adds three tools** (the Castles group): the calendar, 840 × 680 (C72); the
+  - **The store adds three components** (the Castles group): the calendar, 840 × 680 (C72); the
     assertion view, 900 × 680 (A45); the ontology, 520 × 540 (O1). A new assertion view's Protein
     is "Assertion list" (A6) written as a query the adapter reads, every Record, at most 100:
     `{"source":"record","limit":100}`. Boards' `DEFAULT_QUERY` is a name, not a query.
-  - **View state saved as placement settings** (`saving.rs`, for any tool). At the end of each
-    Content turn in which tool code ran, each watched item's reader gives its settings, and what
+  - **View state saved as placement settings** (`saving.rs`, for any component). At the end of each
+    Content turn in which component code ran, each watched item's reader gives its settings, and what
     changed goes out as `SceneOp::Setting`s in one batch of group 0: no undo step, as a camera.
     Nothing runs at rest; a turn pays a few peeks and comparisons per watched item.
     - The calendar (C74): `calendar.year`, `.month`, `.start`, `.end`, `.setting-end`, `.area`
@@ -1408,17 +1408,17 @@ requirement needs it).
     through is seen within an hour of waking.
   - **The Areas a calendar links** (C54): the Protein Areas declared in the workspace the first
     output shows (`boards::note_area` at their declaration, `boards::shown` at each switch).
-  - **Events between tools** (`05ac` §4, Lince's essence). Opening edit mode emits
+  - **Events between components** (`05ac` §4, Lince's essence). Opening edit mode emits
     `edit-mode-opened` and the panel closes (N6). `notifications-opened` turns edit mode off (N6).
     `open-information` opens edit mode at the edit panel's Information page (N17). Not wired yet:
     `open-record` (Records' Record view, as it lands), `edit-query` (no Protein editor yet),
     `Date selected` (a date field's picker).
-  - **The pattern for every tool crate** (`main`, round 11), mirrored by Records and Life:
-    - one line in `store::TOOLS`: the kinds it builds, which are its defaults, how one is
+  - **The pattern for every component crate** (`main`, round 11), mirrored by Records and Life:
+    - one line in `store::COMPONENTS`: the kinds it builds, which are its defaults, how one is
       declared, and its seed marker and ops;
     - its store entries in `store::KINDS`;
-    - its fields in `fields::FIELDS`, checked with every tool crate's `FIELDS` by
-      `every_tool_field_has_an_id`;
+    - its fields in `fields::FIELDS`, checked with every component crate's `FIELDS` by
+      `every_component_field_has_an_id`;
     - its view state through `saving::watch`;
     - its installation in `window::run`'s Content set-up.
 
@@ -1428,7 +1428,7 @@ requirement needs it).
   over the placement table (`overview::held`) and posts the result through Content's poster, which
   Content hands the extension at start (`Adder::content`). Moves are rare. While Overview is
   closed nothing shows the result and its next opening asks again, so no open state is tracked
-  (the workspace tools do not expose it). `PREVIEW_MOVE` needed nothing else: the extension
+  (the workspace components do not expose it). `PREVIEW_MOVE` needed nothing else: the extension
   already checks every queued move with `Scene::can_move` and refuses it under its own command.
 
 - **P-71 — Undo receipts beside the journal's scene** (`main` approved the design, round 11; `02f`
@@ -1494,9 +1494,9 @@ requirement needs it).
     feed per subscription, one computation at a time (again once if a change came meanwhile),
     acknowledgements, demand, resynchronisation, unsubscription, the notice log listened to while
     a subscription shows it, a failure closing the subscription with why.
-    - Each tool plugs in a type implementing `computed::Query`: `concerns(event, rows)`, with the
+    - Each component plugs in a type implementing `computed::Query`: `concerns(event, rows)`, with the
       newest rows for a rule on the result's members; `rows(engine)`; `reads_notices()`.
-    - The tool adds one parse branch in `Adapter::request`'s `Subscribe` arm calling
+    - The component adds one parse branch in `Adapter::request`'s `Subscribe` arm calling
       `computed_subscribe`.
     - Boards' `concerns` rules are unchanged: the notice log follows its log, a month follows
       facts and the forecast, the rest follow facts. A sync event that changes no data (the
@@ -1505,7 +1505,7 @@ requirement needs it).
       computed once it has handled it.
   - The Content side (items given their effects, the editor, the albedo rule) follows.
 
-- **P-74 — Tools hosted in other tools' views: `lince-component-hosts`, a contracts crate**
+- **P-74 — Components hosted in other components' views: `lince-component-hosts`, a contracts crate**
   (`main`'s design, round 11; Boards' B-45 and B-52).
   - **The crate.** `crates/component-hosts` holds only keys (newtypes around the call) and handle traits,
     no logic, and depends on `lince-content` only. The hosts (components, lince-records,
@@ -1518,18 +1518,18 @@ requirement needs it).
       each entry as plain JSON (a creation form);
     - `DatePicker` (a Record's start or due date).
   - **Adding a part** is three small edits: a key in the crate, an install line in the Program, a
-    lookup in the host. Tool workstreams add keys through `main`.
+    lookup in the host. Component workstreams add keys through `main`.
   - **The Record card** shows the hosted editor, editable, in place of the assertions' text when it
     is installed, and the text without it (components' `card.rs`, main's one-off).
   - **The call window** (Boards' B-51) is a default element with its own marker
     (`communication.seeded`), so the workspaces that already had the notification elements get it
-    once. It is a second boards line in `store::TOOLS`: one tool can bring several sets of
+    once. It is a second boards line in `store::COMPONENTS`: one component can bring several sets of
     defaults, each line a set. It is pinned at the top right like the notifications panel, 500 ×
     640, in the panels' layer, under the notifications panel, and draws nothing while closed;
     the threads' call bars open it (`open-call`).
 
-- **P-75 — Todo and Kanban in the store; the built-in tools' own settings saved** (round 11, queue
-  item 4; `05ah` #34, C-108; the saver of P-69). `tool_settings.rs`, `store.rs`.
+- **P-75 — Todo and Kanban in the store; the built-in components' own settings saved** (round 11, queue
+  item 4; `05ah` #34, C-108; the saver of P-69). `component_settings.rs`, `store.rs`.
   - The store adds the Todo (520 × 540, Sands, as the product's) and the Kanban (4,760 × 720, the
     design's board, `05e` §12).
   - Saved as they change, and restored when the item is declared again:
@@ -1537,7 +1537,7 @@ requirement needs it).
     - a Kanban's query (`kanban.query`). A new board's query is plain Records with the concept
       "task", by due date, written as a Protein the adapter reads;
     - an editor's picked file (`editor.source`, through its kept grant).
-  - A setting that does not fit the tool's bound reads as a new item's.
+  - A setting that does not fit the component's bound reads as a new item's.
 
 - **P-73, continued — F5's Content side** (`effects.rs`).
   - **Matching.** Content holds the effects query's rows. One computation gives every item that
@@ -1585,10 +1585,10 @@ requirement needs it).
 - **P-76 — Runs: long work with progress, a Stop and data at its end** (Content's C-122, agreed
   with Life; `main`'s one-off in the adapter). `adapter/runs.rs`; the adapter's `Run` and `Stop`
   arms.
-  - **Plugging in.** A tool plugs its runs in like its computed queries: a parser in its adapter
+  - **Plugging in.** A component plugs its runs in like its computed queries: a parser in its adapter
     file, listed in `runs::RUNNERS`. The parser gets the spec, the Record the run is about and
     Content's id → uid for the Records the spec names (Life's simulation names up to 32 rules), and
-    returns a `Run`. A spec no tool reads is refused with a receipt.
+    returns a `Run`. A spec no component reads is refused with a receipt.
   - **Each run is its own task**, never awaited in the request loop, so a Stop is never queued
     behind a run. At most four previews run at once (Life's Q4).
   - **Stop ends the work**, not only its display. It sets the run's flag, which blocking work
@@ -1597,7 +1597,7 @@ requirement needs it).
     is never reported. Test: blocking work returns and does nothing more.
   - **Progress** is latest-only. It wakes the loop only when none was waiting, and goes out at most
     once per 16 ms per run, through a timer that runs only while progress waits. The newest one
-    not sent goes out before `Receipt::Done`, which carries the run's data (a `Reply` the tool's
+    not sent goes out before `Receipt::Done`, which carries the run's data (a `Reply` the component's
     crate types) or its error.
   - **A reading that follows the data** (Life's K48, K50) waits in `RunCtx::changed`. It resolves
     at the first data event after the version the run last saw, so a change between two
@@ -1628,14 +1628,14 @@ requirement needs it).
   components' `save-document` hook e2fa2cdb). `effect_editor.rs`, `effects.rs`,
   `adapter/effects.rs`, `adapter/actions.rs`.
   - **The item.** A native kind `effect-editor`, never offered by the store: an editor is always
-    of a Record. Any tool opens one by emitting the named event `edit-effect` with the Record's
+    of a Record. Any component opens one by emitting the named event `edit-effect` with the Record's
     `RecordId`; the command `effect.edit` ("Edit the selected Record's effect", Interface scope,
     unbound) opens one for the first selected item that shows a Record. It is one line in
-    `store::TOOLS`, the Program's own tool on the tool crates' seam.
+    `store::COMPONENTS`, the Program's own component on the component crates' seam.
     - Saved by the Record's uid (`effect.record`), with its id (`effect.id`) for a Record no
       result has named yet, and the program's name (`effect.program`). Declaring it interns the
       uid, so the adapter can name the Record of a save from the first request.
-    - `store::restorable` now restores every kind a tool crate builds, not only the store's kinds
+    - `store::restorable` now restores every kind a component crate builds, not only the store's kinds
       and the default elements. Before, what an event had placed — Records' full Record view too —
       was saved and never came back after a restart.
   - **What it edits.** One program of the Record's default effect: the one its quantity selects
@@ -1645,7 +1645,7 @@ requirement needs it).
       (`shade(uv, inputs)`), which both checks accept (test). Its first save makes a surface
       effect of that one program.
     - Gap: the effect's rules, its other programs, its mode and its numeric bindings have no
-      editor yet; that is the Record tools' shader editor, to be built on this document.
+      editor yet; that is the Record components' shader editor, to be built on this document.
   - **Live preview.** At the end of each Content turn in which a document's text moved
     (`World::on_turn_end`: one comparison per open document a turn, nothing at rest), the text
     becomes the candidate of every item that shows that program (`effects::Installed::preview`),
@@ -1702,8 +1702,8 @@ requirement needs it).
     Program (16 places) and the code editor (a refused file pick) push them, and nothing showed
     them: "Nothing to undo.", the workspace limit, a failed save of the shortcuts and the lesson
     engine's messages went unseen.
-  - **The drain.** At the end of each Content turn in which tool code ran, the lines pushed since
-    are taken and said through the workspace tools' notice (`refused::say`): the ordinary element
+  - **The drain.** At the end of each Content turn in which component code ran, the lines pushed since
+    are taken and said through the workspace components' notice (`refused::say`): the ordinary element
     pinned at the bottom centre that already says a refused command's reason, gone ten seconds
     after its newest message or at Dismiss. `main`'s rules:
     - each notice is said once (the lines are taken);
@@ -1726,7 +1726,7 @@ requirement needs it).
   - **The palette's names.** Undo and Redo are listed by what they would do: "Undo move of
     'Kanban'", "Redo removal of 3 items"; their plain names when there is nothing. The journal's
     thread keeps the newest labels current (`Journal::undo_labels`). The workspace model reads
-    them at the end of a Content turn in which tool code ran — opening the palette is one — and
+    them at the end of a Content turn in which component code ran — opening the palette is one — and
     sets the palette's rows again only when a label changed. A turn pays one short lock and a
     comparison.
     - Gap: a label read in the turn the palette opens can be one action behind, when the journal's
@@ -1746,11 +1746,11 @@ requirement needs it).
   - The placing is one function, `place_relation`, so it runs on the null Stage in a test.
   - Tests: `window::tests::the_relation_area_and_its_saved_members_keep_their_flags`.
 
-- **P-81 — The lesson engine, second slice: a step's operation confirmed by what the tools
+- **P-81 — The lesson engine, second slice: a step's operation confirmed by what the components
   report** (queue item 5; Boards' B-46, `05ah` #35; TU16–TU21). `lesson.rs`.
-  - **The names.** Tools report what the user did as named operations
+  - **The names.** Components report what the user did as named operations
     (`World::report_operation`). `lesson::performs` maps each name to the practice operation it
-    performs, with the tool crates' own constants:
+    performs, with the component crates' own constants:
     - the notifications' "open the notifications panel" → `ShowNotice`; "close a notification
       toast", "delete a notification", "delete all notifications" → `DismissNotice`; closing the
       panel maps to nothing, since it keeps every notice (N10);
@@ -1761,7 +1761,7 @@ requirement needs it).
     - the Todo's "complete a task" and "undo a task" → `CompleteTask`, `UndoTask`.
     - Life's "simulate unsaved rules" → `PreviewRule` (Life: the name is reported once a run is
       confirmed). Life's "complete a scheduled entry" performs none of the lessons' operations.
-    - Not reported by any tool yet: the stopwatch's Start and Stop, a rule saved or paused in
+    - Not reported by any component yet: the stopwatch's Start and Stop, a rule saved or paused in
       Karma, commands. Life suggests the names "start the stopwatch", "stop the stopwatch", "save
       a rule" and "pause a rule" for its next round.
   - **The reports are taken at the end of every Content turn**, lesson or not. Before, nothing
@@ -1775,14 +1775,14 @@ requirement needs it).
       sample notice ("The prepared sample action was confirmed.", source "Instinct practice
       {session}") is reported to the notice log, so it toasts, and `DismissNotice` dismisses it
       there. Dismissing before showing says "Open the sample feedback first, or Skip.";
-    - else waits for a tool to confirm it ("Waiting for the feature to confirm the result…"),
+    - else waits for a component to confirm it ("Waiting for the feature to confirm the result…"),
       and a report then records the step Practiced at once. After 30 s without one the failure
       line shows with Retry; a report that comes late still confirms it.
   - **TU20.** Off the practice workspace no report counts, and Next on such a step says "Return
     to the practice workspace, switch to Free or Close."
   - **The sample notice goes with the lesson** (TU29): on Keep, Discard, the release shortcut, a
     trashed practice workspace and a new start.
-  - **What still says "not on the new core yet":** every operation no tool reports (88 of the 97).
+  - **What still says "not on the new core yet":** every operation no component reports (88 of the 97).
     Skip records it Unavailable, as in the first slice.
   - **Gap, deliberate:** the samples that change Records (a task to complete, a Record to assert
     on, a thread to write in) wait for the sample Cell (TU4). Until then Next never performs such
@@ -1791,7 +1791,7 @@ requirement needs it).
   - Not in this slice: the operation-to-control table and the cut-out (TU13–TU15), Assisted's
     gating, the sample Cell and sample objects (TU4, TU5), recalling foundations (TU8).
   - Tests: `lesson::tests` — the names; Next performing the notice samples and waiting for a
-    tool; a result seen before Next; a late report; the sample notice cleaned up.
+    component; a result seen before Next; a late report; the sample notice cleaned up.
 
 - **P-82 — The desktop session: `window --session`, "Log out of Park", and a package of the new
   core for the Park module** (queue item 6; `main`: prepared, not switched to; P-66 to P-68).
@@ -1963,27 +1963,27 @@ requirement needs it).
     commit. The tests that state these rules (`commands::tests`, the wire's
     `the_programs_commands_have_a_range_of_their_own`) have never run.
 
-- **P-87 — Events between tools that no tool's Program side hears are carried in one place**
+- **P-87 — Events between components that no component's Program side hears are carried in one place**
   (round 14). `src/carry.rs`, `crates/component-hosts`, `crates/boards/src/assertions/view.rs`.
-  - **Why a file of its own.** Each tool's `<tool>.rs` hears what opens that tool. An event
-    whose answer is another tool's, or the Program's own (the file picker, the grants), had no
+  - **Why a file of its own.** Each component's `<component>.rs` hears what opens that component. An event
+    whose answer is another component's, or the Program's own (the file picker, the grants), had no
     owner, so five of them were emitted and dropped.
   - **A chosen folder is answered with its path.** Karma's firmware setup keeps its project
     folder as text the user may also type, and the backend's firmware steps take a path. So
     "folder-chosen" carries the granted folder's real path, read from the Cell's grants
     (`FileGrants::grant`, a table lookup on the Content thread). This is the one place where a
-    path reaches a tool; the tool cannot read or write through it, only name it to the backend.
+    path reaches a component; the component cannot read or write through it, only name it to the backend.
   - **"open-file" with a path opens through that grant.** The path is turned into the place
     inside the folder the user chose for that castle (`file:<grant>/<path inside>`), and sent
-    on as the file tools' own "open-file". A path outside every chosen folder is refused with a
+    on as the file components' own "open-file". A path outside every chosen folder is refused with a
     line: nothing is granted without the picker.
   - **Two events share the name "open-file"** (the explorer's `OpenFile`, the firmware's text).
     Each listener takes its own payload type and ignores the other.
   - **Boards' assertion view takes a query** (`State::take_query`, `Boards::set_assertion_query`):
     its subscription has no owner, so the Protein Castle cannot issue it again; the view issues
     it itself and its settings save the query it lists now.
-  - **"file-moved" is passed on as `SOURCE_MOVED`** with a type in `lince-component-hosts`, so a tool
-    that shows files follows a move without depending on the file tools.
+  - **"file-moved" is passed on as `SOURCE_MOVED`** with a type in `lince-component-hosts`, so a component
+    that shows files follows a move without depending on the file components.
   - Tests (never run): `carry::tests`.
 
 - **P-88 — The desktop's settings are `park.json` in the data directory, and its programs are

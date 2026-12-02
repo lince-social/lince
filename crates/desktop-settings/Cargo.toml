@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 description = "The Park desktop's settings editors on the content core: window focus, the keyboard, the pointer, Overview, gestures, touch and tablets, external commands, session programs and displays."
 
-# `05x`: tools depend on `content` (and the shared controls of `lince-controls`) only; never on
-# stage, wire, a GPU binding, another tools crate or the backend.
+# `05x`: components depend on `content` (and the shared controls of `lince-controls`) only; never on
+# stage, wire, a GPU binding, another components crate or the backend.
 
 [dependencies]
 lince-content = { path = "../content" }

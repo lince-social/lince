@@ -1,25 +1,25 @@
-# Parity lists of the time and habit tools
+# Parity lists of the time and habit components
 
-What each tool lets the user see and do, taken from today's product, as the list every rebuilt
-tool is checked against (`05ah` step 1). **What** a tool can do comes from the product; **how** it
+What each component lets the user see and do, taken from today's product, as the list every rebuilt
+component is checked against (`05ah` step 1). **What** a component can do comes from the product; **how** it
 does it on the new core comes from the design (`crates/components/PORTING.md`, `05ah`, `05ab`,
 `05ag`, `05k`). A behaviour that is not on a list is not kept by accident and not dropped by
 accident: it is found now, or it is a defect later.
 
-**Sources.** For each tool: its modules in `crates/interface/src/native/` (read for *what* only),
+**Sources.** For each component: its modules in `crates/interface/src/native/` (read for *what* only),
 its tests, its Laboratory rules, its labels in `crates/i18n/src/lib.rs`, its view models in
 `crates/presentation-models`, the backend calls it makes, and the places that register it, save
 its settings or call into it. Each section names its sources.
 
 **Reading the lists.**
 
-- Lines are numbered per tool with a prefix, so tests can name them: **TC** the Time Castle,
+- Lines are numbered per component with a prefix, so tests can name them: **TC** the Time Castle,
   **WT** the work timer, **TL** time limits, **K** the Karma Castle, **F** the Frequency Castle,
   **TR** the Trust Castle, **I** instinct.
 - A line is behaviour only: what is shown (exact labels in quotes), what the user can do, every
   limit, every message. Product strings are quoted as the product writes them.
 - **changed** marks a line where the new core does something different on purpose, with the
-  design's default and its source. Each tool's section ends with a table of its changed lines.
+  design's default and its source. Each component's section ends with a table of its changed lines.
   Nothing is changed silently.
 - The design's general defaults that produce most changed lines: nothing running while idle — no
   polling, no per-frame updates (`04` principle 6); a clock's hand moved at the rate its tip
@@ -27,14 +27,14 @@ its settings or call into it. Each section names its sources.
   §3); one continuous list instead of pages (`05u` #31); edits shown at once, a refusal bringing
   the old value back with its reason (`05f` §8); data as row changes, never whole row sets compared
   again (`05f` §3); long work (previews, simulations, analyses, imports) as background requests
-  with latest-only progress, a newer request dropping an older answer (`05ag`); a tool built only
-  while something shows it large enough, its queries paused while hidden (`05e` §11); tools
+  with latest-only progress, a newer request dropping an older answer (`05ag`); a component built only
+  while something shows it large enough, its queries paused while hidden (`05e` §11); components
   talking through named events inside a boundary (`05e` §10).
 - Demeter is not here: the owner is changing it (`07` §2).
 
 **The lists.**
 
-| Tool | Lines | Changed on the new core | Product sources (lines) |
+| Component | Lines | Changed on the new core | Product sources (lines) |
 | --- | --- | --- | --- |
 | TC — the Time Castle | 106 | 19: the hand moved at its visible rate, digits once a second only while readable, nothing while hidden; one timer for the next boundary; row changes and a window that slides in place; completion shown at once; Escape for the focused clock only; named events for "Record selected" and the castles it opens; a continuous agenda; the controls reachable at every size; the query paused while hidden; cards placed by the Stage beside points of the dial; a card under the pointer found by regions, not by motion | `time_castle*` (9,872), `presentation-models/src/time_castle*` (1,209) |
 | WT — the work timer | 27 | 5: digits only while shown; changes shown at once and overlapping; saves on Enter or leaving a field; a continuous list | `work_timer*` (1,243) |
@@ -44,7 +44,7 @@ its settings or call into it. Each section names its sources.
 | TR — the Trust Castle | 143 | 36: background jobs with progress and Stop; pushed progress instead of polling; continuous lists; named events for its entry points; choosers; a comparison view; plain refusals; recovery after a lost connection; the panel restored | `trust_castle*` (8,326) |
 | I — instinct | 104 | 18: the handbook from the Program; the import as a background job with Stop; the habit helper's completion shown at once; named events for links, lessons and the castles it opens; no polling | `instinct*` (11,202) |
 
-Where an inventory found that a part belongs to the shell, the Program or another tool (a store
+Where an inventory found that a part belongs to the shell, the Program or another component (a store
 entry, the saved scene, the tutorial's lesson engine, the Laboratory, the tooltip's timer), the line
 is kept for completeness and its owner is named in the status table (`DECISIONS.md` LF-4).
 
@@ -274,7 +274,7 @@ start). Internally the store kind is the work timer's (`SandKind::WorkTimer`); t
 | TC63, TC75, TC76 | 20 rows per page with "Previous", "Next" and "page p / P" | one continuous list: only rows in view exist; the summary reads "{N} occurrence(s)" | **changed** (`05u` #31) |
 | TC65 | a coiled face too small for the motto has no way to open the controls | the controls button exists at every size and is reached with Tab | **changed** (X3: every action reachable from the keyboard) |
 | TC85 (and TC28 while hidden) | a clock in a hidden workspace keeps its live query and its cues current | the query pauses while the clock is not shown; cues already handed to the sound thread still play; a schedule change made while hidden reaches the cues when the clock is shown again. Owner decision: keep the query of a clock whose sound is on | **changed** (`05e` §11, `05ab` §5) |
-| TC40, TC41 | the cards' settling is a spring simulation run by the tool every frame for 8 s; a curved string | the Stage places the cards by arithmetic, beside the points of the dial the clock names — clear of the face and of each other, the same input giving the same places — and again only when a point, a card's size or the clock's box changes; nothing runs at rest; cards on a turned dial go round with it with no message; a string is the Stage's straight edge; cards jump to their places until the Stage honours "Card physics" as a slide | **changed** (stage DS-93; LF-30) |
+| TC40, TC41 | the cards' settling is a spring simulation run by the component every frame for 8 s; a curved string | the Stage places the cards by arithmetic, beside the points of the dial the clock names — clear of the face and of each other, the same input giving the same places — and again only when a point, a card's size or the clock's box changes; nothing runs at rest; cards on a turned dial go round with it with no message; a string is the Stage's straight edge; cards jump to their places until the Stage honours "Card physics" as a slide | **changed** (stage DS-93; LF-30) |
 | TC44 | the pointer's motion is tested against every band; the card follows the pointer, 16 px right of and below it | regions along each band hear the pointer come and go (never its motion); the card shows below the region under the pointer, on the tooltip layer, and goes 250 ms after the pointer has left the band | **changed** (`04` principle 6; LF-31) |
 | TC106 | no date can be changed from the face; "Try another date" opens a what-if | `05ab` §4 adds dragging a band's end (one date edit, shown at once, confirmed by its receipt); not in the product: built only if the owner confirms | design addition, owner decision |
 
@@ -353,7 +353,7 @@ tab (with a Record reference field and the list of intervals) and the "Work time
 | --- | --- |
 | WT25 | Tutorial, lesson "Time Castle": "Start a sample stopwatch" ("Start the standalone practice stopwatch. …") is done when the practice Time Castle's stopwatch runs; "Stop and inspect the stopwatch" ("Stop the sample stopwatch and inspect its completed interval. …") when it is stopped with at least one completed interval; the user must press the control |
 | WT26 | Leaving the tutorial stops any practice stopwatch still running |
-| WT27 | Absent: a countdown, a sound or a cue from the stopwatch, notes on an interval, events to other tools |
+| WT27 | Absent: a countdown, a sound or a cue from the stopwatch, notes on an interval, events to other components |
 
 ### Where the new core changes what the user sees
 
@@ -412,7 +412,7 @@ karma_schedules,karma_preview,karma_execution,commands,signal_endpoints,signal_s
 `protein/src/sources/frequency.rs`, `protein/src/transfers/query_context.rs`); `practice_cells.rs`,
 `cell_bridge/{recovery,replies}.rs`; `edit_mode.rs` and `sand_store.rs` (store entry), `workspace.rs`,
 `workspace/recovery.rs`, `canvas_host/snapshot.rs`, `component_push.rs` and `component_push/composition.rs`; the
-tools that open it (`demeter_castle.rs`, `time_castle/events.rs`, `transfer_castle/karma.rs`,
+components that open it (`demeter_castle.rs`, `time_castle/events.rs`, `transfer_castle/karma.rs`,
 `instinct/habit_ui.rs`); the tutorial (`instinct/practice/{automation,commitments}.rs`,
 `institute/trails/Lince.lingua`); `laboratory/{catalogue,interface}.rs`. It has no i18n keys of its own (every
 label is English; the firmware setup's "Licenses and credits" is the shared key `Licenses`) and 13 Laboratory
@@ -433,7 +433,7 @@ siblings) are not used by it.
 | # | Behaviour |
 | --- | --- |
 | K1 | Store entry "Karma Castle", "Condition, threshold, consequence. Reuse fields and watch live readings.", "980 × 620"; placed empty at the view's centre in the active workspace |
-| K2 | A frame 980 × 620 by default. A header row: the title "Karma", the rule controls (K24, K27, K32), then at the right the tool buttons "Scheduled changes", "Commands", "Ailuros", "Simulation" (each opens and closes its panel) and a filter field with a magnifier icon (K25) |
+| K2 | A frame 980 × 620 by default. A header row: the title "Karma", the rule controls (K24, K27, K32), then at the right the panel buttons "Scheduled changes", "Commands", "Ailuros", "Simulation" (each opens and closes its panel) and a filter field with a magnifier icon (K25) |
 | K3 | Under the header, the execution line, first "Checking Karma execution…" (K8) |
 | K4 | Below, one area scrolling both ways: the column headings, the new-rule row and the questions (when present), the rules, then the panels in this order: Scheduled changes, Simulation, the history text, Commands, Ailuros Signals and the firmware setup. Every panel starts closed |
 | K5 | A status line at the bottom, hidden while empty; requests, refusals and the Commands and Ailuros panels write to it |
@@ -528,7 +528,7 @@ siblings) are not used by it.
 | # | Behaviour |
 | --- | --- |
 | K51 | "Create" or "Save" first checks the slug (empty, or dot-separated parts of lowercase letters, digits and hyphens, each starting with a letter or digit) and the limits (name and slug 256 bytes, fields 16,384 bytes): "Use an optional lowercase slug with letters, numbers, hyphens or dots" |
-| K52 | It then saves the new rule, or else the first open edit, based on the rule's revision: "Saving…" in the status; every editor, box, cell and button of the table is disabled and every table control (also the four tool buttons) is ignored until the answer. **changed** |
+| K52 | It then saves the new rule, or else the first open edit, based on the rule's revision: "Saving…" in the status; every editor, box, cell and button of the table is disabled and every table control (also the four panel buttons) is ignored until the answer. **changed** |
 | K53 | Success: that draft and its editor close and the next open edit is saved the same way, until none is left; the status clears; the table shows the saved rule when the list next arrives. Backend warnings are not shown. **changed** |
 | K54 | A refusal stops the run; every draft stays open; the status shows the reason as sent, e.g. "conflict: Rule changed. Refresh before saving." **changed** |
 | K55 | Backend refusals: "Use a rule name of at most 256 bytes without control characters", "Use a lowercase rule slug with letters, numbers, hyphens or dots", "Fields must contain 1–16384 bytes", "A condition is required", "A condition can contain at most 4096 bytes", "This condition is too deeply nested or has too many operations" (nesting 32, 128 operators), "Rule not found", "Rule changed. Refresh before saving.", "Shared field not found", "Shared field changed. Refresh before saving.", "Shared field is no longer in use", "Shared condition is missing", "Shared condition has conflicting bindings", "Shared consequence has conflicting targets", "A request ID is required", the threshold's and consequence's own errors (K57, K58), permission refusals ("forbidden: …") |
@@ -649,13 +649,13 @@ siblings) are not used by it.
 | K130 | "Provision and enable" writes the Wi-Fi network, destination, time server, device identity and workflow to the ESP over USB, then enables the device on the Cell: "Device configuration and access confirmed. Open Video Castle; the ESP can now use wall USB power."; "Configuration stored on the ESP, but access changed during provisioning. Review access before enabling it."; "Cell did not confirm enabled device access; refresh and review access before continuing."; "Cell response was incomplete; refresh access before continuing". The password field empties after a confirmed write, unless it changed since |
 | K131 | "Read device status" asks the ESP over USB; "Open Video Castle" opens a Video Castle on the selected device's Signal, 40 px right of and below the castle. **changed** |
 
-**Opened from other tools**
+**Opened from other components**
 
 | # | Behaviour |
 | --- | --- |
-| K132 | "Open originating rule" (Time Castle), "Open Karma reminder" (Demeter) and "Edit Rule" (Transfer automation) open a new Karma Castle 40 px right of and below that tool, in its workspace, whose rule opens its condition for editing once it arrives; other Karma Castles and their drafts are untouched. **changed** |
+| K132 | "Open originating rule" (Time Castle), "Open Karma reminder" (Demeter) and "Edit Rule" (Transfer automation) open a new Karma Castle 40 px right of and below that component, in its workspace, whose rule opens its condition for editing once it arrives; other Karma Castles and their drafts are untouched. **changed** |
 | K133 | "Configure reopening Need" and "Configure repeated Transfer" (Transfer automation) open a new Karma Castle with a prepared new rule: "Reopen Need" (condition "1", threshold "> 0", consequence "@{Transfer}: reopen(@{Person})") or "Repeat Transfer" (empty condition, "> 0", "@{Transfer}: repeat(@{Person})"); refusals "Refresh the Transfer before configuring automation", "Choose a participating Person". **changed** |
-| K134 | Opened from a tool on the practice Cell, it uses the practice Cell too and belongs to the practice |
+| K134 | Opened from a component on the practice Cell, it uses the practice Cell too and belongs to the practice |
 
 **The rest**
 
@@ -689,7 +689,7 @@ siblings) are not used by it.
 | K77 | resolving a local date shows "Saving the schedule…" and blocks the panel | a query: no saving status, nothing blocked; a newer resolve drops the older answer | **changed** (`05ag` §E) |
 | K80, K106, K115 | one request per panel at a time, its controls ignored meanwhile | requests overlap, each with its own receipt or refusal; "Enable"/"Disable" shows at once and reverts with the reason on refusal; issuing a token stays a request (its answer is a secret) | **changed** (`05f` §8) |
 | K90 | one run at a time, no way to stop it, "Simulation is still running" | a run: "Stop" shows "Stopping…" at once and ends the work; running again, or changing a captured rule or the form, ends the run in flight and drops its answer by its id; nothing restarts by itself (Q4 settled: a run costs up to its real running span); up to four runs at once across castles | **changed** (`05ag` §A; LF-19) |
-| K95, K96, K120, K131, K132, K133 | direct calls: reading the Simulation Castle's scenario, opening Simulation, IDE and Video castles; other tools spawning this castle | named events inside the boundary: "simulation limits", "open Simulation", "open file", "open Signal video", "open rule", "open rule draft" | **changed** (`05e` §10) |
+| K95, K96, K120, K131, K132, K133 | direct calls: reading the Simulation Castle's scenario, opening Simulation, IDE and Video castles; other components spawning this castle | named events inside the boundary: "simulation limits", "open Simulation", "open file", "open Signal video", "open rule", "open rule draft" | **changed** (`05e` §10) |
 | K105, K139 | "Command accepted. Refresh results to inspect its outcome."; the tutorial refreshes every 250 ms | "Command accepted"; the run's outcome arrives in its row by itself; the tutorial waits for that row | **changed** (`05f` §3) |
 | K126 | a finished local operation is looked for every frame | the operation's result arrives as a message; nothing runs while idle | **changed** (`04` principle 6) |
 | K10 | the rule request forgotten, panel requests left waiting, the lists never asked for again | a lost connection resumes by itself; requests in flight end with the connection message; drafts stay | **changed** (`05f` §3) |
@@ -880,7 +880,7 @@ anything it covers changes.
 | --- | --- |
 | TR1 | Store entry in the Sands group: "Trust", "Review signed contact disclosures and permitted paths for transfer evidence analysis." (Portuguese "Confiança", "Revise divulgações assinadas de contatos e caminhos permitidos para analisar evidências de transferências."), "520 × 540", a person icon |
 | TR2 | A panel titled "Trust Castle" (20 px), 520 × 540 by default; one column of captions, fields and buttons that scrolls vertically |
-| TR3 | Five other tools open it; each press opens a new Trust panel at the centre of the view in the active workspace (TR4–TR8). **changed** |
+| TR3 | Five other components open it; each press opens a new Trust panel at the centre of the view in the active workspace (TR4–TR8). **changed** |
 | TR4 | "Trust and contact paths" in the Transfer Castle's header: an empty view. **changed** |
 | TR5 | "Inspect permitted Transfer experience" on Person and Organ Record cards of the local Cell (Protein Areas), on an Organ's public profile (Organ Castle) and for each party of a Transfer (Transfer Castle details): that profile becomes the analysed subject and the contact, and "Analyze local evidence" runs by itself once the acting Person is known. **changed** |
 | TR6 | "Inspect and independently check this claim" on a profile claim card (Organ Castle): the claim snapshot loads (TR114–TR118), the analysis takes the claim's checking query and runs by itself as in TR5; notice "Profile snapshot opened. Independently recognize its issuer before checking; no evidence was imported and no remote search started.". **changed** |
@@ -1156,11 +1156,11 @@ are built into it: the **handbook import** (at the bottom of every page) turns t
 **daily habit helper** "Daily Cleaning Room" (on the "Karma" page) creates a daily task, its Frequency and its reset Rule.
 The module also holds the tutorial's lesson engine ("practice"). Its mechanism (the card, the highlight, Free and
 Assisted, Next, Skip, Close, Keep, Discard, progress) is already listed as TU1–TU40 in `crates/workspace/PARITY.md`;
-this list adds what TU leaves to "each tool's own list": the sample Cells and files a lesson prepares, what each lesson's
+this list adds what TU leaves to "each component's own list": the sample Cells and files a lesson prepares, what each lesson's
 "Next" performs and when a step counts as done. Today's handbook declares 65 pages in 13 chapters ("Welcome and finding
 help", "Interface foundations", "Areas without Protein", "Records and meaning", "Protein and data-backed Areas", "Getting
 work done", "Automation and trying outcomes", "Cells, Organs and sharing", "Transfers", "Trails and data on disk", "Local
-files and developer tools", "Audio, spatial and reusable tools", "Inspecting and maintaining Lince"), 4 practice lessons and
+files and developer components", "Audio, spatial and reusable components", "Inspecting and maintaining Lince"), 4 practice lessons and
 65 reading lessons naming 97 operations; that is content, not behaviour, and changes without code.
 
 | Part | Lines | Changed on the new core | Whose |
@@ -1168,14 +1168,14 @@ files and developer tools", "Audio, spatial and reusable tools", "Inspecting and
 | The reader | I1–I30 (30) | 5: the handbook from the Program; Enter runs Find; progress as a live row; links and lesson starts as named events; nothing rebuilt per command | the reader; I1, I25–I29 shell; I16 the text renderer's; I15's start the Program's |
 | The handbook import | I31–I43 (13) | 6: a background job with Stop; a virtual list; plain reasons; a polite status; named events | the reader |
 | The daily habit helper | I44–I62 (19) | 4: the quantity as field patches, only while shown; Completed shown at once; no single-request lock; named events | the reader (a Karma feature by meaning) |
-| Practice: lesson samples | I63–I104 (42) | 3: sample Cells, files and peers owned by the Program; no 250 ms polling | the Program's lesson engine, acting through the named tools |
+| Practice: lesson samples | I63–I104 (42) | 3: sample Cells, files and peers owned by the Program; no 250 ms polling | the Program's lesson engine, acting through the named components |
 | **Total** | **104** | **18** | |
 
 Scope, as `crates/boards/DECISIONS.md` B-05 to B-08 do for the boards: the page text is drawn by the shared
 Record-text renderer (`description.rs`), which has its own list; the store entry, restore messages, first-run seeding,
 custom Castles, scenes and credits are the shell's (marked *shell*); the lesson card, highlight, input gating, the recovery
 chord and the lesson flow are TU1–TU40 (the Program and the Stage); I63–I104 are the Program's lesson engine (marked
-*Program*) acting through each tool, and each tool's own list should carry the named event that performs its step, as
+*Program*) acting through each component, and each component's own list should carry the named event that performs its step, as
 T91, O81 and OP39 already do. `tutorial::Start` (starting "area-record-actions" in Free) has no caller and no line.
 
 ### The reader (I1–I30)
@@ -1322,7 +1322,7 @@ below and waits for it to count as done (TU17–TU21); positions are canvas coor
 | --- | --- |
 | I63 | A lesson that needs data gets a sample Cell in its own folder "instinct-practice/{id}" beside the workspace file (a temporary folder without one): its own database, Commands folder and Karma runtime; "learn-fiote" adds a Fiote host. It holds "Instinct sample 1" and "Instinct sample 2" (TU4). Every view the lesson opens works on it; pointing one at personal data refuses with "This view uses the isolated practice Cell. Close practice before choosing personal data." (source "Instinct"). **changed** |
 | I64 | The sharing, transfer and disk lessons add a second sample Cell: the first is renamed "Practice personal Organ", the second "Practice shared Organ", each with its own keys. For contacts, organ-sync, devices, mail, discovery, conversations, calls and blob-sync both also serve local network peers (local reach, unknown peers accepted); for organ-sync, mail, discovery, conversations, calls and blob-sync they are also paired with each other and the shared note (I93) is chosen for the peer. Up to 30 s, then "Preparing the local peer timed out. Skip or Close remains available."; any failure makes the step unavailable with its reason |
-| I65 | Files a lesson writes in its folder: "practice-project" with "note.txt" ("A practice file."), "main.rs" and "practice.pdf" (ide, language-tools, documents, terminal, external-files; "Preparing the local files timed out. Skip or Close remains available."); "recordings/instinct-demo.wav", 0.1 s at 440 Hz (recorder, area-sound; "Preparing the sound sample timed out."); "simulation-runs"; "record-files"; "blobs" and "blob-sample.txt"; the two Persons' keys |
+| I65 | Files a lesson writes in its folder: "practice-project" with "note.txt" ("A practice file."), "main.rs" and "practice.pdf" (ide, language-components, documents, terminal, external-files; "Preparing the local files timed out. Skip or Close remains available."); "recordings/instinct-demo.wav", 0.1 s at 440 Hz (recorder, area-sound; "Preparing the sound sample timed out."); "simulation-runs"; "record-files"; "blobs" and "blob-sample.txt"; the two Persons' keys |
 | I66 | Preparation refusals, shown as the step's status: "Waiting for the isolated practice Cell.", "Wait for the isolated Cell, then Retry.", "The prepared Record is missing.", "The Cell runtime is unavailable.", "The sample action timed out. Retry, Skip or Close." (30 s), "The Cell did not confirm the sample Record.", "The Cell did not project the sample.", "The Cell did not confirm the concept.", "This example is unavailable. Skip or Close to keep reading.", "Wait for the sample view, then Retry.", "This practice session closed.", "Invalid practice source.", "The practice directory must be an ordinary directory.", and each fixture's own ("The shared note was not confirmed.", "The prepared Person was not confirmed.", …) |
 | I67 | The practice note: "My practice note", "Today I tried Lince.", slug "instinct-note", quantity -1, created in the sample Cell the first time a lesson needs it; its full Record view opens (not in the work and shader lessons) |
 | I68 | Close tells every sample Cell to stop: Karma runtime off, Commands shut down, file sync off, peers closed, Fiotes stopped, offered or accepted file copies stopped, every active Rule paused and every active Frequency paused, sound stopped (TU29–TU30's "stopping" state, at most 30 s: "Stopping the sample timed out.") |
@@ -1390,11 +1390,11 @@ below and waits for it to count as done (TU17–TU21); positions are canvas coor
 
 ---
 
-# Appendix: the backend data each tool uses today
+# Appendix: the backend data each component uses today
 
-What each old tool reads and writes, with the backend's names, as the inventories found it: the
-contracts the Program's adapter (`crates/interface/src/adapter/life.rs`) has to answer for the new tools.
-The new tools never call these themselves (`05x`); they subscribe to typed queries and send typed
+What each old component reads and writes, with the backend's names, as the inventories found it: the
+contracts the Program's adapter (`crates/interface/src/adapter/life.rs`) has to answer for the new components.
+The new components never call these themselves (`05x`); they subscribe to typed queries and send typed
 actions (`src/queries.rs`, `src/actions.rs`) that the adapter translates.
 
 ## Backend contracts (TC, WT, TL)
@@ -1600,10 +1600,10 @@ The firmware setup runs `lince_ailuros` on a thread of the interface (`setup.rs:
 every frame (`setup.rs:1001–1190`): `serial::ports` (642), `project::probe` with the Nix toolchain (645),
 `project::board` (648, 692), `rfd::FileDialog::pick_folder` (652), `serial::Session::open(..).identity` (669),
 `begin_setup` (681), `project::export_for_board` (691), `project::compile` (696), `project::flash` (720),
-`Session::configure` with the Wi-Fi password (782), `Session::status` (794). It opens other tools directly:
+`Session::configure` with the Wi-Fi password (782), `Session::status` (794). It opens other components directly:
 `simulation_castle::open_current` (`preview_ui.rs:378`), a query of every `SimulationCastle` in the workspace
 (`preview_ui.rs:395–403`), `video_castle::open_signal` (`setup.rs:822–830`), `ide::spawn` (`setup.rs:845`). Other
-tools call in: `karma_castle::open_rule` / `open_draft` (`karma_castle.rs:146–190`) from `demeter_castle.rs:586`,
+components call in: `karma_castle::open_rule` / `open_draft` (`karma_castle.rs:146–190`) from `demeter_castle.rs:586`,
 `time_castle/events.rs:63`, `transfer_castle/karma.rs:55, 87`; `spawn` from `instinct/habit_ui.rs:377`,
 `component_push.rs:221`, `instinct/practice/{automation,commitments}.rs`.
 
@@ -1845,7 +1845,7 @@ could not return a review, an analysis or a list. Only `Request::Delete` → `Ac
 | `Action::ImportKarmaHabit { input, expected_preview, request_id: "habit-import…" }` | `habit_ui.rs:303` | `karma/habits.rs:26` → `Engine::import_karma_habit` (`habits.rs:375`): tables `karma_habit_import`, `karma_habit_object`, `karma_habit_request` (idempotent by request), then it acts `CreateRecordDraft`, applies the lingua Frequency and Rule, `SaveKarmaRule` (naming), `ActivateKarmaFrequency` | `record:create`, plus `record:update`, `frequency:create`, `frequency:update`, `karma:update` |
 | `Action::SetQuantityExact { target, amount: "0" }` | `habit_ui.rs:321` | the ordinary quantity action | `record:update` |
 | Answers | `ServerMessage::ActionOk { id, data, created }`, `ServerMessage::Error { id, message }`, matched by id (`habit_ui.rs:523–613`, `import_ui.rs:361–454`) | | one request per helper at a time |
-| Practice actions, not through the transport | `Engine::act` on in-process sample engines: `CreateRecordDraft` (`practice.rs:668`, `lessons.rs:317`, `community.rs:282`, `:431`), `CreateRecord` (`community.rs:462`, `commitments.rs:26`, `:50`, `disk.rs:82`), `SetUnit` (`lessons.rs:325`), `SetQuantityExact` (`lessons.rs:336`), `ChangeRecord` with `record_change::Mutation::{Work, Timer}` (`lessons.rs:350`, `:364`; `work.rs:212`), `CreateThread`, `CreateMessage` (`lessons.rs:389`, `:400`), `CreateConcept` (`lessons.rs:507`), `AssertRecord`, `SetIdentity` (`lessons.rs:431–453`; `work.rs:192`), `SaveProtein` (`disk.rs:95`), `EditRecordText` (`community.rs:539`), `SetSyncPolicy` (`community.rs:298`, `:325`, `:329`), `SetContactShare` (`:310`), `Social { request }` (`:364–376`), `CreateRole`, `GrantPermission`, `CreateUser`, `GrantVisibility` (`:389–447`), `AcceptTransferInvitation`, `SetTransferAgreementLevel`, `SaveKarmaRule` and a `create-transfer-draft` action (`commitments.rs:68–132`), `SetCellConfig { namespace: "lince.karma-runtime", running: false }`, `SetFileSyncEnabled`, `SetRecurrencePaused`, `PauseKarmaFrequency` (`cleanup.rs:118–183`); engine calls `start_effect_worker` (`automation.rs:47`), `start_conversation`, `send_message`, `prepare_outgoing_mail`, `ops_after`, `start_loopback_peer`, `create_organ_identity`, `renew_local_roster`, signer and key setters, `initialize_blob_sync`, `stop_blob_copy`, `attach_social_network`, `social_publish_once` (`community.rs`, `commitments.rs`); and `record_binding::submit` with `Mutation::Quantity { value: "-2" }` (`automation.rs:339`) | the sample engines | the tools a lesson drives send their own actions through their own controls |
+| Practice actions, not through the transport | `Engine::act` on in-process sample engines: `CreateRecordDraft` (`practice.rs:668`, `lessons.rs:317`, `community.rs:282`, `:431`), `CreateRecord` (`community.rs:462`, `commitments.rs:26`, `:50`, `disk.rs:82`), `SetUnit` (`lessons.rs:325`), `SetQuantityExact` (`lessons.rs:336`), `ChangeRecord` with `record_change::Mutation::{Work, Timer}` (`lessons.rs:350`, `:364`; `work.rs:212`), `CreateThread`, `CreateMessage` (`lessons.rs:389`, `:400`), `CreateConcept` (`lessons.rs:507`), `AssertRecord`, `SetIdentity` (`lessons.rs:431–453`; `work.rs:192`), `SaveProtein` (`disk.rs:95`), `EditRecordText` (`community.rs:539`), `SetSyncPolicy` (`community.rs:298`, `:325`, `:329`), `SetContactShare` (`:310`), `Social { request }` (`:364–376`), `CreateRole`, `GrantPermission`, `CreateUser`, `GrantVisibility` (`:389–447`), `AcceptTransferInvitation`, `SetTransferAgreementLevel`, `SaveKarmaRule` and a `create-transfer-draft` action (`commitments.rs:68–132`), `SetCellConfig { namespace: "lince.karma-runtime", running: false }`, `SetFileSyncEnabled`, `SetRecurrencePaused`, `PauseKarmaFrequency` (`cleanup.rs:118–183`); engine calls `start_effect_worker` (`automation.rs:47`), `start_conversation`, `send_message`, `prepare_outgoing_mail`, `ops_after`, `start_loopback_peer`, `create_organ_identity`, `renew_local_roster`, signer and key setters, `initialize_blob_sync`, `stop_blob_copy`, `attach_social_network`, `social_publish_once` (`community.rs`, `commitments.rs`); and `record_binding::submit` with `Mutation::Quantity { value: "-2" }` (`automation.rs:339`) | the sample engines | the components a lesson drives send their own actions through their own controls |
 
 **Subscriptions and re-reading.** The book and declaration are read once per run and never again. The habit helper
 subscribes once (whole row sets) and its `habit_ui::tick` runs every frame while any reader has a helper state, capturing
@@ -1890,10 +1890,10 @@ sample action is not on the new core yet. Skip records it as unavailable; Close 
 
 What the protocol tests check (the stage double; the real Stage where noted), what is built but not yet
 checked, and what is not built. The last column names lines that belong to the shell, the Program, the
-backend or another tool's crate (`DECISIONS.md` LF-4); they are listed so nothing is lost, and checked where
+backend or another component's crate (`DECISIONS.md` LF-4); they are listed so nothing is lost, and checked where
 their owner builds them.
 
-| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program, backend or another tool |
+| Component | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program, backend or another component |
 | --- | --- | --- | --- | --- |
 | TC | TC3, TC4 (both cursors; the fixed one's dial turned by the Stage, LF-29, also through the real Stage), TC5, TC6, TC8, TC10, TC11, TC13–TC15 changed (a tick re-runs only the countdowns with either cursor; the dial and its labels are told to the Stage once; on the real Stage a frozen second composes nothing and a changed one composes once), TC18, TC21–TC22, TC29 changed, TC32 (a running band stays drawn while the hand moves: round 1's defect), TC33 changed, TC34, TC35, TC39–TC40 and TC43 (floating cards: who, what they say, their points and strings; also placed and pressed through the real Stage), TC41 changed (nothing sent or encoded for a card as seconds pass; only what goes with the cursor is told again, at the seam's steps), TC44 changed and TC45 (hover cards on both faces; no floating cards on a straight face), TC46, TC47–TC49, TC51, TC54 changed, TC56 changed, TC57–TC58 (also through the real Stage, and on a turned dial), TC63 changed (the peek), TC65 changed, TC66, TC67 (the tint), TC71, TC72, TC73, TC76 changed, TC81, TC91, TC94 | TC2 (no unwind animation, LF-9), TC7, TC9, TC12, TC16, TC17, TC19, TC28, TC30, TC31, TC36, TC38 (queued work drawn with the seam; unit-tested only), TC42 (a card dragged aside: the Stage's move and the side it keeps, stage DS-93), TC50, TC52, TC53, TC55, TC59, TC64, TC68–TC70, TC74, TC75 changed, TC77–TC80, TC86, TC92, TC96, TC97 | TC37 (animations, LF-9; cards jump until the Stage honours `slide`), TC82–TC85, TC87 (cues: the core's audio, LF-9), TC106 (band drag: the owner's decision) | TC20–TC27 (what the backend's Schedule computes), TC60–TC62 (the listening Protein Area), TC88–TC90 (the source editor: a Protein Castle), TC93 (theme tokens: the customisation panel), TC95, TC98–TC102 (store entry, restore, component API, custom Castles, credits: the Program), TC103 (the Laboratory), TC104 (3D: the Stage), TC105 (the tutorial) |
 | WT | WT1, WT4, WT5 changed, WT6, WT7, WT8, WT9 | WT2, WT10–WT21 (bound to a Record: the adapter answers the `work log` query and the Timer and WorkLog actions since a79f0bf0), WT23 changed, WT24 | WT22 (undo in the Start and End fields: Content's fields) | WT3 (the Record view hosts `Life::work_timer_row`, LF-14), WT25–WT26 (the tutorial) |
@@ -1901,4 +1901,4 @@ their owner builds them.
 | K | as round 3 (the rule table, the Simulation, the readings), run before round 4's changes | **Round 4, written and compiled, never run:** K3, K8 changed (the execution line, a live row); K12–K13 (the info marks); K33, K36–K44 (suggestions and shared fields; `tests/karma_panels.rs`); K45–K50 (a hint names its tokens with one question and reads only calls; the keyboard's way; `tests/karma.rs` rewritten for it); K68–K69 changed (History on each row); K70–K85 (scheduled changes); K98–K107 (commands); K108–K116 (Ailuros device access); K117–K131 (the firmware setup: every step a question to the Program); K132–K133 changed ("open-rule", "open-rule-draft"); K135 (the new rule, open edits and the schedule editor saved); K138 (the operations "save a rule", "pause a rule" reported) | K9–K11 (connection notes: the adapter's refusals show as they come); K78 beyond 24 templates per section; K125's general credits (the Program's credits panel); K134, K139–K141 (practice Cells, the tutorial's steps, the Laboratory: the Program) | the store entry, saved scene, recovery, tutorial and Laboratory lines (the Program); the Simulation Castle that answers K95 and opens for K96; the folder chooser, the editor and the Video Castle that answer K120 and K131's events (not Life's) |
 | F | — | **Round 4, written and compiled, never run** (`tests/frequency.rs`): F2–F11, F14–F23, F24 changed (one list), F26–F47, F48–F55 changed (a deletion shown at once; a draft closes when its receipt accepts it; plain refusals), F56 (the filter and the draft saved), F59 changed (the operation "save a frequency" and the event "frequency-saved"), F61, F62 changed | F12–F13 (pausing while hidden and resuming after a lost connection are the core's), F52 changed (the question shows above the list, LF-42), F57 changed (a bad saved filter or draft comes back as a new castle's), F58 (compositions: the Program), F60 (the Laboratory) | the store entry ("Frequency Castle", 940 × 700, `life.frequency`), saved scene and tutorial lines (the Program) |
 | TR | — | — | TR1–TR143 | the store entry, saved scene and the castles that open it (the Program) |
-| I | — | — | I1–I62 | I63–I104: the Program's lesson engine acting through each tool (lince-workspace TU1–TU40) |
+| I | — | — | I1–I62 | I63–I104: the Program's lesson engine acting through each component (lince-workspace TU1–TU40) |

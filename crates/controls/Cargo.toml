@@ -3,7 +3,7 @@ name = "lince-controls"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Shared controls built on the content core — dropdown, slider, colour picker, question form, schedule editor — ordinary components any tool composes."
+description = "Shared controls built on the content core — dropdown, slider, colour picker, question form, schedule editor — ordinary components any component composes."
 
 # `05x`: controls depend on `content` only; never on stage, wire, a GPU binding or the backend.
 # `serde_json` reads the backend's question forms (JSON Schema, `nucleus::question`).

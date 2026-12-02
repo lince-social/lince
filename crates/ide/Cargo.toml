@@ -5,9 +5,9 @@ edition = "2024"
 publish = false
 description = "The IDE on the content core: tabs of files in the code editor, a project's folders and search, saving and disk changes, and the language tools (server, formatter, linter)."
 
-# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a GPU
 # binding or the backend. `lince-components` gives the code editor and its documents,
-# `lince-controls` the shared controls. Files are reached through grants only (`05u` #40): no tool
+# `lince-controls` the shared controls. Files are reached through grants only (`05u` #40): no component
 # here names a path.
 
 [dependencies]

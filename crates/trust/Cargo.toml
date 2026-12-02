@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 description = "The Trust Castle on the content core: signed contacts, contact paths, evidence analysis, asking around, Organ roots, evidence sharing, custody, claims and publication recipes."
 
-# `05x`: tools depend on `content` (and the shared controls of `lince-controls`) only; never on
-# stage, wire, a GPU binding, another tools crate or the backend.
+# `05x`: components depend on `content` (and the shared controls of `lince-controls`) only; never on
+# stage, wire, a GPU binding, another components crate or the backend.
 
 [dependencies]
 lince-content = { path = "../content" }

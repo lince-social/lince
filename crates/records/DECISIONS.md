@@ -1,8 +1,8 @@
 # Decisions taken while building `lince-records`
 
-The Record tools on the content core: the full Record view with its extensions, Record creation,
+The Record components on the content core: the full Record view with its extensions, Record creation,
 the relation and Protein castles, the description editor, the source view, information,
-inspection and the influence report. What each tool can do comes from today's product (its parity
+inspection and the influence report. What each component can do comes from today's product (its parity
 list, `PARITY.md`); how it does it comes from the design (`04-tuned-architecture.md`, `05ai`,
 `05ah`, `05r`, `05k`, `05e`, `05f`, `05y`, `05z`, `05u`) and the guide `crates/components/PORTING.md`.
 Every place where the code departs from the design, fills a gap the design leaves, or chooses
@@ -13,8 +13,8 @@ between possible readings.
 ## Method
 
 - **RE-1 — Parity first, from the product; behaviour from the design** (the owner's clean-room
-  rule, `07-workstreams.md` §1). Each tool's capabilities were collected from
-  `crates/interface/src/native/<tool>*`, its tests, its Laboratory rules, its labels in
+  rule, `07-workstreams.md` §1). Each component's capabilities were collected from
+  `crates/interface/src/native/<component>*`, its tests, its Laboratory rules, its labels in
   `crates/i18n` and the places that register, save or open it, into `PARITY.md`, as behaviour
   lines (`05ah` step 1). The old modules were read for *what* only; nothing of their structure,
   state handling or update loops is carried over. A line where the design has a better answer is
@@ -32,7 +32,7 @@ between possible readings.
   (`main`, 27 November). The assertion editor is Boards' (`assertions::editor`, with a draft mode
   whose handle the host reads). The full Record view and the creation form host it through a
   builder the Program installs with `World::set_ext`, so this crate never depends on
-  `lince-boards` (`05x`: a tool depends on `lince-content`, and on `lince-components` only
+  `lince-boards` (`05x`: a component depends on `lince-content`, and on `lince-components` only
   for the card bodies it reuses). The same pattern holds for any part of another crate.
 - **RE-5 — The canvas title cards of `native/record_view.rs` are not carried over** (reading, as
   Boards' B-08). They would give every local Record a 232 × 176 card in the first workspace, but
@@ -43,7 +43,7 @@ between possible readings.
 
 ## The full Record view (RV) and the description (DE)
 
-- **RE-6 — The Record view's parts of other tool crates** (RE-4 made concrete, agreed with Life and
+- **RE-6 — The Record view's parts of other component crates** (RE-4 made concrete, agreed with Life and
   `main`, 27 November). `host::Hosted` holds four optional builders the Program fills: Boards'
   assertion editor (RV38) and threads (RV47), Life's work timer (RV46) and work-log editor (RV44–RV45,
   Life's: the same capability as its Stopwatch intervals, on the same `Mutation::WorkLog`). A part
@@ -195,7 +195,7 @@ between possible readings.
   RC9's "Date / time" buttons (Boards' date picker writes a Record's field; a form has no Record yet:
   an unbound picker is asked of Boards). The Command variant (RC2, RC3, RC11, RC26, RC68–RC71) and a
   form over an existing castle (RC4, RC48) are not built.
-- **RE-25 — The form's sizes are the Record tools'** (reading): 15 px field text and 13 px captions
+- **RE-25 — The form's sizes are the Record components'** (reading): 15 px field text and 13 px captions
   instead of RC12's 22 and 14 px, one look across the Record view, the editor and the form; fields
   at least 32 px tall, the description at least 100 px (RC12).
 
@@ -235,7 +235,7 @@ between possible readings.
   escape_closes` wrapped the controls a popup held when it was built, and a list's rows are built
   as they come into view. Fixed at its source under `main`'s one-off (12c82bfd, Elements paused):
   `escape_closes` also puts one handler on the root of the popup's item, which hears the keys a
-  focused control leaves. The Record tools call it as before; the workaround this crate carried
+  focused control leaves. The Record components call it as before; the workaround this crate carried
   for one commit (3db2c1e4, `kit::escape_closes`) is gone.
 - **RE-31 — What a Record's views keep is saved by every item showing it** (RV27, RV82).
   `record.title-only` and `record.properties-open` (true only) among the settings of a view's or a
@@ -307,7 +307,7 @@ between possible readings.
   "Selected Record". **Not built:** RX16 (a slug replaced by its id once read: the editor never
   holds a slug, only the Record found).
 
-- **RE-39 — The Dropdown Sand is the editor with a scope** (RX69, RX27, RX2, RX6). One tool, two
+- **RE-39 — The Dropdown Sand is the editor with a scope** (RX69, RX27, RX2, RX6). One component, two
   kinds: `ExtensionsDef::scope` is `Editor` or `Dropdown { field }`, and the Program has a second
   kind for it (`records.dropdown`, in the store as "Dropdown Sand · Single or multiple choices").
   A Dropdown Sand is headed "Dropdown Sand"; its schema list offers, beside each schema's name, one
@@ -332,7 +332,7 @@ between possible readings.
 
 ## The Protein Castle (PC, round 4: the port to completion, code only)
 
-- **RE-40 — The draft is JSON in the tool; the backend's admission stays the backend's** (gap). A tool
+- **RE-40 — The draft is JSON in the component; the backend's admission stays the backend's** (gap). A component
   cannot depend on the query crates (`05x`), so `query.rs` holds the draft as the JSON the backend
   reads and ports the product's draft checks (PC36–PC37) on that JSON. The backend's own admission
   rules and its parser's errors (PC38) come back when the query is run or saved: until then such a
@@ -345,7 +345,7 @@ between possible readings.
   Deviations: no window demand reaches the backend (the backend computes the whole result as it did);
   a live run is not one of the four previews (it would hold a turn while it waits for data); a
   result's change is a new result, and a row whose values did not change is not built again
-  (PC42 changed, in the tool instead of in the feed).
+  (PC42 changed, in the component instead of in the feed).
 - **RE-42 — The form is built again by part, and the keyboard returns by path and name** (PC12
   changed). Four parts (name, slug and source; filters; sorting; the rest) each follow a signal of
   their own; a typed value changes the draft and no row. A press that changes the structure builds
@@ -401,7 +401,7 @@ between possible readings.
   the physics switch of RL3 (the Stage's).
 - **RE-51 — Colour rules are evaluated over the backend's rows as JSON, with decimals compared by
   their digits** (RL39–RL48; `relation.rs`). The product's rule model, checks and evaluation are
-  ported as plain data (the engine-free `styles/preparation.rs`); a tool crate cannot use the
+  ported as plain data (the engine-free `styles/preparation.rs`); a component crate cannot use the
   backend's exact decimal, and Content's store holds a quantity as a float, so `relation::Decimal`
   compares a number's digits and the evaluation reads rows as the backend wrote them — the rows
   a run reports (`runs::ProteinRows`), never cells. A theme colour is its place in `TOKENS`
@@ -457,7 +457,7 @@ between possible readings.
   read-only by every rule of the description, live through two queries of the item; at most 32
   per item, 6 levels, 16 KiB; a cycle is stopped. A target that is an address (a document, a
   file) shows "Open linked source", which opens the Source view: the Source lookup's embedded
-  documents and media parts are lince-insight's and the media tools'. A transclusion inside a
+  documents and media parts are lince-insight's and the media components'. A transclusion inside a
   paragraph with other text shows as that text.
 - **RE-61 — Pictures by their kind of source, fetched and decoded by Content** (DE39–DE48;
   DE45, DE46, DE52 changed). `body::picture`: a stored asset (`asset:{Record id}/{hash}`, 4 MiB,
@@ -469,9 +469,9 @@ between possible readings.
 - **RE-62 — Diagrams are rendered on a worker and shown as pictures** (DE53–DE56;
   `diagram.rs`). The renderer and the SVG rasteriser the product used (`mermaid-rs-renderer`,
   `resvg`: CPU only) run in a `World::job`; the result is a PNG for `World::image_from_bytes`.
-  The crate depends on them directly: a tool crate may hold a pure computation of its own. The
+  The crate depends on them directly: a component crate may hold a pure computation of its own. The
   last eight renderings are kept for blocks built again.
-- **RE-63 — "Draw…" is not offered** (DE72–DE74, DE49–DE50): the Drawing tool is not on the new
+- **RE-63 — "Draw…" is not offered** (DE72–DE74, DE49–DE50): the Drawing Castle is not on the new
   core yet (`drawing`, spaces). Stored pictures show (RE-61); storing one from a drawing, native
   drawings and "Edit drawing…" come with it.
 
@@ -510,17 +510,17 @@ between possible readings.
   - *Not built:* the app id (the glue's `Window.app_id` is not committed yet:
     `window::Windows::set_app` is ready for it); a window found again after a restart, and one
     Record per window across runs (both need the window's saved placement as its identity: the
-    glue's); the Park panels under "Record actions" (RV75: the desktop tools'); capture
+    glue's); the Park panels under "Record actions" (RV75: the desktop components'); capture
     exclusion (RV76: the Stage's).
 - **RE-66 — The Fiote Castle is the Record view's Fiote arrangement, its content a hosted part**
   (RV70, RV72): `view::Arrangement::Fiote` shows the title and, in place of the sections, what
   `lince_component_hosts::FioteCastle` builds, or "The Fiote's conversations are not available here
   yet." "open-fiote-castle" (the Fiote's Record) places one at 880 × 660 unless one of that Fiote
   is open. The store's "Fiote Castle" (RV71) needs the backend's request for the local Organ's
-  Fiotes: the assistant's tool's.
+  Fiotes: the assistant's component's.
 - **RE-67 — "Inspect permitted Transfer experience"** is offered under "Record actions" for a
   Record of kind person or organ. The view says "record-trust-subject" with the Record; the
-  Program names it by its identity and emits the Trust tools' "trust-open": a tool never sees a
+  Program names it by its identity and emits the Trust Castle's "trust-open": a component never sees a
   Record's uid.
   "Simulate" beside it says "open-simulation" with the Record, the name Life's castle uses; the
   Program answers it (today with a line: the Simulation Castle is not on the new core).
@@ -556,7 +556,7 @@ between possible readings.
   card; "Simulate", "WGSL effect…" (with "Record effects: On") and "Extensions…" on a Record card
   ("Record Castle": the Record card's own shape, `card::record_card_body`); Boards' date picker
   beside "Start" and "Due" for the date fields the card edits; "Delete this Record" when the Area
-  offers it. Each asks the Program by the named event of the tool that hears it ("open-record",
+  offers it. Each asks the Program by the named event of the component that hears it ("open-record",
   "open-simulation", "edit-effect", "edit-extensions"), with the Record. The row is 24 px and part
   of the size a card is spawned at.
 - **RE-71 — "Record effects" is a setting, not a rendering path**: on, a Record card offers its
@@ -586,7 +586,7 @@ between possible readings.
   turns the form into "Find or create a Command": "Title", "Slug" and "Shell script" (the code
   font, at least 140 px), the matches saved Commands (`queries::Narrow::commands`), "Create"
   through `RecordAction::CreateCommand`. The castle's mode is saved (`castle.command`).
-  - *Changed (RC2, RC3):* the store's "Command Castle" is the files tools' castle, which has its
+  - *Changed (RC2, RC3):* the store's "Command Castle" is the files components' castle, which has its
     own finder; the Command form is reached from the Record Castle. A Command found or made is
     shown by a Command Castle the Program places in the form's stead (`COMMAND_CHOSEN`,
     `records::command_chosen`), since the Record Castle shows Records.

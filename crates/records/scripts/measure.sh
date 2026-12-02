@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures the Record tools under the shared measuring lock (07-workstreams.md §4), recording the
+# Measures the Record components under the shared measuring lock (07-workstreams.md §4), recording the
 # ambient conditions with every run: Content time per event and computations per change, from the
 # `measure` example on the stage double (no GPU).
 #

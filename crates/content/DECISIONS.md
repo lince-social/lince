@@ -143,7 +143,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   otherwise); pixels inside the output and the clip and not under an opaque rect drawn later.
   It names the five failures: missing, transparent, moved, clipped, covered.
 
-## Round 2: the tools and their placements
+## Round 2: the components and their placements
 
 - **C-29 — Placements of data-bound views** (interim stand-in, types sent to `main`, endorsed).
   A Protein Area's rows become placements the Stage owns: Content sends `Spawn` (rows with
@@ -220,9 +220,9 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   its readers see the empty result at once (#11).
 - **C-46 — Receipt waiters, named operations** (additive). `World::on_receipt(id, f)` runs `f`
   with the final receipt of a mutation or a creation (#32). `World::ops` holds what the tutorial
-  forbids and what tools report having done (#35); the Program bridges it to the tutorial.
+  forbids and what components report having done (#35); the Program bridges it to the tutorial.
 - **C-47 — An Area's rules are sent again only when they change**, per (owner, key); a renamed
-  Area gets them again. Tools may set them on every answer from the Stage.
+  Area gets them again. Components may set them on every answer from the Stage.
 - **C-48 — Enter in a single-line field submits once**: not on key repeat, not while an input
   method is composing (`05ah` #31).
 - **C-49 — The Todo** (`05ah` lines 9, 11, 12, 14, 21, 24, 27, 30–35). Its view state lives in
@@ -236,7 +236,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   Record changes, so a stale press is dropped before that. Rows are measured: a body adds lines.
 - **C-50 — What lives as long as an item, not only its rows.** `World::kept_scope(item)` is a
   scope that survives release and goes with `remove_item`; `view_state::PerItem<T>` keeps a
-  tool's state per item under it (the Todo's and the Kanban's). A Protein Area's data binding
+  component's state per item under it (the Todo's and the Kanban's). A Protein Area's data binding
   (query, membership as placements, groups, filter, arrows) is made once there, with
   `World::hold_query`: live while the Area exists, built or not, because its cards are items of
   their own that may be shown while the Area's box is not. Before this, releasing the Area's
@@ -256,7 +256,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   wheel-asking regions (S2). C4 is C-48. C1 and C2 wait for the bus change.
 
 - **C-53 — What an Area is doing is the World's, tracked** (`05z` §6, R22). Dynamics' `Suspended`
-  and `Paused` set `World::area_status`; a tool reads `w.area_status(area)` (tracked; the Area of
+  and `Paused` set `World::area_status`; a component reads `w.area_status(area)` (tracked; the Area of
   `(owner, key)` is `w.area_id(owner, key)`) and resumes it with `w.resume_area(area)`
   (`DynCmd::Resume`). A Kanban column says why its rules stopped and offers "Resume". Tested
   with the real Dynamics thread: a move across two columns is decided there and written once;
@@ -293,7 +293,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `key`. `World::focus_tracked()` is a tracked read of the focused control. Picker paints are a
   per-node side table, `World::set_paint(node, Paint::{PickerHsv { hue }, PickerHue})`, not a
   `Visual` field: a field would break every `Visual` literal written without `..` (16 in
-  the tool crates). The prims follow Stage 198a621a: opaque alpha in bits 24–31,
+  the component crates). The prims follow Stage 198a621a: opaque alpha in bits 24–31,
   the hue in turns × 65535 in bits 0–15.
 - **C-58 — A relation view's cards are spawned after physics** (`05u` #32): unless its settings
   name another mode, a relation view spawns with `SpawnMode::AfterPhysics { ticks: 0 }` (the
@@ -352,7 +352,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **C-65 — The promotion dwell is for motion** (the Elements workstream: a toolbar shown by a
   reveal stayed blank and opaque for 100 ms each time). An element shown by request is built
   as soon as it is asked for: one Content declares, pins, makes cover or fill the output, opens
-  as a popup, or a tool marks with `set_immediate` (an element that must be live whenever it
+  as a popup, or a component marks with `set_immediate` (an element that must be live whenever it
   shows). Nor does a demand that motion did not make: only a Live demand with
   `Demand::moving` (the view's camera moved, or the row's placement did; Stage DS-31) waits.
 - **C-66 — Colour spans, on both text paths.** A label's spans colour the glyphs they cover: on
@@ -366,11 +366,11 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   pixels; each line a monospace line on a grid of cells (`TextSys::mono_line`): a character
   takes one cell, a wide one two, a tab runs to the next stop, a combining mark sits on the cell
   before it; each character is shaped once, so column ↔ x is arithmetic and a line costs a table
-  lookup per character. The text is the tool's (a rope): the view reads a line when it comes
-  into view (`LineFn`) and when the tool says it changed (`World::code_edit`), so a keystroke
+  lookup per character. The text is the component's (a rope): the view reads a line when it comes
+  into view (`LineFn`) and when the component says it changed (`World::code_edit`), so a keystroke
   inside a line reads, lays out and encodes one line. The caret and the selection are drawn by
   column (`CodeMarks`, `LineMarks`); a long line is laid out only in the columns that show
-  (`code_columns`); a press reports (line, column) (`CodeDef::on_press`); a tool takes typed text
+  (`code_columns`); a press reports (line, column) (`CodeDef::on_press`); a component takes typed text
   through `Handlers::text` (input-method commits too) and keys through its key handlers.
 - **C-68 — A press's point is turned into the node's own box** (`World::node_local`). The
   Stage gives it in the space of the region's node (the item, or a scroller's content); a field
@@ -378,13 +378,13 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   its position. Press handlers (`Handlers::press`) and fields get the node's own point.
 
 - **C-69 — Work off the Content thread comes back as a callback in a later turn**
-  (`World::job`, `05n`). A tool hands a pure function and what it needs (a rope's snapshot, bytes)
+  (`World::job`, `05n`). A component hands a pure function and what it needs (a rope's snapshot, bytes)
   to one of two workers and names what to do with the result on the Content thread; results land
   after the backend's messages and before dependents run, so what they change is laid out in
   the same turn. Under the stage double the work runs at once and lands in the next turn, so
   tests stay deterministic. Nothing on the typing path waits for a job.
 - **C-70 — The code editor** (components, `05ae` B). A rope per document (`Doc`), shared by every
-  editor of it through the tools' `DocStore`, by key; each editor its own caret and scroll. A
+  editor of it through the components' `DocStore`, by key; each editor its own caret and scroll. A
   keystroke: the rope edit, `code_edit` for the lines it touched (one), the caret's marks.
   Typing joins one undo step until a line break. Syntax colours: a lexer for four classes runs as
   a job, at most one in flight per document, with its states per line kept between jobs: an edit
@@ -460,7 +460,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 
 - **C-78 — Turn-end hooks, removal, Stage commands, the selection** (main's requests for the
   Program's default elements; stage DS-35, DS-36). `World::on_turn_end(hook)` runs each hook once
-  at the end of a turn in which tool code ran — a handler of input or of a shell event, a backend
+  at the end of a turn in which component code ran — a handler of input or of a shell event, a backend
   message, a worker's result, a computation, a build — before layout and publication, so what it
   changes goes out in the same transaction. Never at rest (no turn runs), and not after a turn
   that only applied the Stage's bookkeeping (`Configure`, `Demand`, blocks, frames, item grants)
@@ -469,7 +469,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   sending no `Despawn`: the Stage removes the cards with their owner) and sends
   `ShellRequest::Remove` in the same transaction; the Stage saves the removal itself, as one undo
   group. `World::stage_command(command)` runs a Stage command as its key would
-  (`ShellRequest::Command`); `UiEvent::Selection` reaches tools as `ShellEvent::Selection`.
+  (`ShellRequest::Command`); `UiEvent::Selection` reaches components as `ShellEvent::Selection`.
 
 - **C-79 — A picture by source: one fetch, shared, let go when nothing shows it** (main's
   request: real pictures in cards and the Program's many-images workload). `World::image_source
@@ -495,7 +495,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   adapter interns the row's UID into the store's Record id, so the snapshot's row names it (the
   Backend confirmed the shape and the id split); the part then shows the Record card (full), the body (description) or a call placeholder (calls
   are not on the new core), and until then its reference. A binding's ordinary Action that names
-  no Record acts on the part's Record. Subscriptions a tool part opens itself take ids from
+  no Record acts on the part's Record. Subscriptions a component part opens itself take ids from
   `store::OWN_SUBS` (0x8000_0000) up, one per (item, Record part) for the item's life; the
   Program numbers its own below.
 
@@ -522,7 +522,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   does not pull a reader back.
 - **C-82 — The grid follows the view's box.** After a layout of a terminal's item, the cells that
   fit its view (whole cells of its width and line height, 1–1,024 each way) are reported once per
-  new size to `World::terminal_on_size`; the terminal tool resizes its session: the emulator's
+  new size to `World::terminal_on_size`; the terminal component resizes its session: the emulator's
   screen after what is queued, the program through its pseudo-terminal (the Backend's adapter
   already turns `SessionEvent::Resize` into the pseudo-terminal's size). A screen that loses rows
   keeps the cursor's row: rows leave at the top, into the history, as a scroll would (xterm's
@@ -580,8 +580,8 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **C-89 — Work posted from other threads; custom Castles** (CC12; shapes agreed with `main`).
   `World::poster()` gives a `Send + Sync + Clone` handle whose `post(|w| ..)` runs on the Content
   thread in its next turn (after the backend's messages, with the workers' results), waking it
-  only when nothing was waiting. `World::set_ext` / `ext::<T>()` register a tool's shared model by
-  type for code that has only the World. `castles::Castles` is the model the library tool and the
+  only when nothing was waiting. `World::set_ext` / `ext::<T>()` register a component's shared model by
+  type for code that has only the World. `castles::Castles` is the model the library component and the
   Program share: a list and a status the Program sets (`post_list`, `post_done` from its
   threads), an outbox of `Save { name, items }` (the selection, at most 256; the name checked:
   1–80 characters, no control characters), `Add`, `Delete`, `Refresh`. The Program owns the
@@ -614,7 +614,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 
 - **C-93 — Components reach files through the interface's picker, never a path** (`05u` #40,
   stage DS-42; the API agreed with `main` for Elements, who build the picker element).
-  `World::pick_file(requester, mode, scope, keep)` calls the opener the workspace tools install
+  `World::pick_file(requester, mode, scope, keep)` calls the opener the workspace components install
   once (`World::set_file_picker`, a `PickerOpener` that makes the picker element from a
   `PickerAsk { requester, name, mode, scope }`) and sends `ShellRequest::FilePicker`; `name` is
   the requester's item title. The picker element hands the user's choice over with
@@ -669,7 +669,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   the press. `UiEvent::DragOutEnded` reaches the control's `DragEndFn` as `DragEnd::Elsewhere` (now
   `Cancelled`, and a drop on a program ends as C-106 says)
   (a program took or refused it, or it was cancelled) or `DragEnd::Canvas(DropAt)`, and a drop
-  on the canvas is a native drop every tool hears: `ShellEvent::Dropped { from, at, data }`
+  on the canvas is a native drop every component hears: `ShellEvent::Dropped { from, at, data }`
   (the element under the release decides what it does with it). Its region carries
   `hit_flags::DRAG`. **Gap filled:** a press's point is in its region's space and the motions
   of the implicit grab in the item's, so the travel is counted from the press when the region
@@ -686,14 +686,14 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `World::item_size` (C-86), which existed already. The stage double keeps the glyph lists of
   the chunks it applied when `keep_txns` is set (`StageDouble::glyph_lists`).
 
-- **C-99 — The editor opens the file the user picks** (`05u` #40; queue item 3). Through `Tools`
+- **C-99 — The editor opens the file the user picks** (`05u` #40; queue item 3). Through `Components`
   (`editor::editor_in(def, docs)`), Ctrl+O asks the interface's picker for a file to read and
   write (`World::pick_file`); the granted file's source becomes the item's document, read
   through the grant with `DocStore::open_file`, coloured by its name (`Syntax::for_name`), saved
   back with Ctrl+S (C-92). The item shows it at once: `World::set_builder(item, builder)` makes
   a built item's rows again by another builder in the same turn, so no frame shows it empty. A
   refusal is said on the file line under the text (or as a notice); a cancel changes nothing.
-  **Not yet:** `Tools::settings` does not save that an editor shows a picked file (a grant kept
+  **Not yet:** `Components::settings` does not save that an editor shows a picked file (a grant kept
   across restarts is the Program's, `keep` for a pinned requester).
 - **C-100 — A contact's packages in the Organ library** (CC13; the Backend's shapes, recorded in
   HANDOFF). The library lists the `sand-packages` catalogue (a query of its own, `World::own_sub`:
@@ -722,7 +722,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   shell's review; stage DS-47). `World::set_file_picker` returns a `PickerKey` that only it makes;
   `World::file_picked_with(&key, picker, paths)` sends the choice only with the installed
   opener's key (installing again makes old keys worthless) and only for an open picker. The
-  unkeyed `file_picked` stays until the workspace tools' picker passes its key, then goes. Tool
+  unkeyed `file_picked` stays until the workspace components' picker passes its key, then goes. Component
   crates cannot name `ShellRequest` (they depend on `lince-wire` only for tests), so `World::shell`
   is not a way around it for them; narrowing it for built-in code is noted in HANDOFF. A click of
   assistive technology (`Content::access_request`, `Action::Click`) is pushed by Content's core,
@@ -736,7 +736,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `World::file_picked` is gone (Elements passes the key since 47137f1e): a choice reaches the
   Stage only with the installed opener's key (C-102).
 
-- **C-104 — A refused Stage command reaches tools** (stage DS-50). `UiEvent::CommandRefused
+- **C-104 — A refused Stage command reaches components** (stage DS-50). `UiEvent::CommandRefused
   { command, reason }` becomes `ShellEvent::CommandRefused { command, reason }` for every
   listener; the edit panel (under main's one-off in lince-workspace) shows a group command's
   reason. Content also made, under main's one-offs while Elements was paused, the panel's and the
@@ -748,7 +748,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **C-105 — The tutorial's gate as Content keeps it** (TU26–TU28; stage DS-52, DS-58; queue item
   2). `World::gate(Some(list))` sends `ShellRequest::Gate { allow }` — elements whole, or one
   control of an element (`(ItemId, Option<NodeIdx>)`) — and `None` lifts it; the Stage is told
-  only when what it enforces changes, so a tool may call it at the end of every turn.
+  only when what it enforces changes, so a component may call it at the end of every turn.
   `World::set_navigates(n, on)` (`Handlers::navigates`) publishes `hit_flags::NAVIGATE`: such a
   control stays usable on any element while the gate holds. The Stage swallows presses; what it
   cannot see is Content's: `focus_order` (Tab inside an element, `FocusEnter`) keeps only what the
@@ -763,7 +763,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   in the order they opened; one opened from a control allowed only because it navigates is not
   added (its own navigating controls work anyway). **Known limit:** the Stage's gate is one list
   for every output, so with two outputs the one not showing the practice workspace is gated too.
-  `Operations::forbidden` (TU27) is separate: tools check `operation_allowed`; the gate never
+  `Operations::forbidden` (TU27) is separate: components check `operation_allowed`; the gate never
   reads it. Test: `protocol` `the_tutorials_gate_lets_only_what_it_allows_act`.
 - **C-106 — A drag into a program ends when the program finishes; a move removes what moved**
   (stage DS-65; queue item 1; C-97's "not done"). A release over a program window no longer ends
@@ -784,7 +784,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **C-107 — A picture card's summary shows its picture** (queue item 6; `04c` C3's summary chunk:
   "frame + title"; the Program's picture grid showed titles only below the Live threshold).
   **Which items:** one whose root shows a picture filling it (`World::image` or `image_source`
-  with `Fill` on both axes under the root: a picture card) names it by itself while built; a tool
+  with `Fill` on both axes under the root: a picture card) names it by itself while built; a component
   names one with `World::summary_picture(item, source, max_bytes, fit)` or
   `summary_picture_key(item, Some((key, fit)))` — needed for an item drawn as a summary before
   it was ever built (zoomed out from the start), since an unbuilt item has no rows to read.
@@ -807,27 +807,27 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `images` `a_picture_cards_summary_shows_its_picture`,
   `a_summary_picture_by_source_is_fetched_only_when_a_summary_needs_it`.
 - **C-108 — An editor saves the file it shows** (queue item 7; C-99's "not yet"). An editor
-  that opened a picked file (`DocStore` records it per item) answers `Tools::settings` with
+  that opened a picked file (`DocStore` records it per item) answers `Components::settings` with
   `Kind::Editor(EditorDef { doc: <the grant's source>, text: "", syntax: <by the file's name>,
   .. })`, so the Program can save it like a Todo's or a Kanban's settings; declared again with that
   kind, the editor reads the file through the grant when the item is built
   (`editor::is_file_source`: a key `file:…` or `files/…` with no text) and saves it again. Ctrl+O
   now asks the picker with `keep: true`: the Program keeps a pinned editor's grant across
-  restarts by its own rule. **Needs:** the Program does not save tools' settings yet (nothing
-  calls `Tools::settings`), and the Backend does not persist grants yet, so after a restart a
-  restored editor says the file could not be read until both land. `Tools::close` forgets it.
+  restarts by its own rule. **Needs:** the Program does not save components' settings yet (nothing
+  calls `Components::settings`), and the Backend does not persist grants yet, so after a restart a
+  restored editor says the file could not be read until both land. `Components::close` forgets it.
   Test: `editor` `ctrl_o_opens_the_file_the_user_picks` (the settings, then a new session
   reading the file again).
 
 ## Round 7
 
-- **C-109 — Tools' timers** (gap: Content had no timer a tool could ask for; main's refused-command
+- **C-109 — Components' timers** (gap: Content had no timer a component could ask for; main's refused-command
   notice, lince-workspace EL-50). `World::after(delay_ns, f) -> TimerId` runs `f` once on the
   Content thread, in a turn, when it is due; `cancel_timer`; `next_timer`; `run_timers(now)` (the
   turn calls it; a test passes a later time to run timers early). Content's loop parks until the
   earliest of a release grace, a build's promotion dwell and the timers, so a pending timer costs
   one wake when it is due and nothing before, and `has_work` counts a due one. A timer's turn is
-  tool code: the turn-end hooks run after it. **Reading:** for a change the user is meant to see
+  component code: the turn-end hooks run after it. **Reading:** for a change the user is meant to see
   happen by itself (a notice that goes after a while), never polling or animation — what moves at
   the frame rate is the Stage's (`05ac`: the Stage owns what must be instant). Not tied to a
   scope: the code that makes one cancels it, or its callback checks that what it acts on is still
@@ -870,7 +870,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `a_picture_cards_summary_shows_its_picture` (sent with no decode; its pixels within 12 per
   channel of a decoded thumbnail's).
 - **C-112 — Only the core sends the Stage requests** (round 5's "narrowing `World::shell`").
-  `World::shell` is `pub(crate)`: built-in code (the Program, the tool crates) asks through the
+  `World::shell` is `pub(crate)`: built-in code (the Program, the component crates) asks through the
   World's typed calls (`pin`, `declare`, `gate`, `file_picked_with`, `remove`, …), so nothing
   outside the core can push a request the core has not vetted — a picker's choice without its
   key (C-102), a gate, a removal. Nothing outside Content pushed one (the Program's and the
@@ -886,7 +886,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
     slot, a box in that slot's space and a clip, which are only known after layout and encoding
     (a scroll viewport's clip slot is made at encoding and made anew when the viewport changes
     size), so the core resolves them at publication (`flush_previews`, after `publish`) and sends
-    a request only when one of the three changed; a tool names a node and never handles slots
+    a request only when one of the three changed; a component names a node and never handles slots
     (C-112). A node that goes — its rows released 2 s after its element hides, a rebuild —
     takes its preview with it (`workspace: None`); naming another node or workspace under the
     same key sends it afresh. `World::clip_around(n)` is the clip that cuts a node's box (the
@@ -930,9 +930,9 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   (`DragEnd::Moved`) removes it from the field as a cut does — an edit through the field's
   session, so Ctrl+Z brings it back for a Record's field — and only if the text at that place is
   still what was offered, so nothing the user did not give away is lost; a copy, a refusal or a
-  cancel leaves the field as it was; a canvas drop is the ordinary native drop every tool hears.
+  cancel leaves the field as it was; a canvas drop is the ordinary native drop every component hears.
   **Reading:** the field is the core's own built-in, so the offer is the core's too — no handler
-  for tools to install, and a secret field (or one composing) offers nothing. Test `protocol`
+  for components to install, and a secret field (or one composing) offers nothing. Test `protocol`
   `a_fields_selected_text_drags_out_into_a_program_as_a_move`.
 
 - **C-115 — An element can keep `Tab` within itself without being modal** (main's one-off for
@@ -955,7 +955,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `TemplateLogic` (one per template, shared by every instance) gives an instance's locals, the
   texts computed from them (`SlotProp::Computed`, a function-pointer binding), what its clicks
   (`Click::Logic`, one registered action for every template) and listeners do, and the parts it
-  builds itself (`TemplateDef::part`: a Record part's query and card, another tool). An instance
+  builds itself (`TemplateDef::part`: a Record part's query and card, another component). An instance
   holds its rows, bindings, listeners and its locals and nothing else: listeners and the
   instance's clean-up are function pointers with integers (the reactive core's `listen_bind`,
   `on_cleanup_fn`), an instance makes a Record signal only when its template reads a Record, and
@@ -1072,7 +1072,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   and simulation, Trust's analyses and remote queries, instinct's import and a hover's reading
   needed three things the bus did not have: data in an answer, progress on the way, and a Stop.
   **Reading:** a *run* is a request whose answer is data, which the user can stop:
-  `World::run(owner, record, spec)` sends `Request::Run` (the tool's typed request as text, like
+  `World::run(owner, record, spec)` sends `Request::Run` (the component's typed request as text, like
   an action) with an id from the mutations' counter; `World::run_state(id)` is tracked per run (a
   signal of its own, made on first read, so a run's progress re-runs only its readers);
   `RunState::{Running(Progress), Stopping(Progress), Done(Option<Reply>), Failed, Stopped(Option<Reply>)}`.
@@ -1084,11 +1084,11 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   end. **Progress** (`Body::Progress`) is latest-only: `{done, total (0 unknown), note, partial}`;
   a turn applies whatever came and the readers run once, and the Program sends at most one a display
   period per run. **Replies are typed, not rows** (the choice the brief left open): a `Reply` wraps
-  an `Arc<dyn Any + Send + Sync>` whose type the tool crate defines and the Program's adapter makes;
-  the tool reads it with `Reply::get::<T>()`. Result rows were the alternative; they would put
+  an `Arc<dyn Any + Send + Sync>` whose type the component crate defines and the Program's adapter makes;
+  the component reads it with `Reply::get::<T>()`. Result rows were the alternative; they would put
   things that are not Records (a timeline, an analysis, a report) in the Record store under field
-  ids from the tools' small ranges, and windowing buys nothing for a one-shot answer in process —
-  a tool shows a long reply in a virtual list over the reply's own vector. **Lifetime:** a run
+  ids from the components' small ranges, and windowing buys nothing for a one-shot answer in process —
+  a component shows a long reply in a virtual list over the reply's own vector. **Lifetime:** a run
   belongs to the item that started it: it outlives a release and a rebuild (readable by its id
   from the item's kept state), and goes when the item is removed, stopped first if under way; an
   unowned run's end is kept 64 turns. Forgotten runs' signals are disposed at the next turn's start,
@@ -1141,7 +1141,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   the subscription's life, across re-issues; it may be set before opening): issued again, the
   subscription keeps its keys, Records, total, groups and revision — so a change of the previous
   answer still in flight applies to what is shown, instead of asking for a resynchronisation — and
-  `SubState::reissued` says a newer answer is on its way (its readers are told once, so a tool may
+  `SubState::reissued` says a newer answer is on its way (its readers are told once, so a component may
   show "Updating…"); the new snapshot replaces the rows whole, with the one `Splice` a host applies.
   **An option, not the default:** something relies on the emptying — Records' "Refresh Record"
   shows "Loading Record…" until the answer — so the default stays. Test `store::tests`
@@ -1161,9 +1161,9 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   overlaps with all older ones. A local field keeps its own in `FieldState`. Ctrl+Z undoes, and
   Ctrl+Shift+Z or Ctrl+Y redo (`Edit::Redo`; Caps Lock's capital without Shift is still an undo); the
   field keeps the chord either way, so it never reaches the scene's undo (shell's DS-84). An undo or
-  a redo is an ordinary text change of the field, so a tool that saves as the field changes saves it.
+  a redo is an ordinary text change of the field, so a component that saves as the field changes saves it.
   `World::hold_field_history(field, held)` stops undo and redo while a change of the field waits
-  (RV56: "nothing while that field's change waits"). `World::set_field_text` (a tool following the
+  (RV56: "nothing while that field's change waits"). `World::set_field_text` (a component following the
   Record, or resetting after a refusal) starts a local field's history again — except a reset to
   exactly the text the field showed before its newest undo or redo: that step was refused, and goes
   back where it was (RV56: "a refused undo keeps its step"). Edits a drag moved out of a field are
@@ -1203,7 +1203,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   its bytes, or an empty type and no bytes when it offers none of them ("Clipboard unavailable.").
   A field's text goes into the field that asked, even if the focus moved meanwhile; an answer for a
   control rebuilt meanwhile is dropped (as a press is, C12.3); at most 16 unanswered pastes are kept.
-  `world::{TEXT_MIMES, is_text_mime}`. Content decodes nothing: the bytes are the tool's (Boards
+  `world::{TEXT_MIMES, is_text_mime}`. Content decodes nothing: the bytes are the component's (Boards
   attaches the PNG as "pasted-image.png", checking its size itself). **Gap found** (told to main and
   shell): nothing on the Stage side handles `ShellRequest::Paste`, `SetSelection` or the
   Compositor's `Event::SelectionRequested` — copy and paste between native fields and programs did
@@ -1243,16 +1243,16 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   §1.2's order: every waiting input event, then dependents), so a key could not see what the key
   before it made through an effect: an Enter that opens a cell's editor by an effect, then a typed
   character, found no field; a character typed just before Enter on "Run" was not yet in the draft
-  the handler read. Tools worked around it with `w.flush()` in their handlers. **Reading:** after an
+  the handler read. Components worked around it with `w.flush()` in their handlers. **Reading:** after an
   input event (a key, an input method's event, a pointer event, a paste, an assistive action),
   `Content::handle` flushes before the next is handled — the order of the user's input is the
   order of its effects. A flush with nothing marked costs nothing, and the turn's own flush follows
-  as before; layout and encoding still run once per turn. Tools no longer need their own flushes
+  as before; layout and encoding still run once per turn. Components no longer need their own flushes
   (they do no harm). Test `protocol` `a_key_sees_what_the_key_before_it_opened`.
 
 - **C-130 — The test protocol builds no text runs unless a test asks** (Boards' measurement:
   opening its notifications panel cost 790–971 µs against 218–260 µs on 24 November, with less
-  work). The stage double's `attach()` — which every tool test and measurement uses to find
+  work). The stage double's `attach()` — which every component test and measurement uses to find
   controls by name — attached the accessibility tree as a screen reader does, and since C-117 that
   lays out every changed label again with Parley for its text runs (about 12 µs each; the panel's
   46 text layouts are the difference). A program without a screen reader attached pays none of it
@@ -1304,8 +1304,8 @@ it; **deviation**: done differently; **interim**: stands in until another workst
     the step's budget, those in view first (C-123's rule: `World::fields_owe`). A height that
     changes above what a scroll container shows — an estimate becoming a measurement — is
     reported to it (`ScrollAdjust` for a plain scroll node: `World::scroll_adjusts`), so what is
-    read does not move. The field keeps its meaning for the tools: its node is as tall as its text
-    and scrolls in whatever holds it; no tool changes. A single-line field has no rows: its one
+    read does not move. The field keeps its meaning for the components: its node is as tall as its text
+    and scrolls in whatever holds it; no component changes. A single-line field has no rows: its one
     paragraph is drawn by the field's own chunk, as before.
   - **The caret is brought into view** when input moves it (a key, the input method, a press) or
     the keyboard brings the focus (`World::scroll_into_view` of the caret's node); select all

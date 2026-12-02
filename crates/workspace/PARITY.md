@@ -1,7 +1,7 @@
-# Parity lists of the workspace tools
+# Parity lists of the workspace components
 
-What each workspace tool lets the user see and do, taken from today's product, as the list every
-rebuilt tool is checked against (`05ah` step 1). They are ordinary elements (`05u` #38). The shared
+What each workspace component lets the user see and do, taken from today's product, as the list every
+rebuilt component is checked against (`05ah` step 1). They are ordinary elements (`05u` #38). The shared
 controls' lists (DD, SL, CP, QF, SE) are in `crates/controls/PARITY.md`. **What** an element can do comes from the
 product; **how** it does it on the new core comes from the design. A behaviour that is not on a list
 is not kept by accident and not dropped by accident: it is found now, or it is a defect later.
@@ -14,7 +14,7 @@ Each section names its sources.
 
 **Reading the lists.**
 
-- Lines are numbered per tool with a prefix, so tests can name them: **EM** edit mode and its panel, **OP** the Operation palette, **OV** Overview, **TT**
+- Lines are numbered per component with a prefix, so tests can name them: **EM** edit mode and its panel, **OP** the Operation palette, **OV** Overview, **TT**
   tooltips, **CF** confirmations, **SK** the shortcut editor, **TU** the tutorial overlay, **CC**
   the canvas corner controls, **CG** compact groups and their tabs, **RS** the recent switcher.
 - A line is behaviour only: what is shown (exact labels in quotes), what the user can do, every
@@ -349,7 +349,7 @@ Sources: `native/tutorial.rs`, `tutorial/highlight.rs`; `native/instinct/practic
 
 Which lines are the Stage's: the cut-out (TU13–TU15), input gating (TU26–TU28) and the chord
 (TU33). The card is rows. What each of the 97 operations performs, and when it counts as done,
-belongs to each tool's own list; TU lists only the mechanism. Lessons, progress and the practice
+belongs to each component's own list; TU lists only the mechanism. Lessons, progress and the practice
 workspace (TU1–TU5, TU29–TU37) are the Program's (`crates/interface`): the card element builds its rows and asks
 the Stage for the cut-out.
 
@@ -900,7 +900,7 @@ Sources: `native/deletion.rs` and its three tests; `canvas_item.rs` (the Delete 
 | CF18 | In the Edit panel's General tab: the heading "Deletion confirmation" and two buttons, "Canvas items: ask" / "Canvas items: do not ask" and "Records: ask" / "Records: do not ask". A press switches one |
 | CF19 | Both are kept in the backend's configuration, on by default and independent of each other. They are read when Lince connects to its Cell, and both count as on until then |
 | CF20 | While a change is being saved, both buttons are disabled and "Saving settings…" shows. A failure shows its message ("Could not save deletion settings." or the backend's own) and the values stay as they were |
-| CF21 | "Records: ask" is saved, but nothing asks before deleting a Record: "Delete this Record" in a Protein Area deletes at once, and the threads tool asks its own question whatever the setting |
+| CF21 | "Records: ask" is saved, but nothing asks before deleting a Record: "Delete this Record" in a Protein Area deletes at once, and the threads component asks its own question whatever the setting |
 
 **Removing a workspace: the trash**
 
@@ -1123,7 +1123,7 @@ Laboratory cases: `edit_panel_usable_bounds` (requirement `edit-panel-geometry`)
 
 | # | Behaviour |
 | --- | --- |
-| EM94 | Two tutorial steps are complete once edit mode is on: "Open editing" ("Open Edit mode in the practice workspace. Next opens the same editing panel.") and "Edit mode open" ("Open Edit mode. Find the store and the workspace controls. You can close editing when you want to use the tools."). Next opens edit mode. Leaving the tutorial puts edit mode back as it was, if the tutorial changed it and nothing toggled it since. The tutorial can allow or forbid the panel's actions |
+| EM94 | Two tutorial steps are complete once edit mode is on: "Open editing" ("Open Edit mode in the practice workspace. Next opens the same editing panel.") and "Edit mode open" ("Open Edit mode. Find the store and the workspace controls. You can close editing when you want to use the components."). Next opens edit mode. Leaving the tutorial puts edit mode back as it was, if the tutorial changed it and nothing toggled it since. The tutorial can allow or forbid the panel's actions |
 | EM95 | Handbook page "Edit mode and the store": "Open Edit mode to add or arrange pieces. Open the store, find an item, then return to normal interaction. The store offers small Sands and composed Castles. Reveal controls when you need them." |
 | EM96 | Showoff: the note ends "…or add any Sand from the editor."; a "Model workbench" Sand reads "Edit → Workspaces → Scene document" and "Try the bracket example. Drag, undo and save. Open Accepted edits and measurements, or browse the example in Definition library."; a "Bracket" Sand reads "Drag in Edit mode.". Installing the showoff leaves edit mode closed |
 
@@ -1361,7 +1361,7 @@ owner's order of 28 November).
 
 ---
 
-## IT. The selected item's tools (round 5, 28 November; `src/item/`)
+## IT. The selected item's components (round 5, 28 November; `src/item/`)
 
 Sources: `native/canvas_item.rs`, `edit_mode/panels.rs`, `item_properties.rs` and its four files,
 `layout/desktop/compact/chooser.rs`, `compact/properties.rs`, `scratch/chooser.rs`,

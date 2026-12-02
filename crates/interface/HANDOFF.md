@@ -69,7 +69,7 @@ park,instinct,facade`), `-p lince-interface --lib --bins --tests`, `-p lince-fac
 The `ui` and `park` features both mean "with `lince-interface`" now (a Linux-only dependency): `ui` is
 the window, `park` the two Park modes. On another system `ui` builds a headless program (the
 old window was portable; this interface is not). `instinct` is `cell/instinct` only (the Instinct
-tools are always in the interface); `stuff` was kept as an empty feature then and is removed now.
+components are always in the interface); `stuff` was kept as an empty feature then and is removed now.
 
 ### The data directory and the Cell
 
@@ -209,7 +209,7 @@ on its own (the move first: reverting a deletion without it leaves the old code 
 that moved).
 
 - **Moved out first:** the Freedoom engine, host and game data to `crates/interface/freedoom/`
-  (`build.rs`, `spaces/tools/freedoom*` read them there); the Fiote fixtures to
+  (`build.rs`, `spaces/components/freedoom*` read them there); the Fiote fixtures to
   `crates/cell/tests/fixtures/fiote/`; `showoff-parts.json` to `crates/store/tests/fixtures/`.
 - **Removed:** `crates/sandbox`; `crates/park` and `crates/park-clients` (the two probes served
   the old Park's validation only and were not moved); `crates/vendor/smithay-capture`; the
@@ -259,7 +259,7 @@ The panel itself is `crates/spaces/src/demeter.rs`.
 **State: written and compile-checked (`-p lince-interface --lib --bins --tests`, `-p lince`); nothing
 was run — not the product, not one of its 24 unit tests.** (Round 2, the same day: Protein
 Areas, the Record Castles made of an Area, a drawn Area's filter, Record changes and creation
-defaults, the Castles' settings the new tools save the same way, and the tiling arrangement.) The format was read from the old
+defaults, the Castles' settings the new components save the same way, and the tiling arrangement.) The format was read from the old
 code only; no real `interface.json` was opened. Code: `src/import_old.rs` (the module's doc
 comment has the old document's shape), called from `window::run_on`.
 
@@ -299,7 +299,7 @@ why, and "Workspace 1" is made as before.
 | Sand `Operation`, `WorkTimer`, `AccessControl`, `Visibility`, `Trust`, `HandCamera`, `Video`, `Sync`, `Freedoom`, `Terminal`, `Configuration`, `Organ`, `Ontology` | `files.operation`, `life.time-castle`, `sync.access`, `spaces.visibility`, `trust.castle`, `media.hand-camera`, `media.video`, `sync.castle`, `spaces.freedoom`, `terminal`, `spaces.configuration`, `sync.organs`, `boards.ontology` |
 | `proteins` | `records.protein-castle`, with the draft's name, slug and query (the backend's JSON, as text) |
 | `karma_castles`, `simulations`, `frequency_castles`, `transfer_castles`, `recorders`, `documents`, `demeters`, `drawings`, `extension_sands`, `editors`, `explorers`, `calendars`, `maps`, `kanbans`, `instincts`, `assertions`, `shaders` | `life.karma`, `spaces.simulation`, `life.frequency`, `sync.transfers`, `media.recorder`, `files.document`, `spaces.demeter`, `spaces.drawing`, `records.extensions`, `ide.castle`, `files.explorer`, `boards.calendar`, `spaces.map`, `kanban`, `instinct.reader`, `boards.assertions`, `spaces.shader` |
-| what those Castles saved, where the new tool saves the same thing | Karma Castle `search` → `karma.filter`; Frequency Castle `search` → `frequency.filter`; calendar `year`, `month` → `calendar.year`, `.month`, `start`, `end` (`YYYY-MM-DD`) → days since 1970 in `calendar.start`, `.end`, `selecting_end` → `calendar.setting-end`, `timezone` → `calendar.zone`; Kanban: the Protein of its `board.source` Area (local, Records, at most 1,024 bytes) → `kanban.query`; Instinct `page` → `instinct.page`; Assertion Castle `selection` (`predicate`, `name`) → `assertions.chosen`; Drawing `drawing` (both save `nucleus::drawing::Drawing`; up to 4 MiB) → `drawing.strokes`; File Explorer `grid`, `ignored` → `explorer.grid`, `.ignored`; IDE `explorer.ignored`, `settings.autosave_seconds` (2 or 5), `language_tools` (the same shape) → `ide.ignored`, `ide.autosave`, `ide.tools`; Document Viewer `zoom` → `document.zoom`; Extension Editor `settings.record` (local) → `record.uid`; Demeter `castle` (the same editor state: plan, page, drafts; read and validated by `demeter::import_state`, up to 8 MiB) → `demeter.castle` |
+| what those Castles saved, where the new component saves the same thing | Karma Castle `search` → `karma.filter`; Frequency Castle `search` → `frequency.filter`; calendar `year`, `month` → `calendar.year`, `.month`, `start`, `end` (`YYYY-MM-DD`) → days since 1970 in `calendar.start`, `.end`, `selecting_end` → `calendar.setting-end`, `timezone` → `calendar.zone`; Kanban: the Protein of its `board.source` Area (local, Records, at most 1,024 bytes) → `kanban.query`; Instinct `page` → `instinct.page`; Assertion Castle `selection` (`predicate`, `name`) → `assertions.chosen`; Drawing `drawing` (both save `nucleus::drawing::Drawing`; up to 4 MiB) → `drawing.strokes`; File Explorer `grid`, `ignored` → `explorer.grid`, `.ignored`; IDE `explorer.ignored`, `settings.autosave_seconds` (2 or 5), `language_tools` (the same shape) → `ide.ignored`, `ide.autosave`, `ide.tools`; Document Viewer `zoom` → `document.zoom`; Extension Editor `settings.record` (local) → `record.uid`; Demeter `castle` (the same editor state: plan, page, drafts; read and validated by `demeter::import_state`, up to 8 MiB) → `demeter.castle` |
 | `media`: `Link` | `sands.link` with `link.url`; `Image`, `ImageSource`: `sands.image` without its source |
 | `areas` (not a Kanban's column) | a drawn Area (`areas::settings_of`, `areas::record_of`): name, shape (square, circle, polygon), reach, depth, on/off (off when paused), force (direction, law, strength), target, sorting, scale, immunity, background (colour and opacity), hole, the right edge |
 | an Area's `filter` (a Protein filter, local, running) | the Area's filter (`area.filter`): the query compiled as the old Castle did, without its limit, fields, includes and aggregate (every match) |
@@ -310,7 +310,7 @@ why, and "Workspace 1" is made as before.
 | an Area's `protein` (local, a query of Records) | **the drawn Area made a Protein Area in place** (`records::declare_drawn_protein`): `area.protein` (the draft compiled as the old Castle did, its fields dropped — the cards ask for theirs —, written without its defaults; a relation view asks for its links, `kinds: ["*"]`, both ways, depth 1), `area.presentation` (`lince_components::protein::to_json`'s form: `view` relation when `relations` and an enabled graph layout, else cards; `arrows` = `relations`; `listen` = `listen_record_selection`; `columns`, `gap`, `width` clamped to the new ranges; `group` from `grouping.horizontal/vertical.property` when the new cards have that field; `record` = `record_cards` without a presentation; `nearest` = `closest_end_date`; `effects` = `shader_effects`; `enabled`; `delete` = `delete_button`; `properties` from the presentation's `fields` — else the `bindings` — each with its binding's `square`, `editable`, width, height, overflow and the presentation's `fills` as its `local`) |
 | the Protein's `relation_styles` (a relation view) | `area.relation-rules` in `lince_records::relation::to_json`'s form (tokens by their place in `relation::TOKENS`, the same 19 in the same order), refused whole when `relation::from_json` refuses them; none saved is `[]` |
 | a binding `schema:<schema>:<field>` (an extension column) | `area.extension-columns` (`columns::to_json`'s form) |
-| an Area whose Protein asked for one Record by identity (limit 1) shown as its Record card | that Record's tool, titled with the Area's name: `window_record` → `records.window-record` (`record.uid`, or `window.identity` while it was being created; `window.title`, `window.app-id`); `command` → `files.command` (`record.uid`, `command.cwd`, `command.show-output` when off); otherwise `records.record-view` (`record.uid`, `record.fiote` for a Fiote Castle, `record.delete`) |
+| an Area whose Protein asked for one Record by identity (limit 1) shown as its Record card | that Record's component, titled with the Area's name: `window_record` → `records.window-record` (`record.uid`, or `window.identity` while it was being created; `window.title`, `window.app-id`); `command` → `files.command` (`record.uid`, `command.cwd`, `command.show-output` when off); otherwise `records.record-view` (`record.uid`, `record.fiote` for a Fiote Castle, `record.delete`) |
 
 Every native item starts from its kind's starting settings (`store::starting_settings`) with the
 carried ones over them, and is titled with its store name.
@@ -331,7 +331,7 @@ carried ones over them, and is titled with its store name.
 **Carried without** (listed too): the saved state of every kind not named above with a setting
 (it opens as a new one: the Simulation, Transfer, Recorder, Map and Shader Castles,
 and the Sands other than the Squares, texts and Todo — the Time Castle, the Terminal… —: their
-new tools save other things, or the same thing in another form); an IDE's or an explorer's
+new components save other things, or the same thing in another form); an IDE's or an explorer's
 folders and open files and a document viewer's document and reading places (they need a grant
 in the new interface: add them again); a Karma or Frequency Castle's unsaved drafts and a
 Karma Castle's Simulation form (kept in another form now); a calendar's linked Area; a Kanban's
@@ -345,9 +345,9 @@ takes the new one's) or on cards that are not a relation view, where its cards a
 cards do not have, its cards held in one group with the Area, its Records' dates on the
 calendar, hidden filled properties, field labels, a height limit, a presentation's spacing and
 labels, where its effects float, a card field the new cards do not have, and the Fiote,
-Command or window settings of an Area that showed more than one Record; of a Record's tool
+Command or window settings of an Area that showed more than one Record; of a Record's component
 made from an Area: that it was stopped, and the Area's force, filter and Record changes (the
-new tool is not an Area); the old `tiled` layout (no counterpart: its items come back at their
+new component is not an Area); the old `tiled` layout (no counterpart: its items come back at their
 free places on a free canvas), and a tiled workspace's scroll, focus, row order and column
 maximised state. **Never carried**: the active workspace (the first opens), the 3D
 view and an item's elevation, rotation and material, workspace colours, the theme, the
@@ -371,7 +371,7 @@ the new limits.
 | Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22), pins with offsets, visibility rules and layers for any placement (J-23), and a workspace's 3D records — materials, a light's, terrain effect's or model's record, lighting (J-24, round 6) | 18 tests | — |
 | Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts; the placement's second layout under new tags (J-23); `Sender::read_scene` (a copy made on the journal's thread, P-37); setting values nested at most 32 lists deep; the 3D records under ops 18–21 and snapshot records 9–11 (J-24) | 33 tests (+1 ignored; the random round trips now include 3D records); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
 | Backend adapter (`src/adapter`) | yes: the Backend's revisioned rows translated for Content's bus; scalar edits journaled | adapter tests against the backend's own `Feed`; headless check: 6,012 fields equal to a fresh snapshot | headless, debug backend under load (not gate figures) |
-| Tools (`src/tools.rs`) | yes: tools installed; the relation Area declared a Protein Area, its cards from the Area's saved card definition | 2 tests | — |
+| Components (`src/components.rs`) | yes: components installed; the relation Area declared a Protein Area, its cards from the Area's saved card definition | 2 tests | — |
 | AccessKit thread (`src/access.rs`) | yes | 2 tests | tree of ~1,100–1,400 nodes |
 | Program windows (`src/programs.rs`) | yes: Compositor as the Stage's extension; input; Xwayland; drops; capture; explicit sync | end-to-end test with a real Wayland client (frame offset) | ghostty smoke run |
 | Fixtures (`src/fixtures.rs`) | yes: 1,300 Records, 2,000 links, the daily scene, the relation Area | 3 tests | 138 s through the engine (debug) |
@@ -399,21 +399,21 @@ the new limits.
 | Moving the selection to another workspace (`adding.rs`, `commands.rs`, J-25, P-61) | yes (round 9): `Scene::can_move`; `item.move-to-workspace-1…9` (Mod+Shift+N) → the Stage's DS-78 queue → checked on a `workspace-move` thread against the journal's copy → refused or saved (one batch) and carried out | scene tests; the ops and refusals (unit); the Stage's side in shell's `moves_null` | — |
 | Picker's last folders (`folders.rs`, P-59) and `view.spatial`/`view.flat` (P-60) | yes (round 9) | unit tests (the list, the writer, a damaged file; the table) | — |
 | Park mode's start-up (Seat's one-off, 27 November): `CAP_SYS_NICE` (`src/caps.rs`, P-66), programs at the base nice (`launch::at_base`, P-67), `window --host drm` (P-68) | yes: the capability's ambient and inheritable sets cleared on the main thread right after the re-exec, before any thread, the permitted and effective sets kept for the queue's ladder and P-28's raise; Xwayland and `--program` children started at the process's base nice; raised threads marked `SCHED_RESET_ON_FORK`, so the Stage's workers start at nice 0; the displays themselves through `lince_host_drm::open` on the raised Stage thread; the run record's `priorities` gains `queue_priority`, `capabilities` and `children` (name, nice, capability sets), and the record gains `host` (on the displays: direct and overlay frames, the GPU floor read only) | `tests/children.rs` (harness = false: in a user namespace the NixOS wrapper's state leaks into a launched program without the clear and not after it, from the main thread and a later thread; a program started from a thread below the base starts at the base); `caps::tests`; `config::tests` (`--host`) | never run on the displays here; the owner tries it in a real Park session |
-| The boards (`src/boards.rs`, P-69, round 11) | yes: `lince_boards` installed in Content (one notice log for every bell, panel and toast stack); the bell, the panel and the toasts seeded once per workspace as ordinary pinned elements (the bell revealed by the corner mark after the toolbar's controls, following "Always show controls"); the calendar, the assertion view and the ontology in the store, saved with their view state; today at start and local midnight; the shown workspace's Protein Areas for calendars; N6/N17's events between the boards and the workspace tools; Boards' round-3 field ids 55–62 | unit (seeds, settings round trips, today); the null Stage: the elements pinned, the bell revealed by the corner and opening the panel, a notice toasting; a calendar added, its settings and a month's change saved, restored on that month | — |
-| Saved view state (`src/saving.rs`, P-69) | yes: any tool's settings read at the end of each Content turn that ran tool code and saved, what changed only, as a batch of group 0 | unit (the diff); the calendar's null-Stage test | — |
-| Todo and Kanban in the store, the tools' settings saved (`src/tool_settings.rs`, P-75, round 11) | yes: Todo (520 × 540) and Kanban (4,760 × 720) store kinds; a Todo's settings, a Kanban's query and an editor's picked file saved through the saver and restored | unit (round trips, defaults, a new board's query reads) | — |
-| The tool crates' table (`store::TOOLS`, P-69) | yes: one line per tool crate (its kinds, defaults, declaration, forgetting, starting settings, seed marker and ops), the pattern Records and Life follow; every tool crate's `FIELDS` checked against `fields::FIELDS` | `fields::every_tool_field_has_an_id` | — |
+| The boards (`src/boards.rs`, P-69, round 11) | yes: `lince_boards` installed in Content (one notice log for every bell, panel and toast stack); the bell, the panel and the toasts seeded once per workspace as ordinary pinned elements (the bell revealed by the corner mark after the toolbar's controls, following "Always show controls"); the calendar, the assertion view and the ontology in the store, saved with their view state; today at start and local midnight; the shown workspace's Protein Areas for calendars; N6/N17's events between the boards and the workspace components; Boards' round-3 field ids 55–62 | unit (seeds, settings round trips, today); the null Stage: the elements pinned, the bell revealed by the corner and opening the panel, a notice toasting; a calendar added, its settings and a month's change saved, restored on that month | — |
+| Saved view state (`src/saving.rs`, P-69) | yes: any component's settings read at the end of each Content turn that ran component code and saved, what changed only, as a batch of group 0 | unit (the diff); the calendar's null-Stage test | — |
+| Todo and Kanban in the store, the components' settings saved (`src/component_settings.rs`, P-75, round 11) | yes: Todo (520 × 540) and Kanban (4,760 × 720) store kinds; a Todo's settings, a Kanban's query and an editor's picked file saved through the saver and restored | unit (round trips, defaults, a new board's query reads) | — |
+| The component crates' table (`store::COMPONENTS`, P-69) | yes: one line per component crate (its kinds, defaults, declaration, forgetting, starting settings, seed marker and ops), the pattern Records and Life follow; every component crate's `FIELDS` checked against `fields::FIELDS` | `fields::every_component_field_has_an_id` | — |
 | The threads' drafts (`src/drafts.rs`, P-72, round 11) | yes: Boards' drafts saved to `<data>/thread-drafts.json` (owner-only, atomic, a lowered writer, at most every 250 ms) and restored at start, refusals as notices; an unreadable file kept and nothing saved that run | unit (round trip, the file, a burst saved once, a bad file kept) | — |
 | Undo receipts (`crates/journal`, `crates/scene`, P-71, round 11) | yes: the journal thread keeps labelled receipts of every user action beside its scene, `Sender::undo(redo)` in queue order, redo cleared by a new action | scene and journal tests | — |
 | Undo and redo in the program (`src/undo.rs`, P-71 part 3, round 11) | yes: `edit.undo` (Ctrl+Z) and `edit.redo` (Ctrl+Shift+Z) reach the Stage's UNDO/REDO; the extension asks the journal on the Stage's lane (held behind a workspace move being checked), replays in shell's DS-84 order (`Stage::replay`, the Program's additions and `remove_unsaved`, `Stage::replay` again), Content declares what came back and removes what went (placements only); notices for nothing to undo, conflicts, an undo in a workspace no output shows, ops that show from the next start. Not yet: the notice's Show, the palette's labels | null Stage (the DS-84 order), Content (an undone addition removed, notices), notices | — |
 | Shell's C2 at load (P-77, round 11; stage DS-85, DS-86) | yes: each workspace's arrangement through `set_arrangement` once its members are placed; each placement's whole flags through `set_item_flags` / `set_window_flags` after its id and pin (additions, restored placements, default elements, 3D carriers, windows' saved places), the fills mapping gone; the table's tiling, width, directional focus and move, per-item state and Tiled view commands run on the Stage, with `layout.*`, `item.cycle-width-back`, `item.minimize` and `item.move-*-arrow` added. Not yet: flags for the relation Area and its saved members | the table's mappings; elements' flags | — |
-| Runs (`src/adapter/runs.rs`, P-76, round 11; Content's C-122) | yes: `Request::Run` read by a tool's parser in `runs::RUNNERS` (with Content's id → uid), each run its own task, at most 4 previews at once; `Request::Stop` answered at once with `Receipt::Stopped` (the flag set, the task aborted); progress latest-only, at most one per 16 ms per run, the newest before `Receipt::Done` with the run's data; `RunCtx::changed` for readings that follow the data; Karma's Simulation service installed at the adapter's start. No tool's runner yet (Life's comes next) | unit: a stopped run's work ends, previews take turns and end with their data, progress coalesced, the data's changes followed | — |
+| Runs (`src/adapter/runs.rs`, P-76, round 11; Content's C-122) | yes: `Request::Run` read by a component's parser in `runs::RUNNERS` (with Content's id → uid), each run its own task, at most 4 previews at once; `Request::Stop` answered at once with `Receipt::Stopped` (the flag set, the task aborted); progress latest-only, at most one per 16 ms per run, the newest before `Receipt::Done` with the run's data; `RunCtx::changed` for readings that follow the data; Karma's Simulation service installed at the adapter's start. No component's runner yet (Life's comes next) | unit: a stopped run's work ends, previews take turns and end with their data, progress coalesced, the data's changes followed | — |
 | F5 effects on items (`src/effects.rs`, P-73, round 11) | yes: the adapter's effects query held in Content; every Area or Record card showing such a Record gets its program (the rule its quantity matches, else the fallback; the product's `ShaderInputs` programs rewritten for the subset with the user's lines kept), shown on every canvas view through the extension, changed or hidden as the Record changes; report `(record, source_revision)`. Not yet: the editor (`effect_doc`, live preview, saving through `SetExtension`), mesh and volume effects, the albedo rule (a World accessor) | stage double (match, quantity change, gone), the product's programs pass the subset's check | — |
 | Overview after a move (P-70, round 11) | yes: after every carried-out move the Stage thread posts Overview's items and previews to Content (`Adder::content`, `Ext::moved`) | the null Stage: a checked move saved and Overview's items following it (`a_carried_out_move_refreshes_overviews_items`) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 | F5's editor (`src/effect_editor.rs`, P-78, round 12) | yes: a Record's effect program in a code editor item (`effect-editor`, saved by the Record's uid), previewed as it is typed with the check's findings on its lines, saved through the adapter's `save-effect` (the engine's `SetExtension` at the next revision); a refused save stays changed and says why | 4 tests, one the whole flow on the stage double; adapter tests | — |
 | F5's albedo rule (`src/adding.rs`, `effects.rs`, `spaces.rs`, `world3d.rs`, P-85, round 12) | yes: a mesh effect shows as the material its card's placement names while the workspace shows in 3D, else on the card; matched again in the same extension turn as any change of a World's records, hidden first | 1 test on the null Stage (a material removed while its effect shows, its slot taken by another) | not on a GPU (3D is paused) |
-| What the Program says in a line (`src/notice.rs`, `undo.rs`, P-79, round 12) | yes: `World::notices` said through the workspace tools' transient notice at the end of a Content turn; undo's "Show"; the palette's undo names | 2 + 1 + 1 tests | nothing at rest (one emptiness test a turn) |
+| What the Program says in a line (`src/notice.rs`, `undo.rs`, P-79, round 12) | yes: `World::notices` said through the workspace components' transient notice at the end of a Content turn; undo's "Show"; the palette's undo names | 2 + 1 + 1 tests | nothing at rest (one emptiness test a turn) |
 | The desktop session (`src/config.rs`, `window.rs`, P-82; the Program's commands by key, P-84; round 12) | yes: `window --session`, "Log out of Park" (Mod+Shift+E); the package `lince-interface-park` for the Park module, evaluated, not built | 2 + 1 tests | not run as a session (never on the owner's displays) |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-interface @f1c46a03, the
@@ -687,7 +687,7 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   handbook on the reviewed runner, the practice workspace created and shown, kept or discarded for
   good, the progress on a worker, Elements' `TutorialOp::Start` and `lesson_pages`. **Its start on
   the Content thread** (the null-Stage test, `--nocapture`; the debug test build, the frame path's
-  crates at opt-level 3, the workspace tools and `lince-practice` unoptimised; load 6.5–7.7, 3
+  crates at opt-level 3, the workspace components and `lince-practice` unoptimised; load 6.5–7.7, 3
   runs): the start itself 155 µs (98–160: the page resolved, the runner, the practice workspace
   asked for, the card set), then the turn that builds the card 14 µs (13–121). Not measured on a
   fast build yet.
@@ -813,7 +813,7 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   frame-path optimisation overrides are for `build` only. With them a test build made its own
   copy of every crate in the directory all workstreams share and held its lock for an hour.
   `LINCE_TEST_OPT=1` brings the overrides back for a test that needs the frame path fast.
-- **Built:** the restore of what a tool's event placed (P-78), F5's editor (P-78), the notices,
+- **Built:** the restore of what a component's event placed (P-78), F5's editor (P-78), the notices,
   undo's Show and the palette's undo names (P-79), the relation Area's and its members' flags
   (P-80), the lesson engine's second slice (P-81), the session and the Park package (P-82),
   custom Castles' 3D records (P-83), the Program's commands by key (P-84), F5's albedo rule
@@ -882,7 +882,7 @@ hunks (`program-r11/snap-check.sh` in the session's temporary directory; the sha
 compiled lince-interface that afternoon, other workstreams being mid-edit), and `--tests` of
 `lince-boards` and `lince-component-hosts` on the shared tree.
 
-- **Events a tool emits that nothing heard** (P-87, `src/carry.rs`): Karma's firmware setup
+- **Events a component emits that nothing heard** (P-87, `src/carry.rs`): Karma's firmware setup
   ("choose-folder" opens the file picker's folder mode and answers "folder-chosen" with the
   granted folder's path; "open-file" with a path opens the file in the code editor through that
   folder's grant), "open-signal-video" and "open-simulation" (a line: neither castle is
@@ -893,7 +893,7 @@ compiled lince-interface that afternoon, other workstreams being mid-edit), and 
   saving a Frequency, starting and stopping the stopwatch. A step waits for the stopwatch's two;
   the three that write Records are named and not waited for until a lesson has its sample Cell.
 - **A sound cue's key** (`lince_component_hosts::SoundCue`, `Cue`): `SoundCue::play(w, &cue)` is
-  silent until the media tools install the output (`w.set_ext(Rc::new(SoundCue(..)))` calling
+  silent until the media components install the output (`w.set_ext(Rc::new(SoundCue(..)))` calling
   `Mixer::play`). Nothing asks for a cue yet (the Time Castle's blip, an Area's sound).
 - **The desktop's settings** (P-88, `src/desktop.rs`): `<data>/park.json` read at start — the
   session programs, the external commands with their rules, the pointer settings. In a desktop
@@ -921,8 +921,8 @@ compiled lince-interface that afternoon, other workstreams being mid-edit), and 
     `damage_workspace`; then the Program reads a workspace's saved colours and grid at load and
     sets them through a `Job` of `adding.rs`. The pattern's strength (the old `CanvasPattern`
     token) is not in `Background`: that part needs the grid's shader.
-  - **The trust buttons of other tools** (`crates/trust/HANDOFF.md`, step 2): none of
-    them sat in Boards or the workspace tools. They were in the Record card's rows and the
+  - **The trust buttons of other components** (`crates/trust/HANDOFF.md`, step 2): none of
+    them sat in Boards or the workspace components. They were in the Record card's rows and the
     Record view (Records'), the Organ Castle and the Transfer Castle (not ported yet). Each
     emits `lince_trust::OPEN` with `Opening::to_text()`; the listener exists.
   - **The Protein Castle's editor opened on an assertion view starts from a new Protein**, not
@@ -1127,10 +1127,10 @@ compiled or run; expect small compile errors in these hunks.
   - **The Park package is evaluated, not built** (P-82).
   - **The albedo rule and Castles' 3D records are not checked on a GPU** (the 3D workstream is
     paused); their tests are on the null Stage and at the scene's level.
-- Round 11 (in progress): the boards wiring (P-69), the saved view state and the tool crates'
+- Round 11 (in progress): the boards wiring (P-69), the saved view state and the component crates'
   table, Overview after a move (P-70), Boards' round-3 field ids and uid lists, render's run
   record line (2ee940db), the threads' drafts (P-72), the journal's undo receipts (P-71, undo's
-  part 2), the tool hosts (P-74), Todo and Kanban (P-75), F5's Content side and undo's part 3
+  part 2), the component hosts (P-74), Todo and Kanban (P-75), F5's Content side and undo's part 3
   (P-73, P-71), runs (P-76), shell's C2 at load and its commands (P-77), components' generic
   save hook (`editor::SAVE_DOCUMENT`, main's one-off). Next: F5's editor (queue item 3, its plan
   approved), then the queue below.
@@ -1143,7 +1143,7 @@ compiled or run; expect small compile errors in these hunks.
     stopped for disk (27 November, 40 GB free). Run it in `target/next-program` when the tree is
     quiet and list the uncommitted hunks it carried. The new tests: `effects::tests`,
     `undo::tests`, `undo::content_tests`, `adapter::runs::tests`, `commands::tests`,
-    `elements::tests`, `tool_settings::tests`.
+    `elements::tests`, `component_settings::tests`.
   - **Snapshot checks** (`/home/user/.claude/jobs/c9fcd6a7/tmp/program-r11/snap-check.sh`):
     `cargo check` only, in `target/next-program-snap`, refreshed with `rsync --checksum`. A shared
     file goes in as `path=<file with only my hunks>`. Commit a shared file through a private
@@ -1203,7 +1203,7 @@ card code, `lince-workspace` and the Program. **Nothing was run**: `cargo check 
 - **Added and restored** through the additions' path: `areas::Program::create` builds the
   `NewItem` and calls `store::add`; `store::restorable` takes Areas marked `area.drawn` beside the
   Protein Areas; `store::declare_in` hands them to `areas::declare`; `store::forget` drops them.
-- **Declared** (`areas::declare`, once per item, under the item's kept scope): the tools' builder
+- **Declared** (`areas::declare`, once per item, under the item's kept scope): the components' builder
   (`lince_workspace::areas::view::area`), then three effects — the filter's query
   (`hold_query`, keys only), what the Stage gets (`World::areas` with `AreaDef::drawn`, sent again
   when the settings, the item's size or the matches change), and the Area record
@@ -1380,7 +1380,7 @@ owner's desktop runs at 0.
   `Latency`: the per-input trace, DS-24); `StageStatus::dyn_awake` for time to rest.
 - **Content** (`lince-content`): `Content::new(grants)`, the field catalogue, `BusEnds` (bus
   ring, requests, acknowledgements, access sink and actions), `Content::run`.
-- **Components** (`lince-components`): `Tools::install`, `Tools::declare` (the Protein Area:
+- **Components** (`lince-components`): `Components::install`, `Components::declare` (the Protein Area:
   query, graph arrangement, cards spawned `AfterPhysics`, arrows), card templates.
 - **Dynamics** (`lince-dynamics`): `spawn(Config, Links::from_wire(ends))`; its worlds come
   from the Stage.
@@ -1389,13 +1389,13 @@ owner's desktop runs at 0.
   `Backend::open_at` opens it with its threads lowered (P-28), `Backend::load` keeps it busy for
   measurements.
 - **Journal and scene**: `Journal::open`, `Sender` as `BatchSink`, `Scene`, `SceneOp`.
-- **Workspace tools** (`lince-workspace`, the Elements workstream's): `Workspace::defaults`,
+- **Workspace components** (`lince-workspace`, the Elements workstream's): `Workspace::defaults`,
   `install`, `declare`, `model().take_ops()`; `elements.rs` is the Program's side: `seed`,
   `saved`, `place` (Stage thread), `declare` and `carry_out` (Content thread, through Content's
   `World::on_turn_end` and `World::remove`).
 - **Stage status**: `StageStatus::dyn_watch` (a thread unparked when `dyn_awake` changes; the rest
   watch), `set_dyn_awake`.
-- **Terminal**: `Tools::sessions.set_on_open` → `adapter::terminal::start` (the Backend's).
+- **Terminal**: `Components::sessions.set_on_open` → `adapter::terminal::start` (the Backend's).
 - **Runtime placements** (P-36, `adding.rs`): `Adder::send(Request)` (from the Content thread or a
   worker) and `Adder::pids(items, then)`; the Stage side is `Ext` (the Stage's extension, wrapping
   `Programs`), `place` (also used to restore at start), `SharedSink` (the journal's sender shared by
@@ -1403,16 +1403,16 @@ owner's desktop runs at 0.
 - **Store and declarations** (`store.rs`): `catalogue()` for `Model::store`, `add_item(w, kind)`,
   `add(w, items)`, `declare(w, item, &NewItem)` with the World extension `Placing`,
   `restorable(scene, ws, skip)`, `organ_drain` (the Organ's `Add`).
-- **Lesson engine** (P-50, `lesson.rs`): `install(w, tools, adder, Source, data, lower)` (the
+- **Lesson engine** (P-50, `lesson.rs`): `install(w, components, adder, Source, data, lower)` (the
   `lessons` worker), `tutorial(w, TutorialOp)` (Start and the card's commands), `trashed(w, pid)`,
   `set_up_source(root, owner)` (start-up, before any handbook load), `Handbook::load`.
   - **Instinct's hunks in `lesson.rs`** (28 November, the Instinct workstream; compiled only): the worker also reads the handbook reader's book (`instinct::read_book`) and posts it; `loaded` and `set_card` give the readers the learning progress.
-  - `performs` and `confirmable` fall through to `instinct::performs` and `instinct::confirmable`: one name per operation of the 97 (`instinct::NAMES`), for the tools to report (`crates/instinct/HANDOFF.md`).
+  - `performs` and `confirmable` fall through to `instinct::performs` and `instinct::confirmable`: one name per operation of the 97 (`instinct::NAMES`), for the components to report (`crates/instinct/HANDOFF.md`).
 - **Custom Castles** (P-37, `castles.rs`): `drain` (Content's outbox at turn end), `Worker`
   (`Job::Save`, `Add`, `Delete`, `Refresh`), `capture`, `encode`/`decode`, `instantiate`, `Library`
   (the directory and its limits), `journal_reader` (the journal's `Sender::read_scene`).
-- **A tool crate in the Program** (P-69; the boards first, Records and Life the same way):
-  - `store::TOOLS`, one `ToolKinds` line: `is_kind` (the saved scene's native kinds it builds),
+- **A component crate in the Program** (P-69; the boards first, Records and Life the same way):
+  - `store::COMPONENTS`, one `ComponentKinds` line: `is_kind` (the saved scene's native kinds it builds),
     `is_default` (which of them are default elements, restored with the additions), `declare`
     (World, item, kind, title, settings, persistent id, Stage workspace → its builder and its
     view state watched), `forget` (items removed), `starting` (a new store item's settings),
@@ -1420,25 +1420,25 @@ owner's desktop runs at 0.
     defaults with that marker; the corner mark can reveal them).
   - Its store entries in `store::KINDS` (kind, name, description, size, group); its fields in
     `fields::FIELDS` (ids assigned there, each name once) and its `FIELDS` line in the test table
-    of `fields::tests` (`every_tool_field_has_an_id`); its installation in `window::run`'s Content
+    of `fields::tests` (`every_component_field_has_an_id`); its installation in `window::run`'s Content
     set-up (beside `boards::install`).
   - What its items keep of their own: `saving::watch(w, item, pid, saved settings, reader)`; the
     reader gives the item's settings in a fixed key order, and what changed is saved at the end of
     each Content turn as a batch of group 0.
-  - A tool hosted in another tool's view (Boards' assertion editor in Records' Record view) is a
+  - A component hosted in another component's view (Boards' assertion editor in Records' Record view) is a
     builder the Program registers with `World::set_ext`, so the hosting crate does not depend on
     the hosted one.
-- **A tool's adapter queries** (P-73, `adapter/computed.rs`; Boards' `boards::Board`, Sand
+- **A component's adapter queries** (P-73, `adapter/computed.rs`; Boards' `boards::Board`, Sand
   packages' `packages::Resolved`, the effects' `effects::Effects` first, Records' and Life's
-  next): a type implementing `computed::Query` in the tool's adapter file —
+  next): a type implementing `computed::Query` in the component's adapter file —
   `concerns(&Event, Option<&[rows]>)` (`Event::Sync(&SyncEvent)` with `data()` and
   `projection()`, or `Event::Notices`; the newest rows for a rule on the result's members, D4),
   `rows(engine)` (a boxed future of the rows, each with `uid` and the catalogue's field names,
   computed on the Cell's runtime), `reads_notices()` — and one branch in `Adapter::request`'s
-  `Subscribe` arm that parses the tool's query text and calls `computed_subscribe(sub,
+  `Subscribe` arm that parses the component's query text and calls `computed_subscribe(sub,
   Arc::new(query), &demand)`. A query about one Record resolves its uid first
   (`lock(&self.interner).uid(id)`). Field writes go through the adapter's `mutation`/`edit` path,
-  typed actions through the `Request::Action` arm (a parse branch and an `async fn` in the tool's
+  typed actions through the `Request::Action` arm (a parse branch and an `async fn` in the component's
   adapter file, as an `impl super::Adapter` block).
 - **The boards** (P-69, `boards.rs`): `install(w, shown)` (returns `Installed`: the `Boards`, the
   notice subscription), `declare`, `seed_ops`, `bell_pid`, `bell_of`, `note_area`, `shown`,
@@ -1543,7 +1543,7 @@ owner's desktop runs at 0.
      suite, start-up, memory and wake-ups at rest): not started. `fast-r13` is from
      26 November (6b139576), before rounds 11 and 12 and before shell's arrangement,
      clipboard and tiling: every figure needs a new optimised build and a new run.
-   - **Drive files per tool family** (`main`'s list: the boards — the bell, a thread send, a
+   - **Drive files per component family** (`main`'s list: the boards — the bell, a thread send, a
      calendar date move —, a Record's full view and the Record Castle, the Time Castle and
      Karma's rule table, undo and redo of a move with its notice and Show, the tiling
      commands, copy and paste between a field and a program, F5's editor on a card), each
@@ -1559,7 +1559,7 @@ owner's desktop runs at 0.
      need the item's state, or one-way commands from shell); the Stage's two chords for one
      command show as one in the shortcut editor.
    - **The Information tab's page** (Elements, 57cbc42d): `lince_component_hosts::InformationPage` is
-     installed where the Record tools are installed, once Records has built the page;
+     installed where the Record components are installed, once Records has built the page;
      `InspectionToggles` and `InfluenceReport` follow the same way.
    - **The lesson engine's names still missing** (P-81): Life does not yet report the stopwatch's
      Start and Stop or a rule saved or paused; it suggested "start the stopwatch", "stop the
@@ -1589,7 +1589,7 @@ owner's desktop runs at 0.
 3. **F5's editor** (approved by `main` in round 11; F5's Content side is committed, P-73):
    - **A store kind `effect-editor`**, its setting `effect.record` (the Record's uid) saved, so a
      saved one comes back. Its `EditorDef` has `doc: editor::effect_doc(record)`, the selected
-     program's text (`effects::choose` over the effects query's rows) and WGSL syntax. Any tool
+     program's text (`effects::choose` over the effects query's rows) and WGSL syntax. Any component
      opens one for a Record through a named event (planned name `edit-effect`, payload the
      `RecordId`).
    - **Live preview at Content's turn end** (`World::on_turn_end`): when an effect doc's
@@ -1622,8 +1622,8 @@ owner's desktop runs at 0.
    action; in memory for the run. Shell's part (UNDO/REDO, the request queue, `Stage::replay`, a
    removal that saves nothing, Content forwarding the unhandled keys) goes to the next shell
    agent.
-6. **Saving `Tools::settings`** (queue item 7): at the end of each Content turn compare each saved
-   tool item's `Tools::settings` with what was saved and save the change as settings of its
+6. **Saving `Components::settings`** (queue item 7): at the end of each Content turn compare each saved
+   component item's `Components::settings` with what was saved and save the change as settings of its
    placement (`EDITOR_SOURCE` for an editor's picked file, through its kept grant; a Kanban's
    query; a Todo's settings), restored by `store::restorable`/`declare_in`. Todo and Kanban are not
    store kinds yet (`store::KINDS` has composition, castles, organ): add them first.
@@ -1656,7 +1656,7 @@ user configured it and a variable the session sets still wins (`Program::command
 Test: `the_stages_driver_variables_stay_out_of_a_sessions_program` (P-63).
 
 **Made by the Program under main's one-off (round 11, P-73):** the computed subscriptions factored
-into `computed.rs` (a `computed::Query` plug-in per tool: Boards' `boards::Board`, Sand packages'
+into `computed.rs` (a `computed::Query` plug-in per component: Boards' `boards::Board`, Sand packages'
 `packages::Resolved`, the effects' `effects::Effects`; Records and Life plug in the same way), and
 `effects.rs`, the Records with a shader effect (recomputed only for batches that touch a
 `lince.wgsl` extension or a member's quantity, D4). Boards' query computations and actions are
@@ -1814,7 +1814,7 @@ Lince's data directory (a process-wide setting) at it.
 
 ## Item properties and a Sand's settings (28 November, by Elements; written, never compiled)
 
-- `src/item_properties.rs` (new; `mod` line in `main.rs`, install line in `window.rs` after Insight's): `lince_component_hosts::ItemRecords` for the workspace tools' "Record properties" page. Attachments by uid in one signal; the values through `RecordQuery::Record` on one subscription of Content's own range; "Open attached Record" places a Record view saved by its uid.
+- `src/item_properties.rs` (new; `mod` line in `main.rs`, install line in `window.rs` after Insight's): `lince_component_hosts::ItemRecords` for the workspace components' "Record properties" page. Attachments by uid in one signal; the values through `RecordQuery::Record` on one subscription of Content's own range; "Open attached Record" places a Record view saved by its uid.
 - **Left:** attachments are not saved (a placement setting `record-properties.uid` for elements, the window profile Record for windows); the last attached Record's subscription stays open under the panel's item while nothing is attached.
 - `src/sands.rs`: one install line for `lince_component_hosts::SandSettings`.
 
@@ -2017,7 +2017,7 @@ the backend".
   order (`Life::set_castle_schedule`).
 - **A listening Area's projection preview**: `lince_component_hosts::ProjectionPreview`, installed in
   `life::install`, looked up at the end of the Protein Area's builder (`crates/components/src/protein.rs`).
-- **A run's saved output** (`src/adapter/files.rs`, `Commands::output`): the reader obeys the tool's
+- **A run's saved output** (`src/adapter/files.rs`, `Commands::output`): the reader obeys the component's
   `Playback` and no longer ends by itself.
 - **A source's preview** (`src/adapter/insight.rs`, `PreviewResource`; `lince_component_hosts::SourcePreview`
   installed in `src/insight.rs`); `Cargo.toml` names `lince-resources`, and `crates/life` names

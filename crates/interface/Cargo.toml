@@ -60,16 +60,16 @@ lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
 # A spatial workspace's World from its saved records (P-47): the records' conversion and changes.
 lince-world = { path = "../world" }
-# The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
+# The built-in components: the Record card, the Protein Area, the Todo, the Kanban.
 lince-components = { path = "../components" }
-# The workspace's tools as ordinary elements; the default elements a workspace starts with.
+# The workspace's components as ordinary elements; the default elements a workspace starts with.
 lince-workspace = { path = "../workspace" }
 # The boards, and the typed contract of their queries and actions the adapter answers.
 lince-boards = { path = "../boards" }
-# The shapes of tools hosted in other tools' views (P-74): the Program adapts the providers into
+# The shapes of components hosted in other components' views (P-74): the Program adapts the providers into
 # them and installs them with `World::set_ext`.
 lince-component-hosts = { path = "../component-hosts" }
-# The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
+# The time and habit components (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-life = { path = "../life" }
 # What reads Karma's rule language and the Frequency form for Life's adapter (`adapter/life/`): the
@@ -81,7 +81,7 @@ lince-ailuros = { workspace = true }
 lince-trust = { path = "../trust" }
 # Instinct: the handbook reader, the handbook import and the daily habit helper.
 lince-instinct = { path = "../instinct" }
-# The tools that explain the running program (Information, Inspection, the influence report, the
+# The components that explain the running program (Information, Inspection, the influence report, the
 # Source view), and the typed contract of their queries and actions the adapter answers.
 lince-insight = { path = "../insight" }
 lince-spaces = { path = "../spaces" }
@@ -106,10 +106,10 @@ pulldown-cmark = { version = "=0.13.6", default-features = false }
 resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
 lince-i18n.workspace = true
 lince-ithkuil.workspace = true
-# The Record tools (a Record's full view, the Extension Editor), and the typed contract of their
+# The Record components (a Record's full view, the Extension Editor), and the typed contract of their
 # queries and actions the adapter answers.
 lince-records = { path = "../records" }
-# The file tools (the file explorer, the Operation Sand, the Command Castle, the document viewer),
+# The file components (the file explorer, the Operation Sand, the Command Castle, the document viewer),
 # and the typed contract of the runs the adapter carries out.
 lince-files = { path = "../files" }
 lince-sands = { path = "../sands" }
@@ -118,7 +118,7 @@ lince-ide = { path = "../ide" }
 # tablets, external commands, session programs, displays), hosted by the Customization page.
 lince-desktop-settings = { path = "../desktop-settings" }
 # Folders as capabilities, listings, path search, changes of files and watching, for the file
-# tools' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
+# components' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
 lince-editor = { path = "../editor" }
 # PDF and EPUB pages for the document viewer's runs (`adapter/files.rs`), and their strips as PNG
 # pictures for Content.

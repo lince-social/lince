@@ -313,7 +313,7 @@ position, scale, rotation and adaptive sync; a request (`Test`, `Preview`, `Keep
   failed first flip, or the Stage's shutdown put the previous settings back. No path applies a
   mode without the deadline armed, so a mode the display cannot show can never stay. (3)
   `Identify` is ordinary content: a label pinned to each output's screen layer for a few
-  seconds — no host call. (4) The page is a tool on the content core (a view over the contract's
+  seconds — no host call. (4) The page is a component on the content core (a view over the contract's
   `DisplaySnapshot`, copied as it is), reached from the edit panel; requests go to the Stage as
   `ShellRequest`s and the snapshot comes back as the window list does. (5) Nested, the page
   shows the one output read-only and says its size is the parent's.

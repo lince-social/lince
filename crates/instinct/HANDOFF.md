@@ -18,7 +18,7 @@ Record" one under another), then "Import these Records". `instinct.case` photogr
 - **Written and compiled only** (`cargo check --tests`); nothing has run, by the owner's order.
   The tests beside the code (`book`, `runs`, `import`, `habit`; `interface/src/instinct.rs`,
   `interface/src/adapter/instinct.rs`) have never run.
-- **The tool** (`src/`): `reader.rs` (the chapter list, a page, moving around, the lesson's start),
+- **The component** (`src/`): `reader.rs` (the chapter list, a page, moving around, the lesson's start),
   `book.rs` (the book's entries, the filter, links), `import.rs` (the handbook import), `habit.rs`
   (the daily habit helper), `runs.rs` (the typed contract with the adapter).
 - **The Program** (`crates/interface/src/instinct.rs`): the kind `instinct.reader`, its store entry, the
@@ -40,12 +40,12 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-instinct CARGO_
 nix develop .#interface -c .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-interface --bins --tests
 ```
 
-## For the other tools: the operation names
+## For the other components: the operation names
 
-A lesson's step is confirmed when a tool reports its operation by name
+A lesson's step is confirmed when a component reports its operation by name
 (`w.report_operation(item, "…")`) while the practice workspace shows. The names are
 `instinct::NAMES` in `crates/interface/src/instinct.rs` ("start the stopwatch", "save a rule", "place a
-Sand", …). A tool that starts reporting one adds its operation to `instinct::confirmable` there;
+Sand", …). A component that starts reporting one adds its operation to `instinct::confirmable` there;
 until then the card says the sample action is not available yet.
 
 ## Waits on the backend (or on the adapter)
@@ -76,9 +76,9 @@ until then the card says the sample action is not available yet.
 
 Ticked in `.agents/port-chunks.md` (not tracked by git): `instinct.rs`, `reader.rs`,
 `import_ui.rs`, `habit_ui.rs`, `persistence.rs`. **Not ticked: `practice.rs` and the 13
-`practice/*.rs` files.** What they gave the user is a lesson's steps performed and confirmed, tool
-by tool; today 17 of the 97 operations are reported and 14 of them waited for (`PARITY.md` P4, P5). Each file can be ticked
-when its operations are reported by their tools and, for `practice.rs`, `cleanup.rs` and
+`practice/*.rs` files.** What they gave the user is a lesson's steps performed and confirmed, component
+by component; today 17 of the 97 operations are reported and 14 of them waited for (`PARITY.md` P4, P5). Each file can be ticked
+when its operations are reported by their components and, for `practice.rs`, `cleanup.rs` and
 `input.rs`, when the sample Cell, its stopping and the cut-out's control table exist.
 
 ## The practice files, second round (28 November, night) — written only, never compiled
@@ -88,8 +88,8 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
 
 - **Reported and waited for: 74 of the 97 operations** (`lesson::confirmable`, 14;
   `instinct::confirmable`, 60, grouped by old file with where each report is made). Each report is
-  one line where the tool carries the operation out; the names are `instinct::NAMES`.
-  `PARITY.md` P11 lists them by tool.
+  one line where the component carries the operation out; the names are `instinct::NAMES`.
+  `PARITY.md` P11 lists them by component.
 - **The sample Cell** is codex's (`crates/interface/src/practice.rs`): a lesson's elements work on it,
   and a report of an operation that needs it counts only from one of them (`lesson::install`).
   Four operations of the screen's own elements count from any element
@@ -104,8 +104,8 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   accessible name for 30 operations; `lesson::card` sets it while the step waits, so the card
   finds it, the Stage cuts it out and Assisted gates the rest; the lesson's samples
   (`Card::samples`) are the elements on its sample Cell. Names that are translated come from
-  `lince_content::lang::tr` and `edit::Tab::name`; the others are the tools' English literals
-  and must follow them when those tools are translated.
+  `lince_content::lang::tr` and `edit::Tab::name`; the others are the components' English literals
+  and must follow them when those components are translated.
 - **Ticked now:** `practice.rs`, `automation.rs`, `cleanup.rs`, `input.rs`,
   `laboratory_practice.rs`, `lessons.rs`, `local.rs`, `tools.rs`, `visual.rs`, `work.rs`.
 - **Of the four files below, `disk.rs` and `media_practice.rs` are ticked too; `community.rs`
@@ -124,7 +124,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   "organ-sync", "devices", "mail", "discovery", closed with the first — or in a file that
   `open` calls. Asked of codex in `port-chunks.md` (its line of 28 November names this as
   chunk 4's; the file is its own).
-  Codex's tools report all 23 names and `instinct::confirmable` waits for them (83 of
+  Codex's components report all 23 names and `instinct::confirmable` waits for them (83 of
   `instinct::NAMES` now, plus `lesson::confirmable`'s 14: all 97), with a control for each in
   `instinct::target`. Where each is reported: the Organ Castle (`crates/sync/src/organ.rs`:
   "pair a contact", "share Records", and after a confirmed answer "inspect the devices",
@@ -136,12 +136,12 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   `crates/media-components` the recorder ("play a recording", "stop a recording") and the Area's
   sounds (`area.rs`: "enable an Area sound", "assign an Area sound", "preview an Area sound";
   each through `practice::Ticket`, which counts only for the Cell that asked).
-- **As it stood before that: not ticked, 4 files — their tools are codex's and report nothing yet** (the names are in
+- **As it stood before that: not ticked, 4 files — their components are codex's and report nothing yet** (the names are in
   `port-chunks.md`, "Messages between agents"): `community.rs` (the Organ Castle, contacts,
   access, devices, mail, discovery, the backup: 11 operations; its calls, messages and file copies
   are reported), `commitments.rs` (transfers: 4), `disk.rs` (folder sync: 3; the handbook import
   and file copies are reported), `media_practice.rs` (recordings and Area sound: 5). Each is
-  ticked when its tool reports the names and they are added to `instinct::confirmable`.
+  ticked when its component reports the names and they are added to `instinct::confirmable`.
 - **Changed on purpose:** a step is confirmed by the user doing the operation on any element of
   the practice workspace, not by a prepared sample reaching an exact value (zoom 0.8, the text
   "My practice note"). Grouping, "Recenter" and "Bring Sands here" are reported when asked for:
@@ -185,10 +185,10 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
 
 ## Next steps, in order
 
-1. The compile pass over this round (`lince-interface`, the tools crates and `lince-components`).
+1. The compile pass over this round (`lince-interface`, the components crates and `lince-components`).
 2. Run the tests and the reader on a development Cell when the owner allows runs: the virtual list
    of the import preview and the page's key scrolling are the parts most worth a look.
-3. When codex's tools report their names (Organ, transfers, folder sync, recordings, Area sound),
+3. When codex's components report their names (Organ, transfers, folder sync, recordings, Area sound),
    add the operations to `instinct::confirmable` and tick the four files left.
 4. "Next" performing a step on prepared samples (I72–I103's preparation): today Next waits for the
    user to do it.

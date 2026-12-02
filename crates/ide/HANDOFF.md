@@ -4,7 +4,7 @@ The IDE on the content core: a project's folders and search, tabs of the code ed
 language tools, and drafts kept across runs. What it can do, line by line: `PARITY.md`.
 
 ## Where things are
-- `crates/ide` — the tool. `runs.rs` is the typed contract with the adapter; `state.rs` the
+- `crates/ide` — the component. `runs.rs` is the typed contract with the adapter; `state.rs` the
   kept state and what the controls do; `project.rs` the folders' tree and the search; `lang.rs`
   the language tools; `view.rs` the rows. It depends on `lince-content`, `lince-components` (the
   code editor and its documents) and `lince-controls`.
@@ -14,8 +14,8 @@ language tools, and drafts kept across runs. What it can do, line by line: `PARI
   `go_to_line`, `mark_lines`, `indent`, `find`, `saves`, `loading`; three syntax families; the find bar's options,
   replace and "go to line". Every editor has these, not only the IDE's.
 - `crates/interface/src/ide.rs` — the kind `ide.castle`, its settings, `declare` and `forget` (the
-  tool is installed at its first item: it needs `Placing::tools.docs`, so there is no line in
-  `window.rs`). `store.rs`: one `KINDS` entry and one `TOOLS` entry.
+  component is installed at its first item: it needs `Placing::components.docs`, so there is no line in
+  `window.rs`). `store.rs`: one `KINDS` entry and one `COMPONENTS` entry.
 - `crates/interface/src/adapter/ide.rs` — the runs, listed in `adapter/runs.rs` `RUNNERS`, and the
   recovery drafts' store (`<data>/ide-drafts/`, named at start by one line in `window.rs`).
 

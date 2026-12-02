@@ -778,7 +778,7 @@ differently from what it says; **interim** something that stands in until a late
 
 - **DS-18 — Pinned to the screen is a placement property; each output's screen layer shows the
   pinned elements of the workspace its canvas shows** (`05u` #38: no separate class of interface
-  elements; `05m` §10–11). Any placement — card, tool, program window — can be pinned
+  elements; `05m` §10–11). Any placement — card, component, program window — can be pinned
   (`ShellRequest::Pin`, `Stage::set_item_pin` / `set_window_pin`), fill the usable rectangle or
   the output (`Fill`), take a stacking layer (`Layer`; the `screen::layer` values are only
   defaults), be shown always, in edit mode, on demand or revealed on hover, or be a popup
@@ -1664,7 +1664,7 @@ differently from what it says; **interim** something that stands in until a late
     (`set_workspace_order`; no wrapping, `05d` §10), on the canvas of the output with the pointer,
     from a binding or `ShellRequest::Command`; the three-finger slide (DS-55).
   - **Telling.** `UiEvent::WorkspaceShown { output, workspace }` at start and after every change,
-    whoever made it, once per turn (Content forwards it to its tools as a shell event; routed).
+    whoever made it, once per turn (Content forwards it to its components as a shell event; routed).
   - **Refused:** a screen layer, a spatial view (its World, statics and 3D camera follow the
     workspace: the 3D workstream's), a workspace the Stage does not have, a screen workspace.
   - **Not built:** each output's own history (`05m` §2: "previous workspace" on that output; the
@@ -2440,7 +2440,7 @@ differently from what it says; **interim** something that stands in until a late
     program that passed, its findings for one that failed. A program already checked (the same text
     again, or a second effect with that text) reports at once: a failed program keeps its findings
     (`ProgramState::Failed(findings)`).
-  - **Content.** `ShellEvent::EffectChecked` for the tools; the code editor showing an effect's
+  - **Content.** `ShellEvent::EffectChecked` for the components; the code editor showing an effect's
     source (document key `effect_doc(effect)`, `effect:<id>`) marks each line with a finding in
     `FINDING` red and says the first under the text ("Line 2, column 5: …", "(n more)") — only when
     the report's revision is its own text's; a passing check clears them.
@@ -2753,7 +2753,7 @@ differently from what it says; **interim** something that stands in until a late
     the keyboard, DS-56).
   - **The list is an element's to show** (`05u` #38): `UiEvent::Switcher(Opened { entries, selected
     } | Moved { selected } | Closed { chosen })`; the session runs whether or not anything shows
-    it. Content forwards it to tools as a shell event when one wants it.
+    it. Content forwards it to components as a shell event when one wants it.
   - **Showing the chosen one** (`Stage::activate`, `ShellRequest::Activate` — also for a tab, a
     dock, a window list): no longer minimised (saved as its flags, the user's act); a parked
     scratch item called; its workspace shown on the output with the pointer when no output shows
@@ -3332,9 +3332,9 @@ differently from what it says; **interim** something that stands in until a late
     the revert. It picks a mode the host lists (the size, the nearest rate or the fastest),
     records the mode shown, arms the deadline (15 s, the product's), and only then asks the
     host. If the host refuses, the trial is dropped: nothing changed.
-  - **The deadline is the Stage's**, not a tool's or the Program's: `input_deadline` wakes
+  - **The deadline is the Stage's**, not a component's or the Program's: `input_deadline` wakes
     the loop for it and `mode_trial_tick` (in `input_tick`) puts the mode before back. A
-    Content thread that hangs, a tool that is closed, a Program that forgets: the mode still
+    Content thread that hangs, a component that is closed, a Program that forgets: the mode still
     goes back. A host that refuses the revert is asked again every second.
   - **Keep** only disarms the deadline. **Nothing is saved**: the Program saves no mode and
     no host is given one at start, so a mode the display cannot show can never be the mode
@@ -3441,7 +3441,7 @@ differently from what it says; **interim** something that stands in until a late
     when their world goes from awake to settled and when a body leaves: one batch with undo
     group 0 (`save_unattended`). The user's own drop is saved by the action as before.
   - **Records:** `Stage::set_item_record` (`ShellRequest::ItemRecord`, `World::item_record`)
-    names the Record an element shows; the Program names it for the Record tools' items. An
+    names the Record an element shows; the Program names it for the Record components' items. An
     element with none is sorted, scaled and shielded, never pulled (R44).
   - **What it costs the user to know:** bodies collide. Elements that overlap inside a drawn
     Area's reach are pushed apart when the Area is switched on, as the product's are; members
@@ -5590,7 +5590,7 @@ differently from what it says; **interim** something that stands in until a late
     slots the set does not have yet) and starts the next one asked for. A spatial output waits for
     the World's step (`world_pipelines_made`, with the 3D workstream's memory wait); a capture into
     a format not made yet fails its frame and is retried, as before. `wait_late` makes every step
-    (tests and tools).
+    (tests and components).
   - **Measured** (`measure.sh "memory startup"`, 26 November 22:45–22:51 under the lock, quiet;
     `bins/stage-proof-dr82pre` (a clean snapshot of a1994a36 with this change) against
     `stage-proof-dr81b`; three runs each; `measure/pipes82-1126/`): the driver's own GPU memory
@@ -5806,7 +5806,7 @@ differently from what it says; **interim** something that stands in until a late
     can hang the machine. So every GPU path written in this round is off unless the process was
     started with `LINCE_UNVALIDATED_GPU=1`: `lince_wire::unvalidated` (`on()`, read once;
     `allows(path)`; `PATHS`, the list with what each runs on the GPU). It lives in `lince-wire`
-    because both sides ask it: the Stage, which would run the code, and Content or a tool, which
+    because both sides ask it: the Stage, which would run the code, and Content or a component, which
     would otherwise ask for something the Stage does not draw. With the gate off each feature
     shows what was drawn before. A path leaves the gate after lavapipe with validation and
     GPU-assisted validation, then the GPU under the hang watcher (HANDOFF, "Gated GPU paths").

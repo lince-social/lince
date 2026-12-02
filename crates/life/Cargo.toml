@@ -3,9 +3,9 @@ name = "lince-life"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Time and habit tools on the content core: the Time Castle with the work timer and time limits, the Karma Castle, frequency, trust and instinct."
+description = "Time and habit components on the content core: the Time Castle with the work timer and time limits, the Karma Castle, frequency, trust and instinct."
 
-# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a GPU
 # binding or the backend. `lince-controls` gives the shared controls (buttons, inputs,
 # dropdowns, the schedule editor) as ordinary rows.
 
@@ -19,7 +19,7 @@ serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 
 [dev-dependencies]
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
-# Tests only: the tools driven through the real Stage on its null host.
+# Tests only: the components driven through the real Stage on its null host.
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 

@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 description = "Instinct on the content core: the handbook reader, the handbook import and the daily habit helper."
 
-# `05x`: tools depend on `content` (and the shared controls) only; never on stage, wire, a GPU
-# binding, a backend crate or another tools crate. `serde_json` writes and reads the run specs
+# `05x`: components depend on `content` (and the shared controls) only; never on stage, wire, a GPU
+# binding, a backend crate or another components crate. `serde_json` writes and reads the run specs
 # (the typed contract with the Program's adapter).
 
 [dependencies]

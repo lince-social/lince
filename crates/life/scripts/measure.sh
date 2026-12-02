@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures the Life tools under the shared measuring lock (07-workstreams.md §4): Content time per
+# Measures the Life components under the shared measuring lock (07-workstreams.md §4): Content time per
 # event and computations per event, from the `measure` example (built beforehand with
 # `crates/life/scripts/cargo.sh build -p lince-life --profile fast --example measure`).
 #

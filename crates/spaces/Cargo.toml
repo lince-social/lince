@@ -3,7 +3,7 @@ name = "lince-spaces"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Space tools on the Lince content core"
+description = "Space components on the Lince content core"
 
 [dependencies]
 image = { workspace = true, features = ["webp"] }

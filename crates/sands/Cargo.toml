@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 description = "Sands on the content core: the Square, the plain and editable text Sands, the Image Sand and the Link Sand, and a dropped picture's preview."
 
-# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a GPU
 # binding or the backend. `lince-controls` gives the shared controls (buttons, inputs) as ordinary
 # rows. A picture's file is reached through a grant only (`05u` #40): no Sand names a path.
 

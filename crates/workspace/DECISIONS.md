@@ -1,7 +1,7 @@
 # Decisions taken while building `lince-controls` and `lince-workspace`
 
 The shared controls (dropdown, slider, colour picker, question form, schedule editor) and the
-tools that act on the workspace (the edit panel, the operation palette, the deletion confirmation,
+components that act on the workspace (the edit panel, the operation palette, the deletion confirmation,
 tooltips, the shortcut editor, the tutorial's card, Overview, the toolbar and its corner mark), all
 ordinary elements on the content core (`05u` #38: there is one kind of element). What each can do
 comes from today's product (its parity list: `crates/controls/PARITY.md`, `PARITY.md` here); how it
@@ -24,7 +24,7 @@ between possible readings.
 
 - **EL-02 — One kind of element; the defaults are ordinary placements** (`05u` #38). The toolbar
   and its corner mark, the edit panel, the palette, the deletion dialog, the tooltip, the tutorial's
-  card and Overview are tools built by `Workspace::builder` like any other. `Workspace::defaults`
+  card and Overview are components built by `Workspace::builder` like any other. `Workspace::defaults`
   lists what a new workspace starts with and each one's default placement — a `ScreenPin` (the
   toolbar and its corner mark at the bottom-left: anchor [0, 1]), a `Fill` of the usable rectangle
   or the output (the edit panel, the palette, the dialog, Overview, the tutorial's card) or a popup
@@ -103,7 +103,7 @@ between possible readings.
 - **EL-14 — The workspace's state comes from the Program; operations go back to it** (gap).
   Workspaces, the trash, settings, the selection, the store's catalogue, licences, the command table
   and the bindings are not Records: the Program sets them in `model::Model` and takes `Op`s (scene
-  operations, configuration writes). The tools keep no copy beyond the model.
+  operations, configuration writes). The components keep no copy beyond the model.
 - **EL-15 — Appearance fields apply on Enter** (interim; EM46 also applies a value when the
   keyboard leaves its field). **Tried in round 4 and taken out:** one computation per field that
   follows the focus (`World::focus_tracked`) and applies the field's text when the keyboard leaves
@@ -117,11 +117,11 @@ between possible readings.
 - **EL-16 — The adjustable panel width, the wider Customization tab and dragging the panel are not
   built** (EM32–EM33): they would layer on the requirement's default geometry.
 - **EL-17 — One edit mode** (reading of EM3 with `ShellEvent::Mode`, which names no output): the
-  tools hear one flag. Per-output modes would need the event to name its output.
+  components hear one flag. Per-output modes would need the event to name its output.
 - **EL-18 — Escape in edit mode steps back on the Stage** (reading of EM7): clearing the selection,
   cancelling a drawing tool and letting go of an item are the Stage's.
 
-## The other tools
+## The other components
 
 - **EL-19 — The palette's catalogue is one subscription of slug and head, owned by its item**
   (`05ac` §2): opened when the palette is built, paused with its rows, filtered locally on every key
@@ -250,7 +250,7 @@ between possible readings.
   leaves. The Stage gives the capturing panel every key (`CaptureKeys`); nothing carried them to
   the editor on the real path before.
 - **EL-39 — The interface's file picker is an ordinary element made per request** (`05u` #40;
-  stage DS-42, Content C-93). Content's `World::pick_file` calls the opener the tools install
+  stage DS-42, Content C-93). Content's `World::pick_file` calls the opener the components install
   (`World::set_file_picker` → `Workspace::open_picker`), which declares a picker element over the
   output (`Fill(Output)`, the screen behind dimmed, a card of at most 720 × 560 px), builds it with
   the keyboard on its list and starts the first listing; Content then opens the Stage's session,
@@ -266,7 +266,7 @@ between possible readings.
   chosen in the list, else the folder shown; Folder scope lists folders only. The confirm and the
   entries carry `Handlers::pick` (`hit_flags::PICK` while the session is open), so a click on the
   confirm, a double click on an entry or Return on the list is the gesture the Stage honours; the
-  picker hands over the path at once with the key Content gave the tools' opener
+  picker hands over the path at once with the key Content gave the components' opener
   (`World::set_file_picker` returns it, `file_picked_with` sends only with the current key and
   only for an open session, C-102) and closes (`file_picker_closed`); Cancel or
   Escape closes without a choice and Content tells the requester `CANCELLED`. The Program's
@@ -388,7 +388,7 @@ between possible readings.
   nothing; a cancel keeps nothing. What is kept is the chosen file's folder in File scope and the
   folder shown in Folder scope (EL-39). A kept folder that no longer lists falls back to the first
   place with no error (the first listing tries it, then the first place, then `/`). The picker's
-  own in-memory map (`picker::LastFolders`) is gone: the tools keep no copy. Test `picker`
+  own in-memory map (`picker::LastFolders`) is gone: the components keep no copy. Test `picker`
   `fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart`.
 - **EL-50 — A refused command's reason is a notice that goes by itself** (main's request, from the
   3D camera's controller, stage DW-18: a blocked start of flight arrives as `CommandRefused {
@@ -404,7 +404,7 @@ between possible readings.
   page where they are pressed (EL-36, DS-50; they have no bindings), so a future refusal shows
   with no change here. **Gap filled:** an element pinned to the screen shows on the output that
   shows its workspace, and the elements Content makes on demand were declared in workspace 0 (so
-  EL-46's notice could not be seen while another workspace was shown): the tools hear
+  EL-46's notice could not be seen while another workspace was shown): the components hear
   `ShellEvent::WorkspaceShown` into `Model::shown` (output → workspace), and both notices are made
   in the workspace the first output shows (`Model::notice_workspace`), 0 until the Stage says; a
   closed notice's id serves the next one only in the same workspace. Test `dialogs`
@@ -473,7 +473,7 @@ between possible readings.
   `fp_a_new_file_is_named_in_the_folder_shown_and_handed_over_as_one_path`.
 
 - **EL-55 — A compact group's tabs are an element made per group, in the band the Stage keeps**
-  (round 4; stage DS-87, Content's 4bfdd1b9; parity CG). `tabs.rs`: the tools hear each group
+  (round 4; stage DS-87, Content's 4bfdd1b9; parity CG). `tabs.rs`: the components hear each group
   (`ShellEvent::TileGroup`), declare one canvas element for it in the group's workspace and ask
   for the band in the same transaction (`World::tab_strip`, 36 px: the product's header), so the
   strip never shows anywhere else; the Stage gives it the tile's width, scrolls it with the strip
@@ -538,14 +538,14 @@ between possible readings.
   Tests: `arrangement` `rs_*` (two), `switcher::tests`, `null_stage`
   `the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches`.
 
-- **EL-57 — The edit panel hosts pages and sections other tool crates build** (round 4; the
-  Program's P-74 pattern, `crates/component-hosts`). The panel depends on no tool crate: a hosted part
+- **EL-57 — The edit panel hosts pages and sections other component crates build** (round 4; the
+  Program's P-74 pattern, `crates/component-hosts`). The panel depends on no component crate: a hosted part
   is a key in `lince-component-hosts` that the Program installs with `World::set_ext` and the panel
   looks up when it builds the page. **`InformationPage(Rc<ForPage>)`** (Records' IF; approved by
   main): `(world, page)` builds the Information tab's rows under the page's heading; without it
   the page shows its heading only. A page is built each time its tab is chosen (EL-11), so what a
-  hosted page keeps lives outside its rows, as every tool's view state does. Test: `edit_panel`
-  `em_the_information_tab_hosts_the_page_another_tool_builds`.
+  hosted page keeps lives outside its rows, as every component's view state does. Test: `edit_panel`
+  `em_the_information_tab_hosts_the_page_another_component_builds`.
   - **Two parts of the General page, the same way** (approved by main, 28 November):
     `ForCanvas = dyn Fn(&mut World, NodeIdx, u8)` — `(world, parent, workspace)`, a part built for
     the canvas of the panel's Stage workspace. **`InspectionToggles(Rc<ForCanvas>)`** builds the
@@ -556,7 +556,7 @@ between possible readings.
     under the panel's heading "Rules affecting a Sand" and its note (IR1), which stay the panel's;
     without it the section says the report's line for no subject (`edit::NO_SUBJECT`).
     **Reading:** neither key carries the selection — the subject (IR3) and the inspected element
-    (IN6, IN35) come from the Stage's selection, which every tool hears with `World::on_shell`, so
+    (IN6, IN35) come from the Stage's selection, which every component hears with `World::on_shell`, so
     a hosted part asks the panel for nothing but its place. The report narrowed to one Area (IR2)
     gets its own key with the Areas page. Test: `edit_panel`
     `em_the_general_page_hosts_inspections_toggles_and_the_influence_report`.
@@ -578,7 +578,7 @@ between possible readings.
   **Cost:** one computation per change of focus while such a popup is open. Test: `controls`
   `popup_escape_closes_from_a_text_field_made_after_the_popup`.
 
-- **EL-59 — The selected item's tools are ordinary elements around one subject** (gap: `05ac` gives
+- **EL-59 — The selected item's components are ordinary elements around one subject** (gap: `05ac` gives
   the edit panel the selection, and nothing beside it). The action bar is a popup against the
   subject's root (`World::popup`): the Stage keeps it above or below the element while the element
   moves, which is the nearest thing it has to "beside the selection" (EM27). The Stage closes every
@@ -587,17 +587,17 @@ between possible readings.
   product's are icons; the new core writes names), each with its full name as accessible name and
   tooltip.
 - **EL-60 — Item controls is hidden, not removed, between selections**, so the Stage keeps where
-  the user dragged it and the tools keep its page and its minimised state until Lince closes
+  the user dragged it and the components keep its page and its minimised state until Lince closes
   (EM86). Minimised it keeps its width and shows its title only (changed: the product shrinks it to
   180 × 56). Its card is its body: in edit mode a press on the title moves it, as any element.
   A press there selects the panel itself; the subject then stays what it was.
 - **EL-61 — A chooser joins tiles with one request** (`World::join_tile`), in the order listed; the
   Stage skips what is no tile of that workspace, so eligibility here is only "in no compact group
-  and not one of the tools' own elements" (the tools do not know what is tiled or floating).
+  and not one of the components' own elements" (the components do not know what is tiled or floating).
 - **EL-62 — Record properties are attached by uid and shown by the Program** (`ItemRecords`): the
-  tools keep no Record data. One subscription of Content's own range serves the page.
+  components keep no Record data. One subscription of Content's own range serves the page.
 - **EL-63 — A Sand's settings are built by the Sands crate and hosted here** (`SandSettings`): a
-  tools crate never depends on another. They apply as typed, with no rebuild of the rows.
+  components crate never depends on another. They apply as typed, with no rebuild of the rows.
 - **EL-64 — A mouse button for a binding is chosen, not caught** (SK42–SK44; gap: Content's press
   carries no button, and the Stage takes a bound pointer chord before Content sees it). The
   capture line of a mouse command offers the five buttons and the modifiers; a press on a

@@ -1,7 +1,7 @@
 # Hand-off: `lince-controls`
 
 The shared controls on the content core — dropdown, slider, colour picker, question form, schedule
-editor — as ordinary components any tool composes (`05u` #38: interface controls are ordinary
+editor — as ordinary components any component composes (`05u` #38: interface controls are ordinary
 elements). Owned by the Elements workstream (guard name `elements`). Decisions for this crate and
 `lince-workspace` are in `crates/workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
@@ -29,7 +29,7 @@ for the mechanism):
 
 ## Theme (28 November, the Theme workstream; code only — see "State")
 
-One theme value on the Content side; controls and tools read it; a change restyles what is on
+One theme value on the Content side; controls and components read it; a change restyles what is on
 screen in place. The tokens, the four colour schemes and the inheritance are the product's
 (`lince_presentation_models::tokens`, used as it is; this crate now depends on its `tokens` feature).
 
@@ -44,13 +44,13 @@ padding and text sizes are multiplied by the theme's ratios (`Spacing`/8, `Paddi
 (`Styles::intern_text_fixed`). An item with a Sand type or values of its own gets a table of its own
 (`World::set_item_theme`): its rows take styles resolved against it, template instances too.
 
-**The calls a tool uses** (`lince_controls::theme`, re-exported by `look` where noted):
+**The calls a component uses** (`lince_controls::theme`, re-exported by `look` where noted):
 
 | Need | Call |
 | --- | --- |
 | a colour in a `Visual`, a `TextStyle`, a text span, a `Stroke`, an arrow | `look::token(Token::SandBackground)`, `look::mixed(Token::Surface, Token::Ink, 2)` (a/15 of the way), `look::faded(reference, alpha)`; or the shared look's constants, which are such references: `INK`, `MUTED`, `ACCENT`, `DANGER`, `WARNING`, `PANEL`, `SURFACE`, `SELECTED`, `BORDER`, `TRACK`, `HOVER_TINT` |
 | a control's corner radius and border in a `Visual` | `look::RADIUS`, `look::EDGE`; another number token: `look::length(Token::TooltipRoundness)` |
-| a number a tool computes with (a width, a size it places by) | `theme::number(w, Token::PanelWidth)` inside a computation: it runs again when the theme changes |
+| a number a component computes with (a width, a size it places by) | `theme::number(w, Token::PanelWidth)` inside a computation: it runs again when the theme changes |
 | the literal a reference stands for (for what is not a style: a colour sent to the Stage) | `theme::literal(w, reference)`, tracked likewise; untracked: `w.theme().colour(reference)` |
 | gaps, padding, text sizes | nothing: write them as before |
 | the theme itself | `theme::themes(w)` → `Themes`: `settings` (tracked), `update`, `set`, `set_item(item, ItemStyle { kind, own })`, `resolve(item, token)` → (value, the level that gave it) |
@@ -63,7 +63,7 @@ mixed, faded, length, slot}` (`crates/components/src/look.rs`).
 resolve with `theme::literal`). Never take a reference's channels apart (`c >> 24`, alpha math):
 resolve first. To change one part of an interned style and intern it again, start from the style as
 authored (`Styles::v_src`, `t_src`, `l_src`), not from the resolved one, or the rest stops following
-the theme. A tool that measures text itself resolves the style first
+the theme. A component that measures text itself resolves the style first
 (`w.styles.resolved_text(scope, style)`; `crates/workspace/src/tooltip.rs`).
 
 **Who owns the value.** `Themes` is a World extension. The Program restores it before anything is
@@ -174,7 +174,7 @@ the owner parked parity work on 28 November. What a first pass found, for whoeve
 
 `popup::escape_closes(w, root, f)` now also covers controls made after it is called. It wrapped
 only the focusable controls that existed then, so Escape on a row of a list filled later — where
-a press leaves the keyboard — only took the focus away (found in the Record tools' assignee
+a press leaves the keyboard — only took the focus away (found in the Record components' assignee
 picker; Boards' date picker carried its own root handler for the same reason). It still wraps the
 existing controls (their Escape comes before their own keys), and it puts one handler on the root
 of `root`'s item, which Content gives the keys a focused control leaves and every key while the
@@ -182,7 +182,7 @@ keyboard is in the item with nothing focused: Escape there runs `f` when the foc
 under `root`, or nothing in the item is focused. The handler ends with the scope that called
 `escape_closes` (`on_cleanup`), keeps the root's earlier key handler, and never runs with the
 wrapped one (a control that uses Escape does not leave it). A field made later still uses its own
-Escape. Callers need no change; a tool's own root handler for Escape (as in
+Escape. Callers need no change; a component's own root handler for Escape (as in
 `crates/boards/src/date_picker.rs`) is no longer needed. Test:
 `controls::popup_escape_closes_from_a_row_built_after_the_popup` (a row built later, a control
 that existed, nothing focused).
@@ -239,10 +239,10 @@ went once Content carried the tutorial's cut-out, `World::highlight`, 26 Novembe
 ### Measured
 
 See `crates/workspace/HANDOFF.md` ("Measured"): the controls are measured with the workspace
-tools by `crates/workspace/examples/measure.rs`, and their computation bounds are asserted in
+components by `crates/workspace/examples/measure.rs`, and their computation bounds are asserted in
 `tests/costs.rs` here.
 
-## API (what other tool crates use)
+## API (what other component crates use)
 
 ```rust
 use lince_controls::{dropdown, select, DropdownDef, slider, SliderDef, colour_picker,
@@ -254,7 +254,7 @@ colour_picker(w, parent, title, value: Signal<[u8; 4]>, alpha: bool) -> swatch
 question_form(w, parent, schema_json, initial_json) -> Result<Rc<Form>, String>;  form.answers(&w) -> Result<String, String>
 schedule_button(w, parent, ScheduleTarget::Cell { record, field } | ScheduleTarget::Field(node)) -> button
 set_zones(Rc<dyn Zones>)   // the Program's time-zone database
-lince_controls::popup::{open, close, close_all, close_for, escape_closes, PopupDef}   // for a tool's own popups
+lince_controls::popup::{open, close, close_all, close_for, escape_closes, PopupDef}   // for a component's own popups
 ```
 
 ## Build, test, measure
@@ -309,7 +309,7 @@ per Content thread.
 the Content thread, beside the theme: `crates/content/src/lang.rs`. The catalogue is
 `lince-i18n`'s, unchanged (404 keys, `Token`).
 
-**The call a tool uses for a label:**
+**The call a component uses for a label:**
 
 ```rust
 look::button(w, row, look::tr(look::Tr::Save), move |w| ..);   // lince-controls' re-export
@@ -335,7 +335,7 @@ outside every item that holds translated text calls `w.track_language()` (as `tr
 
 **Who sets it.** The Program (`crates/interface/src/window.rs`): the Cell's setting, read while the
 Cell opens (`lince_i18n::initialize`, codex's lines), is posted to Content right after
-(`set_language`). **Left, in codex's crate:** the Configuration tool
+(`set_language`). **Left, in codex's crate:** the Configuration component
 (`crates/spaces/src/configuration.rs`) saves a new language but does not call
 `w.set_language` yet, so a change made there applies at the next start; the one call is written
 under "Messages between agents" in `.agents/port-chunks.md`.
@@ -359,7 +359,7 @@ the sites (string literals equal to a catalogue text, outside tests):
 | Crate | State |
 | --- | --- |
 | `controls` | done (the schedule editor's four; nothing else has a key) |
-| `lince-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Tool::label`, `item::bar::ORDER` (tables of constants) |
+| `lince-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Component::label`, `item::bar::ORDER` (tables of constants) |
 | `lince-boards` | done: notifications, ontology, the threads' Edit, Delete, Cancel, Remove and Stop, the call bar's Close, the calendar's Apply. Left as English: the calendar's and the date picker's "Start" (beside "End", which has no key; the catalogue's `Start` is the verb), the composer's accessible name "Message" (not shown), `ontology/knowledge.rs`'s `UPDATE_FIELDS` and `ontology::TABS` (tables of constants) |
 | `lince-records` | done: the plain buttons and status lines (`kit::tr`: Loading, Saving, Cancel, Back, Remove, Stop, Save), `body.rs`'s Cancel. Left as English: labels that are also names tests and lessons look for (the Protein editor's presses, `create::Input`, `view::Prop`, the query's field names, the description's accessible names "Description") |
 | `lince-life` | Karma's, Frequency's and the Time Castle's buttons, tips and status lines done; left: tables of column names, the fields' names, the confirmations' verbs, the Time Castle's title |

@@ -371,7 +371,7 @@ enum Write {
 enum Answer {
     /// The first read: nothing.
     Quiet,
-    /// "Reload desktop settings": what did not read, as notices.
+    /// A section's reload: what did not read, as notices.
     Reloaded,
     /// A save: the section's status line.
     Saved(Section, &'static str),

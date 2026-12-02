@@ -78,10 +78,15 @@ fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, id: &Arc<str>, external:
             let Some(kept) = table.get(&key) else { return };
             fields(w, slot, &kept.form, lockable);
             let (send, id) = (s.clone(), key.clone());
-            ui::actions(w, slot, &kept, s.status[section.index()], "this command", move |w, command| {
+            let row = ui::actions(w, slot, &kept, s.status[section.index()], "this command", move |w, command| {
                 let id = id.clone();
                 send.send(w, if external { Change::External { id, command } } else { Change::Program { id, command } });
             });
+            // The old session program's editor had its reload; the external commands' had none.
+            if !external {
+                let all = s.clone();
+                ui::reload(w, row, &s, section, "Reload session programs", move |w| all.programs.cancel(w));
+            }
         });
     });
     col

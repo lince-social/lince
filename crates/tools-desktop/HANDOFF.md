@@ -88,7 +88,8 @@ Each has its editor and is saved; the line says what must exist before it does a
   `workspace.rs`'s feed. The note says the key is set in Shortcuts.
 - An argument that holds a line break cannot be typed (the editor takes one argument a line).
 - The old "Review draft against file" is dropped: a draft follows the saved value until the
-  user changes it, and "Reload desktop settings" reads the files again.
+  user changes it, and a section's own reload, as the old ("Reload active focus values" and the
+  like, `ui::reload`), puts its draft back and reads the files again.
 - The size step (`resize_step`) has no editor (it was not in this list).
 - `control/presentation.rs` (the Park page's line about helpers): ticked in the second round
   (below).
@@ -243,7 +244,7 @@ mode's statement: compiled with `cargo check`, never run). Stage DS-133, host-dr
   composes HDR would add the mode to the trial (`model::Trial`) and its own decision.
 - **Not built:** the old page's diagram of the displays (positions are typed); a countdown
   of the seconds left in a preview (the status line says 15 s once); the rows are not read
-  again by themselves after a preview ends ("Reload desktop settings" does).
+  again by themselves after a preview ends ("Refresh", the old editor's, does).
 - **To check first when compiled:** `identify.rs` (the builder's `Semantics` names),
   `displays.rs` (`heads` peeking the rows; the row of five buttons), and the Program's
   `desktop_settings/arrangement.rs` (boxed closures passed to `say`).

@@ -38,8 +38,7 @@ pub mod ui;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
-use lince_controls::look;
-use model::{Change, Device, DisplayRow, ExternalRow, ProgramRow, Section, Tablet};
+use model::{Device, DisplayRow, ExternalRow, ProgramRow, Section, Tablet};
 use state::{Notes, Shared, Sink};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -161,8 +160,8 @@ impl Desktop {
     }
 
     /// The "Park desktop" accordion as the old Customization page had it: its groups, each an
-    /// accordion of its sections ([`GROUPS`]), all closed at first; "Reload desktop settings" at
-    /// the end of it.
+    /// accordion of its sections ([`GROUPS`]), all closed at first. A section that had its own
+    /// reload has it in its editor ([`ui::reload`]).
     pub fn page(&self, w: &mut World, parent: NodeIdx) {
         let me = self.clone();
         ui::accordion(w, parent, "Park desktop", self.shared.expanded[0], move |w, body| {
@@ -174,8 +173,6 @@ impl Desktop {
                     }
                 });
             }
-            let sh = me.shared.clone();
-            look::button(w, body, "Reload desktop settings", move |w| sh.send(w, Change::Reload));
         });
     }
 }

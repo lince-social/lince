@@ -26,7 +26,9 @@ pub fn focus(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
             Arc::from(if w.get(notes).physical { "Cursor warping is available in this Park session." } else { "This window host cannot warp the system cursor. You can save the preference for a physical Park session." })
         });
         let send = s.clone();
-        ui::actions(w, body, &s.focus, s.status[Section::Focus.index()], Section::Focus.what(), move |w, v| send.send(w, Change::Focus(v)));
+        let row = ui::actions(w, body, &s.focus, s.status[Section::Focus.index()], Section::Focus.what(), move |w, v| send.send(w, Change::Focus(v)));
+        let kept = s.focus.clone();
+        ui::reload(w, row, &s, Section::Focus, "Reload active focus values", move |w| kept.cancel(w));
     })
 }
 
@@ -76,7 +78,9 @@ pub fn overview(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
         ui::text(w, body, form, 0, "File drag hover delay (100–2000 ms)", 70.0, 4);
         ui::text(w, body, form, 1, "Edge scroll speed (0–100% of viewport/s)", 70.0, 3);
         let send = s.clone();
-        ui::actions(w, body, &s.overview, s.status[Section::Overview.index()], Section::Overview.what(), move |w, v| send.send(w, Change::Overview(v)));
+        let row = ui::actions(w, body, &s.overview, s.status[Section::Overview.index()], Section::Overview.what(), move |w, v| send.send(w, Change::Overview(v)));
+        let kept = s.overview.clone();
+        ui::reload(w, row, &s, Section::Overview, "Reload active overview values", move |w| kept.cancel(w));
     })
 }
 
@@ -92,6 +96,8 @@ pub fn gestures(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
         ui::text(w, body, form, 0, "Gesture sensitivity (10–800%; 100% is normal)", 70.0, 3);
         ui::text(w, body, form, 1, "Workspace/overview threshold (16–400 logical units)", 70.0, 3);
         let send = s.clone();
-        ui::actions(w, body, &s.gestures, s.status[Section::Gestures.index()], Section::Gestures.what(), move |w, v| send.send(w, Change::Gestures(v)));
+        let row = ui::actions(w, body, &s.gestures, s.status[Section::Gestures.index()], Section::Gestures.what(), move |w, v| send.send(w, Change::Gestures(v)));
+        let kept = s.gestures.clone();
+        ui::reload(w, row, &s, Section::Gestures, "Reload active gesture values", move |w| kept.cancel(w));
     })
 }

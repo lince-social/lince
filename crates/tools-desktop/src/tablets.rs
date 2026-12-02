@@ -94,6 +94,11 @@ pub fn tablets(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
         look::label(w, body, BODY, INK, "Add a device");
         fields(w, body, &s.new_tablet.form, true);
         let send = s.clone();
-        ui::actions(w, body, &s.new_tablet, s.status[Section::Tablets.index()], "new device preference", move |w, v| send.send(w, Change::Tablet(v)));
+        let row = ui::actions(w, body, &s.new_tablet, s.status[Section::Tablets.index()], "new device preference", move |w, v| send.send(w, Change::Tablet(v)));
+        let kept = s.clone();
+        ui::reload(w, row, &s, Section::Tablets, "Reload saved file / discard draft", move |w| {
+            kept.new_tablet.cancel(w);
+            kept.tablets.cancel(w);
+        });
     })
 }

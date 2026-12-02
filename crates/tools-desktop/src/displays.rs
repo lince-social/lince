@@ -122,6 +122,13 @@ fn together(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
             s.send(w, Change::Arrangement(action));
         });
     }
+    // The old display editor's "Refresh": every display's draft and what is tried for it back to
+    // what is saved, the settings read again.
+    let all = sh.clone();
+    ui::reload(w, row, sh, Section::Displays, look::tr(look::Tr::Refresh), move |w| {
+        all.displays.cancel(w);
+        all.trials.cancel(w);
+    });
     row
 }
 

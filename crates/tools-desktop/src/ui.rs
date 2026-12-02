@@ -148,6 +148,18 @@ pub fn flag(w: &mut World, parent: NodeIdx, form: &Form, i: usize, captions: &'s
     b
 }
 
+/// A section's own reload, as the old sections had one ("Reload active focus values" and the
+/// like): `discard` puts its drafts back to what is saved, its status line is cleared, and both
+/// settings files are read again — a draft put back then takes what they hold.
+pub fn reload(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, s: Section, caption: &str, discard: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let sh = sh.clone();
+    look::button(w, parent, caption, move |w| {
+        discard(w);
+        sh.say(w, s, "");
+        sh.send(w, crate::model::Change::Reload);
+    })
+}
+
 /// The row that ends an edit: "Save …" hands the value the draft stands for to `save` (a draft
 /// that breaks a rule says so in `status` and stays), "Cancel … changes" puts the saved value
 /// back, and a label says whether the draft is saved or changed.

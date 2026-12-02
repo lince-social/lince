@@ -147,6 +147,14 @@ impl<T: Setting> Table<T> {
     pub fn get(&self, key: &str) -> Option<Rc<Kept<T>>> {
         self.rows.borrow().iter().find(|(k, _)| &**k == key).map(|(_, kept)| kept.clone())
     }
+
+    /// Every row's draft back to what is saved.
+    pub fn cancel(&self, w: &mut World) {
+        let rows: Vec<Rc<Kept<T>>> = self.rows.borrow().iter().map(|(_, kept)| kept.clone()).collect();
+        for kept in rows {
+            kept.cancel(w);
+        }
+    }
 }
 
 /// What the Program says of the session the settings apply to.

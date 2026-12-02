@@ -646,9 +646,10 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         });
         let o = organ.clone();
         button(w, col, "Refresh components", "Refresh components", move |w| o.refresh(w, item));
-        // What happened last: the newest save or deletion to its receipt, else the status.
+        // What happened last: the newest save or deletion to its receipt, else the status. While
+        // it says nothing it takes no line, as the old empty label (the column's gaps stay).
         let o = organ.clone();
-        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| {
+        let said = w.memo(move |w| {
             if let Some((id, done)) = w.get(o.pending) {
                 match w.receipt(id) {
                     Some(ReceiptState::Pending) | Some(ReceiptState::Journaled) => return Arc::from("Working…"),
@@ -659,7 +660,13 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
             }
             w.get(o.status).unwrap_or_else(|| Arc::from(""))
         });
+        let line = LayoutStyle::default().w(Sizing::Fill(1.0));
+        let status = w.bound_label(col, line, text(14.0, INK), move |w| w.read(said));
         w.semantics(status, Semantics { role: Role::Label, live: Some(Live::Polite), ..Default::default() });
+        w.effect(move |w| {
+            let empty = w.read(said).is_empty();
+            w.untrack(|w| w.set_layout(status, if empty { line.h(Sizing::Fixed(0.0)) } else { line }));
+        });
         // The login, while the Organ shown asks for one.
         let login = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(crate::parts::GAP), Visual::NONE);
         let o = organ.clone();

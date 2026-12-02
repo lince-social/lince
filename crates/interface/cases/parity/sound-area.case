@@ -1,0 +1,36 @@
+# Parity capture (.agents/parity-plan.md): an Area of influence's "Sound on crossing", the end of
+# its "Presentation and sound" section. The states are the old capture's
+# (.agents/parity/old/sound-area/). No audio device is opened: nothing is previewed.
+# Run: .agents/parity/capture-new.sh sound-area     -> .agents/parity/new/sound-area/<state>.png
+case sound-area
+tags parity
+output 1920x1080
+timeout 10
+continue
+
+# 01: edit mode, the Areas tab, a Square Area added, "Presentation and sound" opened.
+edit on
+wait for group "Edit panel"
+hover button "General"
+settle
+click button "Areas of influence"
+settle 2
+click button "Create Area"
+settle
+click button "Add square"
+settle 2
+click button "Presentation and sound"
+settle 2
+# The panel scrolled to the section's end, where the sound part is.
+wheel button "Presentation and sound" 6
+settle 2
+snapshot "01-presentation-and-sound"
+# 02: "Enable sound area": the paths, their matches, Preview and Clear, the volume, Refresh, the
+# status.
+click button "Enable sound area"
+settle 2
+snapshot "02-enabled"
+# 03: the panel scrolled to the end of the sound part.
+wheel button "Enable sound area" 12
+settle 2
+snapshot "03-enabled-scrolled"

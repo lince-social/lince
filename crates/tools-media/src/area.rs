@@ -23,25 +23,35 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
         });
     });
     (refresh)(w);
-    // The old "Sound on crossing": the switch; while on, for entering and for leaving the
-    // recording's path (what it finds below it, "● " the chosen one), Preview and Clear; the
-    // volume slider; Refresh recordings; the status.
+    // The old "Sound on crossing" (`sound_area/ui.rs`): the switch; while on, for entering and
+    // for leaving the recording's path with its matches, Preview and Clear; the volume slider;
+    // Refresh recordings; the status. Every button is the old Castle button, and the section's
+    // column stretches each one that is not in a row.
     look::label(w, parent, 18., look::INK, "Sound on crossing");
-    look::bound_button(w,parent,"Enable sound area",move|w|if w.get(state).enabled {"Disable sound area"} else {"Enable sound area"}.into(),move|w|{
+    castle_button(w, parent, "Enable sound area", move |w| if w.get(state).enabled { "Disable sound area" } else { "Enable sound area" }.into(), move |w| {
         let mut sounds=w.get(state);let enable=!sounds.enabled;
         if enable && !w.operation_allowed(practice::ENABLE){return;}
         sounds.enabled=enable;w.set(state,sounds);
         if enable && let Some(ticket)=Ticket::for_item(w,item){ticket.report(w,practice::ENABLE);}
     });
-    let on = look::stack(w, parent);
-    let enabled = w.memo(move |w| w.get(state).enabled);
-    w.effect(move |w| {
-        if !w.read(enabled) { return; }
-        w.untrack(|w| sounds(w, on, item, state, paths, note));
+    look::keyed(w, parent, move |w| if w.get(state).enabled { vec![()] } else { Vec::new() }, move |w, parent, _: &()| {
+        let on = look::stack(w, parent);
+        sounds(w, on, item, state, paths, note);
+        let refresh = refresh.clone();
+        castle_button(w, on, "Refresh recordings", |_| "Refresh recordings".into(), move |w| refresh(w));
+        let line = w.bound_label(on, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(12., look::INK), move |w| w.get(note));
+        w.semantics(line, Semantics { role: Role::Label, name: Some("Boundary sound status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+        on
     });
-    look::button(w, parent, "Refresh recordings", move |w| refresh(w));
-    let line = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(12., look::INK), move |w| w.get(note));
-    w.semantics(line, Semantics { role: Role::Label, name: Some("Boundary sound status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+}
+
+/// The old Castle button (`castle_feed::button`): padding 8 × 4, at least 30 high, the 14 px
+/// label from its left; its label kept current by `label`, its accessible name `name`.
+fn castle_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.bound_label(parent, LayoutStyle::default().pad_xy(look::BUTTON_PAD[0], 4.).min_h(look::BUTTON_MIN_H), look::text(look::BODY, look::INK), label);
+    w.set_visual(b, look::button_visual());
+    look::make_button(w, b, Some(name.into()), f);
+    b
 }
 
 /// What an enabled sound area offers: the paths for entering and leaving, and the volume.
@@ -69,29 +79,35 @@ fn sounds(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Sounds>, p
             w.set(state, s);
             if enter && chosen.as_ref()==practice::SAMPLE && let Some(ticket)=Ticket::for_item(w,item){ticket.report(w,practice::ASSIGN);}
         });
-        // Enter takes a path the library has, or an empty field (silent).
+        // What is typed is taken at once when it is empty (silent) or names a recording of the
+        // library, as the old editor took a typed path; anything else only narrows the matches.
         let typed = assign.clone();
-        look::on_submit(w, field, move |w| {
-            let text = look::field_text(w, field);
-            if text.is_empty() || w.get(paths).iter().any(|p| *p == text) { typed(w, text.into()); }
-            else { w.set(note, "Choose a saved recording".into()); }
+        w.effect(move |w| {
+            let Some(text) = w.field_value(field).map(|(t, _)| t.trim().to_string()) else { return };
+            if !text.is_empty() && !w.get(paths).iter().any(|p| *p == text) { return; }
+            w.untrack(|w| {
+                let s = w.get(state);
+                if *(if enter { s.enter } else { s.leave }) != *text { typed(w, text.into()); }
+            });
         });
-        let list = w.node(parent, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).gap(6.), lince_content::style::Visual::NONE);
+        // The matches (the first eight containing what is typed), each the old Castle button
+        // the column's width; none: the old 12 px hint.
+        let list = look::column(w, parent, 6.);
         look::keyed(w, list, move |w| {
             let q = w.field_value(field).map(|(t, _)| t.trim().to_ascii_lowercase()).unwrap_or_default();
-            w.get(paths).into_iter().filter(|p| p.to_ascii_lowercase().contains(&q)).take(8).collect()
-        }, move |w, list, path: &String| {
+            let found: Vec<Option<String>> = w.get(paths).into_iter().filter(|p| p.to_ascii_lowercase().contains(&q)).take(8).map(Some).collect();
+            if found.is_empty() { vec![None] } else { found }
+        }, move |w, list, path: &Option<String>| {
+            let Some(path) = path else {
+                return look::paragraph(w, list, 12., look::INK, "Record a take in Recorder Castle, or refresh the recordings list.");
+            };
             let chosen = Arc::<str>::from(path.as_str());
             let shown = chosen.clone();
             let assign = assign.clone();
-            let b = look::bound_button(w, list, &format!("Assign {} sound · {path}", if enter {"enter"} else {"leave"}), move |w| {
-                let s = w.get(state);
-                if (if enter { &s.enter } else { &s.leave }) == &shown { format!("● {shown}").into() } else { shown.clone() }
-            }, move |w| assign(w, chosen.clone()));
-            b
+            castle_button(w, list, &format!("Assign {} sound · {path}", if enter {"enter"} else {"leave"}), move |_| shown.clone(), move |w| assign(w, chosen.clone()))
         });
         let row = w.node(parent, lince_content::rows::NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6., 6.).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), lince_content::style::Visual::NONE);
-        let preview = look::button(w, row, "Preview", move |w| {
+        let preview = castle_button(w, row, "Preview", |_| "Preview".into(), move |w| {
             let s = w.get(state);
             let path = if enter { s.enter } else { s.leave };
             if !path.is_empty() && w.operation_allowed(practice::PREVIEW) {
@@ -100,7 +116,7 @@ fn sounds(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Sounds>, p
             }
         });
         w.semantics(preview, Semantics { role: Role::Button, name: Some(if enter { "Preview enter sound" } else { "Preview leave sound" }.into()), ..Default::default() });
-        let clear = look::button(w, row, "Clear", move |w| {
+        let clear = castle_button(w, row, "Clear", |_| "Clear".into(), move |w| {
             let mut s = w.get(state); if enter { s.enter = "".into() } else { s.leave = "".into() } w.set(state, s);
         });
         w.semantics(clear, Semantics { role: Role::Button, name: Some(if enter { "Clear enter sound" } else { "Clear leave sound" }.into()), ..Default::default() });

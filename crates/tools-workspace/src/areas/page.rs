@@ -511,9 +511,6 @@ fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 /// immunity and the size multiplier — the effects its label names.
 fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;
-    if let Some(host) = w.ext::<lince_tool_hosts::AreaSounds>() {
-        (host.0)(w, col, item);
-    }
     look::label(w, col, BODY, INK, "Sorting");
     flag(w, col, areas, e, |s| format!("Sorting: {}", if s.sort.is_some() { "On" } else { "Off" }), |s| {
         s.sort = match s.sort {
@@ -546,6 +543,10 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     look::button(w, col, RESET_SCALE, move |w| {
         a.edit(w, item, |s| s.scale = 1.0);
     });
+    // The sound last, as the old section had it.
+    if let Some(host) = w.ext::<lince_tool_hosts::AreaSounds>() {
+        (host.0)(w, col, item);
+    }
 }
 
 /// The force's strength as the old slider: "Strength" in 14 px over a slider from 0 to 1000 (or

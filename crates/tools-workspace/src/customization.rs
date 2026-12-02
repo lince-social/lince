@@ -312,7 +312,6 @@ pub fn page(w: &mut World, page: NodeIdx, m: &Rc<Model>, item: ItemId, workspace
         };
         w.untrack(|w| level(w, holder, &s, &t, scope, workspace));
     });
-    gap(w, page, &st);
 }
 
 /// "Appearance": the scheme, Reset, and the export controls.
@@ -775,9 +774,12 @@ fn set_canvas(w: &mut World, st: &Rc<Customization>, workspace: u8, colours: Can
     st.ask(Ask::Canvas { workspace, colours });
 }
 
-/// The tiling window gap: a field and a slider, saved with its button.
-fn gap(w: &mut World, page: NodeIdx, st: &Rc<Customization>) {
-    look::label(w, page, BODY, INK, "Layout");
+/// The tiling window gap, first in "Window layout and spacing" (the old
+/// `customization::layout::panel`, its parts 6 apart): a field and a slider, saved with its
+/// button.
+pub fn gap(w: &mut World, parent: NodeIdx) {
+    let st = &state(w);
+    let page = look::column(w, parent, 6.0);
     look::label(w, page, SMALL, MUTED, "Tiling window gap (0–256 logical pixels)");
     let first = w.peek(st.gap).unwrap_or(0);
     let field = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Tiling window gap (0–256 logical pixels)", &first.to_string(), 8);

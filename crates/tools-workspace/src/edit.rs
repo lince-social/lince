@@ -404,10 +404,14 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
         // The theme: schemes, tokens at every level, the canvas colours, the tiling gap
         // (`customization`).
         Tab::Customization => {
-            // The old page: the theme inside "Workspace, canvas and interface", closed at first
-            // (`customization::sections::render`), then the Park desktop's accordion.
-            let (m1, item) = (m.clone(), st.item.get());
-            crate::accordion::accordion(w, page, "interface", "Workspace, canvas and interface", move |w, body| crate::customization::page(w, body, &m1, item, workspace));
+            // The old page: the theme and the three inner accordions inside "Workspace, canvas
+            // and interface", closed at first (`customization::sections::render`), then the Park
+            // desktop's accordion.
+            let (m1, st1, item) = (m.clone(), st.clone(), st.item.get());
+            crate::accordion::accordion(w, page, "interface", "Workspace, canvas and interface", move |w, body| {
+                crate::customization::page(w, body, &m1, item, workspace);
+                interface_sections(w, body, &m1, &st1, workspace);
+            });
             // The Park desktop's settings sections (displays, keyboard, pointer, focus, gestures,
             // external and session programs), when the Program installed them (`lince_tool_hosts`).
             if let Some(build) = w.ext::<lince_tool_hosts::DesktopSettings>() {
@@ -463,9 +467,14 @@ fn number_field(w: &mut World, parent: NodeIdx, m: &Rc<Model>, name: &'static st
 pub const VIEW_FLAT: &str = "View: Flat";
 pub const VIEW_3D: &str = "View: 3D";
 
-fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
+/// "Always show controls" (the old `edit_mode::controls_settings`).
+fn always_controls(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(w, page, m, |s| format!("Always show controls: {}", on_off(s.always_controls)), |s| Setting::AlwaysControls(!s.always_controls));
-    // Physics, with its file and its error (EM43).
+}
+
+/// The open workspace's settings file: "Physics", its switch and its reload, and its error (EM43;
+/// the old `workspace_config::controls`).
+fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     look::label(w, page, BODY, INK, "Physics");
     let row = look::row(w, page, 8.0);
     setting_toggle(w, row, m, |s| format!("Physics: {}", on_off(s.physics)), |s| Setting::Physics(!s.physics));
@@ -477,18 +486,18 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     let m1 = m.clone();
     let err = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.with(m1.settings, |s| s.settings_error.as_ref().map(|e| format!("Settings error: {e}")).unwrap_or_default()).into());
     w.semantics(err, Semantics { role: Role::Label, name: Some("Settings error".into()), live: Some(Live::Polite), ..Default::default() });
+}
+
+/// The open workspace's tiling switch (the old `layout::desktop::controls`).
+fn tiling(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(w, page, m, |s| if s.tiling { look::tr(look::Tr::TilingOn).into() } else { look::tr(look::Tr::TilingOff).into() }, |s| Setting::Tiling(!s.tiling));
-    // The workspace's view, flat or 3D, as the toolbar's View control turns it; it navigates
-    // (TU26): the workspace is seen otherwise, nothing in it changes (`05g` §10).
-    let (m1, m2) = (m.clone(), m.clone());
-    let view = look::toggle(w, page, move |w| Arc::from(if m1.is_spatial(w, workspace) { VIEW_3D } else { VIEW_FLAT }), move |w| {
-        let spatial = w.untrack(|w| m2.is_spatial(w, workspace));
-        m2.push(Op::SetSpatial { workspace, spatial: !spatial });
-    });
-    w.set_navigates(view, true);
-    // Inspection (EM45, IN1): the Inspection tool's own toggles when the Program installed them
-    // (`lince_tool_hosts`, EL-57) — what they choose is that tool's view state, per canvas —, else
-    // the panel's five over the Program's settings, in the old panels' wrapping row.
+}
+
+/// Inspection (EM45, IN1; the old `inspection::controls`): the Inspection tool's own toggles when
+/// the Program installed them (`lince_tool_hosts`, EL-57) — what they choose is that tool's view
+/// state, per canvas —, else the panel's five over the Program's settings, in the old panels'
+/// wrapping row.
+fn inspection(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     let row = look::wrap_row(w, page);
     match w.ext::<lince_tool_hosts::InspectionToggles>() {
         Some(build) => (build.0)(w, row, workspace),
@@ -502,7 +511,10 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
             }
         }
     }
-    // Shader effects and appearance (EM46).
+}
+
+/// Shader effects and appearance (EM46; the old `shader_effects::controls`).
+fn shader(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(w, page, m, |s| format!("Shader effects: {}", on_off(s.shader_effects)), |s| Setting::ShaderEffects(!s.shader_effects));
     setting_toggle(w, page, m, |s| format!("Shader reduced motion: {}", on_off(s.reduced_motion)), |s| Setting::ReducedMotion(!s.reduced_motion));
     look::label(w, page, BODY, INK, "Window and canvas appearance");
@@ -514,6 +526,61 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
         t.trim().parse::<f32>().ok().filter(|v| v.is_finite() && (0.0..=24.0).contains(v)).map(Setting::BlurRadius).ok_or("Enter a finite radius from 0 to 24.")
     });
     number_field(w, page, m, "Appearance fade (0–200 milliseconds)", |s| format!("{}", s.fade_ms), |t| t.trim().parse::<u32>().ok().filter(|v| *v <= 200).map(Setting::FadeMs).ok_or("Enter a whole number of milliseconds from 0 to 200."));
+}
+
+/// The old "Workspace, canvas and interface" accordion's inner ones after the theme
+/// (`customization::sections::render` at 51684cbe), each closed at first and kept open by its
+/// key: "Window layout and spacing" (the tiling gap, then the window layout's summary and its
+/// editor), "Workspace behavior" (the workspace's settings file, then tiling) and "Interface
+/// controls and effects" (always showing controls, inspection, shader effects and appearance) —
+/// the General page's controls again, as the old page had them.
+pub fn interface_sections(w: &mut World, body: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, workspace: u8) {
+    let st1 = st.clone();
+    crate::accordion::accordion(w, body, "layout", "Window layout and spacing", move |w, b| {
+        crate::customization::gap(w, b);
+        window_layout(w, b, &st1);
+    });
+    let m1 = m.clone();
+    crate::accordion::accordion(w, body, "workspace", "Workspace behavior", move |w, b| {
+        workspace_settings(w, b, &m1);
+        tiling(w, b, &m1);
+    });
+    let m1 = m.clone();
+    crate::accordion::accordion(w, body, "controls", "Interface controls and effects", move |w, b| {
+        always_controls(w, b, &m1);
+        inspection(w, b, &m1, workspace);
+        shader(w, b, &m1);
+    });
+}
+
+/// "Window layout" 20 px, the active values 14 px, and "Edit window layout" (the old
+/// `shortcuts::widths::panel`): it opens the window layout's editor, the Shortcuts page's
+/// "Window layout" view.
+fn window_layout(w: &mut World, parent: NodeIdx, st: &Rc<PanelState>) {
+    let layout = crate::shortcuts::file::Interface::of(w).layout;
+    look::label(w, parent, look::TITLE, INK, crate::shortcuts::layout::TITLE);
+    look::value_label(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, "Window layout summary", move |w| w.with(layout, |v| v.summary()).into());
+    let (view, tab) = (crate::shortcuts::page::PageState::of(w).view, st.tab);
+    look::button(w, parent, "Edit window layout", move |w| {
+        w.set(view, crate::shortcuts::page::View::Layout);
+        w.set(tab, Tab::Shortcuts);
+    });
+}
+
+fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
+    always_controls(w, page, m);
+    workspace_settings(w, page, m);
+    tiling(w, page, m);
+    // The workspace's view, flat or 3D, as the toolbar's View control turns it; it navigates
+    // (TU26): the workspace is seen otherwise, nothing in it changes (`05g` §10).
+    let (m1, m2) = (m.clone(), m.clone());
+    let view = look::toggle(w, page, move |w| Arc::from(if m1.is_spatial(w, workspace) { VIEW_3D } else { VIEW_FLAT }), move |w| {
+        let spatial = w.untrack(|w| m2.is_spatial(w, workspace));
+        m2.push(Op::SetSpatial { workspace, spatial: !spatial });
+    });
+    w.set_navigates(view, true);
+    inspection(w, page, m, workspace);
+    shader(w, page, m);
     // The selection, as the Stage reports it (`ShellEvent::Selection`; `05al` §2: the edit panel
     // reads it): what is selected, deleting it through the request the Stage gathers (CF1, CF2),
     // and with one item selected its own actions (EM47).

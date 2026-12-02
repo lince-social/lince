@@ -438,3 +438,51 @@ fn measure_picture_levels() {
     assert_eq!(during, 16, "one sharper version each, nothing back within 5 s: {during}");
     lince_wire::time::test_clock::install(None);
 }
+
+/// Pictures inside a box that clips take its clip as it shrinks: a row of glyphs hidden by a
+/// collapsed wrapping row draws nothing past the box (the edit panel's tab row, whose second
+/// line's glyphs drew over the heading under it after it collapsed).
+#[test]
+fn pictures_in_a_box_that_shrinks_take_its_new_clip() {
+    use lince_content::reactive::RtExt;
+    use lince_content::rows::NodeKind;
+    use lince_content::style::Sizing;
+    let mut d = double();
+    let key = d.w().image_from_bytes(png(24, 24));
+    let open = d.w().signal(true);
+    d.w().add_item(1, "Tabs", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        let strip = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).clip(), Visual::NONE);
+        w.effect(move |w| {
+            let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).clip();
+            if !w.get(open) {
+                l.max[1] = 40.0;
+            }
+            w.untrack(|w| w.set_layout(strip, l));
+        });
+        for _ in 0..2 {
+            let line = w.node(strip, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)), Visual::NONE);
+            for _ in 0..3 {
+                w.image(line, LayoutStyle::default().fixed(24.0, 24.0), Visual::NONE, key, ImageFit::Contain);
+            }
+        }
+        w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)), Visual::NONE);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let shown = |d: &StageDouble| -> (usize, usize) {
+        let pics: Vec<_> = d.prims(1).into_iter().filter(|(p, _)| p.kind_bits() == Kind::Image as u32).collect();
+        let at = |p: &lince_wire::Prim, o: [f32; 2]| [o[0] + p.a[0] + 1.0, o[1] + p.a[1] + 1.0];
+        (pics.len(), pics.iter().filter(|(p, o)| d.clip_shows(1, p.clip, at(p, *o))).count())
+    };
+    assert_eq!(shown(&d), (6, 6), "open: both lines show");
+    d.w().set(open, false);
+    d.pump();
+    d.pump();
+    assert_eq!(shown(&d), (6, 3), "collapsed: the second line's pictures are clipped away");
+    d.w().set(open, true);
+    d.pump();
+    d.pump();
+    assert_eq!(shown(&d), (6, 6), "open again");
+}

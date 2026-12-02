@@ -673,3 +673,45 @@ fn em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused() {
     rig.select(&[101]);
     assert_eq!(rig.value(Role::Label, "Group refused"), "", "a new selection clears it");
 }
+
+/// The tab row's second line (Areas of influence, Licenses and credits) shows while a tab is
+/// pointed at; once the pointer leaves, the row collapses to one line and those tabs' glyphs are
+/// clipped away with it, never drawn over the page's heading under the row.
+#[test]
+fn em_the_collapsed_tab_rows_hidden_glyphs_draw_nothing() {
+    let (mut rig, _ws, _) = start([1280.0, 800.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    let general = rig.find(Role::Button, "General");
+    let item = rig.d.c.w.rows.item[general as usize];
+    // The keyboard off the tabs: a focused tab keeps the row open too.
+    rig.w().set_focus(None);
+    rig.pump();
+    let hover = |rig: &mut Rig, on: bool| {
+        let bind_gen = rig.d.c.w.rows.ver[general as usize];
+        rig.d.send(lince_wire::UiEvent::Hover { item, node: lince_wire::NodeRef(general), bind_gen, on });
+        rig.pump();
+        rig.pump();
+    };
+    // Whether each second-line tab's glyph draws at its middle.
+    let glyphs_show = |rig: &Rig| -> Vec<bool> {
+        ["Areas of influence", "Licenses and credits"]
+            .iter()
+            .map(|name| {
+                let b = rig.find(Role::Button, name);
+                let glyph = rig.d.c.w.rows.children(b).next().expect("a glyph");
+                let slot = rig.d.c.w.rows.inner[glyph as usize];
+                let prims = rig.d.prims(item);
+                let (p, o) = prims.iter().find(|(p, _)| p.node == slot && p.kind_bits() == lince_wire::Kind::Image as u32).expect("the glyph's picture");
+                rig.d.clip_shows(item, p.clip, [o[0] + p.a[0] + p.a[2] * 0.5, o[1] + p.a[1] + p.a[3] * 0.5])
+            })
+            .collect()
+    };
+    assert_eq!(glyphs_show(&rig), [false, false], "at rest: one line");
+    hover(&mut rig, true);
+    assert_eq!(glyphs_show(&rig), [true, true], "pointed at: the second line shows");
+    hover(&mut rig, false);
+    assert_eq!(glyphs_show(&rig), [false, false], "left: its glyphs are clipped away");
+    hover(&mut rig, true);
+    hover(&mut rig, false);
+    assert_eq!(glyphs_show(&rig), [false, false], "and again");
+}

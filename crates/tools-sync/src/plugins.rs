@@ -4,41 +4,67 @@ use serde_json::json;
 
 pub enum Command { Install(String), Operation(Value) }
 
+/// The old Sync Castle's "Plugin syncs" (`sync_castle/plugins.rs`): its 13 px lines, "Install /
+/// update package" (a folder chosen with the picker: no path is typed), "Reload packages", "Clear
+/// completed delivery details", the status, then the diagnostics, each Sync, each package and
+/// each delivery, and the editor under them.
 pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
-    section(w,root,"Plugins and recurring sync");
+    line(w,root,"Plugin syncs");
+    line(w,root,"Install or update a local package, reload packages, then review and enable it. Native plugins run with your computer account’s access. Removing a package preserves Records, Sync settings and plugin state.");
     let p=panel.clone();
-    picker(w,root,"Install from folder",p.item,FileMode::Read,FileScope::Folder,move|w,g,_|p.send(w,Request::Plugin(Command::Install(g.into()))));
-    operation(panel,w,root,"Reload plugins",json!({"operation":"reload"}));
+    picker(w,root,"Install / update package",p.item,FileMode::Read,FileScope::Folder,move|w,g,_|p.send(w,Request::Plugin(Command::Install(g.into()))));
+    operation(panel,w,root,"Reload packages",json!({"operation":"reload"}));
+    operation(panel,w,root,"Clear completed delivery details",json!({"operation":"clear_history"}));
+    let loading=w.signal(true);
+    look::status(w,root,"Plugin status",move|w|if w.get(loading){"Loading installed packages…".into()}else{"".into()});
+    let list=look::stack(w,root);
     let editor=w.signal(None::<(String,Value,Value,Vec<Value>)>);
     let p=panel.clone();
     panel.watch(w,Page::Plugins,move|w,data|{
-        for d in rows(data,"diagnostics"){note(w,root,d.as_str().unwrap_or(""));}
-        for package in rows(data,"packages"){
-            let manifest=&package["manifest"];let id=string(manifest,"id");let enabled=package["enabled"]==true;
-            title(w,root,string(manifest,"name"));info(w,root,&manifest["compatibility"]);
-            operation(&p,w,root,if enabled{"Disable plugin"}else{"Enable plugin"},json!({"operation":"enable","plugin":id,"digest":package["digest"],"enabled":!enabled}));
-            operation(&p,w,root,"Remove plugin",json!({"operation":"remove","plugin":id,"digest":package["digest"]}));
+        if data.is_null(){return;}
+        w.set(loading,false);
+        for d in rows(data,"diagnostics"){line(w,list,d.as_str().unwrap_or(""));}
+        let packages=rows(data,"packages");
+        if packages.is_empty(){line(w,list,"Install with cargo xtask plugin-example, plugin-activitypub or plugin-irc <data-directory>, then reload packages here.");}
+        let contribution=|target:&str|packages.iter().flat_map(|pk|rows(&pk["manifest"],"contributions").iter().map(move|c|(format!("{}/{}",string(&pk["manifest"],"id"),string(c,"id")),c))).find(|(t,_)|t==target).map(|(_,c)|c.clone());
+        let mut replay=std::collections::HashMap::new();
+        for status in rows(data,"bindings"){
+            let b=&status["binding"];let target=string(b,"provider").to_owned();
+            replay.insert(string(b,"uid").to_owned(),contribution(&target).is_some_and(|c|c["replay_safe"]==true));
+            let row=look::stack(w,list);
+            line(w,row,&format!("{} · {} · {} pending · {} need attention",string(b,"name"),string(status,"status"),status["pending"],status["failed"]));
+            if let Some(c)=contribution(&target){let draft=(target.clone(),c,b.clone(),rows(data,"proteins").to_vec());button(w,row,"Edit",move|w|w.set(editor,Some(draft.clone())));}
+            let on=b["enabled"]==true;
+            let ops:&[(&str,&str)]=if on{&[("Refresh now","run"),("Stop Sync","stop")]}else{&[("Start Sync","start")]};
+            for (name,op) in ops{operation(&p,w,row,name,json!({"operation":op,"binding":b["uid"]}));}
+            let asking=w.signal(false);let (p2,uid)=(p.clone(),b["uid"].clone());
+            w.effect(move|w|{if w.get(asking){let (p,uid)=(p2.clone(),uid.clone());w.untrack(|w|{
+                operation(&p,w,row,"Confirm removal",json!({"operation":"remove_binding","binding":uid}));
+                button(w,row,look::tr(look::Tr::Cancel),move|w|w.set(asking,false));
+            });}else{w.untrack(|w|{button(w,row,"Remove Sync",move|w|w.set(asking,true));});}});
+        }
+        for package in packages{
+            let manifest=&package["manifest"];let id=string(manifest,"id");let enabled=package["enabled"]==true;let compatibility=&manifest["compatibility"];
+            let row=look::stack(w,list);
+            line(w,row,&format!("Declared publisher: {} · Origin: {}",string(compatibility,"publisher"),string(compatibility,"origin")));
+            if !rows(compatibility,"dependencies").is_empty(){line(w,row,&format!("Required packages: {}",compatibility["dependencies"]));}
+            operation(&p,w,row,"Remove package; keep saved data",json!({"operation":"remove","plugin":id,"digest":package["digest"]}));
+            line(w,row,&format!("{} · version {} · {}",string(manifest,"name"),string(manifest,"version"),if enabled{"Enabled"}else{"Disabled"}));
+            operation(&p,w,row,if enabled{"Disable package"}else{"Enable trusted native package"},json!({"operation":"enable","plugin":id,"digest":package["digest"],"enabled":!enabled}));
             for c in rows(manifest,"contributions"){
                 let target=format!("{id}/{}",string(c,"id"));
-                if !enabled || c["feature"]=="schema"{info(w,root,c);continue;}
-                let draft=(target.clone(),c.clone(),Value::Null,rows(data,"proteins").to_vec());
-                button(w,root,string(c,"name"),move|w|w.set(editor,Some(draft.clone())));
-                for status in rows(data,"bindings").iter().filter(|s|s["binding"]["provider"]==target){
-                    let b=&status["binding"];let draft=(target.clone(),c.clone(),b.clone(),rows(data,"proteins").to_vec());
-                    note(w,root,&format!("{} · {} · {} pending · {} failed",string(b,"name"),string(status,"status"),status["pending"],status["failed"]));
-                    button(w,root,"Edit binding",move|w|w.set(editor,Some(draft.clone())));
-                    for (name,op) in [("Run now","run"),("Start","start"),("Stop","stop"),("Remove binding","remove_binding")]{
-                        operation(&p,w,root,name,json!({"operation":op,"binding":b["uid"]}));
-                    }
-                }
+                if c["feature"]=="schema"{line(w,row,&format!("Record schema: {} · {}",string(c,"name"),string(c,"namespace")));continue;}
+                if !enabled{line(w,row,string(c,"name"));continue;}
+                let draft=(target,c.clone(),Value::Null,rows(data,"proteins").to_vec());
+                button(w,row,string(c,"name"),move|w|w.set(editor,Some(draft.clone())));
             }
         }
         for d in rows(data,"deliveries"){
-            info(w,root,d);
-            operation(&p,w,root,"Retry delivery",json!({"operation":"retry","delivery":d["uid"]}));
-            operation(&p,w,root,"Resolve delivery",json!({"operation":"resolve_delivery","delivery":d["uid"]}));
+            let row=look::stack(w,list);let state=string(d,"state");
+            line(w,row,&format!("Delivery {} · {state} · {}",string(d,"record"),string(d,"result")));
+            if matches!(state,"failed"|"uncertain")&&replay.get(string(d,"binding")).copied().unwrap_or(false){operation(&p,w,row,"Retry same prepared publication",json!({"operation":"retry","delivery":d["uid"]}));}
+            if matches!(state,"queued"|"failed"|"uncertain"){operation(&p,w,row,"Resolve locally without resending",json!({"operation":"resolve_delivery","delivery":d["uid"]}));}
         }
-        operation(&p,w,root,"Clear delivery history",json!({"operation":"clear_history"}));
     });
     let p=panel.clone();
     w.effect(move|w|{
@@ -92,6 +118,7 @@ pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
         button(w,root,"Close plugin settings",move|w|w.set(editor,None));
     });
 }
+fn line(w:&mut W,p:Node,s:&str){look::paragraph(w,p,look::SMALL,look::INK,s);}
 fn operation(p:&Rc<Panel>,w:&mut W,root:Node,label:&str,operation:Value){
     let p=p.clone();button(w,root,label,move|w|p.send(w,Request::Plugin(Command::Operation(operation.clone()))));
 }

@@ -7,6 +7,8 @@ description = "Sharing, access, transfers and synchronization on the Lince conte
 
 [dependencies]
 lince-presentation-models = { path = "../presentation-models" }
+# The Transfer Castle's draft terms (public-history defaults) and request identifiers.
+nucleus = { path = "../nucleus" }
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
 lince-tool-hosts = { path = "../tool-hosts" }

@@ -83,3 +83,70 @@ when the page is built again: nothing per keystroke).
   setting `sync.shared-host`). Tests: `organ::answers::trust_tests`, `organ::discovery::tests`,
   `organ::pages::tests`, `workspace::tests`. Not photographed: no contact Organ or fetched
   profile in a capture.
+
+## Sync, Access Control and Transfer: their own old structure (1 December)
+
+Each Castle now follows its old module (`51684cbe`), no longer the Organ Castle's frame.
+
+- **Sync** (`directory.rs`, `blobs.rs`, `offers.rs`, `plugins.rs`; the old `sync_castle*`):
+  "Personal folder" is the old switch "File sync: on / off" (15 px bordered buttons on the panel
+  colour); while on, the old controls show under it — the chosen Protein (16 px, its tooltip), the
+  choices of Protein, "Directory" and its box, the format (".lingua" / "Markdown (.md)") and its
+  two buttons, "Save directory" — then "Reload settings" and the 14 px status (Loading…, Stopped,
+  "Choose a directory and save", Running, Saving…, Saved or the error). The choices are a draft kept
+  across the data's updates until saved or reloaded, as the old. The directory box is picker-only:
+  it looks like the old editor and a press opens the folder picker (a grant; the Program keeps the
+  saved path when none is chosen). "Folder syncs" is the old list ("name · state" at 16 px, the
+  directory and "format · File origin …" at 13 px, five conflicts, Edit / Start or Stop / Remove
+  with "Confirm removal" and Cancel) and editor (Name, File origin, "Absolute directory" picker box,
+  the format and its buttons, "Export Protein" dropdown, Save / Cancel; a new binding starts
+  stopped, as the old). Blob Sync, "Move data and pending offers" and "Plugin syncs" have the old
+  lines and sizes (14 / 13 / 13 px), labels, statuses, per-copy rows ("From … · size · state",
+  "Peer …", twelve entries and "Show / hide N more entries", progress, destination, error with
+  "Lince will retry automatically.", "Accept and save…" / "Change save folder…" / Decline / "Cancel
+  copy"), Blob Sync's "Licenses and credits" (its texts in `licenses/blob-sync`, from the old
+  tree), the pending offers and local outcomes, the plugin packages, Syncs and deliveries. "Install
+  / update package" is a folder picker (the old typed path is gone: picker-only).
+- **Access Control** (`access.rs`; the old `access_control/ui.rs`): the 14 px captioned editors;
+  "Record UID for effective authority preview" in every user form; the old standing ("Active" with
+  "Soft-delete user…" and its question, optional note, "Soft-delete user" / Cancel; or
+  "Soft-deleted · access disabled", when, the note and "Restore user"); the list without a mark on
+  the chosen entry; a Role's "Permissions · changes save immediately …" (14 px), its 12 px note and
+  the wrapping row of "On key" / "Off key"; the policy an eight-line editor; the old structured
+  grants under it ("Add creation / update / deletion / restoration grant" with the old default
+  properties, each "Grant N · Operation" at 16 px with its eight property toggles, the assertion
+  Concept and target, "Allow adding / removing this assertion", its rules with quantity / unit and
+  "Remove rule", "Remove this grant"), each a draft change the old way ("Policy draft updated. Save
+  it to apply these grants."), then the advanced controls (`policy.rs`) as before.
+- **Transfer** (`transfer.rs`, `transfer/detail.rs`, `transfer/form.rs`; the old
+  `transfer_castle*`): its own frame (padding 14, gap 10, clipped, no outer scroll); the header,
+  "+ New transfer" opening the composer at once (the old; "Creation is unavailable…" without a
+  signer), "Use preset…" with the old presets only, the 12 px search caption; the old counts (All and
+  Mine over every transfer, each status within Mine); "Acting Person: …" for every local viewer;
+  "Connecting to the Cell…" until the data comes. The commitments board: the list (36 %) and the
+  detail (64 %) each scrolling with padding 6; the list's cards are the old buttons (title 14 px,
+  "status · revision N", parties, "N promises · M occurrences", "Awaiting your response" at 12 px,
+  padding 12, 5 between lines, indented 12 px a tree level), thirty a page with Previous / "p / n" /
+  Next. The detail is the old one (no JSON): the receipt reviews while a Person acts; "Back", the
+  21 px title and the actions on its terms (Use this outcome, Propose another solution, Create a
+  smaller linked Need, Edit terms, Discard unused draft, Counteroffer); audience and automation;
+  journey progress; locations and "Map transfer locations"; the field preview; the facts; the
+  sections on the canvas colour with "+" / "−" (Changes to my Records, Agreement with each party's
+  "Checked · ready to agree" / "Agree" / "Step back" and "Find suppliers for this Need",
+  Invitations, Promises with loans, activation, claims and reopening, Occurrences with claims,
+  disputes, preparations, cancellations and settlements, Social delivery, Negotiation, the transfer
+  tree, the evidence) and the blockers. An open form takes the board's place (the old): its 20 px
+  title and Cancel, the wizard's "● N. Step" buttons, the public-history terms, a policy's effects,
+  each field as a 12 px caption over its editor or a choice (with "Choose by name" / "Find matching
+  names", "Add invited Person", "Choose included items"), and the footer of its kind ("+ Promise",
+  "Remove promise N", the review, Back / Continue / "Sign and save transfer"; "Apply all reviewed
+  changes"; the receipt review; or the summary and Confirm). The forms are built and stepped here
+  with the presentation model (as the old Castle); only the submit goes to the Program. The Program's
+  forms for the chosen transfer (outcomes, receipt sharing, activation with its original approvals,
+  participation requests) are asked for when it is chosen and shown where the old showed them.
+- Tests: `transfer::tests`, `directory::tests`, `access::tests` (headless content double).
+- Left: the old settlement and bulk-completion reviews (they need the Cell's preview
+  subscriptions, which the Program does not offer), "Edit selector with Protein" (it opened a
+  Protein Castle with the selector: a host from the Program would be needed), a plugin package's own
+  "Licenses and credits", Social delivery's projected actions and a child's requirement (the
+  Program's allowlist `scoped_action` refuses them). Not photographed this round.

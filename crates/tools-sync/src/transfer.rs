@@ -1,10 +1,21 @@
 //! The Program prepares renderer-independent transfer forms and validates each
 //! transition. Editing a field never changes a Transfer before explicit submit.
+//!
+//! The old Transfer Castle (`native/transfer_castle.rs` at `51684cbe`): its own frame (padding 14,
+//! 10 between parts, clipped, no outer scroll); "COMMITMENTS" over "Transfers" with "+ New
+//! transfer", "Use preset…", "Search transfers" and "Refresh"; the controls (Transport, "Trust and
+//! contact paths", All and Mine with their counts, each status with its count, "Sort: …", "List"
+//! or "● Tree", "Acting Person: …" for a local viewer); the four counts on the canvas colour; the
+//! 12 px status; then the commitments board: the list of cards (36 %, scrolling) beside the chosen
+//! transfer's detail (64 %, scrolling). An open form takes the board's place, as the old one did.
 use super::*;
 use serde_json::json;
 use lince_presentation_models::transfers as model;
 use lince_controls::dropdown::{self,DropdownDef};
+use model::Form;
 mod journeys;
+mod detail;
+mod form;
 #[derive(Clone,Default,PartialEq,serde::Serialize,serde::Deserialize)]
 #[serde(default)]
 pub struct Kept {pub selected:String,pub person:String,pub search:String,pub mine:bool,pub facet:String,pub sort:String,pub transport:bool,pub workflow:Value,pub form:Value}
@@ -21,10 +32,13 @@ pub enum Command {
     ReceiptSave { source:String,person:String,record:String,version:Option<u64>,review:Value },
 }
 /// The old Castle's sizes: the caption over the title, the title, the summary's numbers, the
-/// status line, the empty detail's sentence; the list's share of the body.
+/// small lines, the empty detail's sentence.
 const CAPTION:f32=10.;const TITLE:f32=22.;const NUMBER:f32=24.;const SMALL:f32=12.;const DETAIL:f32=15.;
-/// Transfers a page of the list.
-const PAGE:usize=40;
+/// Transfers a page of the list, as the old.
+const PAGE:usize=30;
+/// The old list's and detail's padding, a card's padding, between a card's lines, a tree level's
+/// indent, the search field's width.
+const WELL_PAD:f32=6.;const CARD_PAD:f32=12.;const CARD_GAP:f32=5.;const INDENT:f32=12.;const SEARCH_W:f32=200.;
 /// What "Trust and contact paths" does: the Program places a Trust Sand (the old `OpenHere`).
 pub struct OpenTrust(pub Rc<dyn Fn(&mut W)>);
 /// Asks for a Trust Castle opened for `opening` (the old Trust controls given a subject: a claim,
@@ -35,176 +49,288 @@ pub fn open_trust_for(w:&mut W,opening:&lince_tools_trust::Opening){
     w.emit(root,name,Rc::new(text));
 }
 
-/// The old Transfer Castle (`native/transfer_castle.rs`): "COMMITMENTS" over "Transfers", "+ New
-/// transfer", "Use preset…", "Search transfers" and "Refresh"; the controls (Transport, the
-/// counts of All and Mine, each status with its count, "Sort: …", "List" or "● Tree", "Acting
-/// Person: …"); the four counts on the canvas colour; the status; then the list beside the
-/// chosen transfer's detail.
+/// The Castle's state, shared by the board, the detail and the form.
+#[derive(Clone)]
+pub(crate) struct Ctx{
+    panel:Rc<Panel>,snap:Signal<Value>,selected:Signal<String>,form:Signal<Value>,person:Signal<String>,
+    /// The detail's sections opened or closed against their default (the old `expanded`).
+    expanded:Signal<Vec<String>>,
+    /// Whose view the field preview shows (None: no preview; Some(None): the public's).
+    viewer:Signal<Option<Option<String>>>,
+    result:Signal<Arc<str>>,outcome:Signal<Value>,
+    /// The Program's forms for the chosen transfer (outcomes, receipt sharing, activation).
+    offered:Signal<Vec<Value>>,
+    /// Records found for a reference field, by the field's place.
+    picks:Signal<(usize,Vec<Value>)>,
+    query:Signal<String>,facet:Signal<String>,mine:Signal<bool>,sort:Signal<String>,tree:Signal<bool>,transport:Signal<bool>,page:Signal<usize>,
+}
+impl Ctx{
+    /// The Person acting here: the chosen one for a local viewer, else the viewer (the old
+    /// `person_ref`).
+    fn person(&self,w:&mut W)->String{
+        let data=w.untrack(|w|w.get(self.snap));let viewer=&data["context"]["viewer"];
+        if viewer["local"]==true{w.untrack(|w|w.get(self.person))}else{model::display(&viewer["person"])}
+    }
+    fn say(&self,w:&mut W,s:&str){w.set(self.panel.status,s.into());}
+    /// Opens `f` unless a form is open (the old `ui::open`).
+    fn open(&self,w:&mut W,f:Form){
+        if w.peek(self.form).is_some_and(|v|!v.is_null()){return self.say(w,"Save or cancel the open form first");}
+        w.set(self.viewer,None);w.set(self.form,encode(f));
+    }
+    /// "+ New transfer" or a preset (the old `Command::New`).
+    fn compose(&self,w:&mut W,preset:&str){
+        let ctx=w.untrack(|w|w.get(self.snap))["context"].clone();
+        if !model::capability(&ctx,"create"){return self.say(w,"Creation is unavailable. Connect a Person signer to create transfers.");}
+        let who=self.person(w);self.open(w,model::composer(&who,preset));
+    }
+}
+/// A form as the editor keeps it: a wizard's fields made for its step, the review's summary.
+pub(crate) fn encode(mut f:Form)->Value{
+    if f.step.is_some(){model::fields::composer_fields(&mut f);}
+    let mut v=serde_json::to_value(&f).unwrap_or_default();
+    if f.step==Some(4){v["summary"]=model::review_draft(&f);}
+    v
+}
+
 pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
     let snap=w.signal(Value::Null);let generation=w.signal(0u32);
-    let panel=p.clone();w.effect(move|w|{w.get(generation);w.untrack(|w|panel.watch(w,Page::Transfers,move|w,v|w.set(snap,v.clone())));});
-    let initial=w.get(p.transfer);let selected=w.signal(initial.selected);let form=w.signal(initial.form);let offered=w.signal(Vec::<Value>::new());
-    let result=w.signal(Arc::<str>::from(""));let person=w.signal(initial.person);let outcome=w.signal(Value::Null);
+    let panel=p.clone();w.effect(move|w|{w.get(generation);w.untrack(|w|panel.watch(w,Page::Transfers,move|w,v|if !v.is_null(){w.set(snap,v.clone());}));});
+    build(p,w,root,snap,generation);
+}
+/// The Castle over `snap`, the Program's transfers; "Refresh" counts `generation` up.
+fn build(p:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,generation:Signal<u32>)->Ctx{
+    let initial=w.get(p.transfer);
+    let ctx=Ctx{panel:p.clone(),snap,selected:w.signal(initial.selected),form:w.signal(initial.form),person:w.signal(initial.person),expanded:w.signal(Vec::new()),viewer:w.signal(None),
+        result:w.signal(Arc::<str>::from("")),outcome:w.signal(Value::Null),offered:w.signal(Vec::new()),picks:w.signal((usize::MAX,Vec::new())),
+        query:w.signal(initial.search.clone()),facet:w.signal(if initial.facet.is_empty(){"all".to_owned()}else{initial.facet}),mine:w.signal(initial.mine),
+        sort:w.signal(if initial.sort.is_empty(){"attention".into()}else{initial.sort}),tree:w.signal(false),transport:w.signal(initial.transport),page:w.signal(0usize)};
+    let workflow=w.signal(initial.workflow);
+    // The header: the headings, "+ New transfer", "Use preset…", the search and "Refresh".
     let header=look::wrap_row(w,root);
     let headings=w.node(header,NodeKind::Box,LayoutStyle::column(),Visual::NONE);
     look::label(w,headings,CAPTION,look::INK,"COMMITMENTS");look::label(w,headings,TITLE,look::INK,"Transfers");
-    let presets=w.signal(false);button(w,header,"+ New transfer",move|w|{let on=w.peek(presets).unwrap_or(false);w.set(presets,!on);});
-    let compose={let panel=p.clone();Rc::new(move|w:&mut W,preset:String|{let who=w.get(person);panel.call(w,Request::Transfer(Command::Compose{person:who,preset}),move|w,v|{w.set(form,v.clone());w.set(presets,false);});})};
-    let names=w.memo(move|w|rows(&w.get(snap),"presets").iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<String>>());
-    let chosen=compose.clone();
-    dropdown::dropdown(w,root,DropdownDef{name:"Use preset",placeholder:"Use preset…"},move|w|w.read(names).iter().map(|n|Arc::from(n.as_str())).collect(),|_|None,move|w,i|{if let Some(preset)=w.untrack(|w|w.read(names)).get(i).cloned(){chosen(w,preset);}});
-    let presets_at=look::wrap_row(w,root);
-    w.effect(move|w|{if !w.get(presets){return;}let names=w.read(names);let compose=compose.clone();w.untrack(|w|for preset in names{let compose=compose.clone();button(w,presets_at,&preset.clone(),move|w|compose(w,preset.clone()));});});
+    let c=ctx.clone();button(w,header,"+ New transfer",move|w|c.compose(w,""));
+    let c=ctx.clone();
+    dropdown::dropdown(w,root,DropdownDef{name:"Use preset",placeholder:"Use preset…"},|_|model::PRESETS.iter().map(|s|Arc::from(*s)).collect(),|_|None,move|w,i|if let Some(preset)=model::PRESETS.get(i){c.compose(w,preset);});
     let find=look::wrap_row(w,root);
-    let search=w.node(find,NodeKind::Box,LayoutStyle::column().w(Sizing::Fixed(200.)),Visual::NONE);
-    let search=field(w,search,"Search transfers",&initial.search,256);let query=w.signal(initial.search);
-    w.effect(move|w|{let t=w.field_value(search).map(|(t,_)|t.to_string()).unwrap_or_default();w.untrack(|w|if w.peek(query).as_deref()!=Some(t.as_str()){w.set(query,t);});});
+    let group=w.node(find,NodeKind::Box,look::column_layout().w(Sizing::Fixed(SEARCH_W)).gap(look::COLUMN_GAP),Visual::NONE);
+    look::label(w,group,SMALL,look::INK,"Search transfers");
+    let search=look::input(w,group,LayoutStyle::default().w(Sizing::Fill(1.)),"Search transfers",&initial.search,1024);
+    let (query,page)=(ctx.query,ctx.page);
+    w.effect(move|w|{let t=w.field_value(search).map(|(t,_)|t.to_string()).unwrap_or_default();w.untrack(|w|if w.peek(query).as_deref()!=Some(t.as_str()){w.set(query,t);w.set(page,0);});});
     button(w,find,look::tr(look::Tr::Refresh),move|w|{let n=w.peek(generation).unwrap_or(0);w.set(generation,n.wrapping_add(1));});
-    let page_no=w.signal(0usize);let facet=w.signal(if initial.facet.is_empty(){"all".to_owned()}else{initial.facet});let mine=w.signal(initial.mine);
-    let transport=w.signal(initial.transport);let workflow=w.signal(initial.workflow);let sort=w.signal(if initial.sort.is_empty(){"attention".into()}else{initial.sort});let tree=w.signal(false);
-    let controls=look::wrap_row(w,root);
-    w.effect(move|w|{
-        let data=w.get(snap);let (own,f,q)=(w.get(mine),w.get(facet),w.get(query).trim().to_lowercase());let all=rows(&data,"transfers");
-        w.untrack(|w|{
-            button(w,controls,"Transport",move|w|{let on=w.peek(transport).unwrap_or(false);w.set(transport,!on);});
-            // The old "Trust and contact paths": a Trust Sand at the centre of the view.
-            button(w,controls,"Trust and contact paths",|w|if let Some(open)=w.ext::<OpenTrust>(){(open.0)(w);});
-            for (key,label) in [(false,"All"),(true,"Mine")]{
-                let n=model::filtered_ref(all,key,"all",&q,"attention").len();
-                button(w,controls,&format!("{}{label} {n}",if own==key{"● "}else{""}),move|w|{w.set(mine,key);w.set(page_no,0);});
-            }
-            for (key,label) in model::FILTERS{
-                let n=model::filtered_ref(all,own,key,&q,"attention").len();
-                button(w,controls,&format!("{}{label} {n}",if f==key{"● "}else{""}),move|w|{w.set(facet,key.to_owned());w.set(page_no,0);});
-            }
-        });
-    });
-    let sorts=["attention","name","status"];
-    dropdown::dropdown(w,root,DropdownDef{name:"Sort",placeholder:"Sort"},move|w|{let now=w.get(sort);sorts.iter().map(|s|Arc::from(if *s==now{format!("Sort: {s}")}else{(*s).to_owned()}.as_str())).collect()},move|w|{let now=w.get(sort);sorts.iter().position(|s|*s==now)},move|w,i|w.set(sort,sorts[i].to_owned()));
-    let mode=look::wrap_row(w,root);
-    look::bound_button(w,mode,"List or tree",move|w|if w.get(tree){"● Tree".into()}else{"List".into()},move|w|{let on=w.peek(tree).unwrap_or(false);w.set(tree,!on);});
-    let people=w.memo(move|w|{let data=w.get(snap);let ctx=&data["context"];if ctx["viewer"]["local"]!=true{return Vec::new();}rows(ctx,"people").iter().map(|r|(string(r,"uid").to_owned(),string(r,"head").to_owned())).collect::<Vec<(String,String)>>()});
-    let acting=look::stack(w,root);
-    w.effect(move|w|{if w.read(people).is_empty(){return;}w.untrack(|w|{
-        dropdown::dropdown(w,acting,DropdownDef{name:"Acting Person",placeholder:"Acting Person: Choose"},move|w|{let now=w.get(person);w.read(people).iter().map(|(uid,head)|Arc::from(if *uid==now{format!("Acting Person: {head}")}else{head.clone()}.as_str())).collect()},move|w|{let now=w.get(person);w.read(people).iter().position(|(uid,_)|*uid==now)},move|w,i|{if let Some((uid,_))=w.untrack(|w|w.read(people)).get(i).cloned(){w.set(person,uid);}});
-    });});
-    w.effect(move|w|{
-        let data=w.get(snap);let ctx=&data["context"];
-        if w.peek(person).is_none_or(|s|s.is_empty()){if let Some(s)=ctx["viewer"]["person"].as_str().or_else(||rows(ctx,"people").first().and_then(|r|r["uid"].as_str())){w.set(person,s.into());}}
-    });
-    // The four counts, each on the canvas colour, 23 % of the row, padding 10.
-    let summary=look::row(w,root,look::PANEL_GAP);
-    w.effect(move|w|{
-        let data=w.get(snap);let (own,q)=(w.get(mine),w.get(query).trim().to_lowercase());let all=rows(&data,"transfers");
-        w.untrack(|w|for (label,key) in [("Total","all"),("Awaiting me","awaiting_me"),("Active","active"),("Completed","completed")]{
-            let card=w.node(summary,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(23.)).pad(look::PANEL_PAD),Visual{fill:lince_controls::theme::token(lince_controls::theme::Token::CanvasBackground),..Visual::NONE});
-            look::label(w,card,SMALL,look::INK,label);look::label(w,card,NUMBER,look::INK,&model::filtered_ref(all,own,key,&q,"attention").len().to_string());
-        });
-    });
-    let status=p.status;let line=w.bound_label(root,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(SMALL,look::INK),move|w|{let s=w.get(status);if s.is_empty()&&!w.with(snap,Value::is_null){"Connected · live transfers".into()}else{s}});
+    controls(&ctx,w,root);
+    summary(&ctx,w,root);
+    let status=p.status;
+    let line=w.bound_label(root,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(SMALL,look::INK),move|w|{let s=w.get(status);if !s.is_empty(){s}else if w.with(snap,Value::is_null){"Connecting to the Cell…".into()}else{"Connected · live transfers".into()}});
     w.semantics(line,Semantics{role:Role::Label,name:Some("Status".into()),live:Some(lince_content::rows::Live::Polite),..Default::default()});
-    let kept=p.transfer;w.effect(move|w|{let f=w.get(form);let state=Kept{selected:w.get(selected),person:w.get(person),search:w.get(query),mine:w.get(mine),facet:w.get(facet),sort:w.get(sort),transport:w.get(transport),workflow:w.get(workflow),form:if f["step"].is_number(){f}else{Value::Null}};w.set(kept,state);});
-    journeys::mount(p,w,root,snap,person,selected,form,transport,workflow);
-    // The list (36 %) beside the chosen transfer's detail (64 %).
-    let body=look::row(w,root,look::PANEL_GAP);w.set_layout(body,LayoutStyle::row().w(Sizing::Fill(1.)).gap(look::PANEL_GAP).align(lince_content::style::Align::Start,lince_content::style::Align::Start));
-    let list=w.node(body,NodeKind::Box,look::column_layout().w(Sizing::Fill(36.)).gap(5.),Visual::NONE);
-    let detail=w.node(body,NodeKind::Box,look::column_layout().w(Sizing::Fill(64.)).gap(look::PANEL_GAP),Visual::NONE);
-    w.effect(move|w|{let data=w.get(snap);let q=w.get(query).trim().to_lowercase();let f=w.get(facet);let own=w.get(mine);let tree=w.get(tree);
-        if w.get(transport){return;}let sort=w.get(sort);let current=w.get(page_no);w.untrack(|w|{
-        let all=rows(&data,"transfers");let hierarchy=model::Hierarchy::new(all);
-        let shown=model::filtered_ref(all,own,&f,&q,&sort);
-        if shown.is_empty(){look::paragraph(w,list,look::BODY,look::INK,if data.is_null(){"Waiting for transfers…"}else if all.is_empty(){"No transfers yet. Create your first commitment."}else{"No transfers match this view."});return;}
-        let max_page=shown.len().saturating_sub(1)/PAGE;let current=current.min(max_page);
-        if max_page>0{let pages=look::wrap_row(w,list);
-            if current>0{button(w,pages,"Previous transfers",move|w|w.set(page_no,current-1));}
-            look::label(w,pages,SMALL,look::INK,&format!("Transfers {}–{} of {}",current*PAGE+1,((current+1)*PAGE).min(shown.len()),shown.len()));
-            if current<max_page{button(w,pages,"More transfers",move|w|w.set(page_no,current+1));}
-        }
-        let chosen=w.peek(selected).unwrap_or_default();
-        for r in shown.into_iter().skip(current*PAGE).take(PAGE){
-            let path=hierarchy.path(r);let name=if tree{path.iter().map(|v|v.as_ref()).collect::<Vec<_>>().join(" / ")}else{path.last().map(|v|v.as_ref().to_owned()).unwrap_or_default()};
-            let uid=string(r,"uid").to_owned();let mark=if uid==chosen{"› "}else{""};
-            button(w,list,&format!("{mark}{name} · {}",string(r,"primary_status")),move|w|{w.set(selected,uid.clone());w.set(offered,vec![]);});
-        }
+    // The Acting Person: the viewer's, or the first Person for a local viewer.
+    let person=ctx.person;
+    w.effect(move|w|{
+        let data=w.get(snap);let c=&data["context"];
+        if w.peek(person).is_none_or(|s|s.is_empty()){if let Some(s)=c["viewer"]["person"].as_str().or_else(||rows(c,"people").first().and_then(|r|r["uid"].as_str())){w.set(person,s.into());}}
+    });
+    let (kept,c)=(p.transfer,ctx.clone());
+    w.effect(move|w|{let f=w.get(c.form);let state=Kept{selected:w.get(c.selected),person:w.get(c.person),search:w.get(c.query),mine:w.get(c.mine),facet:w.get(c.facet),sort:w.get(c.sort),transport:w.get(c.transport),workflow:w.get(workflow),form:if f["step"].is_number(){f}else{Value::Null}};w.set(kept,state);});
+    // The board's place: the board, an open form, or the transport workspace.
+    let place=w.node(root,NodeKind::Box,look::column_layout().h(Sizing::Fill(1.)).clip(),Visual::NONE);
+    let c=ctx.clone();
+    let mode=w.memo(move|w|(w.with(c.form,|f|!f.is_null()),w.get(c.transport)));
+    let c=ctx.clone();
+    w.effect(move|w|{let (open,transport)=w.read(mode);let c=c.clone();w.untrack(|w|{
+        if open{form::mount(&c,w,place);}
+        else if transport{let well=w.node(place,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).pad(WELL_PAD).gap(look::COLUMN_GAP).scroll_y(),Visual::NONE);journeys::mount(&c.panel,w,well,c.snap,c.person,c.selected,c.form,c.transport,workflow);}
+        else{board(&c,w,place);}
     });});
-    let root=detail;
-    let panel=p.clone();w.effect(move|w|{
-        let data=w.get(snap);let uid=w.get(selected);let Some(row)=rows(&data,"transfers").iter().find(|r|r["uid"]==uid)else{look::paragraph(w,root,DETAIL,look::INK,"Select a transfer to review its terms, people, progress, and proof.");return;};
-        info(w,root,row);
-        super::transfer_policy::mount(&panel,w,root,row,person);
-        let expand=toggle(w,root,"Journey location controls",false);let record=model::transport::sharing_record(row,&w.peek(person).unwrap_or_default());let transfer_uid=uid.clone();let p=panel.clone();
-        w.effect(move|w|if w.get(expand){let who=w.get(person);super::location::record_panel(&p,w,root,&record,&who,&transfer_uid);});
-        let from=row.clone();let id=uid.clone();let group=rows(&data,"transfers").to_vec();
-        if !rows(row,"children").is_empty(){button(w,root,"Simulate work in required children",move|w|{
-            let person=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::TransferSimulation>(){(h.0)(w,lince_tool_hosts::TransferSimulationRequest::Group{rows:group.clone(),root:id.clone(),person});}
-        });}
-        let records=model::workspace::Workspace::records(row);
-        if model::workspace::is_transport(row)&&!records.is_empty(){button(w,root,"Map this journey",move|w|{let actor=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::OpenMap>(){(h.0)(w,lince_tool_hosts::MapTarget{records:records.clone(),person:actor,authority:None,invitation:None});}});}
-        for promise in rows(row,"promises"){
-            for (name,loan) in [("Simulate promise",false),("Simulate loan schedule",true)]{
-                let promise_uid=string(promise,"uid").to_owned();let row=from.clone();button(w,root,&format!("{name} · {}",string(promise,"title")),move|w|{
-                    let who=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::TransferSimulation>(){(h.0)(w,lince_tool_hosts::TransferSimulationRequest::Promise{transfer:row.clone(),promise_uid:promise_uid.clone(),person:who,shared:None,assumption:0,loan});}
-                });
+    // The Program's forms for the chosen transfer, asked for when it is chosen.
+    let c=ctx.clone();
+    w.effect(move|w|{
+        let (uid,who)=(w.get(c.selected),w.get(c.person));let ready=!w.with(c.snap,Value::is_null);
+        let c=c.clone();w.untrack(|w|{
+            w.set(c.offered,Vec::new());
+            if uid.is_empty()||!ready||c.panel.pending.get().is_some(){return;}
+            let (discussion,offered)=(w.get(c.panel.discussion),c.offered);
+            c.panel.call(w,Request::Transfer(Command::Forms{person:who,record:uid,discussion}),move|w,v|w.set(offered,v.as_array().cloned().unwrap_or_default()));
+        });
+    });
+    ctx
+}
+
+/// The old counts: All and Mine over every transfer, each status within Mine when it is chosen.
+fn counts(all:&[Value],mine:bool)->(usize,usize,[usize;7]){
+    let mut counts=[0;7];let mut own=0;
+    for row in all{
+        let is_mine=model::facet(row,"mine");own+=usize::from(is_mine);
+        if !mine||is_mine{for (count,(key,_)) in counts.iter_mut().zip(model::FILTERS){*count+=usize::from(model::facet(row,key));}}
+    }
+    (all.len(),own,counts)
+}
+
+/// The controls: Transport, "Trust and contact paths", All and Mine, each status, "Sort: …",
+/// "List" or "● Tree", and for a local viewer "Acting Person: …".
+fn controls(ctx:&Ctx,w:&mut W,root:Node){
+    let row=look::wrap_row(w,root);
+    let c=ctx.clone();
+    w.effect(move|w|{
+        let data=w.get(c.snap);let (own,f)=(w.get(c.mine),w.get(c.facet));let c=c.clone();
+        w.untrack(|w|{
+            let (total,mine_count,counts)=counts(rows(&data,"transfers"),own);
+            let t=c.transport;button(w,row,"Transport",move|w|{let on=w.peek(t).unwrap_or(false);w.set(t,!on);});
+            // The old "Trust and contact paths": a Trust Sand at the centre of the view.
+            button(w,row,"Trust and contact paths",|w|if let Some(open)=w.ext::<OpenTrust>(){(open.0)(w);});
+            for (key,label,n) in [(false,"All",total),(true,"Mine",mine_count)]{
+                let (mine,page)=(c.mine,c.page);button(w,row,&format!("{}{label} {n}",if own==key{"● "}else{""}),move|w|{w.set(mine,key);w.set(page,0);});
             }
-        }
-        for thread in rows(row,"threads"){for message in rows(thread,"messages"){if let Some(body)=message["body"].as_str().filter(|s|s.len()<131072)
-            &&let Ok(shared)=serde_json::from_str::<Value>(body)&&shared["transfer"]==uid{
-            for(index,a)in rows(&shared,"assumptions").iter().enumerate(){let row=from.clone();let body=body.to_owned();let promise=a["source"]["promise"].as_str().unwrap_or("").to_owned();button(w,root,"Simulate shared assumption",move|w|{
-                let who=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::TransferSimulation>(){(h.0)(w,lince_tool_hosts::TransferSimulationRequest::Promise{transfer:row.clone(),promise_uid:promise.clone(),person:who,shared:Some(body.clone()),assumption:index,loan:false});}
-            });}
-        }}}
-        for occurrence in rows(row,"occurrences"){for application in rows(occurrence,"applications"){if application["balance"].is_object(){
-            let mut balance=application["balance"].clone();balance["selected_transfer"]=json!(uid);button(w,root,"Simulate remaining balance and future dates",move|w|if let Some(h)=w.ext::<lince_tool_hosts::TransferSimulation>(){(h.0)(w,lince_tool_hosts::TransferSimulationRequest::Balance(balance.clone()));});
-        }}}
-        let panel=panel.clone();
-        button(w,root,"Transfer actions",move|w|{let who=w.get(person);let discussion=w.get(panel.discussion);panel.call(w,Request::Transfer(Command::Forms{person:who,record:uid.clone(),discussion}),move|w,v|w.set(offered,v.as_array().cloned().unwrap_or_default()));});
-    });
-    w.effect(move|w|{for f in w.get(offered){button(w,root,string(&f,"title").to_owned().as_str(),move|w|w.set(form,f.clone()));}});
-    let panel=p.clone();w.effect(move|w|{
-        let f=w.get(form);if f.is_null(){return;}title(w,root,string(&f,"title"));if !f["review"].is_null(){info(w,root,&f["review"]);}
-        if f["step"]==4{info(w,root,&f["summary"]);let viewer=w.signal(String::new());let mut choices=vec![("".into(),"Public preview".into())];for uid in rows(&f["data"],"invitees").iter().filter_map(Value::as_str).chain(f["data"]["creator"].as_str()){choices.push((uid.into(),format!("View as {uid}")));}choice(w,root,choices,viewer);let data=f["data"].clone();w.effect(move|w|{let viewer=w.get(viewer);info(w,root,&model::disclosure_preview(&data,(!viewer.is_empty()).then_some(viewer.as_str()),true));});}
-        let mut inputs=Vec::new();for (index,input) in rows(&f,"fields").iter().enumerate(){
-            let kind=&input["kind"];let n=field(w,root,string(input,"label"),string(input,"value"),8192);inputs.push((index,n));
-            if let Some(reference)=kind["Reference"].as_str(){
-                let choices=w.signal(Vec::<Value>::new());let p=panel.clone();let kind=reference.to_owned();
-                button(w,root,"Find matching Records",move|w|{let query=value(w,n);p.call(w,Request::Transfer(Command::Pick{query,kind:kind.clone()}),move|w,v|w.set(choices,v.as_array().cloned().unwrap_or_default()));});
-                w.effect(move|w|for row in w.get(choices){let id=string(&row,"uid").to_owned();button(w,root,row["head"].as_str().unwrap_or(&id).to_owned().as_str(),move|w|w.set_field_text(n,&id));});
+            for ((key,label),n) in model::FILTERS.into_iter().zip(counts){
+                let (facet,page)=(c.facet,c.page);button(w,row,&format!("{}{label} {n}",if f==key{"● "}else{""}),move|w|{w.set(facet,key.to_owned());w.set(page,0);});
             }
-            for options in [kind.get("Choice"),kind.get("DataChoice"),kind.get("OptionalChoice"),kind.get("Selections")].into_iter().flatten(){
-                for v in options.as_array().into_iter().flatten(){let data=if v.is_array(){&v[0]}else{v};let raw=if let Some(s)=data.as_str(){s.to_owned()}else{data.to_string()};
-                    let many=kind.get("Selections").is_some();
-                    button(w,root,v.get(1).and_then(Value::as_str).unwrap_or(&raw).to_owned().as_str(),move|w|{
-                        if many{let current=value(w,n);let mut items=current.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>();if items.contains(&raw.as_str()){items.retain(|s|*s!=raw.as_str());}else{items.push(&raw);}w.set_field_text(n,&items.join(", "));}
-                        else{w.set_field_text(n,&raw);}
-                    });
-                }
+        });
+    });
+    let sorts=["attention","name","status"];let sort=ctx.sort;
+    dropdown::dropdown(w,root,DropdownDef{name:"Sort",placeholder:"Sort"},move|w|{let now=w.get(sort);sorts.iter().map(|s|Arc::from(if *s==now{format!("Sort: {s}")}else{(*s).to_owned()}.as_str())).collect()},move|w|{let now=w.get(sort);sorts.iter().position(|s|*s==now)},move|w,i|w.set(sort,sorts[i].to_owned()));
+    let mode=look::wrap_row(w,root);let tree=ctx.tree;
+    look::bound_button(w,mode,"List or tree",move|w|if w.get(tree){"● Tree".into()}else{"List".into()},move|w|{let on=w.peek(tree).unwrap_or(false);w.set(tree,!on);});
+    let (snap,person)=(ctx.snap,ctx.person);
+    let local=w.memo(move|w|w.with(snap,|d|d["context"]["viewer"]["local"]==true));
+    let people=w.memo(move|w|w.with(snap,|d|rows(&d["context"],"people").iter().map(|r|(string(r,"uid").to_owned(),model::title(r))).collect::<Vec<(String,String)>>()));
+    let acting=look::stack(w,root);
+    w.effect(move|w|{if !w.read(local){return;}w.untrack(|w|{
+        dropdown::dropdown(w,acting,DropdownDef{name:"Acting Person",placeholder:"Acting Person: Choose"},move|w|{
+            let now=w.get(person);let mut all:Vec<Arc<str>>=w.read(people).iter().map(|(_,head)|Arc::from(head.as_str())).collect();
+            match w.read(people).iter().position(|(uid,_)|*uid==now){Some(i)=>all[i]=format!("Acting Person: {now}").into(),None if !now.is_empty()=>all.push(format!("Acting Person: {now}").into()),None=>{}}
+            all
+        },move|w|{let now=w.get(person);if now.is_empty(){return None;}let list=w.read(people);Some(list.iter().position(|(uid,_)|*uid==now).unwrap_or(list.len()))},move|w,i|{if let Some((uid,_))=w.untrack(|w|w.read(people)).get(i).cloned(){w.set(person,uid);}});
+    });});
+}
+
+/// The four counts, each on the canvas colour, 23 % of the row, padding 10: a 12 px caption over
+/// a 24 px number.
+fn summary(ctx:&Ctx,w:&mut W,root:Node){
+    let row=look::row(w,root,look::COLUMN_GAP);let c=ctx.clone();
+    w.effect(move|w|{
+        let data=w.get(c.snap);let own=w.get(c.mine);
+        w.untrack(|w|{
+            let (_,_,counts)=counts(rows(&data,"transfers"),own);
+            for (label,n) in ["Total","Awaiting me","Active","Completed"].into_iter().zip([counts[0],counts[1],counts[3],counts[4]]){
+                let card=w.node(row,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(23.)).pad(look::PANEL_PAD),Visual{fill:lince_controls::theme::token(lince_controls::theme::Token::CanvasBackground),..Visual::NONE});
+                look::label(w,card,SMALL,look::INK,label);look::label(w,card,NUMBER,look::INK,&n.to_string());
             }
-        }
-        let lesson=match (f["data"]["action"].as_str(),f["data"]["level"].as_u64()){
-            (Some("set-transfer-agreement-level"),Some(1))=>Some(("Check transfer","check a transfer")),
-            (Some("set-transfer-agreement-level"),Some(2))=>Some(("Agree to transfer","agree to a transfer")),
-            (Some("activate-transfer-occurrence"),_)=>Some(("Activate occurrence","activate a transfer")),
-            _=>None
-        };
-        let mut controls=vec![];if let Some(step)=f["step"].as_u64(){if step>0{controls.push(("Previous","previous"));}if step<4{controls.push(("Next","next"));}else{controls.push(("Submit reviewed terms","submit"));}if step==2{controls.extend([("Add promise","promise"),("Add dependency","dependency")]);}}else if f["data"]["request"]["kind"]=="authorize_participation"&&f["mode"]!="participation-reviewed"{controls.push(("Review private participation request","review_participation"));}else{controls.push((lesson.map_or("Submit reviewed action",|(name,_)|name),"submit"));}
-        for (label,op) in controls{let mut_f=f.clone();let inputs=inputs.clone();let panel=panel.clone();
-            button(w,root,label,move|w|{if op=="submit"&&lesson.is_some_and(|(_,event)|!w.operation_allowed(event)){return;}let item=panel.item;let mut edited=mut_f.clone();for(index,n)in &inputs{edited["fields"][*index]["value"]=json!(value(w,*n));}
-                panel.call(w,Request::Transfer(Command::Edit{form:edited,op:op.into()}),move|w,v|{if op=="submit"{w.set(form,Value::Null);w.set(result,pretty(v).into());w.set(outcome,v.clone());if v["confirmed"]==true && let Some((_,event))=lesson{w.report_operation(item,event);}}else{w.set(form,v.clone());}});
-            });
-        }
-        button(w,root,"Close transfer form",move|w|w.set(form,Value::Null));
+        });
     });
-    let panel=p.clone();picker(w,root,"Open signed receipt",panel.item,FileMode::Read,FileScope::File,move|w,g,_|{
-        let who=w.get(person);panel.call(w,Request::Transfer(Command::ReceiptRead{source:g.into(),person:who}),move|w,v|w.set(form,v.clone()));
+}
+
+/// The commitments board: the list of cards (36 %) beside the detail (64 %), each scrolling with
+/// padding 6 and 8 between its parts.
+fn board(ctx:&Ctx,w:&mut W,place:Node){
+    let body=w.node(place,NodeKind::Box,LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(look::COLUMN_GAP).clip(),Visual::NONE);
+    let well=|share:f32|look::column_layout().w(Sizing::Fill(share)).h(Sizing::Fill(1.)).pad(WELL_PAD).gap(look::COLUMN_GAP).scroll_y();
+    let list=w.node(body,NodeKind::Scroll,well(36.),Visual::NONE);
+    let detail=w.node(body,NodeKind::Scroll,well(64.),Visual::NONE);
+    let c=ctx.clone();
+    w.effect(move|w|{
+        let data=w.get(c.snap);let (q,f,own,tree,sort,at)=(w.get(c.query).trim().to_lowercase(),w.get(c.facet),w.get(c.mine),w.get(c.tree),w.get(c.sort),w.get(c.page));
+        let c=c.clone();w.untrack(|w|cards(&c,w,list,&data,&q,&f,own,tree,&sort,at));
     });
-    let panel=p.clone();button(w,root,"Receipt library and signing keys",move|w|{let person=w.get(person);panel.call(w,Request::Transfer(Command::ResultForms{person,result:Value::Null}),move|w,v|w.set(offered,v.as_array().cloned().unwrap_or_default()));});
-    let panel=p.clone();w.effect(move|w|{
-        let v=w.get(outcome);if v.is_null(){return;}
-        let p=panel.clone();let result=v.clone();button(w,root,"Actions for this result",move|w|{let person=w.get(person);p.call(w,Request::Transfer(Command::ResultForms{person,result:result.clone()}),move|w,v|w.set(offered,v.as_array().cloned().unwrap_or_default()));});
-        let receipt=&v["receipt"];if let (Some(record),Some(document))=(receipt["record"].as_str(),receipt.get("document")){
-            let uid=record.to_owned();let review=document.clone();let version=receipt["historical"].as_bool().filter(|on|*on).and_then(|_|receipt["version"].as_u64());let p=panel.clone();
-            picker(w,root,"Export reviewed signed receipt",panel.item,FileMode::Create,FileScope::File,move|w,g,_|{let who=w.get(person);p.send(w,Request::Transfer(Command::ReceiptSave{source:g.into(),person:who,record:uid.clone(),version,review:review.clone()}));});
+    let c=ctx.clone();
+    w.effect(move|w|{
+        let data=w.get(c.snap);let uid=w.get(c.selected);w.get(c.person);w.get(c.expanded);w.get(c.viewer);w.get(c.offered);
+        let c=c.clone();w.untrack(|w|{
+            detail::receipts(&c,w,detail);
+            match rows(&data,"transfers").iter().find(|r|model::display_ref(&r["uid"])==uid.as_str()){
+                Some(row)=>detail::render(&c,w,detail,row,&data),
+                None=>{look::paragraph(w,detail,DETAIL,look::INK,"Select a transfer to review its terms, people, progress, and proof.");}
+            }
+        });
+    });
+}
+
+/// The list: a card per transfer (its title at 14 px; its status and revision, parties, promises
+/// and occurrences at 12 px; "Awaiting your response"), indented by its depth in the tree, thirty a
+/// page with "Previous", "page / pages" and "Next".
+#[allow(clippy::too_many_arguments)]
+fn cards(ctx:&Ctx,w:&mut W,list:Node,data:&Value,q:&str,f:&str,own:bool,tree:bool,sort:&str,at:usize){
+    let all=rows(data,"transfers");
+    let mut shown=model::filtered_ref(all,own,f,q,sort);
+    let hierarchy=tree.then(||model::Hierarchy::new(all));
+    if let Some(h)=&hierarchy{shown.sort_by_cached_key(|row|h.path(row));}
+    if shown.is_empty(){
+        look::paragraph(w,list,look::BODY,look::INK,if data.is_null(){"Waiting for transfers…"}else if all.is_empty(){"No transfers yet. Create your first commitment."}else{"No transfers match this view."});
+        return;
+    }
+    let total=shown.len();let at=at.min((total-1)/PAGE);
+    for row in shown.into_iter().skip(at*PAGE).take(PAGE){
+        let depth=hierarchy.as_ref().map_or(0,|h|h.depth(row).min(8));
+        let holder=if depth>0{let mut l=look::column_layout();l.padding=[INDENT*depth as f32,0.,0.,0.];w.node(list,NodeKind::Box,l,Visual::NONE)}else{list};
+        let card=w.node(holder,NodeKind::Box,look::column_layout().pad(CARD_PAD).gap(CARD_GAP).min_h(look::BUTTON_MIN_H),look::button_visual());
+        let title=model::title(row);
+        look::label(w,card,look::BODY,look::INK,&title);
+        let parties=rows(row,"parties").iter().map(|p|model::display_ref(&p["actor_head"]).into_owned()).collect::<Vec<_>>().join(" · ");
+        for caption in [format!("{} · revision {}",model::human(&model::status_ref(row)),model::text(row,"revision")),parties,format!("{} promises · {} occurrences",rows(row,"promises").len(),rows(row,"occurrences").len())]{
+            look::label(w,card,SMALL,look::INK,&caption);
         }
-    });
-    look::status(w,root,"Transfer result",move|w|w.get(result));
+        if model::facet(row,"awaiting_me"){look::label(w,card,SMALL,look::INK,"Awaiting your response");}
+        let (selected,uid)=(ctx.selected,model::text(row,"uid"));
+        look::make_button(w,card,Some(title.as_str().into()),move|w|w.set(selected,uid.clone()));
+        look::tip(w,card,&title,true);
+    }
+    if total>PAGE{
+        let pages=look::wrap_row(w,list);let page=ctx.page;
+        if at>0{button(w,pages,"Previous",move|w|w.set(page,at-1));}
+        look::label(w,pages,SMALL,look::INK,&format!("{} / {}",at+1,total.div_ceil(PAGE)));
+        if (at+1)*PAGE<total{button(w,pages,"Next",move|w|w.set(page,at+1));}
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::organ::testing::double;
+
+    fn snapshot()->Value{
+        json!({"context":{"viewer":{"local":true,"person":"r_ana"},"capabilities":{"create":true},"people":[{"uid":"r_ana","head":"Ana"}]},
+            "transfers":[{"uid":"r_t1","head":"Garden tools","revision":3,"primary_status":"agreed","inbox_facets":{"awaiting_me":true,"mine":true},
+                "parties":[{"uid":"r_p","actor":"r_ana","actor_head":"Ana","level":1,"level_label":"Checked","capabilities":{"commit":true}}],
+                "promises":[{"uid":"r_pr","head":"Spade","delta":-1.0,"unit_name":"unit","state":"open","capabilities":{"activate":true}}],
+                "occurrences":[]}]})
+    }
+
+    /// The board shows the old card, the detail its heading, facts and sections, and an action
+    /// opens its form in the board's place with the old footer; "Cancel" brings the board back.
+    #[test]
+    fn the_board_shows_cards_detail_and_an_open_form_in_its_place() {
+        let kept=Rc::new(RefCell::new(None::<(Signal<Value>,Ctx)>));let k=kept.clone();
+        let mut d = double(move |w, item, root| {
+            w.set_ext(Rc::new(Host(Rc::new(|_, _, _| Err("offline".into())))));
+            let p = Panel::new(w, item, Page::Transfers);
+            let (snap,generation)=(w.signal(Value::Null),w.signal(0u32));
+            let ctx=build(&p, w, root, snap, generation);
+            *k.borrow_mut()=Some((snap,ctx));
+        });
+        let (snap,ctx)=kept.borrow().clone().expect("built");
+        d.w().set(snap,snapshot());
+        d.pump();
+        assert!(d.find(Role::Label, "COMMITMENTS").is_some());
+        assert!(d.find(Role::Button, "● All 1").is_some(),"the old counts");
+        d.click(Role::Button, "Garden tools").expect("the card");
+        d.pump();
+        assert!(d.find(Role::Button, "Back").is_some());
+        assert!(d.find(Role::Button, "− Agreement").is_some(),"an open section");
+        assert!(d.find(Role::Button, "− Promises (1)").is_some());
+        assert!(d.find(Role::Button, "Agree").is_some(),"the party's agreement");
+        d.click(Role::Button, "Activate occurrence").expect("the promise's activation");
+        d.pump();
+        assert!(!d.w().get(ctx.form).is_null(),"the form opened");
+        assert!(d.find(Role::Button, "Back").is_none(),"the form takes the board's place");
+        assert!(d.find(Role::Button, "Activate occurrence").is_some(),"its footer");
+        d.click(Role::Button, "Cancel").expect("Cancel");
+        d.pump();
+        assert!(d.find(Role::Button, "Back").is_some(),"the board again");
+        d.click(Role::Button, "+ New transfer").expect("new");
+        d.pump();
+        assert!(d.find(Role::Button, "● 1. Basics").is_some(),"the composer's steps");
+        d.click(Role::Button, "Continue").expect("Continue");
+        d.pump();
+        assert!(d.find(Role::Button, "● 2. People").is_some(),"the next step");
+    }
 }

@@ -1,0 +1,217 @@
+//! An open form in the board's place, as the old `transfer_castle/forms/presentation.rs`: its 20 px
+//! title with "Cancel"; a wizard's steps ("● 1. Basics" …); the optional public-history terms; a
+//! private policy's effects; the fields (a 12 px caption over an editor, or a choice); then the
+//! footer of its kind (the composer's people preview, promises and dependencies, review and "Back"
+//! / "Continue" / "Sign and save transfer"; an application's changes; a receipt's review; or the
+//! action's summary and "Confirm"). Editing stays local until the Program applies the submit.
+use super::*;
+use model::FieldKind;
+use super::detail::{review,review_object,disclosure};
+
+/// A multi-line editor's lines (the old 90 px editors held four).
+const LINES:f32=4.;
+
+/// The form's editors' text into its fields (the old `capture`).
+fn collect(w:&W,f:&mut Form,inputs:&[(usize,Node)]){
+    for (i,n) in inputs{if let Some(field)=f.fields.get_mut(*i){field.value=w.field_text(*n).unwrap_or_default().to_owned();}}
+}
+/// A request identifier for a changed draft.
+fn fresh()->String{nucleus::new_uid("transfer-ui")}
+/// The effects of a private policy as fields (the old `effect_fields`).
+fn effect_fields(f:&mut Form){
+    f.fields.clear();
+    for index in 0..model::array(&f.data,"effects").len(){
+        let prefix=format!("/effects/{index}");
+        if f.data["effects"][index].get("private_ratio").is_none(){f.data["effects"][index]["private_ratio"]=Value::Null;}
+        f.field(&format!("{prefix}/record"),&format!("Effect {} · My Record or Need",index+1),model::fields::reference("record"));
+        f.field(&format!("{prefix}/mode"),"How it changes",model::fields::choice(&["quantity","fulfilment"]));
+        f.field(&format!("{prefix}/private_ratio"),"Change per agreed unit (optional)",FieldKind::Optional);
+        f.field(&format!("{prefix}/formula"),"Formula (when the ratio is blank)",FieldKind::Text);
+    }
+}
+
+pub(super) fn mount(c:&Ctx,w:&mut W,place:Node){
+    let well=w.node(place,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).pad(WELL_PAD).gap(look::COLUMN_GAP).scroll_y(),Visual::NONE);
+    let c=c.clone();
+    w.effect(move|w|{
+        let raw=w.get(c.form);w.get(c.viewer);let picks=w.get(c.picks);
+        let c=c.clone();w.untrack(|w|{
+            let Ok(f)=serde_json::from_value::<Form>(raw.clone()) else{
+                look::paragraph(w,well,look::SMALL,look::INK,"This form can no longer be read.");
+                let form=c.form;button(w,well,look::tr(look::Tr::Cancel),move|w|w.set(form,Value::Null));return;
+            };
+            view(&c,w,well,f,&raw,&picks);
+        });
+    });
+}
+
+#[allow(clippy::too_many_lines)]
+fn view(c:&Ctx,w:&mut W,parent:Node,f:Form,raw:&Value,picks:&(usize,Vec<Value>)){
+    let heading=look::wrap_row(w,parent);
+    look::label(w,heading,look::TITLE,look::INK,&f.title);
+    if model::workflows::ACTIVITIES.contains(&f.preset.as_str()){
+        look::paragraph(w,parent,look::SMALL,look::INK,"Choose the contribution, its unit and who provides it. A Need may request attention or participation so you can contribute. Private Record effects are reviewed separately; this draft grants no agreement, delivery or sharing.");
+    }
+    if f.mode=="counteroffer-transfer"{look::paragraph(w,parent,look::SMALL,look::INK,"Unavailable fields and private source settings stay unchanged.");}
+    let form=c.form;let result=c.result;
+    button(w,heading,look::tr(look::Tr::Cancel),move|w|w.set(form,Value::Null));
+    // Every change re-reads the editors first; `edit` changes a copy and keeps it.
+    let inputs:Rc<RefCell<Vec<(usize,Node)>>>=Default::default();
+    let base=Rc::new(f.clone());let status=c.panel.status;
+    let edit={let inputs=inputs.clone();let base=base.clone();Rc::new(move|w:&mut W,change:&dyn Fn(&mut Form)->Result<(),String>|{
+        let mut f=(*base).clone();collect(w,&mut f,&inputs.borrow());
+        match change(&mut f){Ok(())=>w.set(form,encode(f)),Err(e)=>w.set(status,e.into())}
+    })};
+    if let Some(step)=f.step{
+        let steps=look::wrap_row(w,parent);
+        for (index,label) in model::STEPS.iter().enumerate(){
+            let edit=edit.clone();
+            button(w,steps,&format!("{}{}. {label}",if step==index{"● "}else{""},index+1),move|w|edit(w,&|f|{
+                f.commit_fields()?;
+                if f.step==Some(1){model::bind_preset(f);}
+                if index==4{f.payload()?;}
+                f.step=Some(index);Ok(())
+            }));
+        }
+    }
+    if f.step==Some(3){
+        look::paragraph(w,parent,look::SMALL,look::INK,"Public-history terms are optional and require agreement. They cover receipt fields and retention; live location and private bookkeeping stay separate.");
+        let proposed=f.data["public_history"].is_object();let edit=edit.clone();
+        button(w,parent,if proposed{"Remove proposed public-history terms"}else{"Add optional public-history terms"},move|w|edit(w,&|f|{
+            f.commit_fields()?;
+            f.data["public_history"]=if proposed{Value::Null}else{serde_json::to_value(nucleus::transfer::public_history::Terms::default()).map_err(|e|format!("Could not prepare public history: {e}"))?};
+            f.fields.clear();f.request_id=fresh();Ok(())
+        }));
+    }
+    let policy=f.data["action"]=="set-transfer-private-application-policy";
+    if policy{
+        look::label(w,parent,look::INPUT,look::INK,"This outcome meets…");
+        look::paragraph(w,parent,look::SMALL,look::INK,"Quantity changes add or deduct stock. Fulfilment meets an outstanding Need up to zero. These choices are private.");
+        let controls=look::wrap_row(w,parent);
+        let change=|add:bool,index:usize|move|f:&mut Form|->Result<(),String>{
+            f.commit_fields()?;
+            if let Some(items)=f.data["effects"].as_array_mut(){if add{if items.len()<64{items.push(json!({"record":"","formula":"incoming()","mode":"fulfilment"}));}}else if index<items.len(){items.remove(index);}}
+            effect_fields(f);f.request_id=fresh();f.data["request_id"]=json!(f.request_id);Ok(())
+        };
+        let e=edit.clone();button(w,controls,"+ Record or Need",move|w|e(w,&change(true,0)));
+        for index in 0..model::array(&f.data,"effects").len(){let e=edit.clone();button(w,controls,&format!("Remove effect {}",index+1),move|w|e(w,&change(false,index)));}
+    }
+    // The fields.
+    let people:Vec<(String,String)>=w.untrack(|w|w.with(c.snap,|d|rows(&d["context"],"people").iter().map(|r|(model::text(r,"uid"),model::title(r))).collect()));
+    for (index,field) in f.fields.iter().enumerate(){
+        let choices:Option<(String,Vec<(String,String)>)>=match &field.kind{
+            FieldKind::OptionalChoice(list)=>Some((list.iter().find(|(v,_)|*v==field.value).map_or("None".into(),|(_,l)|l.clone()),std::iter::once(("None".into(),String::new())).chain(list.iter().map(|(v,l)|(l.clone(),v.clone()))).collect())),
+            FieldKind::DataChoice(list)=>{let encoded:Vec<(String,String)>=list.iter().map(|(v,l)|(l.clone(),v.to_string())).collect();Some((encoded.iter().find(|(_,v)|*v==field.value).map_or("Choose a Need".into(),|(l,_)|l.clone()),encoded))}
+            FieldKind::Choice(list)=>Some((model::human(&field.value),list.iter().map(|v|(model::human(v),v.clone())).collect())),
+            _=>None,
+        };
+        if let Some((selected,options)) = choices{
+            look::label(w,parent,SMALL,look::INK,&field.label);
+            pick(w,parent,&field.label,&selected,options,index,edit.clone());
+            continue;
+        }
+        let group=look::column(w,parent,look::COLUMN_GAP);
+        look::label(w,group,SMALL,look::INK,&field.label);
+        let multiline=matches!(field.path.as_str(),"/body"|"/formula")||field.path.ends_with("/item/description");
+        let n=if multiline{
+            let n=w.field(group,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(LINES*look::INPUT*look::INPUT_LINE_HEIGHT+2.*look::INPUT_PAD)).pad(look::INPUT_PAD),look::field_visual(),look::input_text(),lince_content::world::FieldBinding::Local,true);
+            w.semantics(n,Semantics{role:Role::TextInput,name:Some(field.label.as_str().into()),..Default::default()});
+            if let Some(s)=w.fields.get_mut(&n){s.field.max_chars=16384;}
+            if !field.value.is_empty(){w.set_field_text(n,&field.value);}
+            n
+        }else{look::input(w,group,LayoutStyle::default().w(Sizing::Fill(1.)),&field.label,&field.value,1024)};
+        inputs.borrow_mut().push((index,n));
+        match &field.kind{
+            FieldKind::Reference(kind)=>{
+                let found:Vec<(String,String)>=if picks.0==index{picks.1.iter().map(|r|{let uid=model::text(r,"uid");(r["head"].as_str().map_or(uid.clone(),str::to_owned),uid)}).collect()}else{Vec::new()};
+                pick(w,parent,"Choose by name","Choose by name",found,index,edit.clone());
+                let (p,kind,found)=(c.panel.clone(),kind.clone(),c.picks);
+                button(w,parent,"Find matching names",move|w|{let query=value(w,n);p.call(w,Request::Transfer(Command::Pick{query,kind:kind.clone()}),move|w,v|w.set(found,(index,v.as_array().cloned().unwrap_or_default())));});
+            }
+            FieldKind::People=>{
+                let existing:Vec<&str>=field.value.split(',').map(str::trim).collect();
+                let options=people.iter().filter(|(uid,_)|!existing.contains(&uid.as_str())).take(40).map(|(uid,title)|(title.clone(),if field.value.trim().is_empty(){uid.clone()}else{format!("{}, {uid}",field.value)})).collect();
+                pick(w,parent,"Add invited Person","Add invited Person",options,index,edit.clone());
+            }
+            FieldKind::Selections(list)=>{
+                let selected:Vec<&str>=field.value.split(',').map(str::trim).filter(|v|!v.is_empty()).collect();
+                let options=list.iter().map(|(uid,label)|{let included=selected.contains(&uid.as_str());let mut values:Vec<&str>=selected.iter().copied().filter(|v|v!=uid).collect();if !included{values.push(uid);}(format!("{} {label}",if included{"●"}else{"○"}),values.join(", "))}).collect();
+                pick(w,parent,"Choose included items","Choose included items",options,index,edit.clone());
+            }
+            _=>{}
+        }
+    }
+    // The footer of its kind.
+    let action=model::display(&f.data["action"]);
+    let lesson=match (f.data["action"].as_str(),f.data["level"].as_u64()){
+        (Some("set-transfer-agreement-level"),Some(1))=>Some(("Check transfer","check a transfer")),
+        (Some("set-transfer-agreement-level"),Some(2))=>Some(("Agree to transfer","agree to a transfer")),
+        (Some("activate-transfer-occurrence"),_)=>Some(("Activate occurrence","activate a transfer")),
+        _=>None,
+    };
+    let submit={let (c,inputs,base)=(c.clone(),inputs.clone(),base.clone());Rc::new(move|w:&mut W,op:&'static str|{
+        if op=="submit"&&lesson.is_some_and(|(_,event)|!w.operation_allowed(event)){return;}
+        let mut f=(*base).clone();collect(w,&mut f,&inputs.borrow());
+        let Ok(edited)=serde_json::to_value(&f) else{return};let item=c.panel.item;let (form,result,outcome)=(c.form,c.result,c.outcome);
+        c.panel.call(w,Request::Transfer(Command::Edit{form:edited,op:op.into()}),move|w,v|{
+            if op=="submit"{w.set(form,Value::Null);w.set(result,pretty(v).into());w.set(outcome,v.clone());if v["confirmed"]==true&&let Some((_,event))=lesson{w.report_operation(item,event);}}
+            else{w.set(form,v.clone());}
+        });
+    })};
+    if let Some(step)=f.step{
+        if step==4&&f.mode!="counteroffer-transfer"{disclosure(c,w,parent,&f.data,true);}
+        if let Some((key,label,count))=match step{2=>Some(("promises","promise",model::array(&f.data,"promises").len())),3=>Some(("dependencies","dependency",model::array(&f.data,"dependencies").len())),_=>None}{
+            let controls=look::wrap_row(w,parent);
+            let change=move|add:bool,index:usize|move|f:&mut Form|->Result<(),String>{
+                f.commit_fields()?;
+                let new=if key=="promises"{model::promise(&model::text(&f.data,"creator"))}else{model::dependency()};
+                if let Some(items)=f.data[key].as_array_mut(){if add{if items.len()<64{items.push(new);}}else if index<items.len(){items.remove(index);}}
+                f.fields.clear();f.request_id=fresh();Ok(())
+            };
+            let e=edit.clone();button(w,controls,if step==2{"+ Promise"}else{"+ Dependency"},move|w|e(w,&change(true,0)));
+            for index in 0..count{let e=edit.clone();button(w,controls,&format!("Remove {label} {}",index+1),move|w|e(w,&change(false,index)));}
+        }
+        if step==4{
+            review(w,parent,&raw["summary"],0);
+            for promise in model::array(&f.data,"promises"){
+                let (row,p,who)=(f.data.clone(),model::text(promise,"uid"),c.person(w));
+                button(w,parent,&format!("Simulate {}",model::text(&promise["item"],"title")),move|w|if let Some(h)=w.ext::<lince_tool_hosts::TransferSimulation>(){(h.0)(w,lince_tool_hosts::TransferSimulationRequest::Promise{transfer:row.clone(),promise_uid:p.clone(),person:who.clone(),shared:None,assumption:0,loan:false});});
+            }
+        }
+        let controls=look::wrap_row(w,parent);
+        for (label,to) in [("Back",step.checked_sub(1)),("Continue",(step<4).then_some(step+1))]{
+            let Some(to)=to else{continue};let edit=edit.clone();
+            button(w,controls,label,move|w|edit(w,&|f|{f.commit_fields()?;if f.step==Some(1){model::bind_preset(f);}if to==4{f.payload()?;}f.step=Some(to);Ok(())}));
+        }
+        if step==4{let s=submit.clone();button(w,controls,"Sign and save transfer",move|w|s(w,"submit"));}
+    }else if action=="apply-transfer-application"{
+        if f.review.is_array(){review(w,parent,&f.review,0);}
+        review_object(w,parent,[("Changes to my Record",&f.data["expected_local_delta"]),("Earlier changes for this delivery",&f.data["expected_local_cumulative_before"]),("Person",&f.data["person"])]);
+        let s=submit.clone();button(w,parent,"Apply all reviewed changes",move|w|s(w,"submit"));
+    }else if action=="record-journey-progress"{
+        review(w,parent,&f.review,0);
+        let s=submit.clone();button(w,parent,&f.title,move|w|s(w,"submit"));
+    }else if action=="transfer-receipt"{
+        match f.review.as_object(){Some(o)=>review_object(w,parent,o.iter().filter(|(k,_)|k.as_str()!="Reviewed request").map(|(k,v)|(k.as_str(),v))),None=>review(w,parent,&f.review,0)}
+        if f.data["request"]["kind"]=="authorize_participation"{
+            let s=submit.clone();button(w,parent,"Review current request",move|w|s(w,"review_participation"));
+            if f.mode=="participation-reviewed"{let s=submit.clone();button(w,parent,"Approve this participation",move|w|s(w,"submit"));}
+        }else{let s=submit.clone();button(w,parent,"Confirm",move|w|s(w,"submit"));}
+    }else{
+        if !f.review.is_null(){review(w,parent,&f.review,0);}
+        let paths:Vec<&str>=f.fields.iter().filter_map(|x|x.path.strip_prefix('/')).collect();
+        review_object(w,parent,f.data.as_object().into_iter().flat_map(|o|o.iter()).filter(|(k,_)|!matches!(k.as_str(),"request_id"|"action")&&!paths.contains(&k.as_str())).map(|(k,v)|(k.as_str(),v)));
+        let s=submit.clone();button(w,parent,lesson.map_or("Confirm",|(name,_)|name),move|w|s(w,"submit"));
+    }
+    look::status(w,parent,"Transfer result",move|w|w.get(result));
+}
+
+/// A choice of the old kind (`ui::picker`): a dropdown showing `selected`, its entries setting
+/// the field's value.
+fn pick(w:&mut W,parent:Node,name:&str,selected:&str,options:Vec<(String,String)>,index:usize,edit:Rc<dyn Fn(&mut W,&dyn Fn(&mut Form)->Result<(),String>)>){
+    let labels:Vec<Arc<str>>=options.iter().map(|(l,_)|Arc::from(l.as_str())).collect();
+    dropdown::dropdown(w,parent,DropdownDef{name,placeholder:selected},move|_|labels.clone(),|_|None,move|w,i|{
+        // A wizard's fields are made again from its data: the choice goes into the data first.
+        if let Some((_,v))=options.get(i){let v=v.clone();edit(w,&move|f|{if let Some(field)=f.fields.get_mut(index){field.value=v.clone();}if f.step.is_some(){f.commit_fields()?;}Ok(())});}
+    });
+}

@@ -9225,6 +9225,7 @@ dependencies = [
  "lince-presentation-models",
  "lince-tool-hosts",
  "lince-tools-trust",
+ "nucleus",
  "serde",
  "serde_json",
  "sha2 0.11.1",

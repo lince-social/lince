@@ -109,8 +109,9 @@ impl Panel{
             // The Transfer Castle had padding 14 and 10 between its parts.
             // The Organ Castle was the old `sand_panel::frame`: padding 10, 8 between its parts.
             let (pad,gap)=match w.peek(p.page){Some(Page::Transfers)=>(14.,10.),Some(Page::Organs)=>(look::PANEL_PAD,look::PANEL_GAP),_=>(12.,8.)};
-            // The Organ Castle keeps its title, tabs and status in place and scrolls its page only.
-            let body=if matches!(w.peek(p.page),Some(Page::Organs)){w.node(frame,NodeKind::Box,look::column_layout().h(Sizing::Fill(1.)).pad(pad).gap(gap).clip(),Visual::NONE)}
+            // The Organ Castle keeps its title, tabs and status in place and scrolls its page only;
+            // the Transfer Castle its header and counts, its list and detail scrolling each.
+            let body=if matches!(w.peek(p.page),Some(Page::Organs|Page::Transfers)){w.node(frame,NodeKind::Box,look::column_layout().h(Sizing::Fill(1.)).pad(pad).gap(gap).clip(),Visual::NONE)}
                 else{w.node(frame,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().pad(pad).gap(gap),Visual::NONE)};
             look::block_input(w,body);
             p.mount(w,body,full_sync);
@@ -200,12 +201,18 @@ fn picker_router(w:&mut World)->Rc<Pickers>{
     router
 }
 pub fn picker(w:&mut W,p:Node,label:&str,item:ItemId,mode:FileMode,scope:FileScope,done:impl Fn(&mut W,&str,&str)+'static){
+    let choose=chooser(w,item,mode,scope,done);
+    button(w,p,label,choose);
+}
+/// What a press does to open the Stage's file picker for `item`; `done` gets each grant and its
+/// name (paths stay with the Program).
+pub fn chooser(w:&mut W,item:ItemId,mode:FileMode,scope:FileScope,done:impl Fn(&mut W,&str,&str)+'static)->impl Fn(&mut W)+'static{
     let alive=w.signal(());let router=picker_router(w);let done:Picked=Rc::new(done);
-    button(w,p,label,move|w|{
+    move|w|{
         if router.0.borrow().contains_key(&item){w.notices.push("Finish choosing the current file first".into());return;}
         router.0.borrow_mut().insert(item,(alive,done.clone()));
         if w.pick_file(item,mode,scope,false).is_none(){router.0.borrow_mut().remove(&item);}
-    });
+    }
 }
 pub fn choice(w:&mut W,p:Node,options:Vec<(String,String)>,selected:Signal<String>){
     w.effect(move|w|{let current=w.get(selected);let row=look::wrap_row(w,p);

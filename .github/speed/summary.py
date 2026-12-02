@@ -1,9 +1,24 @@
 # summary.py report.json [...]: one line per speed case.
+# summary.py --steps report.json [...]: one line per sleep of a second or more, any case (the
+# cases of speed/gate/, which have no "place" step).
 import json, sys
 def top(d, n=3):
     bt = (d or {}).get("process", {}).get("by_thread", {})
     items = sorted(bt.items(), key=lambda kv: -kv[1]["cpu_ms_per_s"])[:n]
     return " ".join(f"{k}:{v['cpu_ms_per_s']:.0f}ms/{v['wakeups_per_s']:.0f}w" for k, v in items)
+if sys.argv[1:2] == ["--steps"]:
+    print(f"{'report':28} {'case':16} {'line':>4} {'step':10} {'frames':>6} {'f/s':>6} {'cpu ms/s':>8} {'wk/s':>6} {'rss MiB':>7}  top threads")
+    for path in sys.argv[2:]:
+        for c in json.load(open(path)).get("cases", []):
+            for s in c.get("steps", []):
+                p = s.get("detail", {}).get("process")
+                if not s.get("step", "").startswith("sleep ") or p is None:
+                    continue
+                secs = max(p.get("seconds", 0), 1e-9)
+                print(f"{path.rsplit('/', 1)[-1]:28} {c['case'][6:]:16} {s['line']:>4} {s['step']:10} {s['frames']:>6} {s['frames'] / secs:>6.1f} {p['cpu_ms_per_s']:>8.1f} {p['wakeups_per_s']:>6.0f} {s['detail'].get('rss_kib', 0) / 1024:>7.0f}  {top(s['detail'], 5)}")
+            if c.get("failures"):
+                print(f"{path.rsplit('/', 1)[-1]:28} {c['case'][6:]:16} failures: {c['failures']}")
+    sys.exit(0)
 rows = []
 for path in sys.argv[1:]:
     r = json.load(open(path))

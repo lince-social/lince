@@ -499,6 +499,29 @@ jobs:
             2>&1 | tee target/speed/run.log
           echo "drive exit status: ${PIPESTATUS[0]}"
 
+      # The cases of a gated GPU path (speed/gate/), each run twice: the gate closed, then open
+      # (LINCE_UNVALIDATED_GPU=1), each on a scratch directory of its own.
+      - name: Run the gate cases
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          set +e -uo pipefail
+          for gate in closed open; do
+            if [ "$gate" = open ]; then export LINCE_UNVALIDATED_GPU=1; else unset LINCE_UNVALIDATED_GPU; fi
+            SPEED_SCRATCH="$RUNNER_TEMP/lince-speed-$gate" .github/speed/run.sh target/fast/lince-interface \
+              "target/speed/gate-$gate.json" crates/interface/cases/speed/gate/*.case 2>&1 | tee "target/speed/gate-$gate.log"
+            echo "drive exit status (gate $gate): ${PIPESTATUS[0]}"
+          done
+          python3 -B .github/speed/summary.py --steps target/speed/gate-closed.json target/speed/gate-open.json \
+            | tee target/speed/gate-summary.txt
+          {
+            echo "## Gate cases (closed, then open)"
+            echo
+            echo '```'
+            cat target/speed/gate-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Summarize
         if: ${{ !cancelled() }}
         run: |
@@ -523,6 +546,7 @@ jobs:
             target/speed/summary.txt
             target/speed/run.log
             target/speed/build.log
+            target/speed/gate-*
           if-no-files-found: ignore
           retention-days: 7
 

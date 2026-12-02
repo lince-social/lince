@@ -145,8 +145,45 @@ Each Castle now follows its old module (`51684cbe`), no longer the Organ Castle'
   forms for the chosen transfer (outcomes, receipt sharing, activation with its original approvals,
   participation requests) are asked for when it is chosen and shown where the old showed them.
 - Tests: `transfer::tests`, `directory::tests`, `access::tests` (headless content double).
-- Left: the old settlement and bulk-completion reviews (they need the Cell's preview
-  subscriptions, which the Program does not offer), "Edit selector with Protein" (it opened a
-  Protein Castle with the selector: a host from the Program would be needed), a plugin package's own
-  "Licenses and credits", Social delivery's projected actions and a child's requirement (the
-  Program's allowlist `scoped_action` refuses them). Not photographed this round.
+- Not photographed this round.
+
+## The Program-side leftovers (1 December, later)
+
+- **Settlement and bulk-completion reviews** (the old `forms::request_preview`, `render_preview`,
+  `accept_review`, `bulk`): "Review settlement" on an occurrence that may settle and has a
+  `settlement_preview`; "☐ / ☑ Bulk selection" on an occurrence whose claims the Person may
+  confirm, "Review selected completion claims" under the occurrences; in "Transfer tree and
+  branch" each child's such occurrences ("☐ uid") and "Review selected branch claims". Such a form
+  shows "Refresh review" and the Cell's review ("Request a fresh review before confirming.", the
+  summary, "Use this review" or "This review is blocked or does not match the selected Person and
+  quantity."); "Use this review" opens "Confirm reviewed changes" (mode "reviewed") with the old
+  footer. The review is a Program run followed live (`Command::SettlementPreview`,
+  `Command::BulkCompletionPreview`; `adapter/sync/transfers.rs::preview`): the engine's own
+  `transfer_settlement_preview` / `transfer_bulk_completion_preview` sources, run again at each data
+  change, the first row sent as data. It stops when another review is asked, a review is used or
+  the form closes (`Ctx::review`, `Ctx::preview`, `Ctx::bulk`).
+- **The installed signer:** the Program's transfer queries (the Castle's snapshot and the reviews)
+  now run as the old local session did, with the installed signer's Person
+  (`adapter/sync.rs::signed_query`, `protein::execute_for_with_signer` with
+  `Engine::signer_actor_uid`); before, "create", "settle" and the other signer-bound capabilities
+  never came. No backend change.
+- **The allowlist** (`scoped_action`) also takes the actions of the Cell's projected forms the old
+  Castle submitted: Social delivery's (`configure-transfer-delivery`, `designate-transfer-executor`,
+  `set-transfer-delivery-mode`, `enqueue-` / `retry-` / `revoke-` / `refresh-transfer-delivery`,
+  the hand-offs' `compensate-transfer-application`), a child's `set-transfer-child-requirement`, and
+  the other projected forms of the detail (`apply-transfer-cancellation`, `set-record-stock-limit`,
+  `begin-transfer-settlement` for "Prepare my Record changes"). The old Castle had no allowlist: it
+  sent every form's action.
+- **"Edit read selector with Protein"** and each grant's **"Edit selector with Protein"**
+  (`access.rs::grants`) ask the Program (`lince_tool_hosts::ProteinSelector`, installed by
+  `records.rs::open_selector`) for a Protein Castle named "Authority selector" on `{"source":
+  "record","where":[selector]}`; the castle shows "Use this selector in the policy" under its form
+  and results (`lince_tools_records::protein::Accept`), which puts `{"all": where}` back into the
+  read selector or that grant while the policy form exists, "Selector updated. Save the policy to
+  apply it." The castle opens at the view's centre (the old put it 80 × 40 from the Access Castle).
+- **A plugin package's "Licenses and credits"** (`plugins.rs`): its credits, each license's name and
+  text at 13 px, and "Close licenses", in the plugin editor's place.
+- Tests: `transfer::tests::settlement_and_bulk_completion_wait_for_the_cells_review`,
+  `access::tests::a_selector_is_edited_with_protein`,
+  `plugins::tests::a_package_shows_its_licenses_and_credits`, and in tools-records
+  `tests/protein.rs::a_castle_opened_on_a_selector_hands_its_record_query_back`. Not photographed.

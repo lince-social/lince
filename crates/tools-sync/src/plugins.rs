@@ -9,6 +9,12 @@ pub enum Command { Install(String), Operation(Value) }
 /// completed delivery details", the status, then the diagnostics, each Sync, each package and
 /// each delivery, and the editor under them.
 pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
+    let snap=w.signal(Value::Null);
+    panel.watch(w,Page::Plugins,move|w,v|if !v.is_null(){w.set(snap,v.clone());});
+    build(panel,w,root,snap);
+}
+/// The section over `snap`, the Program's plugin catalog.
+fn build(panel:&Rc<Panel>, w:&mut W, root:Node, snap:Signal<Value>) {
     line(w,root,"Plugin syncs");
     line(w,root,"Install or update a local package, reload packages, then review and enable it. Native plugins run with your computer account’s access. Removing a package preserves Records, Sync settings and plugin state.");
     let p=panel.clone();
@@ -19,9 +25,13 @@ pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
     look::status(w,root,"Plugin status",move|w|if w.get(loading){"Loading installed packages…".into()}else{"".into()});
     let list=look::stack(w,root);
     let editor=w.signal(None::<(String,Value,Value,Vec<Value>)>);
+    // A package's "Licenses and credits", shown in the editor's place (the old `Licenses`).
+    let licenses=w.signal(None::<Value>);
     let p=panel.clone();
-    panel.watch(w,Page::Plugins,move|w,data|{
+    w.effect(move|w|{
+        let data=&w.get(snap);
         if data.is_null(){return;}
+        w.untrack(|w|{
         w.set(loading,false);
         for d in rows(data,"diagnostics"){line(w,list,d.as_str().unwrap_or(""));}
         let packages=rows(data,"packages");
@@ -51,6 +61,7 @@ pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
             operation(&p,w,row,"Remove package; keep saved data",json!({"operation":"remove","plugin":id,"digest":package["digest"]}));
             line(w,row,&format!("{} · version {} · {}",string(manifest,"name"),string(manifest,"version"),if enabled{"Enabled"}else{"Disabled"}));
             operation(&p,w,row,if enabled{"Disable package"}else{"Enable trusted native package"},json!({"operation":"enable","plugin":id,"digest":package["digest"],"enabled":!enabled}));
+            let shown=manifest.clone();button(w,row,"Licenses and credits",move|w|{w.set(editor,None);w.set(licenses,Some(shown.clone()));});
             for c in rows(manifest,"contributions"){
                 let target=format!("{id}/{}",string(c,"id"));
                 if c["feature"]=="schema"{line(w,row,&format!("Record schema: {} · {}",string(c,"name"),string(c,"namespace")));continue;}
@@ -65,10 +76,13 @@ pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
             if matches!(state,"failed"|"uncertain")&&replay.get(string(d,"binding")).copied().unwrap_or(false){operation(&p,w,row,"Retry same prepared publication",json!({"operation":"retry","delivery":d["uid"]}));}
             if matches!(state,"queued"|"failed"|"uncertain"){operation(&p,w,row,"Resolve locally without resending",json!({"operation":"resolve_delivery","delivery":d["uid"]}));}
         }
+        });
     });
     let p=panel.clone();
     w.effect(move|w|{
         let Some((target,descriptor,existing,proteins))=w.get(editor)else{return};
+        // The editor takes the licenses' place.
+        w.untrack(|w|if w.peek(licenses).is_some_and(|l|l.is_some()){w.set(licenses,None);});
         let sync=descriptor["feature"]=="sync";
         title(w,root,string(&descriptor,"name"));
         let mut inputs=Vec::new();
@@ -117,8 +131,47 @@ pub(super) fn mount(panel:&Rc<Panel>, w:&mut W, root:Node) {
         look::status(w,root,"Result",move|w|w.get(result));
         button(w,root,"Close plugin settings",move|w|w.set(editor,None));
     });
+    // The package's credits, then each license's name and text, and "Close licenses".
+    w.effect(move|w|{
+        let Some(manifest)=w.get(licenses)else{return};
+        w.untrack(|w|{
+            for credit in rows(&manifest,"credits"){line(w,root,credit.as_str().unwrap_or(""));}
+            for license in rows(&manifest,"licenses"){line(w,root,string(license,"name"));line(w,root,string(license,"text"));}
+            button(w,root,"Close licenses",move|w|w.set(licenses,None));
+        });
+    });
 }
 fn line(w:&mut W,p:Node,s:&str){look::paragraph(w,p,look::SMALL,look::INK,s);}
 fn operation(p:&Rc<Panel>,w:&mut W,root:Node,label:&str,operation:Value){
     let p=p.clone();button(w,root,label,move|w|p.send(w,Request::Plugin(Command::Operation(operation.clone()))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::organ::testing::double;
+
+    /// A package's own "Licenses and credits", as the old: its credits, each license's name and
+    /// text, and "Close licenses".
+    #[test]
+    fn a_package_shows_its_licenses_and_credits() {
+        let kept=Rc::new(Cell::new(None::<Signal<Value>>));let k=kept.clone();
+        let mut d = double(move |w, item, root| {
+            w.set_ext(Rc::new(Host(Rc::new(|_, _, _| Err("offline".into())))));
+            let p = Panel::new(w, item, Page::Plugins);
+            let snap=w.signal(Value::Null);
+            build(&p, w, root, snap);
+            k.set(Some(snap));
+        });
+        let snap=kept.get().expect("built");
+        d.w().set(snap,json!({"packages":[{"enabled":false,"digest":"d","manifest":{"id":"example","name":"Example","version":"1","contributions":[],"compatibility":{},
+            "licenses":[{"name":"Test license","text":"License text"}],"credits":["Author"]}}]}));
+        d.pump();
+        d.click(Role::Button, "Licenses and credits").expect("the package's button");
+        d.pump();
+        for text in ["Author","Test license","License text"]{assert!(d.find(Role::Label, text).is_some(),"{text}");}
+        d.click(Role::Button, "Close licenses").expect("Close licenses");
+        d.pump();
+        assert!(d.find(Role::Label, "Test license").is_none());
+    }
 }

@@ -173,6 +173,8 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     }))));
     // A Protein Area's own controls, in the window of its settings.
     w.set_ext(Rc::new(lince_tool_hosts::ProteinControls(Rc::new(|w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| area_section(w, section, area)))));
+    // A castle opened on another tool's selector (Access Control's "Edit selector with Protein").
+    w.set_ext(Rc::new(lince_tool_hosts::ProteinSelector(Rc::new(open_selector))));
     // The Areas ordered by the nearest date follow the local date.
     keep_area_today(w);
     // An extension column under a card of a Protein Area (RX70).
@@ -298,6 +300,31 @@ pub fn relation_area() -> NewItem {
     });
     let settings = vec![(Text::from(AREA_PROTEIN), Value::Text(Text::from(query.to_string().as_str()))), (Text::from("area.layout"), Value::Text(Text::from("relation")))];
     NewItem { placement, area: Some(area), settings }
+}
+
+/// The castles on their way that were opened on a tool's selector, by placement, each with its
+/// control.
+#[derive(Default)]
+struct Selectors(RefCell<HashMap<Pid, protein::Accept>>);
+
+/// Opens a Protein Castle named `name` on `query` with the control `label` under it, handing
+/// `chosen` the castle's draft compiled as a Record query (the old Access Control's "Edit selector
+/// with Protein" and "Use this selector in the policy").
+fn open_selector(w: &mut World, name: &str, query: &serde_json::Value, label: &str, chosen: Rc<lince_tool_hosts::SelectorChosen>) {
+    let selectors = match w.ext::<Selectors>() {
+        Some(s) => s,
+        None => {
+            let s = Rc::new(Selectors::default());
+            w.set_ext(s.clone());
+            s
+        }
+    };
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(PROTEIN) }, [0.0, 0.0], protein::SIZE, "Protein Castle");
+    let settings = vec![(Text::from(PROTEIN_NAME), Value::Text(Text::from(name))), (Text::from(PROTEIN_QUERY), Value::Text(Text::from(query.to_string().as_str())))];
+    selectors.0.borrow_mut().insert(placement.pid, protein::Accept { label: Arc::from(label), apply: chosen });
+    if !crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
+        selectors.0.borrow_mut().clear();
+    }
 }
 
 /// Opens a Protein Castle as the query editor of item `owner` (PC72 changed), holding the
@@ -846,6 +873,10 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             def.slug = typed(PROTEIN_SLUG).unwrap_or(def.slug);
             def.query = typed(PROTEIN_QUERY).unwrap_or(def.query);
             def.owner = i.editors.borrow_mut().remove(&pid);
+            // A castle opened on a tool's selector gets its control (`open_selector`).
+            if let Some(accept) = w.ext::<Selectors>().and_then(|s| s.0.borrow_mut().remove(&pid)) {
+                i.records.proteins().accept(item, accept);
+            }
             if let Some(owner) = def.owner {
                 i.editing.borrow_mut().insert(item, owner);
                 // A clock's editor asks only what a schedule source may (Life's TC88).

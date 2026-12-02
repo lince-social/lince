@@ -77,6 +77,13 @@ async fn act(cell:&CellRuntime,action:Action)->Result<Value,String>{
     Ok(result.data.unwrap_or_else(||json!({"created":result.created,"warnings":result.warnings})))
 }
 async fn query(cell:&CellRuntime,q:Value)->Result<Vec<Value>,String>{super::boards::run(&cell.engine,q).await}
+/// A query as the old interface's own session ran it: with the installed signer's Person for the
+/// sources that answer by it (the Transfers, their settlement and completion reviews).
+async fn signed_query(cell:&CellRuntime,q:Value)->Result<Vec<Value>,String>{
+    let query:protein::Protein=serde_json::from_value(q).map_err(strerr)?;
+    let signer=if protein::uses_signer(&query){cell.engine.signer_actor_uid().await}else{None};
+    protein::execute_for_with_signer(&cell.engine.store,&query,None,signer.as_deref()).await.map_err(strerr)
+}
 async fn config(cell:&CellRuntime)->Result<Value,String>{
     Ok(query(cell,json!({"source":"record","where":[{"slug_eq":"local-organ"}],"fields":["uid","extension"],"include":{"extension":{"namespace":"lince.file_sync"}}})).await?.into_iter().next().unwrap_or_default()["extension"].clone())
 }
@@ -121,6 +128,7 @@ async fn execute(cell:CellRuntime,sessions:Sessions,practice:bool,request:Reques
             };
             cell.engine.plugin_command(op,None).await.map_err(strerr)?.data.unwrap_or_default()
         }
+        Request::Transfer(cmd@(ui::transfer::Command::SettlementPreview{..}|ui::transfer::Command::BulkCompletionPreview{..}))=>return transfers::preview(&cell,cmd,ctx).await,
         Request::Transfer(cmd)=>transfers::execute(&cell,cmd).await?,
         Request::Organ(cmd)=>organ::execute(&cell,&sessions,cmd,!practice).await?,
         Request::Location(ui::location::Command::Reference{reference,person})=>return location::observe(&cell,Some(reference),String::new(),person,ctx).await,

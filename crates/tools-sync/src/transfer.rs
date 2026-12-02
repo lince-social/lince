@@ -30,6 +30,12 @@ pub enum Command {
     Edit { form:Value,op:String },
     ReceiptRead { source:String,person:String },
     ReceiptSave { source:String,person:String,record:String,version:Option<u64>,review:Value },
+    /// The Cell's review of settling `occurrence` by `quantity`, kept current while the form is
+    /// open (the old "transfer_settlement_preview" subscription): its newest row, as data.
+    SettlementPreview { occurrence:String,quantity:f64 },
+    /// The Cell's review of completing the claims of `occurrences` in `transfer` at once (the old
+    /// "transfer_bulk_completion_preview" subscription).
+    BulkCompletionPreview { transfer:String,occurrences:Vec<String> },
 }
 /// The old Castle's sizes: the caption over the title, the title, the summary's numbers, the
 /// small lines, the empty detail's sentence.
@@ -62,6 +68,12 @@ pub(crate) struct Ctx{
     offered:Signal<Vec<Value>>,
     /// Records found for a reference field, by the field's place.
     picks:Signal<(usize,Vec<Value>)>,
+    /// The occurrences chosen for one review of their completion claims (the old
+    /// `selected_occurrences`).
+    bulk:Signal<Vec<String>>,
+    /// The review asked of the Cell for the open settlement or bulk completion (Null: none), and
+    /// its newest answer (the old `preview_request` and `preview`).
+    review:Signal<Value>,preview:Signal<Value>,
     query:Signal<String>,facet:Signal<String>,mine:Signal<bool>,sort:Signal<String>,tree:Signal<bool>,transport:Signal<bool>,page:Signal<usize>,
 }
 impl Ctx{
@@ -83,6 +95,31 @@ impl Ctx{
         if !model::capability(&ctx,"create"){return self.say(w,"Creation is unavailable. Connect a Person signer to create transfers.");}
         let who=self.person(w);self.open(w,model::composer(&who,preset));
     }
+    /// Asks the Cell for the exact review of `f`, a settlement or a bulk completion, and keeps
+    /// `f` as the open form (the old `request_preview`): the earlier review goes.
+    fn ask_review(&self,w:&mut W,f:Form){
+        let mut ask=if f.data["action"]=="complete-transfer-occurrence-claims-bulk"{
+            json!({"transfer":w.untrack(|w|w.get(self.selected)),"occurrences":w.untrack(|w|w.get(self.bulk))})
+        }else{
+            let Some(quantity)=f.data["canonical_quantity"].as_f64().filter(|v|*v>0.&&v.is_finite()) else{return self.say(w,"Enter a positive settlement quantity");};
+            json!({"occurrence":f.data["occurrence"],"quantity":quantity})
+        };
+        ask["n"]=json!(w.peek(self.review).and_then(|v|v["n"].as_u64()).unwrap_or(0)+1);
+        w.set(self.preview,Value::Null);w.set(self.form,encode(f));w.set(self.review,ask);
+    }
+    /// "Review selected completion claims" (the old `bulk`): a form for the chosen occurrences,
+    /// its review asked at once.
+    fn bulk_review(&self,w:&mut W){
+        if w.untrack(|w|w.get(self.bulk)).is_empty(){return self.say(w,"Select occurrences in this branch first");}
+        if w.peek(self.form).is_some_and(|v|!v.is_null()){return self.say(w,"Save or cancel the open form first");}
+        let who=self.person(w);
+        w.set(self.viewer,None);
+        self.ask_review(w,Form::action("Review selected completion claims",json!({"action":"complete-transfer-occurrence-claims-bulk","person":who,"items":[],"review_token":""})));
+    }
+}
+/// Whether `form` waits for the Cell's review before it is confirmed (the old `Footer::Preview`).
+pub(crate) fn reviewable(form:&Value)->bool{
+    form["mode"]!="reviewed"&&matches!(form["data"]["action"].as_str(),Some("settle-transfer-occurrence"|"complete-transfer-occurrence-claims-bulk"))
 }
 /// A form as the editor keeps it: a wizard's fields made for its step, the review's summary.
 pub(crate) fn encode(mut f:Form)->Value{
@@ -102,6 +139,7 @@ fn build(p:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,generation:Signal<u3
     let initial=w.get(p.transfer);
     let ctx=Ctx{panel:p.clone(),snap,selected:w.signal(initial.selected),form:w.signal(initial.form),person:w.signal(initial.person),expanded:w.signal(Vec::new()),viewer:w.signal(None),
         result:w.signal(Arc::<str>::from("")),outcome:w.signal(Value::Null),offered:w.signal(Vec::new()),picks:w.signal((usize::MAX,Vec::new())),
+        bulk:w.signal(Vec::new()),review:w.signal(Value::Null),preview:w.signal(Value::Null),
         query:w.signal(initial.search.clone()),facet:w.signal(if initial.facet.is_empty(){"all".to_owned()}else{initial.facet}),mine:w.signal(initial.mine),
         sort:w.signal(if initial.sort.is_empty(){"attention".into()}else{initial.sort}),tree:w.signal(false),transport:w.signal(initial.transport),page:w.signal(0usize)};
     let workflow=w.signal(initial.workflow);
@@ -151,6 +189,26 @@ fn build(p:&Rc<Panel>,w:&mut W,root:Node,snap:Signal<Value>,generation:Signal<u3
             if uid.is_empty()||!ready||c.panel.pending.get().is_some(){return;}
             let (discussion,offered)=(w.get(c.panel.discussion),c.offered);
             c.panel.call(w,Request::Transfer(Command::Forms{person:who,record:uid,discussion}),move|w,v|w.set(offered,v.as_array().cloned().unwrap_or_default()));
+        });
+    });
+    // The review asked for the open settlement or bulk completion, followed live until another
+    // is asked, a review is used or the form closes (the old "preview" subscription).
+    let c=ctx.clone();
+    w.effect(move|w|{
+        let ask=w.get(c.review);if ask.is_null(){return;}
+        let cmd=match ask["occurrence"].as_str(){
+            Some(occurrence)=>Command::SettlementPreview{occurrence:occurrence.to_owned(),quantity:ask["quantity"].as_f64().unwrap_or(0.)},
+            None=>Command::BulkCompletionPreview{transfer:model::text(&ask,"transfer"),occurrences:rows(&ask,"occurrences").iter().filter_map(|v|v.as_str().map(str::to_owned)).collect()},
+        };
+        let (p,preview)=(c.panel.clone(),c.preview);
+        w.untrack(|w|{p.follow(w,Request::Transfer(cmd),move|w,v|w.set(preview,v.clone()));c.say(w,"Loading exact review from the Cell…");});
+    });
+    let c=ctx.clone();
+    w.effect(move|w|{
+        let open=w.with(c.form,reviewable);
+        w.untrack(|w|if !open{
+            if w.peek(c.review).is_some_and(|v|!v.is_null()){w.set(c.review,Value::Null);}
+            if w.peek(c.preview).is_some_and(|v|!v.is_null()){w.set(c.preview,Value::Null);}
         });
     });
     ctx
@@ -233,7 +291,7 @@ fn board(ctx:&Ctx,w:&mut W,place:Node){
     });
     let c=ctx.clone();
     w.effect(move|w|{
-        let data=w.get(c.snap);let uid=w.get(c.selected);w.get(c.person);w.get(c.expanded);w.get(c.viewer);w.get(c.offered);
+        let data=w.get(c.snap);let uid=w.get(c.selected);w.get(c.person);w.get(c.expanded);w.get(c.viewer);w.get(c.offered);w.get(c.bulk);
         let c=c.clone();w.untrack(|w|{
             detail::receipts(&c,w,detail);
             match rows(&data,"transfers").iter().find(|r|model::display_ref(&r["uid"])==uid.as_str()){
@@ -332,5 +390,54 @@ mod tests {
         d.click(Role::Button, "Continue").expect("Continue");
         d.pump();
         assert!(d.find(Role::Button, "● 2. People").is_some(),"the next step");
+    }
+
+    /// An occurrence's bulk selection and "Review selected completion claims", and "Review
+    /// settlement" with the Cell's review asked by "Refresh review" and used by "Use this review",
+    /// as the old.
+    #[test]
+    fn settlement_and_bulk_completion_wait_for_the_cells_review() {
+        let kept=Rc::new(RefCell::new(None::<(Signal<Value>,Ctx)>));let k=kept.clone();
+        let mut d = double(move |w, item, root| {
+            w.set_ext(Rc::new(Host(Rc::new(|_, _, _| Err("offline".into())))));
+            let p = Panel::new(w, item, Page::Transfers);
+            let (snap,generation)=(w.signal(Value::Null),w.signal(0u32));
+            let ctx=build(&p, w, root, snap, generation);
+            *k.borrow_mut()=Some((snap,ctx));
+        });
+        let (snap,ctx)=kept.borrow().clone().expect("built");
+        let mut data=snapshot();
+        data["transfers"][0]["occurrences"]=json!([{"uid":"r_o","path":"1","settlement_progress":{"remaining_quantity":2.0,"settled_quantity":0.0},
+            "settlement_preview":{"remaining_quantity":2.0},"capabilities":{"settle":true,"confirm_delivery":true}}]);
+        d.w().set(snap,data);
+        d.pump();
+        d.click(Role::Button, "Garden tools").expect("the card");
+        d.pump();
+        d.click(Role::Button, "☐ Bulk selection").expect("the old selection");
+        d.pump();
+        assert!(d.find(Role::Button, "☑ Bulk selection").is_some(),"chosen");
+        d.click(Role::Button, "Review selected completion claims").expect("the bulk review");
+        d.pump();
+        assert_eq!(d.w().get(ctx.review),json!({"transfer":"r_t1","occurrences":["r_o"],"n":1}),"its review asked");
+        assert!(d.find(Role::Button, "Refresh review").is_some()&&d.find(Role::Label, "Request a fresh review before confirming.").is_some());
+        d.click(Role::Button, "Cancel").expect("Cancel");
+        d.pump();
+        assert!(d.w().get(ctx.review).is_null(),"the review goes with its form");
+        d.click(Role::Button, "Review settlement").expect("the settlement");
+        d.pump();
+        assert!(d.w().get(ctx.review).is_null(),"asked only by Refresh review");
+        d.click(Role::Button, "Refresh review").expect("Refresh review");
+        d.pump();
+        assert_eq!(d.w().get(ctx.review),json!({"occurrence":"r_o","quantity":2.0,"n":1}));
+        let review=json!({"person":"r_ana","occurrence":"r_o","canonical_quantity":2.0,"capabilities":{"settle":true},
+            "remaining_quantity":2.0,"expected_remaining_quantity":2.0,"local_delta":1.0,"expected_local_delta":1.0,"application_formula_hash":"h","expected_application_formula_hash":"h",
+            "application_formula_version":1,"expected_application_formula_version":1,"remainder_policy":"keep","expected_remainder_policy":"keep"});
+        d.w().set(ctx.preview,review);
+        d.pump();
+        d.click(Role::Button, "Use this review").expect("a matching review");
+        d.pump();
+        let form=d.w().get(ctx.form);
+        assert_eq!((form["mode"].as_str(),form["title"].as_str(),form["data"]["expected_local_delta"].as_f64()),(Some("reviewed"),Some("Confirm reviewed changes"),Some(1.0)));
+        assert!(d.find(Role::Button, "Confirm").is_some(),"confirmed as its own form");
     }
 }

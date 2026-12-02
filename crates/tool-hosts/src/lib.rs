@@ -431,6 +431,19 @@ impl std::fmt::Debug for ProteinControls {
     }
 }
 
+/// What a Protein Castle opened for a host's selector hands back: its draft, compiled as a Record
+/// query.
+pub type SelectorChosen = dyn Fn(&mut World, &serde_json::Value);
+
+/// The call of [`ProteinSelector`]: `(world, name, query, label, chosen)`.
+pub type ForProteinSelector = dyn Fn(&mut World, &str, &serde_json::Value, &str, Rc<SelectorChosen>);
+
+/// A Protein Castle named `name` opened on `query` (a Record Protein as JSON), with the control
+/// `label` under its form giving `chosen` the castle's compiled Record query (the old Access
+/// Control's "Edit selector with Protein" and "Use this selector in the policy"). With none
+/// installed the host offers no such button.
+pub struct ProteinSelector(pub Rc<ForProteinSelector>);
+
 impl std::fmt::Debug for AreaControls {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("AreaControls")

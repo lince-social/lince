@@ -184,6 +184,13 @@ fn view(c:&Ctx,w:&mut W,parent:Node,f:Form,raw:&Value,picks:&(usize,Vec<Value>))
             button(w,controls,label,move|w|edit(w,&|f|{f.commit_fields()?;if f.step==Some(1){model::bind_preset(f);}if to==4{f.payload()?;}f.step=Some(to);Ok(())}));
         }
         if step==4{let s=submit.clone();button(w,controls,"Sign and save transfer",move|w|s(w,"submit"));}
+    }else if reviewable(raw){
+        // A settlement or bulk completion: "Refresh review" asks the Cell again; its review, then
+        // "Use this review" (the old `Footer::Preview` and `render_preview`).
+        let current={let (inputs,base)=(inputs.clone(),base.clone());Rc::new(move|w:&mut W|->Result<Form,String>{let mut f=(*base).clone();collect(w,&mut f,&inputs.borrow());f.commit_fields()?;Ok(f)})};
+        let (c2,ask)=(c.clone(),current.clone());
+        button(w,parent,"Refresh review",move|w|match ask(w){Ok(f)=>c2.ask_review(w,f),Err(e)=>c2.say(w,&e)});
+        preview(c,w,parent,&f,current);
     }else if action=="apply-transfer-application"{
         if f.review.is_array(){review(w,parent,&f.review,0);}
         review_object(w,parent,[("Changes to my Record",&f.data["expected_local_delta"]),("Earlier changes for this delivery",&f.data["expected_local_cumulative_before"]),("Person",&f.data["person"])]);
@@ -204,6 +211,36 @@ fn view(c:&Ctx,w:&mut W,parent:Node,f:Form,raw:&Value,picks:&(usize,Vec<Value>))
         let s=submit.clone();button(w,parent,lesson.map_or("Confirm",|(name,_)|name),move|w|s(w,"submit"));
     }
     look::status(w,parent,"Transfer result",move|w|w.get(result));
+}
+
+/// The Cell's newest review of `f` and "Use this review" when it matches the acting Person and
+/// the quantity (the old `render_preview` and `accept_review`): the reviewed action is then
+/// confirmed as its own form.
+fn preview(c:&Ctx,w:&mut W,parent:Node,f:&Form,current:Rc<dyn Fn(&mut W)->Result<Form,String>>){
+    let part=look::stack(w,parent);
+    let (c,f)=(c.clone(),f.clone());
+    w.effect(move|w|{
+        let raw=w.get(c.preview);let (c,current)=(c.clone(),current.clone());
+        w.untrack(|w|{
+            if raw.is_null(){look::paragraph(w,part,look::SMALL,look::INK,"Request a fresh review before confirming.");return;}
+            let review_of=|raw:&Value|if raw["settlement_preview"].is_object(){raw["settlement_preview"].clone()}else{raw.clone()};
+            let preview=review_of(&raw);
+            review(w,part,&preview,0);
+            let who=c.person(w);
+            if model::actions::reviewed_payload(&f,&preview,&who).is_err(){
+                look::paragraph(w,part,look::SMALL,look::INK,"This review is blocked or does not match the selected Person and quantity.");return;
+            }
+            button(w,part,"Use this review",move|w|{
+                let raw=w.untrack(|w|w.get(c.preview));
+                if raw.is_null(){return c.say(w,"Request a fresh review");}
+                let who=c.person(w);
+                match current(w).and_then(|f|model::actions::reviewed_payload(&f,&review_of(&raw),&who)){
+                    Ok(payload)=>{let mut reviewed=Form::action("Confirm reviewed changes",payload);reviewed.mode="reviewed".into();w.set(c.review,Value::Null);w.set(c.form,encode(reviewed));}
+                    Err(e)=>c.say(w,&e),
+                }
+            });
+        });
+    });
 }
 
 /// A choice of the old kind (`ui::picker`): a dropdown showing `selected`, its entries setting

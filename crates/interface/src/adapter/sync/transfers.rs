@@ -11,14 +11,19 @@ fn encoded(mut f:Form)->Result<Value,String>{
     Ok(data)
 }
 pub(super) async fn snapshot(cell:&CellRuntime)->Result<Value,String>{
-    let mut rows=query(cell,json!({"source":"transfer"})).await?;
+    let mut rows=signed_query(cell,json!({"source":"transfer"})).await?;
     let ctx=rows.iter().position(|r|r["kind"]=="transfer_context").map(|i|rows.remove(i)).ok_or("Transfer viewer is unavailable")?;
     Ok(json!({"context":ctx,"transfers":rows,"presets":model::PRESETS.iter().chain(model::workflows::ACTIVITIES.iter()).collect::<Vec<_>>()}))
 }
 fn current<'a>(data:&'a Value,id:&str)->Result<&'a Value,String>{data["transfers"].as_array().and_then(|rows|rows.iter().find(|r|r["uid"]==id)).ok_or_else(||"Transfer is no longer available".into())}
 fn scoped_action(payload:&Value)->Result<Action,String>{
     let key=payload["action"].as_str().ok_or("Transfer action unavailable")?;
-    let allowed=matches!(key,"accept-transfer-invitation"|"activate-transfer-occurrence"|"address-transfer-invitation"|"adopt-transfer-draft"|"apply-transfer-application"|"assign-transfer-agreement-level"|"claim-open-transfer-promise"|"compensate-transfer-occurrence-settlement"|"complete-transfer-occurrence-claims-bulk"|"counteroffer-transfer"|"create-reversing-transfer-draft"|"create-transfer-draft"|"create-transfer-message"|"create-transfer-remainder-draft"|"create-transfer-thread"|"discard-transfer-draft"|"propose-transfer-cancellation"|"propose-transfer-loan-extension"|"record-journey-progress"|"record-transfer-outcome"|"reject-transfer-invitation"|"reopen-transfer-invitation"|"reopen-transfer-promise"|"revise-transfer-draft"|"set-transfer-agreement-level"|"set-transfer-occurrence-application-formula"|"set-transfer-occurrence-claim"|"set-transfer-occurrence-dispute"|"set-transfer-private-application-policy"|"settle-transfer-occurrence"|"transfer-receipt"|"withdraw-transfer-invitation") || key=="identity"&&matches!(payload["request"]["kind"].as_str(),Some("person_keys"|"preview_person_key"|"accept_person_key")) || key=="trust-analysis"&&payload["request"]["kind"]=="match_suppliers";
+    // The forms the old Castle opened: its own, and those of the Cell's projected actions (Social
+    // delivery's, its application hand-offs', a cancellation's, a private application's, a
+    // child's requirement, "Prepare my Record changes").
+    let allowed=matches!(key,"accept-transfer-invitation"|"activate-transfer-occurrence"|"address-transfer-invitation"|"adopt-transfer-draft"|"apply-transfer-application"|"assign-transfer-agreement-level"|"claim-open-transfer-promise"|"compensate-transfer-occurrence-settlement"|"complete-transfer-occurrence-claims-bulk"|"counteroffer-transfer"|"create-reversing-transfer-draft"|"create-transfer-draft"|"create-transfer-message"|"create-transfer-remainder-draft"|"create-transfer-thread"|"discard-transfer-draft"|"propose-transfer-cancellation"|"propose-transfer-loan-extension"|"record-journey-progress"|"record-transfer-outcome"|"reject-transfer-invitation"|"reopen-transfer-invitation"|"reopen-transfer-promise"|"revise-transfer-draft"|"set-transfer-agreement-level"|"set-transfer-occurrence-application-formula"|"set-transfer-occurrence-claim"|"set-transfer-occurrence-dispute"|"set-transfer-private-application-policy"|"settle-transfer-occurrence"|"transfer-receipt"|"withdraw-transfer-invitation"
+        |"configure-transfer-delivery"|"designate-transfer-executor"|"set-transfer-delivery-mode"|"enqueue-transfer-delivery"|"retry-transfer-delivery"|"revoke-transfer-delivery"|"refresh-transfer-delivery"|"compensate-transfer-application"
+        |"apply-transfer-cancellation"|"set-record-stock-limit"|"set-transfer-child-requirement"|"begin-transfer-settlement") || key=="identity"&&matches!(payload["request"]["kind"].as_str(),Some("person_keys"|"preview_person_key"|"accept_person_key")) || key=="trust-analysis"&&payload["request"]["kind"]=="match_suppliers";
     if !allowed{return Err("This action is outside the transfer editor".into());}
     serde_json::from_value(payload.clone()).map_err(strerr)
 }
@@ -111,6 +116,29 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>
                 engine::file_grants::SaveOutcome::Accepted{..}=>Ok(Value::Null),engine::file_grants::SaveOutcome::Changed(e)|engine::file_grants::SaveOutcome::Failed(e)|engine::file_grants::SaveOutcome::Refused(e)=>Err(e)
             }
         }
+        Command::SettlementPreview{..}|Command::BulkCompletionPreview{..}=>Err("A transfer review is followed, not asked once".into()),
+    }
+}
+
+/// The Cell's exact review of a settlement or of completing several claims at once, as the old
+/// Castle's "preview" subscription: its first row (none: Null), sent again whenever the data
+/// changes, until the run is stopped.
+pub(super) async fn preview(cell:&CellRuntime,cmd:Command,ctx:RunCtx)->Outcome{
+    let q=match cmd{
+        Command::SettlementPreview{occurrence,quantity}=>{
+            if !(quantity.is_finite()&&quantity>0.){return Err("Enter a positive settlement quantity".into());}
+            json!({"source":"transfer_settlement_preview","where":[{"uid_eq":occurrence},{"quantity_eq":quantity}]})
+        }
+        Command::BulkCompletionPreview{transfer,occurrences}=>json!({"source":"transfer_bulk_completion_preview","where":[{"uid_eq":transfer},{"occurrence_in":occurrences}]}),
+        _=>return Err("Unknown transfer review".into()),
+    };
+    let mut previous=None;
+    loop{
+        let changed=ctx.changed();
+        let row=signed_query(cell,q.clone()).await?.into_iter().next().unwrap_or(Value::Null);
+        if previous.as_ref()!=Some(&row){previous=Some(row.clone());ctx.progress(Progress{partial:Some(Reply::new(ui::Data(Arc::new(row)))),..Default::default()});}
+        tokio::select!{_=changed=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}
+        if ctx.stopped(){return Ok(None);}
     }
 }
 

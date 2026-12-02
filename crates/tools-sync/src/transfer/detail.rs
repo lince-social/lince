@@ -371,9 +371,19 @@ fn occurrences(c:&Ctx,w:&mut W,parent:Node,t:&Value){
             if local{action["person"]=o[if role=="delivery"{"giver"}else{"receiver"}].clone();}
             offer(c,w,controls,o,&cap,Form::action(&format!("{} {role}",if claimed{"Retract"}else{"Confirm"}),action));
         }
+        if model::capability(o,"confirm_delivery")||model::capability(o,"confirm_receipt"){
+            let selected=w.untrack(|w|w.get(c.bulk)).contains(&uid);
+            choose(c,w,controls,if selected{"☑ Bulk selection"}else{"☐ Bulk selection"},uid.clone());
+        }
         for (cap,label,disputed) in [("dispute","Raise dispute",true),("retract_dispute","Retract dispute",false)]{
             let mut action=base(c,w,t,"set-transfer-occurrence-dispute");action["occurrence"]=json!(uid);action["disputed"]=json!(disputed);
             offer(c,w,controls,o,cap,Form::action(label,action));
+        }
+        if model::capability(o,"settle")&&o["settlement_preview"].is_object(){
+            let mut action=base(c,w,t,"settle-transfer-occurrence");action["occurrence"]=json!(uid);action["canonical_quantity"]=progress["remaining_quantity"].clone();
+            let mut form=Form::action("Review settlement",action);
+            field(&mut form,"/canonical_quantity","Agreed amount to settle",FieldKind::Number);
+            open_button(c,w,controls,"Review settlement",form);
         }
         let remote=&o["application_preparation"];
         if model::capability(remote,"begin")&&remote["action_payload"].is_object(){
@@ -406,6 +416,14 @@ fn occurrences(c:&Ctx,w:&mut W,parent:Node,t:&Value){
         // Its outcomes and receipt sharing, as the Program prepares them (the old `outcomes::render`).
         for f in offered.iter().filter(|f|f["data"]["occurrence"]==uid.as_str()&&f["data"]["action"]=="record-transfer-outcome"||f["data"]["request"]["scope"]["occurrence"]==uid.as_str()){offered_button(c,w,item,f);}
     }
+    let c2=c.clone();button(w,block,"Review selected completion claims",move|w|c2.bulk_review(w));
+}
+
+/// An occurrence's place in the bulk selection, chosen or left by its button (the old
+/// `SelectOccurrence`).
+fn choose(c:&Ctx,w:&mut W,p:Node,label:&str,uid:String){
+    let bulk=c.bulk;
+    button(w,p,label,move|w|{let mut all=w.peek(bulk).unwrap_or_default();if let Some(i)=all.iter().position(|u|*u==uid){all.remove(i);}else{all.push(uid.clone());}w.set(bulk,all);});
 }
 
 fn delivery(c:&Ctx,w:&mut W,parent:Node,t:&Value){
@@ -480,10 +498,17 @@ fn hierarchy(c:&Ctx,w:&mut W,parent:Node,t:&Value,data:&Value){
         let required=if child["required"]==true{"Required"}else{"Optional"};
         let state=if child["settled"]==true{"Settled"}else if child["ready"]==true{"Agreed"}else{"Waiting on agreement"};
         let exists=tree.find(&uid).is_some();
-        target(c,w,&format!("{} · {required} · {state}",model::title(child)),uid,exists);
+        target(c,w,&format!("{} · {required} · {state}",model::title(child)),uid.clone(),exists);
         if model::capability(child,"set_requirement")&&child["action"].is_object(){
             let title=if child["required"]==true{"Make optional and reset parent agreement"}else{"Require this child and reset parent agreement"};
             open_button(c,w,block,title,Form::action(title,child["action"].clone()));
         }
+        // The child's occurrences whose claims this Person may complete, for the branch's review.
+        let chosen=w.untrack(|w|w.get(c.bulk));
+        for o in tree.find(&uid).into_iter().flat_map(|row|rows(row,"occurrences")).filter(|o|model::capability(o,"confirm_delivery")||model::capability(o,"confirm_receipt")){
+            let occurrence=model::text(o,"uid");
+            choose(c,w,block,&format!("{} {occurrence}",if chosen.contains(&occurrence){"☑"}else{"☐"}),occurrence);
+        }
     }
+    let c2=c.clone();button(w,block,"Review selected branch claims",move|w|c2.bulk_review(w));
 }

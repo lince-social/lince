@@ -232,11 +232,21 @@ impl ProteinState {
     }
 }
 
+/// A control the Program puts under a castle it opened on another tool's draft (the old Access
+/// Control's "Use this selector in the policy"): its label, and what it does with the castle's
+/// draft compiled as a Record query.
+#[derive(Clone)]
+pub struct Accept {
+    pub label: Arc<str>,
+    pub apply: Rc<dyn Fn(&mut World, &Value)>,
+}
+
 /// The castles' state and settings, kept apart from their rows.
 #[derive(Default)]
 pub struct ProteinStore {
     items: PerItem<ProteinState>,
     defs: RefCell<FxHashMap<ItemId, ProteinDef>>,
+    accepts: RefCell<FxHashMap<ItemId, Accept>>,
 }
 
 impl ProteinStore {
@@ -289,9 +299,15 @@ impl ProteinStore {
         w.report_operation(castle, "create a Protein Area");
     }
 
+    /// Castle `item` shows `accept` under its form and results, from its next build.
+    pub fn accept(&self, item: ItemId, accept: Accept) {
+        self.accepts.borrow_mut().insert(item, accept);
+    }
+
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.items.forget(w, item);
         self.defs.borrow_mut().remove(&item);
+        self.accepts.borrow_mut().remove(&item);
     }
 }
 
@@ -518,7 +534,8 @@ fn reissue(w: &mut World, owner: ItemId, query: &str) {
 pub fn castle(def: ProteinDef, store: Rc<ProteinStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let st = store.state(w, item, &def);
-        build(w, item, root, &st, def.saved);
+        let accept = store.accepts.borrow().get(&item).cloned();
+        build(w, item, root, &st, def.saved, accept);
     })
 }
 
@@ -542,7 +559,7 @@ fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Stretch, Align::Start), Visual::NONE)
 }
 
-fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, saved: SubId) {
+fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, saved: SubId, accept: Option<Accept>) {
     // The old castle had no Sand type: its own panel background, square, 12 px inside.
     let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), kit::castle_visual());
     w.semantics(frame, Semantics { role: Role::Group, name: Some("Protein Castle".into()), ..Default::default() });
@@ -583,6 +600,16 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, save
         w.untrack(|w| if open { saved_list(w, left, &s, item, saved) } else { form(w, left, &s) });
     });
     results(w, right, st, item);
+    // The Program's control for the tool whose draft this castle edits, under the form and the
+    // results: a 16 px borderless button handing over the draft when it compiles as a Record query.
+    if let Some(a) = accept {
+        let (s, label) = (st.clone(), a.label.clone());
+        kit::plain_button(w, frame, &label, 16.0, &label, move |w| {
+            if let Some(q) = query::compile(&s.draft()).ok().filter(|q| q["source"] == "record") {
+                (a.apply)(w, &q);
+            }
+        });
+    }
 
     // Results wanted live run again when the castle is built again, and rest while it has no
     // rows (PC42 changed).

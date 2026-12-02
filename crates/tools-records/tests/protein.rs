@@ -209,3 +209,25 @@ fn a_source_resets_the_query_and_offers_its_own_parts() {
     assert!(d.find(Role::Label, "Aggregate").is_some(), "a Timeline aggregates");
 }
 
+
+#[test]
+fn a_castle_opened_on_a_selector_hands_its_record_query_back() {
+    // The old Access Control's "Edit selector with Protein": the castle shows the Program's
+    // "Use this selector in the policy", which hands over the draft compiled as a Record query.
+    let (mut d, r) = setup();
+    let got = std::rc::Rc::new(std::cell::RefCell::new(None::<Value>));
+    let g = got.clone();
+    r.proteins().accept(CASTLE, protein::Accept { label: "Use this selector in the policy".into(), apply: std::rc::Rc::new(move |_, q: &Value| *g.borrow_mut() = Some(q.clone())) });
+    let mut def = ProteinDef::new(SAVED);
+    def.name = "Authority selector".into();
+    def.query = json!({"source": "record", "where": [{"kind_eq": "plain"}]}).to_string().into();
+    d.w().add_item(CASTLE, "Protein Castle", r.builder(Kind::Protein(def)));
+    d.place(CASTLE, [0.0, 0.0], protein::SIZE, Lod::Live);
+    d.focus = Some(CASTLE);
+    pump(&mut d);
+    d.attach();
+    d.click(Role::Button, "Use this selector in the policy").expect("the Program's control");
+    pump(&mut d);
+    let q = got.borrow().clone().expect("the query handed back");
+    assert_eq!((q["source"].clone(), q["where"].clone()), (json!("record"), json!([{"all": [{"kind_eq": "plain"}]}])));
+}

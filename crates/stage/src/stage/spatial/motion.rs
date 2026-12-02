@@ -1,18 +1,22 @@
-//! Mesh effects that move with the time, drawn again by the GPU (render's DR-117; gated:
+//! Mesh effects that move with the time, drawn again by the GPU (the Stage's DR-117; gated:
 //! `mesh-motion`). The CPU builds such a mesh once; from then on only its time changes.
 //!
 //! - **A picture on a flat canvas** is an effect view like any embedded preview (`effect::
 //!   embedded`): its text is a recipe (`lince_world::effect::mesh::gpu`), which the effects worker
 //!   makes into a mesh pipeline ([`picture_program`]); its ring has a depth image and its tiles are
-//!   the mesh's triangles (`gpu::world::effect::mesh_tiles`). Its demand, cadence (once a frame of
-//!   its output at most, while its item's row is in view; once for a program that never reads its
-//!   time), budget and steps under pressure are the effect path's.
+//!   the mesh's triangles (`gpu::world::effect::mesh_tiles`). Its demand (while its item's row is
+//!   in view), budget and steps under pressure are the effect path's; its cadence is a moving
+//!   mesh's rate (`lince_world::effect::mesh::moving_rate`, the CPU picture's: 10 images a second
+//!   at 1 device px per logical px, in proportion to the scale it shows at, within 2 and 30),
+//!   each held-back image woken for by a timer (`effects_wake`), its new image damaging only its
+//!   slot's region; once for a program that never reads its time.
 //! - **A body in 3D** ([`Motions`]): the geometry the Program hands `Stage::set_effect_mesh`
 //!   carries its body's recipe (`Geometry::motion`). Its pipeline is made on a worker of its own;
-//!   then each frame of a spatial view whose cull keeps the body's mesh redraws the view's layer,
-//!   and before the layer's passes a compute pass writes the mesh's vertices at the frame's time
-//!   and a copy brings them into the World's arena (`gpu::world::motion`). The view composes every
-//!   vblank while it shows one ([`Motions::animates`]); a body out of view, or in a world no
+//!   then a frame of a spatial view whose cull keeps the body's mesh, once the body's rate has
+//!   come round (`moving_rate` at the output's scale), redraws the view's layer, and before the
+//!   layer's passes a compute pass writes the mesh's vertices at the frame's time and a copy
+//!   brings them into the World's arena (`gpu::world::motion`). The view composes for it when it
+//!   is due (a wake, [`Motions::animates`]), not every vblank; a body out of view, or in a world no
 //!   spatial view shows, costs nothing. Shadow maps are drawn when their own rules say (a moving
 //!   body does not make them stale).
 //!
@@ -85,6 +89,8 @@ struct Body {
     ticket: u64,
     started: Ns,
     gpu: Option<Arc<BodyGpu>>,
+    /// The present time from which a frame draws it again (its rate, `moving_rate`); 0 at first.
+    next: Ns,
 }
 
 struct Worker {
@@ -125,8 +131,9 @@ pub(crate) struct Motions {
     bodies: Vec<Body>,
     worker: Option<Worker>,
     next: u64,
-    /// Spatial views (by Stage view) whose last frame drew a body again: they compose every vblank.
-    showing: Vec<u32>,
+    /// Spatial views (by Stage view) whose last frame saw a body that moves, and when the soonest
+    /// of those bodies is due again: the view composes then (a wake), not every vblank.
+    showing: Vec<(u32, Ns)>,
     /// What the frame being made draws: per body of the world it records, the time.
     due: Vec<(usize, Pid, f32)>,
     stats: Arc<MotionStats>,
@@ -142,9 +149,9 @@ impl Motions {
         self.bodies.is_empty() && self.showing.is_empty()
     }
 
-    /// Whether spatial view `v`'s last frame drew a body that moves.
+    /// Whether spatial view `v` sees a body that moves and is due to be drawn again now.
     pub(crate) fn animates(&self, v: u32) -> bool {
-        !self.showing.is_empty() && self.showing.contains(&v)
+        !self.showing.is_empty() && self.showing.iter().any(|&(s, at)| s == v && at <= now_ns())
     }
 
     fn ask(&mut self, gpu: &Gpu, wake: &Arc<Wake>, ticket: u64, recipe: Arc<str>) {
@@ -197,7 +204,7 @@ impl<H: Host> Stage<H> {
         m.next += 1;
         let ticket = m.next;
         m.stats.asked.fetch_add(1, Ordering::Relaxed);
-        m.bodies.push(Body { world: k, placement, recipe: recipe.clone(), ticket, started: now_ns(), gpu: None });
+        m.bodies.push(Body { world: k, placement, recipe: recipe.clone(), ticket, started: now_ns(), gpu: None, next: 0 });
         m.ask(gpu, &self.links.wake, ticket, recipe);
     }
 
@@ -238,33 +245,51 @@ impl<H: Host> Stage<H> {
     }
 
     /// Compose step 3 for spatial view `vi` (index `k` of the spatial views) of world `world`: the
-    /// bodies that move and that its cull keeps are drawn again by this frame, at its present
-    /// time — its layer redrawn, the view composing every vblank. Whether any is.
+    /// bodies that move, that its cull keeps and whose rate has come round are drawn again by this
+    /// frame, at its present time — its layer redrawn. A body it sees asks for a wake when it is
+    /// due again (a moving mesh's rate at the output's scale, `moving_rate`: the CPU picture's,
+    /// not every vblank). Whether any is drawn.
     pub(super) fn motion_frame(&mut self, k: usize, world: usize, vi: u32, t_present: Ns) -> bool {
+        let ppl = self.shell.views.get(vi as usize).map_or(1.0, |v| v.px_per_logical);
+        let period = (1e9 / f64::from(lince_world::effect::mesh::moving_rate(ppl))) as Ns;
         let Spatial { motion, worlds, views, .. } = &mut self.spatial;
         motion.due.retain(|d| d.0 != world);
-        let mut any = false;
+        let (mut any, mut soonest) = (false, None::<Ns>);
         if let Some(scene) = worlds.get(world) {
-            for b in motion.bodies.iter().filter(|b| b.world == world) {
+            for b in motion.bodies.iter_mut().filter(|b| b.world == world) {
                 let Some(g) = &b.gpu else { continue };
-                if shown(scene, b.placement, g.vertices).is_some() {
+                if shown(scene, b.placement, g.vertices).is_none() {
+                    continue;
+                }
+                if t_present >= b.next {
                     let t = ((t_present.saturating_sub(b.started) as f64 * 1e-9) % T_WRAP_S) as f32;
                     motion.due.push((world, b.placement, t));
+                    b.next = t_present.saturating_add(period);
                     any = true;
                 }
+                soonest = Some(soonest.map_or(b.next, |s| s.min(b.next)));
             }
         }
-        if any {
-            if let Some(sv) = views.get_mut(k) {
-                sv.redraw_layer = true;
+        if any && let Some(sv) = views.get_mut(k) {
+            sv.redraw_layer = true;
+        }
+        motion.showing.retain(|&(v, _)| v != vi);
+        if let Some(at) = soonest {
+            motion.showing.push((vi, at));
+            if let Some(o) = self.shell.views.get(vi as usize).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()) {
+                let action = self.outputs[o].clock.request_wake(now_ns(), at);
+                self.apply_timer(o, action);
             }
-            if !motion.showing.contains(&vi) {
-                motion.showing.push(vi);
-            }
-        } else {
-            motion.showing.retain(|&v| v != vi);
         }
         any
+    }
+
+    /// A wake came for output `o` (`on_timers`): a view of it whose moving body is due composes
+    /// ([`Motions::animates`] makes it a continuous source until that frame).
+    pub(crate) fn motion_wake(&mut self, o: usize, now: Ns) {
+        if self.spatial.motion.showing.iter().any(|&(v, at)| at <= now && self.shell.views.get(v as usize).is_some_and(|view| view.output as usize == o)) {
+            self.outputs[o].dirty = true;
+        }
     }
 }
 

@@ -77,16 +77,16 @@ it).
 once; its stages become one GPU program whose only input that changes is the time
 (`lince_world::effect::mesh::gpu`, a *recipe* the Program writes and the Stage's workers compile).
 On a flat canvas the Square's picture is an embedded effect image the GPU draws (a depth-tested
-draw of the mesh's triangles, `gpu/world/effect/mesh.rs`) at most once a frame while in view; in
+draw of the mesh's triangles, `gpu/world/effect/mesh.rs`) at a moving mesh's rate while in view; in
 3D its body's vertices are written by a compute pass and copied into the World's arena before each
 frame that sees it (`gpu/world/motion.rs`, `stage/spatial/motion.rs`). No CPU work per frame; the
 CPU path stays for the gate closed or stages the GPU cannot run (a loop, two texts naming one
 thing). The picture's camera is now the old preview's (`description/shader/spatial.rs` at
 51684cbe: perspective, 45° vertical over the box's height, from `(1.4, 0.9, 1.7)` at five times
 the extent), on the CPU and the GPU alike: the mesh had drawn about 10 % too large. The gate is
-closed by default (passed lavapipe; the Intel run and the measurement are pending, Stage HANDOFF
-"Gated GPU paths"): until it opens the CPU picture runs as before and in 3D the Square's body is
-the mesh at time 0.
+open by default since 2 December (lavapipe and the Intel GPU, no hang; Stage HANDOFF "Gated GPU
+paths"). The picture and the body are drawn at the CPU picture's rate (`moving_rate`, about ten
+a second at full size), not every frame.
 
 ## State (27 November, round 7)
 

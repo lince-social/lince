@@ -191,7 +191,7 @@ struct Program {
     /// GPU ns a pixel of its tiles took (follows a rise at once, a fall slowly); `None` before its
     /// first slice: the estimate is then the worst case.
     ns_per_px: Option<f64>,
-    /// A mesh picture's recipe (render's DR-117; gated: `mesh-motion`): its views' rings have a
+    /// A mesh picture's recipe (the Stage's DR-117; gated: `mesh-motion`): its views' rings have a
     /// depth image.
     mesh: bool,
 }
@@ -253,6 +253,10 @@ pub(crate) struct EffectView {
     want_since: Ns,
     res_step: usize,
     hz_step: usize,
+    /// A moving mesh picture's rate for the scale its last frame showed it at
+    /// (`lince_world::effect::mesh::moving_rate`, the Stage's DR-117): the CPU picture's, not the
+    /// display's. `None` for every other effect.
+    rate: Option<f32>,
     skips: u32,
     good: u32,
     last_start: Ns,
@@ -297,7 +301,10 @@ impl EffectView {
         match (uses_time, self.cadence) {
             (false, _) | (_, Cadence::Frozen) => None,
             (true, Cadence::Hz(f)) => Some(f.min(HZ_STEPS[self.hz_step]).max(0.1)),
-            (true, Cadence::EveryFrame) => (self.hz_step > 0).then_some(HZ_STEPS[self.hz_step]),
+            (true, Cadence::EveryFrame) => match self.rate {
+                Some(r) => Some(r.min(HZ_STEPS[self.hz_step])),
+                None => (self.hz_step > 0).then_some(HZ_STEPS[self.hz_step]),
+            },
         }
     }
 }
@@ -672,6 +679,7 @@ impl<H: Host> Stage<H> {
             want_since: now,
             res_step: 0,
             hz_step: 0,
+            rate: None,
             skips: 0,
             good: 0,
             last_start: 0,
@@ -838,6 +846,7 @@ impl<H: Host> Stage<H> {
             want_since: now,
             res_step: 0,
             hz_step: 0,
+            rate: None,
             skips: 0,
             good: 0,
             last_start: 0,
@@ -1133,12 +1142,18 @@ impl<H: Host> Stage<H> {
             let (half, scale) = (pl.half_ext.get(row as usize).map_or([0.0; 2], |h| [h[0], h[1]]), pl.resolved.get(row as usize).map_or(1.0, |p| p.scale));
             // An embedded preview's image is its own box's, not the item's (render's DR-94).
             let half = self.spatial.effects.views[i].embed.map_or(half, |s| [s[0] * 0.5, s[1] * 0.5]);
+            let mesh = {
+                let e = &self.spatial.effects;
+                e.views[i].program.or(e.views[i].candidate).and_then(|p| e.program(p)).is_some_and(|p| p.mesh)
+            };
             let moved = {
                 let v = &mut self.spatial.effects.views[i];
                 v.spatial = spatial;
                 v.demand = vis;
                 v.shown = true;
                 let k = f64::from(scale) * ppu;
+                // A moving mesh picture: the CPU picture's rate for the scale it shows at (DR-117).
+                v.rate = mesh.then(|| lince_world::effect::mesh::moving_rate(k as f32));
                 v.area = 4.0 * f64::from(half[0]) * f64::from(half[1]) * k * k;
                 let moved = v.row != row;
                 v.row = row;
@@ -1242,10 +1257,15 @@ impl<H: Host> Stage<H> {
         if self.spatial.effects.readback_views > 0 {
             changed |= self.effect_readback_turn(now);
         }
-        if self.spatial.effects.in_flight.is_none() && !self.spatial.effects.unavailable && self.effects_due(now) {
-            let latch_soon = self.outputs.iter().any(|o| matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS));
-            if !latch_soon {
-                changed |= self.effect_slice(now, true);
+        if self.spatial.effects.in_flight.is_none() && !self.spatial.effects.unavailable {
+            if self.effects_due(now) {
+                let latch_soon = self.outputs.iter().any(|o| matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS));
+                if !latch_soon {
+                    changed |= self.effect_slice(now, true);
+                }
+            } else if changed {
+                // A slice completed: an image its rate holds back gets its wake.
+                self.effects_wake(now);
             }
         }
         changed
@@ -1260,6 +1280,9 @@ impl<H: Host> Stage<H> {
         }
         if self.effects_due(now) {
             self.effect_slice(now, false);
+        } else {
+            // The frame showed the last images: the next of a rate-held one at its time.
+            self.effects_wake(now);
         }
     }
 
@@ -1276,6 +1299,13 @@ impl<H: Host> Stage<H> {
     }
 
     fn effect_wants(&self, v: &EffectView, now: Ns) -> bool {
+        self.effect_due_at(v, now).is_some_and(|at| at <= now)
+    }
+
+    /// When effect view `v` has a tile to draw: now (an image under way, or one owed), when its
+    /// rate lets its next image start, or never (`None`: out of demand, not ready, still, or its
+    /// last image not shown yet).
+    fn effect_due_at(&self, v: &EffectView, now: Ns) -> Option<Ns> {
         let e = &self.spatial.effects;
         // A material is in demand while a spatial view shows its world (DW-31).
         let demand = match v.material {
@@ -1284,23 +1314,38 @@ impl<H: Host> Stage<H> {
             None => v.readback.as_ref().map_or(v.demand, |rb| rb.in_demand(now)),
         };
         if !demand || v.ring.is_none() {
-            return false;
+            return None;
         }
         if let Some(w) = &v.work {
-            return w.done + w.pending < w.tiles;
+            return (w.done + w.pending < w.tiles).then_some(now);
         }
         let Some(ProgramState::Ready { pipe: Some(_), uses_time, .. }) = v.program.and_then(|p| e.program(p)).map(|p| &p.state) else {
-            return false;
+            return None;
         };
         if v.stale || v.next_ring.is_some() || v.front.is_none() {
-            return true;
+            return Some(now);
         }
         if !uses_time || v.cadence == Cadence::Frozen || !v.shown {
-            return false;
+            return None;
         }
         match v.hz(*uses_time) {
-            None => true,
-            Some(hz) => now.saturating_sub(v.last_start) as f64 >= 1e9 / f64::from(hz),
+            None => Some(now),
+            Some(hz) => Some(v.last_start.saturating_add((1e9 / f64::from(hz)) as Ns)),
+        }
+    }
+
+    /// A wake for the soonest image an effect's rate holds back (`Cadence::Hz`, a mesh picture's
+    /// rate, a step down in rate): an output at rest has nothing else that would wake it for that
+    /// image. An effect drawn every frame needs none: the frame showing its image asks for the
+    /// next one. O(effect views); one timer at most.
+    fn effects_wake(&mut self, now: Ns) {
+        let soonest = self.spatial.effects.views.iter().filter_map(|v| self.effect_due_at(v, now).filter(|&at| at > now).map(|at| (at, v.view))).min_by_key(|&(at, _)| at);
+        let Some((at, view)) = soonest else {
+            return;
+        };
+        if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()) {
+            let action = self.outputs[o].clock.request_wake(now, at);
+            self.apply_timer(o, action);
         }
     }
 

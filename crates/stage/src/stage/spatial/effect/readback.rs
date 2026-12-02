@@ -230,6 +230,7 @@ impl<H: Host> Stage<H> {
             want_since: now,
             res_step: 0,
             hz_step: 0,
+            rate: None,
             skips: 0,
             good: 0,
             last_start: 0,

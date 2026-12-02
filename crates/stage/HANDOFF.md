@@ -1898,9 +1898,12 @@ closed, both paths on) the wire's and the Stage's unit tests, `partial_redraw`, 
   run), then add it to `VALIDATED` and update the three tests.
 - `window-unmap` needs the nested host's window inside a parent compositor that is not the
   owner's session: not run here, where no window or session may be opened.
-- `mesh-motion` (row below) passed lavapipe (2 December); the Intel Iris Xe run under the hang
-  watcher and the CPU-and-fps measurement of the Showoff's WGSL Square, before and after, are
-  pending. Then add it to `VALIDATED` (its test's count 15 → 16).
+- `mesh-motion` (row below) is on by default since 2 December: it passed lavapipe with
+  validation and the Intel Iris Xe (Mesa 26.3.1 ANV) under the hang watcher, 20 tests, no hang,
+  nothing in the kernel log. Its images and bodies are drawn at a moving mesh's rate
+  (`lince_world::effect::mesh::moving_rate`: 10 a second at 1 device px per logical px, within
+  2 and 30), each held-back one woken for by a timer, not every vblank: the GPU does the work, the
+  CPU nothing per picture.
 
 | Path (`unvalidated::path`) | What runs on the GPU with the gate on | Where | With the gate off |
 | --- | --- | --- | --- |

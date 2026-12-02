@@ -46,6 +46,19 @@ pub const MAX_DISPLACEMENT: f32 = 0.5;
 pub const CALL_FUEL: u32 = 16_384;
 /// Steps of evaluation one mesh may take in all its stages.
 pub const BUILD_FUEL: u32 = 12_000_000;
+/// How often a moving mesh is drawn again, wherever it is drawn (the Program's CPU picture, the
+/// Stage's GPU picture and body, DR-117): [`MOVING_RATE`] times a second at 1 device px per
+/// logical px, in proportion to the scale it is shown at, within [`MOVING_RATE_LEAST`] and
+/// [`MOVING_RATE_MOST`] ([`moving_rate`]). The old preview moved about ten times a second.
+pub const MOVING_RATE: f32 = 10.0;
+pub const MOVING_RATE_LEAST: f32 = 2.0;
+pub const MOVING_RATE_MOST: f32 = 30.0;
+
+/// Times a second a moving mesh shown at `scale` device px per logical px is drawn again.
+pub fn moving_rate(scale: f32) -> f32 {
+    if scale.is_finite() { (MOVING_RATE * scale).clamp(MOVING_RATE_LEAST, MOVING_RATE_MOST) } else { MOVING_RATE }
+}
+
 /// A component past this is no number for the stages (the product's rule).
 const HUGE: f32 = 1.0e6;
 

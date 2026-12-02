@@ -9,10 +9,10 @@
 //!   moved): drawn again on a worker at the time since it landed ([`Moving`]: the stages parsed
 //!   once, the triangles kept, each distinct vertex evaluated once, about 4 ms a picture for the
 //!   Showoff's sphere), its pixels sent to the picture's slot. Only while a node shows the picture
-//!   — the item built, so in view, and its canvas flat —, [`RATE`] times a second at the item's
-//!   full size and in proportion to the size it is shown at (within [`RATE_LEAST`] and
-//!   [`RATE_MOST`]), never more often than four times the time a picture takes; nothing runs
-//!   otherwise.
+//!   — the item built, so in view, and its canvas flat —, at a moving mesh's rate
+//!   ([`lince_world::effect::mesh::moving_rate`]: 10 times a second at the item's full size and
+//!   in proportion to the size it is shown at, within 2 and 30), never more often than four times
+//!   the time a picture takes; nothing runs otherwise.
 //! - **Shown** over the item's own content while its canvas is flat (in a 3D view the mesh is the
 //!   item's body), through its builder: the first picture wraps it once — the item's root holds
 //!   its own content, then the picture over it, both filling the root. An item no longer showing
@@ -22,8 +22,9 @@
 //!   picture that moves is then no CPU picture at all but an effect image of the Stage's, made
 //!   from the mesh's recipe ([`super::Plan::picture_recipe`]) and shown by Content's preview node
 //!   (`World::effect_preview_adapted`) in the picture's place: the GPU draws the mesh's triangles
-//!   at each frame's time while the node is in view, at the display's rate at most, and the CPU
-//!   does nothing per frame. A mesh whose stages the GPU cannot run keeps the CPU's [`Moving`].
+//!   at the time while the node is in view, at the same rate as the CPU's picture (the Stage
+//!   applies `moving_rate` to the scale it shows it at), and the CPU does nothing per picture. A
+//!   mesh whose stages the GPU cannot run keeps the CPU's [`Moving`].
 //!
 //! Under the gate of mesh effects (`mesh-effect`), as everything that makes their geometry.
 
@@ -43,12 +44,6 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::look;
 use lince_world::effect::mesh::Geometry;
-
-/// Pictures a second for a moving picture shown at its item's full size (logical px at scale
-/// 1), and the fewest and most at any size.
-pub const RATE: f32 = 10.0;
-pub const RATE_LEAST: f32 = 2.0;
-pub const RATE_MOST: f32 = 30.0;
 
 /// What an item's picture is: an image the CPU drew, or the GPU's effect image of the mesh's
 /// recipe for a box of the given size (stage DR-117).
@@ -116,7 +111,7 @@ impl Moving {
                     w.set_image_pixels(me.key, size, Arc::from(img.into_raw()));
                 }
                 let k = w.items.get(&me.item).map_or(1.0, |it| it.scale * it.px_per_logical);
-                let rate = (RATE * k).clamp(RATE_LEAST, RATE_MOST);
+                let rate = lince_world::effect::mesh::moving_rate(k);
                 let period = (1.0 / rate).max(4.0 * took);
                 let next = me.clone();
                 w.after((period * 1.0e9) as u64, move |w| next.tick(w));

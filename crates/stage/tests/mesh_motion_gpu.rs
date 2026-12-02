@@ -178,8 +178,8 @@ fn a_moving_mesh_picture_shows_in_its_slot_and_moves() {
     stop(stage);
 }
 
-/// A moving body in a records World: drawn again each frame of the view that sees it (two
-/// frames half a second apart differ, the stats count frames that drew it), and never for the
+/// A moving body in a records World: drawn again at a moving mesh's rate by the view that sees it
+/// (two frames half a second apart differ, the stats count frames that drew it), and never for the
 /// world whose camera looks away from its own body.
 #[test]
 fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
@@ -220,7 +220,9 @@ fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
     let second = stage.snapshot(0).expect("read back");
     dump("body_b", &second);
     let later = stats.frames.load(Ordering::Relaxed);
-    assert!(later >= frames + 5, "about one frame a vblank draws it again: {frames} then {later}");
+    // A moving mesh's rate (`moving_rate`: 10 a second at 1 device px per logical px), not every
+    // vblank: about 5 in half a second.
+    assert!((frames + 2..=frames + 10).contains(&later), "about ten frames a second draw it again: {frames} then {later}");
     let moved = differing(&first, &second);
     assert!(moved > 100, "the body moves with the time: {moved} pixels differ");
     assert_eq!(stats.worlds.load(Ordering::Relaxed), 1 << worlds[0].min(63), "only the seen world's body is drawn again (worlds {worlds:?})");

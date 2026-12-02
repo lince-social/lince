@@ -18,7 +18,8 @@ use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics, NIL};
 use lince_content::runs::RunState;
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::view_state::PerItem;
-use lince_content::vocab::ItemId;
+use lince_content::text::keys::keysym;
+use lince_content::vocab::{ItemId, Mods};
 use lince_content::world::{Builder, FieldBinding, World};
 use lince_controls::look::{self, BODY, INK};
 use rustc_hash::FxHashMap;
@@ -110,6 +111,7 @@ pub type Close = Rc<dyn Fn(&mut World, ItemId)>;
 pub struct Store {
     kept: PerItem<Kept>,
     close: RefCell<Option<Close>>,
+    resized: RefCell<Option<Close>>,
 }
 
 impl std::fmt::Debug for Store {
@@ -155,6 +157,11 @@ impl Store {
 
     pub fn set_close(&self, close: Close) {
         *self.close.borrow_mut() = Some(close);
+    }
+
+    /// What follows a castle's resize (the Program's: its Area of influence takes the castle's box).
+    pub fn set_resized(&self, resized: Close) {
+        *self.resized.borrow_mut() = Some(resized);
     }
 
     /// Closes castle `item`: as the Program says, else it removes itself.
@@ -289,7 +296,9 @@ fn paste(w: &mut World, k: &Rc<Kept>, run: &Arc<str>, term: NodeIdx, note: Arc<s
             w.set(told, Some((over, Arc::from(said))));
         }
     };
-    let Some(record) = w.peek(k.record).flatten() else { return };
+    if w.peek(k.record).flatten().is_none() {
+        return;
+    }
     if &*note != crate::runs::OUTPUT_FOLLOWING {
         return tell(w, note, "This output is read-only");
     }
@@ -303,15 +312,110 @@ fn paste(w: &mut World, k: &Rc<Kept>, run: &Arc<str>, term: NodeIdx, note: Arc<s
         if text.is_empty() {
             return;
         }
-        let id = w.run(Some(k.item), Some(record), &FilesRun::CommandInput { run: run.clone(), text: paste_input(text).into() }.spec());
-        let note = note.clone();
-        w.on_run_end(id, move |w, state| {
-            if let RunState::Failed(why) = state {
-                tell(w, note.clone(), why);
-            }
-            w.forget_run(id);
-        });
+        send_input(w, &k, &run, paste_input(text), note.clone(), told);
     });
+}
+
+/// Sends `text` to run `run` as its input (`FilesRun::CommandInput`); a refusal is said in the
+/// panel's status, over the reading's note `note`.
+fn send_input(w: &mut World, k: &Kept, run: &Arc<str>, text: String, note: Arc<str>, told: Signal<Option<(Arc<str>, Arc<str>)>>) {
+    let Some(record) = w.peek(k.record).flatten() else { return };
+    let id = w.run(Some(k.item), Some(record), &FilesRun::CommandInput { run: run.clone(), text: text.into() }.spec());
+    w.on_run_end(id, move |w, state| {
+        if let RunState::Failed(why) = state
+            && w.rt_ref().signal_alive(told.id)
+        {
+            w.set(told, Some((note.clone(), why.clone())));
+        }
+        w.forget_run(id);
+    });
+}
+
+/// The bytes a key sends to a run, as the terminal's (xterm's, `lince_components::terminal`'s
+/// `key_bytes`): Enter, Backspace, Tab, Escape, the arrows, Home, End, Page Up and Down, Delete,
+/// and Ctrl with a letter; `None` for a key it does not take (text comes as text).
+pub fn key_input(ks: u32, mods: Mods) -> Option<String> {
+    let seq = match ks {
+        keysym::RETURN => "\r",
+        keysym::BACKSPACE => "\x7f",
+        keysym::TAB => "\t",
+        keysym::ESCAPE => "\x1b",
+        keysym::UP => "\x1b[A",
+        keysym::DOWN => "\x1b[B",
+        keysym::RIGHT => "\x1b[C",
+        keysym::LEFT => "\x1b[D",
+        keysym::HOME => "\x1b[H",
+        keysym::END => "\x1b[F",
+        keysym::PAGE_UP => "\x1b[5~",
+        keysym::PAGE_DOWN => "\x1b[6~",
+        keysym::DELETE => "\x1b[3~",
+        k if mods.has(Mods::CTRL) && (0x61..=0x7a).contains(&k) => return char::from_u32(k - 0x60).map(String::from),
+        _ => return None,
+    };
+    Some(seq.to_string())
+}
+
+/// The run's screen takes the keyboard, as the old run view's terminal did while it followed a
+/// run under way ("click the terminal to type"): keys and text go to the run as its input; the
+/// screen's own keys (Ctrl+Shift+C copies it, Ctrl+Shift+V pastes, Shift+Page Up and Down scroll
+/// back, Ctrl+Tab gives the keyboard back) as the Terminal's. While the reading does not follow a
+/// run under way, the status says the output is read-only.
+fn typing(w: &mut World, k: &Rc<Kept>, run: &Arc<str>, term: NodeIdx, note: Rc<dyn Fn(&mut World) -> Arc<str>>, told: Signal<Option<(Arc<str>, Arc<str>)>>) {
+    let note2 = note.clone();
+    // Input to the run, or why not.
+    let input: Rc<dyn Fn(&mut World, String)> = {
+        let (k, run) = (k.clone(), run.clone());
+        Rc::new(move |w: &mut World, text: String| {
+            let now = w.untrack(|w| note(w));
+            if &*now != crate::runs::OUTPUT_FOLLOWING {
+                if w.rt_ref().signal_alive(told.id) {
+                    w.set(told, Some((now, Arc::from("This output is read-only"))));
+                }
+                return;
+            }
+            w.term_follow(term);
+            send_input(w, &k, &run, text, now, told);
+        })
+    };
+    let h = w.rows.handlers.entry(term).or_default();
+    h.focusable = true;
+    let (i, k1, run1) = (input.clone(), k.clone(), run.clone());
+    h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
+        let (ctrl, shift) = (mods.has(Mods::CTRL), mods.has(Mods::SHIFT));
+        if ctrl && shift && (ks == 0x43 || ks == keysym::LOWER_C) {
+            let text: Vec<Arc<str>> = (0..u16::MAX).map_while(|r| w.term_row_text(term, r)).collect();
+            let text = text.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n");
+            w.copy_text(text.trim_end());
+            return true;
+        }
+        if shift && !ctrl && (ks == keysym::PAGE_UP || ks == keysym::PAGE_DOWN) {
+            w.term_scroll_lines(term, if ks == keysym::PAGE_UP { -10 } else { 10 });
+            return true;
+        }
+        if ctrl && shift && (ks == 0x56 || ks == keysym::LOWER_V) {
+            let now = w.untrack(|w| note2(w));
+            paste(w, &k1, &run1, term, now, told);
+            return true;
+        }
+        if ctrl && ks == keysym::TAB {
+            w.set_focus(None);
+            return true;
+        }
+        match key_input(ks, mods) {
+            Some(text) => {
+                i(w, text);
+                true
+            }
+            None => false,
+        }
+    }));
+    let h = w.rows.handlers.entry(term).or_default();
+    h.text = Some(Rc::new(move |w: &mut World, _n, text: &str| {
+        input(w, paste_input(text));
+        true
+    }));
+    let item = w.rows.item[term as usize];
+    w.hit_dirty.insert(item);
 }
 
 /// Opens or closes a run's output (CC32).
@@ -354,6 +458,15 @@ pub fn command(store: Rc<Store>, def: CommandDef) -> Builder {
         let fields: Vec<_> = ["head", "slug", "body"].iter().filter_map(|f| w.schema.id(f)).collect();
         w.open_query(item, sub, Arc::from(COMMANDS), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         follow(w, &k);
+        // Resized, its Area of influence follows it, as the old one's did (the Program moves it).
+        let s = store.clone();
+        w.effect(move |w| {
+            let _ = w.item_size(item);
+            let resized = s.resized.borrow().clone();
+            if let Some(f) = resized {
+                w.untrack(|w| f(w, item));
+            }
+        });
         // The old Command Castle's card: the panel's colour, square corners, 12 of padding, 8 of gap.
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
         look::block_input(w, col);
@@ -773,6 +886,8 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                         let text = text.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n");
                         w.copy_text(text.trim_end());
                     });
+                    // Typing into the screen while the run goes on.
+                    typing(w, &k7, &id7, term, note.clone(), told);
                     let (k9, id9, note9) = (k7.clone(), id7.clone(), note.clone());
                     look::button(w, tools, "Paste", move |w| {
                         let now = w.untrack(|w| note9(w));
@@ -820,6 +935,14 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_typed_into_a_run_send_the_terminals_bytes() {
+        assert_eq!(key_input(keysym::RETURN, Mods(0)).as_deref(), Some("\r"));
+        assert_eq!(key_input(keysym::UP, Mods(0)).as_deref(), Some("\x1b[A"));
+        assert_eq!(key_input(keysym::LOWER_C, Mods(Mods::CTRL)).as_deref(), Some("\x03"));
+        assert_eq!(key_input(keysym::LOWER_C, Mods(0)), None, "a letter comes as text");
+    }
 
     fn run(finished: Option<u64>, exit: Option<u32>, error: Option<&str>) -> CommandRunInfo {
         CommandRunInfo { id: "run_1".into(), script: "ls".into(), cwd: "/home".into(), started_ms: 1_795_824_000_000, finished_ms: finished, exit_code: exit, error: error.map(Arc::from) }

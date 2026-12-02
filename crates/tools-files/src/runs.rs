@@ -476,7 +476,7 @@ impl PartialEq for OutputView {
 
 /// How a reading stands, as its progress note says it.
 pub const OUTPUT_LOADING: &str = "Loading saved terminal output…";
-pub const OUTPUT_FOLLOWING: &str = "Following output";
+pub const OUTPUT_FOLLOWING: &str = "Following output · click the terminal to type";
 pub const OUTPUT_PAUSED: &str = "Saved output · Next output advances through the full run";
 pub const OUTPUT_END: &str = "End of saved output · read-only";
 

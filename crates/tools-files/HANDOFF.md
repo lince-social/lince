@@ -63,7 +63,17 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 - **Paste into a running command**: "Paste" after "Copy screen" in a run's "Terminal" panel. While
   the reading follows a run under way (`OUTPUT_FOLLOWING`) the clipboard's text goes as
   `FilesRun::CommandInput` (the adapter's `Commands::input`, the command host's `Request::Input`);
-  otherwise the panel's status says "This output is read-only". Typing into the screen is not back.
+  otherwise the panel's status says "This output is read-only".
+- **Typing into the run's screen** (`command::typing`): while the reading follows a run under way
+  (`OUTPUT_FOLLOWING`, now the old "Following output · click the terminal to type") the screen
+  takes the keyboard; keys (`key_input`, the terminal's bytes) and text go as `CommandInput`.
+- **The Area follows a resize**: the castle's builder calls the Program's `follow_command` on every
+  change of its box (`Files::set_command_resized`); the Stage gives the Area the castle's centre
+  and size (`Stage::follow_box`), saved outside every undo group.
+- **The drop chooser** (`drop.rs`): "Release to choose a Sand" while another program's drag the
+  canvas takes goes on (`files::drag_over`, from `programs.rs`' `DragStarted` / `DragEnded`);
+  the panel covers the output, at most 85 % high, scrolling; a dropped picture's preview is on the
+  canvas where it was dropped (the Sands' `media::drop_preview`, at 45 %), not in the panel.
 
 ## Waits on the backend
 

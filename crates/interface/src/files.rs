@@ -122,6 +122,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let files = Files::install(w);
     files.set_commands(operation::Commands { list: Rc::new(list_commands), run: Rc::new(run_command) });
     files.set_command_close(Rc::new(close_command));
+    files.set_command_resized(Rc::new(follow_command));
     let installed = Rc::new(Installed { files, uids, saved: RefCell::default(), areas: RefCell::default() });
     w.set_ext(installed.clone());
     let root = w.rt.root();
@@ -185,6 +186,15 @@ fn dropped(w: &mut World, what: Dropped, at: Option<[f64; 2]>) {
     if let Err(why) = i.files.dropped(w, workspace, what, at) {
         w.notices.push(Arc::from(why));
     }
+}
+
+/// Another program's drag that the canvas can take started (`on`) or ended: the chooser says
+/// "Release to choose a Sand" meanwhile, as the old one did while a file hovered over its window.
+/// Posted by the Program's Stage side.
+pub fn drag_over(w: &mut World, on: bool) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let workspace = w.ext::<crate::store::Placing>().map_or(0, |p| p.canvas.get());
+    i.files.drag_over(w, workspace, on);
 }
 
 /// Data another program dropped on the bare canvas, not files (ED10–ED11): a text is placed as an
@@ -567,6 +577,24 @@ fn close_command(w: &mut World, item: ItemId) {
                     w.remove(&[found]);
                     crate::store::forget(w, &[found]);
                 });
+            }
+        }),
+    );
+}
+
+/// A Command Castle's box changed: the Area of influence placed around it takes the castle's box,
+/// as the old one followed its card. Found among the Areas by its placement on the Stage's thread
+/// (as [`close_command`] finds it); a castle saved before it had an Area has none.
+fn follow_command(w: &mut World, item: ItemId) {
+    let Some(area) = w.ext::<Installed>().and_then(|i| i.areas.borrow().get(&item).copied()) else { return };
+    let Some(adder) = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) else { return };
+    let areas: Vec<ItemId> = crate::areas::install(w).all().iter().map(|e| e.item).collect();
+    let follower = adder.clone();
+    adder.pids(
+        areas.clone(),
+        Box::new(move |pids| {
+            if let Some(found) = pids.iter().position(|p| *p == Some(area)).map(|k| areas[k]) {
+                follower.follow(item, found);
             }
         }),
     );

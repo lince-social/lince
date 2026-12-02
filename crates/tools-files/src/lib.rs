@@ -88,12 +88,24 @@ impl Files {
         self.shared.castles.set_close(close);
     }
 
+    /// What follows a Command Castle's resize (the Program gives its Area of influence the
+    /// castle's box). Unset: nothing.
+    pub fn set_command_resized(&self, resized: command::Close) {
+        self.shared.castles.set_resized(resized);
+    }
+
     /// Something was dropped on the canvas Stage workspace `workspace` shows (ED1–ED3): dropped
     /// text is placed at once, a file or a link opens the chooser; refused, with why, while a
     /// choice is open. `at`: where it was dropped, in the world of the canvas, when known: what
     /// is placed goes there.
     pub fn dropped(&self, w: &mut World, workspace: u8, what: drop::Dropped, at: Option<[f64; 2]>) -> Result<(), &'static str> {
         drop::dropped(w, &self.shared.chooser, workspace, what, at)
+    }
+
+    /// Another program's drag started (`on`) or ended over the canvas `workspace` shows: the
+    /// chooser says "Release to choose a Sand" meanwhile ([`drop::hovering`]).
+    pub fn drag_over(&self, w: &mut World, workspace: u8, on: bool) {
+        drop::hovering(w, &self.shared.chooser, workspace, on);
     }
 
     /// The builder of an item of `kind`.

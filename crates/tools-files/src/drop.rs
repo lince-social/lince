@@ -10,15 +10,20 @@
 //! editable text Sand.
 //!
 //! The Image Sand and the Link Sand are the Sands' (`lince-tools-sands`), hosted through
-//! `lince_tool_hosts::DroppedSands`: with it installed the chooser offers them and shows a dropped
-//! picture's preview; without it, it says they are not available. What is placed goes where it
-//! was dropped ([`PlaceDropped::at`]).
+//! `lince_tool_hosts::DroppedSands`: with it installed the chooser offers them, and a dropped
+//! picture shows on the canvas where it was dropped as the old one did, faded to 45 % and taking no
+//! pointer, until the choice; without it, the chooser says they are not available. What is placed
+//! goes where it was dropped ([`PlaceDropped::at`]).
+//!
+//! As the old chooser, it shows while another program's drag goes on, titled "Release to choose a
+//! Sand" and taking no pointer ([`hovering`]); and it is at most 85 % of the screen's height,
+//! scrolling past that.
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::vocab::{layer, ItemId, Pose, ScreenPin, Visible};
-use lince_content::world::{Builder, DeclareAt, World};
+use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
+use lince_content::vocab::{layer, CoverRect, ItemId, Pose, ScreenPin, Visible};
+use lince_content::world::{BodyHit, Builder, DeclareAt, World};
 use lince_controls::look::{self, BODY, INK, SMALL};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -28,6 +33,16 @@ use std::sync::Arc;
 pub const TITLE: &str = "Choose a Sand";
 pub const WIDTH: f32 = 440.0;
 pub const PIN: ScreenPin = ScreenPin { anchor: [0.0, 0.0], offset: [16.0, 16.0], scale: 1.0 };
+/// Its title while another program's drag goes on (the old `hovering` panel's).
+pub const RELEASE: &str = "Release to choose a Sand";
+/// The most of the screen it takes: 90 % of the width, 85 % of the height (the old panel's).
+pub const MAX_W: f32 = 0.9;
+pub const MAX_H: f32 = 0.85;
+/// A dropped picture's preview on the canvas: the Image Sand's size (`lince-tools-sands`'
+/// `IMAGE_SIZE`), at the old preview's 45 % (of 255).
+pub const PREVIEW_SIZE: [f32; 2] = [520.0, 420.0];
+pub const PREVIEW_ALPHA: u8 = 115;
+pub const PREVIEW_TITLE: &str = "Dropped picture";
 /// The longest dropped text and the longest link (ED10, ED11).
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;
 pub const MAX_LINK_BYTES: usize = 16_384;
@@ -230,6 +245,10 @@ pub struct Chooser {
     what: RefCell<Option<Dropped>>,
     /// Where it was dropped.
     at: Cell<Option<[f64; 2]>>,
+    /// The chooser shows only that something is being dragged ([`hovering`]).
+    hovering: Cell<bool>,
+    /// The dropped picture's faded preview on the canvas.
+    preview: Cell<Option<ItemId>>,
 }
 
 impl std::fmt::Debug for Chooser {
@@ -247,6 +266,10 @@ fn send(w: &mut World, what: Dropped, choice: Choice, at: Option<[f64; 2]>) {
 /// once; a file or a link opens the chooser. Refused while a choice is open. `at`: where it was
 /// dropped, in the world of the canvas, when that is known.
 pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped, at: Option<[f64; 2]>) -> Result<(), &'static str> {
+    // The drag that was going on landed: its chooser gives way to the choice.
+    if st.hovering.get() {
+        close(w, st);
+    }
     if st.item.get().is_some() {
         return Err(BUSY);
     }
@@ -255,21 +278,75 @@ pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped, at
         return Ok(());
     }
     st.at.set(at);
-    let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
-    st.item.set(Some(item));
+    if let Some(at) = at {
+        preview(w, st, workspace, &what, at);
+    }
     *st.what.borrow_mut() = Some(what);
-    w.declare(item, TITLE, chooser(st.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [WIDTH, 220.0], layer: layer::PANEL });
-    w.pin(item, Some(PIN));
-    w.set_visible(item, Visible::Shown(true));
-    w.build_item(item);
+    open(w, st, workspace);
     // The tutorial's name for the chooser shown (`World::report_operation`).
-    w.report_operation(item, "open the file chooser");
+    if let Some(item) = st.item.get() {
+        w.report_operation(item, "open the file chooser");
+    }
     Ok(())
 }
 
-/// Closes the chooser (a choice, Cancel, Escape): its element goes.
+/// Another program's drag started (`on`) or ended over the canvas `workspace` shows: while it goes
+/// on and no choice is open, the chooser says "Release to choose a Sand" and takes no pointer, as
+/// the old one did while a file hovered over its window. A drop then opens the choice.
+pub fn hovering(w: &mut World, st: &Rc<Chooser>, workspace: u8, on: bool) {
+    if on && st.item.get().is_none() {
+        st.hovering.set(true);
+        open(w, st, workspace);
+    } else if !on && st.hovering.get() {
+        close(w, st);
+    }
+}
+
+/// Declares the chooser's element: over the whole output, the panel at its top-left.
+fn open(w: &mut World, st: &Rc<Chooser>, workspace: u8) {
+    let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    st.item.set(Some(item));
+    w.declare(item, TITLE, chooser(st.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [WIDTH, 220.0], layer: layer::PANEL });
+    w.fill(item, Some(CoverRect::Output));
+    w.set_visible(item, Visible::Shown(true));
+    w.build_item(item);
+}
+
+/// A dropped picture's preview on the canvas where it was dropped (`at`, in its world), as the old
+/// chooser showed one: the Sands' picture, faded to 45 %, taking no pointer, gone with the choice.
+/// Nothing for anything else, or without the Sands.
+fn preview(w: &mut World, st: &Chooser, workspace: u8, what: &Dropped, at: [f64; 2]) {
+    let (source, name) = match what {
+        Dropped::File { place, name } if !place.is_empty() && shape(name) == Ok(Shape::Image) => (place.clone(), name.clone()),
+        Dropped::Link(url) if shape(url.split(['?', '#']).next().unwrap_or(url)) == Ok(Shape::Image) => (url.clone(), url.clone()),
+        _ => return,
+    };
+    let Some(sands) = w.ext::<lince_tool_hosts::DroppedSands>() else { return };
+    let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    st.preview.set(Some(item));
+    let builder: Builder = Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
+        }
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        // The Sand's frame, faded as the rest.
+        let a = PREVIEW_ALPHA;
+        w.set_visual(root, Visual { fill: look::faded(look::SAND_FILL, a), border: look::SAND_BORDER, border_colour: look::faded(look::SAND_EDGE, a), radius: look::SAND_RADIUS, shadow: None });
+        (sands.0)(w, root, &source, &name);
+    });
+    w.declare(item, PREVIEW_TITLE, builder, DeclareAt { workspace, pose: Pose::flat(at[0], at[1]), size: PREVIEW_SIZE, layer: 0 });
+    w.set_inert(item);
+    w.build_item(item);
+}
+
+/// Closes the chooser (a choice, Cancel, Escape, the drag ending): its element goes, and the
+/// dropped picture's preview with it.
 pub fn close(w: &mut World, st: &Chooser) {
     *st.what.borrow_mut() = None;
+    st.hovering.set(false);
+    if let Some(item) = st.preview.take() {
+        w.remove_item(item);
+    }
     let Some(item) = st.item.take() else { return };
     w.dismiss(item);
     w.remove_item(item);
@@ -285,30 +362,47 @@ fn choice_button(w: &mut World, parent: NodeIdx, caption: &str, f: impl Fn(&mut 
     b
 }
 
+/// The card's layout over an output of `size`: 440 wide at most 90 % of it, at most 85 % of its
+/// height, at the old panel's place (16, 16).
+fn card_layout(size: [f32; 2]) -> LayoutStyle {
+    let max_h = if size[1] > 0.0 { size[1] * MAX_H } else { f32::INFINITY };
+    let width = if size[0] > 0.0 { WIDTH.min(size[0] * MAX_W) } else { WIDTH };
+    LayoutStyle { free_pos: PIN.offset, max: [f32::INFINITY, max_h], overflow: [Overflow::Clip, Overflow::Scroll], ..look::column_layout().w(Sizing::Fixed(width)).h(Sizing::Fit).pad(14.0).gap(8.0) }
+}
+
 /// The chooser's builder: what was dropped, what can show it, the choices and Cancel; as tall as
-/// what it says.
+/// what it says, scrolling past 85 % of the screen. While a drag goes on, only its title.
 fn chooser(st: Rc<Chooser>) -> Builder {
-    Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let Some(what) = st.what.borrow().clone() else { return };
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        // Over the whole output, the panel at its top-left: only the panel takes the pointer.
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
+        }
+        w.set_layout(root, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
         // The old chooser: the panel's colour, square, padding 14, 8 between its parts, each part
         // as wide as it.
-        let card = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fit).pad(14.0).gap(8.0), look::castle_visual());
-        look::block_input(w, card);
+        let size = w.untrack(|w| w.item_size(item));
+        let card = w.node(root, NodeKind::Scroll, card_layout(size), look::castle_visual());
+        w.effect(move |w| {
+            let l = card_layout(w.item_size(item));
+            w.untrack(|w| w.set_layout(card, l));
+        });
         w.semantics(card, Semantics { role: Role::Dialog, name: Some(TITLE.into()), ..Default::default() });
+        if st.hovering.get() {
+            // The old panel while a file hovered: its title alone, taking no pointer.
+            let title = w.label(card, LayoutStyle::default(), look::text(22.0, INK), RELEASE);
+            w.semantics(title, Semantics { role: Role::Label, name: Some(RELEASE.into()), ..Default::default() });
+            return;
+        }
+        look::block_input(w, card);
+        let Some(what) = st.what.borrow().clone() else { return };
         let title = w.label(card, LayoutStyle::default(), look::text(22.0, INK), TITLE);
         w.semantics(title, Semantics { role: Role::Label, name: Some(TITLE.into()), ..Default::default() });
         look::paragraph(w, card, BODY, INK, &crate::explorer::cut(&what.name(), 160));
-        // The Sands' part (hosted): a dropped picture's preview, and whether their Sands are offered.
+        // Whether the Sands are offered (hosted); a dropped picture shows on the canvas
+        // ([`preview`]).
         let sands = w.ext::<lince_tool_hosts::DroppedSands>();
         let models = w.ext::<lince_tool_hosts::DroppedModels>().is_some();
-        if let Some(sands) = &sands {
-            match &what {
-                Dropped::File { place, name } => (sands.0)(w, card, place, name),
-                Dropped::Link(url) => (sands.0)(w, card, url, url),
-                Dropped::Text(_) => {}
-            }
-        }
         let (says, offers) = offers(&what, sands.is_some(), models);
         look::paragraph(w, card, SMALL, INK, &says);
         let mut first = None;
@@ -352,6 +446,13 @@ mod tests {
         assert_eq!(shape("README"), Err("No Sand accepts this file format. Supported: PNG, JPEG, GIF, WebP, PDF, EPUB, GLB, glTF, .gcloud and small text files.".into()));
         assert_eq!(shape("x.zip").unwrap_err().split('.').nth(1), Some("zip"));
         assert_eq!((mime_extension("image/png"), mime_extension("text/plain; charset=utf-8"), mime_extension("video/mp4")), (Some("png"), Some("txt"), None));
+    }
+
+    #[test]
+    fn the_chooser_takes_at_most_85_percent_of_the_screens_height_and_90_of_its_width() {
+        let l = card_layout([1920.0, 1080.0]);
+        assert_eq!((l.size[0], l.max[1], l.free_pos, l.overflow[1]), (Sizing::Fixed(WIDTH), 918.0, [16.0, 16.0], Overflow::Scroll));
+        assert_eq!(card_layout([400.0, 300.0]).size[0], Sizing::Fixed(360.0));
     }
 
     #[test]

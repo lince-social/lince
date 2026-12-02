@@ -228,6 +228,28 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Gives the placement of item `follower` the box of item `leader` — its centre and its size —
+    /// and saves the follower's new place and size outside every undo group: an element's Area of
+    /// influence following it when the user resizes it (the Command Castle's, as the old one's
+    /// did). False when either is gone or their boxes already agree.
+    pub fn follow_box(&mut self, leader: ItemId, follower: ItemId) -> bool {
+        let (Some(l), Some(f)) = (self.item_row(leader), self.item_row(follower)) else {
+            return false;
+        };
+        let pl = &self.shell.placements;
+        let (pos, half) = (pl.resolved[l as usize].pos, pl.half_ext[l as usize]);
+        let (fpos, fhalf) = (pl.resolved[f as usize].pos, pl.half_ext[f as usize]);
+        if fpos[0] == pos[0] && fpos[1] == pos[1] && fhalf[0] == half[0] && fhalf[1] == half[1] {
+            return false;
+        }
+        self.resize_item(follower, [2.0 * half[0], 2.0 * half[1]]);
+        self.move_item(follower, pos[0], pos[1]);
+        let mut ops = Vec::new();
+        self.change_ops(f, true, &mut ops);
+        self.save_unattended(ops);
+        true
+    }
+
     /// Operations that are no user action (where a drawn Area's physics left elements, DS-130):
     /// one batch outside every undo group; nothing for none.
     pub(crate) fn save_unattended(&mut self, ops: Vec<SceneOp>) {

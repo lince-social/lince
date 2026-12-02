@@ -28,8 +28,8 @@ pub const LINK_SIZE: [f32; 2] = [460.0, 150.0];
 pub const MAX_IMAGE_BYTES: u64 = 64 << 20;
 /// The longest address a Link Sand keeps (M22).
 pub const MAX_URL_BYTES: usize = 2048;
-/// The height of a dropped picture's preview in the chooser.
-pub const PREVIEW_HEIGHT: f32 = 160.0;
+/// A dropped picture's preview on the canvas: the old preview's 45 % (of 255).
+pub const PREVIEW_ALPHA: u8 = 115;
 pub const IMAGE_TITLE: &str = "Image Sand";
 pub const LINK_TITLE: &str = "Link Sand";
 pub const CHOOSE: &str = "Choose an image";
@@ -271,15 +271,30 @@ pub fn declare_link(store: &Rc<Store>, w: &mut World, item: ItemId, def: LinkDef
     link(store.clone(), def)
 }
 
-/// The preview of something dropped, under `parent` (the file tools' chooser hosts it): a
-/// picture — a granted file, or an address ending in a picture's extension — as large as fits
-/// [`PREVIEW_HEIGHT`]; nothing for anything else. The picture is fetched once, also for the
+/// The preview of something dropped, under `parent` (the file tools' chooser puts it on the canvas
+/// where it was dropped): a picture — a granted file, or an address ending in a picture's
+/// extension — as the old preview was, the Image Sand itself at 45 %: its title, the picture's
+/// name, its status line and the picture as large as fits, every colour at [`PREVIEW_ALPHA`].
+/// It takes no pointer. Nothing for anything else. The picture is fetched once, also for the
 /// Image Sand placed from it.
 pub fn drop_preview(w: &mut World, parent: NodeIdx, source: &str, name: &str) {
     if source.is_empty() || !(is_picture(name) || is_picture(source)) {
         return;
     }
-    let picture = w.image_source(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_HEIGHT)), Visual::NONE, source, MAX_IMAGE_BYTES, ImageFit::Contain);
+    let fade = |c: u32| look::faded(c, PREVIEW_ALPHA);
+    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: fade(look::PANEL), ..Visual::NONE });
+    look::label(w, col, TITLE, fade(INK), IMAGE_TITLE);
+    look::label(w, col, NAME, fade(INK), name);
+    let size: Signal<Option<Signal<Option<[u32; 2]>>>> = w.signal(None);
+    w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(STATUS, fade(INK)), move |w| match w.get(size).and_then(|s| w.get(s)) {
+        Some([width, height]) => Arc::from(format!("{width} × {height} · Display only")),
+        None => Arc::from(OPENING),
+    });
+    let picture = w.image_source(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, source, MAX_IMAGE_BYTES, ImageFit::Contain);
+    let natural = w.image_natural(picture);
+    w.set(size, Some(natural));
+    // The picture at the same 45 %: white at that opacity multiplies it (premultiplied).
+    w.set_glyph_tint(picture, lince_content::style::rgba(PREVIEW_ALPHA, PREVIEW_ALPHA, PREVIEW_ALPHA, PREVIEW_ALPHA));
     w.semantics(picture, Semantics { role: Role::Image, name: Some(format!("Preview of {name}").into()), ..Default::default() });
 }
 

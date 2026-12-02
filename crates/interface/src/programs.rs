@@ -427,6 +427,9 @@ pub struct Programs {
     /// What else was dropped on the bare canvas, with its type, for Content
     /// ([`Programs::take_canvas_drops`]).
     canvas_drops: Vec<(String, Vec<u8>)>,
+    /// A drag the canvas can take started (`true`) or ended since the last call
+    /// ([`Programs::take_drag_over`]): the drop chooser says "Release to choose a Sand" meanwhile.
+    drag_over: Option<bool>,
     /// Programs' selections read by workers for native pastes (stage DS-90): the Stage's ticket
     /// and what was read; a worker wakes the Stage's loop through `wake`.
     pastes: (mpsc::Sender<SelectionRead>, mpsc::Receiver<SelectionRead>),
@@ -758,7 +761,7 @@ impl Programs {
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
         let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
-        Ok(Programs { comp: c, sharing_changed: true, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), lock: lock::Lock::default(), profile: profile::Homes::default(), stats })
+        Ok(Programs { comp: c, sharing_changed: true, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), drag_over: None, pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), lock: lock::Lock::default(), profile: profile::Homes::default(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -833,6 +836,11 @@ impl Programs {
     /// an address, a picture as data), with its type: Content makes of it what it can (`files`).
     pub fn take_canvas_drops(&mut self) -> Vec<(String, Vec<u8>)> {
         std::mem::take(&mut self.canvas_drops)
+    }
+
+    /// Whether a drag the canvas can take started (`Some(true)`) or ended since the last call.
+    pub fn take_drag_over(&mut self) -> Option<bool> {
+        self.drag_over.take()
     }
 
     /// Where the last drag released off every window, in the world of the canvas, once.
@@ -1565,13 +1573,20 @@ impl Programs {
                 // The canvas takes the best kind a drop can become, or refuses it.
                 self.stats.drags += 1;
                 let accept = drop_choice(&mime_types).map(|(mime, _)| (mime, comp::DropAction::Copy));
+                if accept.is_some() {
+                    self.drag_over = Some(true);
+                }
                 self.comp.set_canvas_drop(accept);
                 // The Stage's drag mode: every motion and the release come with the window under
                 // the pointer (another program's, or none: the canvas), Escape cancels.
                 stage.set_program_drag(true);
             }
             // However the drag ended (dropped, cancelled, its source gone), the mode ends.
-            Event::DragEnded { .. } => stage.set_program_drag(false),
+            Event::DragEnded { .. } => {
+                stage.set_program_drag(false);
+                // The chooser it showed goes (nothing, when none showed).
+                self.drag_over = Some(false);
+            }
             Event::CanvasDrop { mime_type, .. } => self.read_drop(mime_type),
             // The program native content was dropped on asks for it: a worker writes it, the Stage
             // thread never waits on a program's pipe.

@@ -161,6 +161,9 @@ enum Job {
     /// The exact size the Layout panel asks for an element (`workspace::layout_panel`): its
     /// placement resized from its top-left corner, the size saved as one action.
     Size { item: ItemId, size: [f32; 2] },
+    /// Element `follower` takes `leader`'s box, saved outside every undo group
+    /// (`Stage::follow_box`: a Command Castle's Area of influence following its resize).
+    Follow { leader: ItemId, follower: ItemId },
     /// Show a saved workspace on the first output's canvas, then focus an item of it (P-44).
     Show { workspace: Pid, item: Option<ItemId> },
     /// The user's order of the saved workspaces not in the trash.
@@ -376,6 +379,12 @@ impl Adder {
     /// Gives an element the exact size the Layout panel asks; false when the Stage has stopped.
     pub fn resize(&self, item: ItemId, size: [f32; 2]) -> bool {
         self.job(Job::Size { item, size })
+    }
+
+    /// Gives element `follower` the box of element `leader` (`Stage::follow_box`); false when the
+    /// Stage has stopped.
+    pub fn follow(&self, leader: ItemId, follower: ItemId) -> bool {
+        self.job(Job::Follow { leader, follower })
     }
 
     pub fn workspace_dynamics(&self, workspace: Pid, settings: lince_wire::WorldSettings) -> bool {
@@ -1109,6 +1118,9 @@ impl Ext {
                         sink.push(Batch { group, ops: vec![SceneOp::SetPlacement { pid, value: lince_scene::PlacementValue::Natural(size) }] });
                     }
                 }
+                Job::Follow { leader, follower } => {
+                    stage.follow_box(leader, follower);
+                }
                 Job::Show { workspace, item } => {
                     self.spaces.show(stage, workspace, item);
                 }
@@ -1524,6 +1536,10 @@ impl<H: Host> StageExtension<H> for Ext {
             }
             if let Some(g) = self.grants.as_ref().filter(|_| !dropped.is_empty()) {
                 g.gestures(dropped.into_iter().map(|gesture| crate::grants::Asked { gesture, requester: None }).collect());
+            }
+            // A drag the canvas can take started or ended: the drop chooser says so meanwhile.
+            if let (Some(on), Some(poster)) = (p.take_drag_over(), self.content.as_ref()) {
+                poster.post(move |w| crate::files::drag_over(w, on));
             }
             // What else was dropped on the bare canvas (`files`): Content makes of it what it can.
             if let Some(poster) = self.content.as_ref() {

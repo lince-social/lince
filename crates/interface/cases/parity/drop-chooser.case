@@ -1,0 +1,31 @@
+# Parity capture (.agents/parity-plan.md): the drop chooser. No old picture (the old harness could
+# not drop onto its window): compared with the old source (`51684cbe`,
+# `native/external_drop/ui.rs`: the panel 440 wide at 16, 16, Surface, square, padding 14, 8
+# between its parts; "Choose a Sand" 22 px, the name 14 px, the status 13 px; the choices and
+# Cancel as Castle buttons the panel's width).
+# Run: .agents/parity/capture-new.sh drop-chooser     -> .agents/parity/new/drop-chooser/<state>.png
+case drop-chooser
+tags parity
+output 1920x1080
+timeout 10
+continue
+
+# 01: a link dropped on the bare canvas: Link Sand, the address as editable text, Cancel.
+drop "text/uri-list" "https://example.org/"
+wait for dialog "Choose a Sand"
+settle
+snapshot "01-link"
+# 02: Cancel; then a document's address: "Display as Document Viewer Castle" first.
+click button "Cancel"
+wait gone dialog "Choose a Sand"
+drop "text/uri-list" "https://example.org/paper.pdf"
+wait for dialog "Choose a Sand"
+settle
+snapshot "02-document-link"
+# 03: Escape closes it; a picture that came as data, without its file: only Cancel.
+key Escape
+wait gone dialog "Choose a Sand"
+drop "image/png" "not a file"
+wait for dialog "Choose a Sand"
+settle
+snapshot "03-picture-as-data"

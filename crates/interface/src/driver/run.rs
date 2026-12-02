@@ -474,6 +474,13 @@ impl Run<'_> {
         }
     }
 
+    /// Data dropped on the bare canvas from another program, as the Stage's side posts it.
+    fn drop_data(&mut self, mime: &str, data: &str) -> Told {
+        let (mime, data) = (mime.to_string(), data.to_string());
+        find::ask(self.poster()?, move |w: &mut World| crate::files::canvas_drop(w, &mime, data.as_bytes()))?;
+        Ok(None)
+    }
+
     /// The time a whole redraw of the first output takes, over `samples` forced frames: the mean
     /// and the longest, ms.
     fn frame_ms(&mut self, samples: usize) -> Result<(f64, f64), String> {
@@ -587,6 +594,7 @@ impl Run<'_> {
             Step::Retitle(from, to) => self.retitle(from, to),
             Step::Create(title, body, quantity) => self.create(title, body, *quantity),
             Step::Command(path) => self.command(path),
+            Step::Drop(mime, data) => self.drop_data(mime, data),
             Step::Usable(rect) => {
                 self.usable = *rect;
                 self.send(StageCtl::Usable { output: 0, rect: *rect });

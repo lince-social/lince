@@ -187,6 +187,9 @@ pub enum Step {
     Create(String, String, Option<f64>),
     /// `command "/path"`: a command of the Program's table, as the palette runs it.
     Command(String),
+    /// `drop "mime/type" "text"`: data another program dropped on the bare canvas (a link, a
+    /// text), as the Stage's side hands it to the Program.
+    Drop(String, String),
     /// `usable X Y W H` / `usable all`: the output's usable rectangle, logical px.
     Usable(Option<[f32; 4]>),
     /// `edit on|off`: edit mode.
@@ -566,6 +569,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Create(title, body, quantity))
             }
             "command" => Some(Step::Command(r.text("the command's path, such as \"/edit/toggle\"").map_err(at)?)),
+            "drop" => Some(Step::Drop(r.text("the data's type, such as \"text/uri-list\"").map_err(at)?, r.text("the data").map_err(at)?)),
             "usable" => {
                 if r.word("all") {
                     Some(Step::Usable(None))

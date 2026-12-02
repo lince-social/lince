@@ -1,0 +1,31 @@
+# Parity capture (.agents/parity-plan.md): the Operation palette (Ctrl+K). No old picture: the old
+# palette by its code (`native/operation.rs`, `OpenOperation`) — a 520 × 40 field a tenth of the
+# output from its top, the old 22 px editor (padding 6, the accent control border, square) on the
+# panel background, and under it the old feedback panel (square, 1 px accent line, padding 8, 4
+# between rows, max 280) holding the suggestions as the old buttons (padding 6, 14 px, the chosen
+# one marked "› ") and a 14 px status line.
+# Run: .agents/parity/capture-new.sh operation-palette
+case operation-palette
+tags parity
+output 1920x1080
+timeout 10
+continue
+
+# 01: Ctrl+K with nothing holding the keyboard: the palette, its field focused.
+key Ctrl+K
+wait for field "Operation: enter @slug or /command" focused
+settle
+snapshot "01-opened"
+# 02: "/" typed: the commands suggested, the first marked.
+type "/"
+settle
+snapshot "02-commands"
+# 03: Down: the second marked.
+key Down
+settle
+snapshot "03-second-chosen"
+# 04: "@zz" typed: no matches, the status line alone.
+key Ctrl+A
+type "@zz"
+settle 2
+snapshot "04-no-matches"

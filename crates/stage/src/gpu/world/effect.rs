@@ -22,11 +22,17 @@ use lince_world::effect::{EffectTileGpu, TILE_FRAGMENT, TILE_VERTEX};
 use lince_world::shaders::{Blend, Cull, PassDesc, Topology};
 use std::sync::Arc;
 
+/// A mesh effect's picture drawn by the GPU (render's DR-117; gated: `mesh-motion`).
+mod mesh;
+pub(crate) use mesh::mesh_tiles;
+
 /// The two images of an effect view's ring (`04c` C8), made on the effects worker: mapped and given
 /// their pages there on an integrated GPU (DW-26's reason), device-only on a discrete one.
 pub struct EffectRingMemory {
     images: [LayerImage; 2],
     size: [u32; 2],
+    /// The depth image a mesh picture's tiles test against (`with_depth`; DR-117).
+    depth: Option<LayerImage>,
 }
 
 impl std::fmt::Debug for EffectRingMemory {
@@ -46,7 +52,14 @@ impl EffectRingMemory {
         let sample = if srgb { vk::Format::R8G8B8A8_SRGB } else { OVER_FORMAT };
         let a = layer_image(gpu, w, h, 1, OVER_FORMAT, sample, usage, mapped)?;
         let b = layer_image(gpu, w, h, 1, OVER_FORMAT, sample, usage, mapped)?;
-        Ok(EffectRingMemory { images: [a, b], size: [w, h] })
+        Ok(EffectRingMemory { images: [a, b], size: [w, h], depth: None })
+    }
+
+    /// The ring with a depth image of its size, for a mesh picture's tiles (DR-117; gated:
+    /// `mesh-motion`): one for both images, slices drawing one at a time.
+    pub fn with_depth(mut self, gpu: &Gpu) -> GpuResult<EffectRingMemory> {
+        self.depth = Some(mesh::depth_image(gpu, self.size[0], self.size[1])?);
+        Ok(self)
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -65,6 +78,8 @@ pub struct EffectRing {
     images: [LayerImage; 2],
     pub size: [u32; 2],
     pub tex: [u32; 2],
+    /// A mesh picture's depth image (DR-117), sampled by nothing.
+    depth: Option<LayerImage>,
 }
 
 impl std::fmt::Debug for EffectRing {
@@ -76,13 +91,13 @@ impl std::fmt::Debug for EffectRing {
 impl EffectRing {
     /// The ring whose images the worker made, placed in the scene's texture array.
     pub fn from_memory(textures: &mut crate::gpu::TextureSet, mem: EffectRingMemory) -> GpuResult<EffectRing> {
-        let EffectRingMemory { images, size } = mem;
+        let EffectRingMemory { images, size, depth } = mem;
         let a = textures.place_external(images[0].sample, size).ok_or(GpuError::Exhausted("texture slots"))?;
         let Some(b) = textures.place_external(images[1].sample, size) else {
             textures.drop_texture(a, 0);
             return Err(GpuError::Exhausted("texture slots"));
         };
-        Ok(EffectRing { images, size, tex: [a, b] })
+        Ok(EffectRing { images, size, tex: [a, b], depth })
     }
 
     /// The view tiles render image `i` through.
@@ -229,6 +244,9 @@ pub struct EffectPipeline {
     /// `EffectTileGpu`'s 16: the size of the layout's one range, and of what [`effect_tiles`]
     /// pushes for it.
     pub(crate) inputs: bool,
+    /// A mesh picture's pipeline (DR-117; gated: `mesh-motion`): the vertices one draw takes. Its
+    /// tiles are recorded by [`mesh_tiles`], into a ring with a depth image.
+    pub(crate) mesh: Option<u32>,
 }
 
 impl std::fmt::Debug for EffectPipeline {
@@ -266,7 +284,7 @@ impl EffectPipeline {
         let li = vk::PipelineLayoutCreateInfo::default().push_constant_ranges(&range);
         // SAFETY: valid create info; destroyed in Drop (the pipeline below with it).
         let layout = unsafe { dev.create_pipeline_layout(&li, None) }.ctx("vkCreatePipelineLayout (effect)")?;
-        let mut this = EffectPipeline { shared: shared.clone(), layout, pipeline: vk::Pipeline::null(), ops_bound, inputs };
+        let mut this = EffectPipeline { shared: shared.clone(), layout, pipeline: vk::Pipeline::null(), ops_bound, inputs, mesh: None };
         let pass = PassDesc {
             name: "effect-tile",
             source: "",
@@ -370,7 +388,7 @@ mod tests {
         let shared = &gpu.shared;
         let dev = &shared.device;
         let mem = EffectRingMemory::new(gpu, size[0], size[1], false).expect("ring");
-        let ring = EffectRing { images: mem.images, size: mem.size, tex: [0, 0] };
+        let ring = EffectRing { images: mem.images, size: mem.size, tex: [0, 0], depth: None };
         let bytes = size[0] as u64 * size[1] as u64 * 4;
         let out = Buffer::new(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead).expect("read-back");
         // SAFETY: test scaffolding on a device of its own: every object below is made, used by one

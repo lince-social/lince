@@ -16,6 +16,12 @@
 //!   the box behind the item's face (`Stage::set_effect_mesh`), where the World's passes light it
 //!   and let it cast and take shadows like any body; an effect whose colour is a function of the
 //!   texture coordinates still goes onto the item's material (`Stage::show_effect_on_material`).
+//! - **Moving with the time on the GPU** (stage DR-117; the gate `mesh-motion`): a mesh whose
+//!   stages read the time, with motion allowed, is built once; its body carries the recipe the
+//!   Stage draws its vertices again from each frame that shows it ([`Plan::body_recipe`]), and its
+//!   picture on a flat canvas is the Stage's effect image of its picture recipe
+//!   ([`Plan::picture_recipe`], [`flat`]). Nothing of it runs on the CPU per frame. Stages the GPU
+//!   cannot run (a loop, two texts naming one thing) keep the CPU's picture and a still body.
 //!
 //! **Gated.** All of it runs only behind the gate of unvalidated GPU paths
 //! (`lince_wire::unvalidated`, path `mesh-effect`): the picture is CPU work and an image upload,
@@ -58,9 +64,26 @@ pub const FENCE_DISPLACEMENT: f32 = 0.25;
 pub const PICTURE_MAX: [u32; 2] = [512, 320];
 /// Pixels of triangle bounding boxes one picture may walk.
 const PICTURE_WORK: u64 = 24_000_000;
-/// The camera's turn about the vertical axis before any press, and its tilt, radians.
-const YAW: f32 = 0.6;
-const TILT: f32 = 0.35;
+/// The old preview's camera (`description/shader/spatial.rs` at 51684cbe): where it looks from
+/// before any press, at [`EYE_DISTANCE`] times the mesh's extent, with Bevy's default perspective
+/// (a vertical field of view of 45°) over the picture's height.
+const EYE: [f32; 3] = [1.4, 0.9, 1.7];
+const EYE_DISTANCE: f32 = 5.0;
+const FOV_Y: f32 = std::f32::consts::FRAC_PI_4;
+
+/// The picture's camera for a mesh of `extent`, `turns` eighths of a turn about the vertical axis
+/// (each press of "Rotate 3D preview" turns the camera's place a quarter of π, as the old did), for
+/// a picture `aspect` wide to high: its eye and its focal lengths across and down.
+pub fn camera(extent: f32, turns: u32, aspect: f32) -> ([f32; 3], [f32; 2]) {
+    let l = (EYE[0] * EYE[0] + EYE[1] * EYE[1] + EYE[2] * EYE[2]).sqrt();
+    let d = EYE_DISTANCE * if extent.is_finite() { extent.clamp(0.5, 1.0) } else { 0.5 } / l;
+    let a = (turns % 8) as f32 * std::f32::consts::FRAC_PI_4;
+    let (sa, ca) = (a.sin(), a.cos());
+    // About +y, as Bevy's `Quat::from_rotation_y`.
+    let eye = [(EYE[0] * ca + EYE[2] * sa) * d, EYE[1] * d, (-EYE[0] * sa + EYE[2] * ca) * d];
+    let fy = 1.0 / (FOV_Y * 0.5).tan();
+    (eye, [fy / aspect.max(1.0e-3), fy])
+}
 /// The colour of a mesh with no colour stage.
 const PLAIN: [f32; 3] = [0.62, 0.66, 0.72];
 
@@ -121,6 +144,35 @@ impl Plan {
     /// parsed, its triangles made where they do not move. On a worker.
     pub fn prepare(&self) -> Result<geometry::Prepared, String> {
         geometry::Prepared::new(&self.recipe(), &self.inputs(0.0)).map_err(|found| findings(&found))
+    }
+
+    /// The recipe the GPU draws this mesh's picture from at any time (stage DR-117), where a
+    /// moving mesh is drawn again by the GPU (the gate `mesh-motion`), it moves, and its stages
+    /// make a program the GPU runs (checked here, on a worker); `None` otherwise (its picture is
+    /// drawn on the CPU, [`flat`]'s `Moving`). The picture is the CPU's ([`picture_rgba`]): the
+    /// old preview's [`camera`] over the item's box.
+    pub fn picture_recipe(&self) -> Option<Arc<str>> {
+        let size = self.inputs.size.map(|s| if s.is_finite() { s.round().max(0.0) } else { 0.0 });
+        if size[0] < 1.0 || size[1] < 1.0 {
+            return None;
+        }
+        let (eye, focal) = camera(geometry::gpu::extent(&self.recipe()), 0, size[0] / size[1]);
+        self.gpu_recipe(geometry::gpu::Target::Picture { eye, focal })
+    }
+
+    /// The recipe of this mesh's body in 3D, drawn again by the GPU each frame that shows it
+    /// (stage DR-117), on the same terms as [`Plan::picture_recipe`].
+    pub fn body_recipe(&self) -> Option<Arc<str>> {
+        self.gpu_recipe(geometry::gpu::Target::Body)
+    }
+
+    fn gpu_recipe(&self, target: geometry::gpu::Target) -> Option<Arc<str>> {
+        if self.inputs.still || !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_MOTION) {
+            return None;
+        }
+        let text = geometry::gpu::recipe(&self.recipe(), &self.inputs(0.0), target);
+        let program = geometry::gpu::program(&text).ok()?;
+        program.uses_time.then(|| Arc::from(text))
     }
 
     fn recipe(&self) -> Recipe<'_> {
@@ -237,7 +289,8 @@ impl Bodies {
         for (item, plan) in jobs {
             let (work, landed, to_stage) = (plan.clone(), plan, to_stage.clone());
             w.job(
-                move || work.build().ok().map(Arc::new),
+                // A body that moves carries the recipe the GPU draws it again from (DR-117).
+                move || work.build().ok().map(|g| Arc::new(Geometry { motion: work.body_recipe(), ..g })),
                 move |w: &mut World, g: Option<Arc<Geometry>>| {
                     // A plan that changed meanwhile has its own job on the way.
                     if let Some(e) = w.ext::<super::Installed>()
@@ -267,38 +320,43 @@ pub fn picture(g: &Geometry, size: [u32; 2], turns: u32) -> Result<Arc<[u8]>, St
 }
 
 pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<image::RgbaImage, String> {
-    let (width, height) = (size[0].clamp(16, PICTURE_MAX[0]), size[1].clamp(16, PICTURE_MAX[1]));
+    // The box's shape, within the largest picture (shown whole in the box, it fills it).
+    let (bw, bh) = (size[0].max(1) as f32, size[1].max(1) as f32);
+    let fit = (PICTURE_MAX[0] as f32 / bw).min(PICTURE_MAX[1] as f32 / bh).min(1.0);
+    let (width, height) = (((bw * fit).round() as u32).clamp(16, PICTURE_MAX[0]), ((bh * fit).round() as u32).clamp(16, PICTURE_MAX[1]));
     let pixels = (width as usize).checked_mul(height as usize).ok_or("The picture is too large")?;
     let bytes = pixels.checked_mul(4).ok_or("The picture is too large")?;
     let mut rgba = vec![0u8; bytes];
     let mut depth = vec![f32::NEG_INFINITY; pixels];
-    let yaw = YAW + (turns % 8) as f32 * std::f32::consts::FRAC_PI_4;
-    let (sy, cy, st, ct) = (yaw.sin(), yaw.cos(), TILT.sin(), TILT.cos());
-    // About the vertical axis, then tilted towards the viewer; +z comes out of the picture.
-    let turn = |p: [f32; 3]| {
-        let (x, z) = (p[0] * cy + p[2] * sy, -p[0] * sy + p[2] * cy);
-        [x, p[1] * ct - z * st, p[1] * st + z * ct]
-    };
-    let extent = if g.extent.is_finite() { g.extent.clamp(0.5, 1.0) } else { 0.5 };
-    let scale = 0.45 * width.min(height) as f32 / (1.6 * extent);
+    // The old preview's camera (perspective, looking at the mesh's centre); its axes as the GPU
+    // picture's (`lince_world::effect::mesh::gpu::look`).
+    let (eye, focal) = camera(g.extent, turns, width as f32 / height as f32);
+    let [r, u, f] = geometry::gpu::look(eye);
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let light = {
         let l = [-0.35f32, 0.50, 0.79];
         let len = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
         [l[0] / len, l[1] / len, l[2] / len]
     };
-    // Each vertex on the screen (x, y, depth) and its lit colour.
+    // Each vertex on the screen (x, y, and 1 / its distance: greater is nearer, and linear on the
+    // screen) and its lit colour; a vertex behind the near plane is no number (its triangles go).
     let placed: Vec<([f32; 3], [f32; 3])> = g
         .vertices
         .iter()
         .enumerate()
         .map(|(i, v)| {
-            let p = turn(v.position);
-            let n = turn(v.normal);
+            let d = [v.position[0] - eye[0], v.position[1] - eye[1], v.position[2] - eye[2]];
+            let z = dot(d, f);
+            let n = [dot(v.normal, r), dot(v.normal, u), -dot(v.normal, f)];
             let lit = 0.24 + 0.76 * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).abs().min(1.0);
             // A colour stage's colour is the light it computed, in linear light (the old preview
             // drew it so): shown as it is, encoded for the picture; a mesh without one is lit here.
             let c = g.colours.get(i).map_or([PLAIN[0] * lit, PLAIN[1] * lit, PLAIN[2] * lit], |c| [c[0], c[1], c[2]].map(lince_world::math::linear_to_srgb));
-            ([width as f32 * 0.5 + p[0] * scale, height as f32 * 0.5 - p[1] * scale, p[2]], c)
+            if z < geometry::gpu::NEAR {
+                return ([f32::NAN; 3], c);
+            }
+            let (x, y) = (dot(d, r) * focal[0] / z, dot(d, u) * focal[1] / z);
+            ([width as f32 * 0.5 * (1.0 + x), height as f32 * 0.5 * (1.0 - y), 1.0 / z], c)
         })
         .collect();
     let edge = |a: [f32; 3], b: [f32; 3], x: f32, y: f32| (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
@@ -330,14 +388,16 @@ pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<i
                 if u.min(v).min(w) < 0.0 {
                     continue;
                 }
+                // 1 / distance, linear on the screen; the colours weighed by it (perspective).
                 let z = a[2] * u + b[2] * v + c[2] * w;
                 let k = y as usize * width as usize + x as usize;
                 let Some(nearest) = depth.get_mut(k) else { continue };
                 if z > *nearest {
                     *nearest = z;
                     let Some(out) = rgba.get_mut(k * 4..k * 4 + 4) else { continue };
+                    let (wa, wb, wc) = (a[2] * u / z, b[2] * v / z, c[2] * w / z);
                     for (o, i) in out.iter_mut().zip(0..3usize) {
-                        *o = ((ca[i] * u + cb[i] * v + cc[i] * w).clamp(0.0, 1.0) * 255.0) as u8;
+                        *o = ((ca[i] * wa + cb[i] * wb + cc[i] * wc).clamp(0.0, 1.0) * 255.0) as u8;
                     }
                     out[3] = 255;
                 }

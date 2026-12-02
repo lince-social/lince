@@ -1014,7 +1014,7 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         self.outputs[o].views.iter().any(|&v| {
             let view = &self.shell.views[v as usize];
-            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now) || self.spatial.moving(v, now) || self.camera_input_active(v)
+            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now) || self.spatial.moving(v, now) || self.camera_input_active(v) || self.spatial.motion.animates(v)
         })
     }
 

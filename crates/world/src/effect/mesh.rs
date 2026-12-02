@@ -18,12 +18,17 @@
 //! **What this form is not:** the deformation and the colour at a point are evaluated when the
 //! mesh is built, at one time — a deformation that reads the time is still until it is built
 //! again ([`Prepared`] builds it again at another time cheaply: its stages parsed once, the
-//! triangles kept when they do not move, each stage evaluated once per distinct vertex). C8's
-//! deform job (a compute pass writing a private vertex buffer each frame) is not built: it would
-//! be a new GPU path.
+//! triangles kept when they do not move, each stage evaluated once per distinct vertex). On the
+//! GPU, behind its own gate (`mesh-motion`, the Stage's DR-117), [`gpu`] makes the same stages one
+//! program whose only input that changes is the time: C8's deform job for a body (a compute pass
+//! writing a private vertex buffer each frame) and a picture's triangles drawn by a vertex stage.
 //!
 //! **Never compiled or run** (28 November, code only). No GPU code here; the Program calls
 //! [`build`] only behind the gate `mesh-effect` (`lince_wire::unvalidated`).
+
+/// The stages as one GPU program, for a mesh that moves with the time (the Stage's DR-117; gated:
+/// `mesh-motion`).
+pub mod gpu;
 
 use super::eval::{Machine, S, Stop, Value, zero};
 use super::{Diagnostic, MAX_LINES, MAX_SOURCE_BYTES};
@@ -81,6 +86,10 @@ pub struct Geometry {
     pub colours: Vec<[f32; 4]>,
     /// Half the side of the cube the mesh stays in: 0.5 and the displacement limit.
     pub extent: f32,
+    /// A mesh that moves with the time, as an item's body: the recipe of its body program
+    /// ([`gpu::recipe`], [`gpu::Target::Body`]), with which the Stage draws its vertices again
+    /// each frame on the GPU (gated: `mesh-motion`). `None`: still, or drawn as it is.
+    pub motion: Option<std::sync::Arc<str>>,
 }
 
 /// The product's inputs the stages read (`ShaderInputs`, by member name; the rest is zero).
@@ -392,7 +401,7 @@ fn displacement(max: f32) -> f32 {
 fn generated(stage: &Stage, count: u32, inputs: &Inputs, left: &mut u32) -> Result<Geometry, Vec<Diagnostic>> {
     let mut machine = Machine::new(&stage.module);
     let blank = MeshVertex { position: [0.0; 3], normal: [0.0, 0.0, 1.0], uv: [0.0; 2] };
-    let mut g = Geometry { vertices: Vec::with_capacity(count as usize), indices: (0..count).collect(), colours: Vec::new(), extent: 0.5 };
+    let mut g = Geometry { vertices: Vec::with_capacity(count as usize), indices: (0..count).collect(), colours: Vec::new(), extent: 0.5, motion: None };
     for index in 0..count {
         let out = call(&mut machine, stage, &Point { index, count, vertex: &blank, inputs }, left)?;
         let (p, n, uv) = vertex_of(&out).ok_or_else(|| wrong_result(stage))?;

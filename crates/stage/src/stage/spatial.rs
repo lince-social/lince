@@ -53,6 +53,8 @@ mod volume;
 mod flat;
 mod install;
 mod memory;
+/// Mesh effects that move, drawn again by the GPU (render's DR-117; gated: `mesh-motion`).
+mod motion;
 pub(crate) mod pick;
 pub use camera::CameraProbe;
 pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
@@ -60,6 +62,7 @@ pub use effect::{Cadence, EffectStats, EffectsProbe};
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};
 pub use memory::MemoryStats;
+pub use motion::{MotionStats, mesh_motion};
 pub(super) use flat::flat_prims;
 
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
@@ -840,6 +843,8 @@ pub(crate) struct Spatial {
     pub(crate) memory: memory::Memory,
     /// User effects: their views, programs, worker and the slice in flight (F5, DW-28).
     pub(crate) effects: effect::Effects,
+    /// Mesh effects' bodies that move, drawn again by the GPU (render's DR-117; gated).
+    pub(crate) motion: motion::Motions,
 }
 
 impl std::fmt::Debug for Spatial {
@@ -882,7 +887,7 @@ impl Spatial {
     /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
     /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
-        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail() || self.memory.has_mail() || self.effects.has_mail()
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail() || self.memory.has_mail() || self.effects.has_mail() || self.motion.has_mail()
     }
 }
 
@@ -1864,7 +1869,9 @@ impl<H: Host> Stage<H> {
         // Effects on its faces: demand and size (F5, DW-28); its world's materials' (DW-31).
         self.effects_frame(vi, now);
         self.effects_material_frame(world_i, vi);
-        if redraw {
+        // Bodies that move and that the cull kept: drawn again at this frame's time (DR-117).
+        let moved = !self.spatial.motion.is_empty() && self.motion_frame(k, world_i, vi, t_present);
+        if redraw || moved {
             self.outputs[output].damage.add_full();
         }
         let (cell, off) = cam.split();
@@ -2013,7 +2020,7 @@ impl<H: Host> Stage<H> {
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
         let landed = self.on_memory_results();
-        let effects = self.on_effect_results();
+        let effects = self.on_effect_results() | self.on_motion_results();
         self.spatial_turn();
         // The effect slice in flight, done; or one alone (F5, DW-28).
         let effects = self.effects_turn(crate::time::now_ns()) || effects;
@@ -2230,7 +2237,7 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         // A flat view: its clouds' cached images (C9.5).
         return flat::record_flat(enc, spatial, v);
     }
-    let Spatial { worlds, views, .. } = spatial;
+    let Spatial { worlds, views, motion, .. } = spatial;
     let Some(sv) = views.iter_mut().find(|s| s.view == v) else {
         return Ok(());
     };
@@ -2241,6 +2248,7 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         return Ok(());
     }
     let frame = enc.serial();
+    let world_k = sv.world;
     // The upload allowance: this view's newest splat orders first (what the frame draws), then
     // mesh data, then splat chunks and their colour.
     let mut left = WORLD_UPLOAD_BYTES;
@@ -2265,6 +2273,10 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         vc.upload_pending = Some((frame, vc.latest_serial, n as u32));
     }
     record_world_data(enc, scene, frame, left)?;
+    // Bodies that move, at this frame's time, before the passes read the arena (DR-117).
+    if sv.redraw_layer {
+        motion::record_motion(enc, motion, world_k, scene)?;
+    }
     // The ground-hole window (binding 6, W-31): the tiles drawn around this view's camera, where a
     // tile is the ground and the plane gives way, so terrain below the canvas plane shows. Each
     // spatial view of the world has its own window in the buffer (DW-24), copied when it changes

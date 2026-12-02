@@ -196,6 +196,12 @@ pub fn cull_view(world: &World, meshes: &Meshes, cam: &Camera, height_px: f32, s
 }
 
 impl Culled {
+    /// Whether a visible object draws mesh `mesh` (a mesh effect's body that moves: the Stage
+    /// draws its vertices again only while it is seen).
+    pub fn shows_mesh(&self, mesh: MeshId) -> bool {
+        self.entries.iter().any(|e| e.mesh == mesh)
+    }
+
     /// The draws for `tier`, nearest first. Terrain tiles take the level chosen for them, raised
     /// where needed so that neighbours differ by at most one level, and the stitched index set
     /// that matches their coarser neighbours' edges (no cracks, no skirts: DECISIONS.md W-30).

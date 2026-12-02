@@ -22,6 +22,8 @@ use std::sync::Arc;
 
 pub mod effect;
 pub mod flat;
+/// A mesh effect's body drawn again by the GPU each frame (render's DR-117; gated: `mesh-motion`).
+pub mod motion;
 
 /// Formats of the world layer (`lince_world::shaders::formats`).
 pub const LAYER_COLOUR: vk::Format = vk::Format::R8G8B8A8_SRGB;

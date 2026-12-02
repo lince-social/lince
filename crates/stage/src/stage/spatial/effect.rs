@@ -191,6 +191,9 @@ struct Program {
     /// GPU ns a pixel of its tiles took (follows a rise at once, a fall slowly); `None` before its
     /// first slice: the estimate is then the worst case.
     ns_per_px: Option<f64>,
+    /// A mesh picture's recipe (render's DR-117; gated: `mesh-motion`): its views' rings have a
+    /// depth image.
+    mesh: bool,
 }
 
 enum ProgramState {
@@ -319,7 +322,7 @@ struct InFlight {
 /// What the worker is asked to make.
 enum Job {
     Compile { program: u64, source: Arc<str>, mode: EffectMode },
-    Ring { ticket: u64, size: [u32; 2], srgb: bool },
+    Ring { ticket: u64, size: [u32; 2], srgb: bool, depth: bool },
     /// The buffer a readback view's images of `size` are copied into (render's DR-114).
     ReadBuffer { ticket: u64, size: [u32; 2] },
 }
@@ -352,6 +355,9 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
     while let Ok(job) = rx.recv() {
         let t0 = now_ns();
         let done = match job {
+            Job::Compile { program, source, mode: _ } if lince_world::effect::mesh::gpu::is_recipe(&source) => {
+                Done::Compiled { program, result: super::motion::picture_program(gpu.as_ref(), &source), ns: now_ns().saturating_sub(t0) }
+            }
             Job::Compile { program, source, mode } => {
                 let result = super::volume::tile_program(&source, mode).and_then(|p| match &gpu {
                     None => Ok((None, p.ops_bound, p.uses_time)),
@@ -359,9 +365,9 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
                 });
                 Done::Compiled { program, result, ns: now_ns().saturating_sub(t0) }
             }
-            Job::Ring { ticket, size, srgb } => {
+            Job::Ring { ticket, size, srgb, depth } => {
                 let made = match &gpu {
-                    Some(gpu) => EffectRingMemory::new(gpu, size[0], size[1], srgb),
+                    Some(gpu) => EffectRingMemory::new(gpu, size[0], size[1], srgb).and_then(|m| if depth { m.with_depth(gpu) } else { Ok(m) }),
                     None => Err(GpuError::Missing("a device for an effect's images".into())),
                 };
                 Done::Ring { ticket, made, ns: now_ns().saturating_sub(t0) }
@@ -559,7 +565,8 @@ impl Effects {
             return (p.id, inputs);
         }
         let id = self.id();
-        self.programs.push(Program { id, hash, mode, state: ProgramState::Checking, ns_per_px: None });
+        let mesh = lince_world::effect::mesh::gpu::is_recipe(source);
+        self.programs.push(Program { id, hash, mode, state: ProgramState::Checking, ns_per_px: None, mesh });
         self.queue.push(Job::Compile { program: id, source: Arc::from(source), mode });
         (id, inputs)
     }
@@ -580,7 +587,9 @@ impl Effects {
         let ticket = self.id();
         // A world material samples it decoded from sRGB (its lighting is linear, DW-31).
         let srgb = self.views[i].material.is_some();
-        self.queue.push(Job::Ring { ticket, size, srgb });
+        // A mesh picture's tiles test against a depth image of the ring's size (DR-117).
+        let depth = [self.views[i].candidate, self.views[i].program].into_iter().flatten().any(|p| self.program(p).is_some_and(|p| p.mesh));
+        self.queue.push(Job::Ring { ticket, size, srgb, depth });
         self.views[i].ring_wait = Some((ticket, size));
     }
 
@@ -1476,7 +1485,11 @@ impl<H: Host> Stage<H> {
             let first = w.done + w.pending;
             effect_begin(dev, cb, ring, w.image, first > 0);
             let tiles: Vec<[u32; 4]> = (0..n).filter_map(|k| tile_at(ring.size, w.side, first + k)).collect();
-            effect_tiles(dev, cb, &w.pipe, ring.attach(w.image), ring.size, &tiles, w.t, &w.inputs);
+            if w.pipe.mesh.is_some() {
+                crate::gpu::world::effect::mesh_tiles(dev, cb, &w.pipe, ring, w.image, &tiles, w.t);
+            } else {
+                effect_tiles(dev, cb, &w.pipe, ring.attach(w.image), ring.size, &tiles, w.t, &w.inputs);
+            }
             effect_finish(dev, cb, ring, w.image);
             if !pipes.iter().any(|p| Arc::ptr_eq(p, &w.pipe)) {
                 pipes.push(w.pipe.clone());

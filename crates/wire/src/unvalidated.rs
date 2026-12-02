@@ -81,6 +81,12 @@ pub mod path {
     /// A clip cut by the clips around it (`ClipGpu::parent`): a box that clips inside a scroll
     /// area cut by the area's viewport too (`CLIP_CHAIN` in `crates/stage/shaders/prim.wgsl`).
     pub const CLIP_CHAIN: &str = "clip-chain";
+    /// A mesh effect that moves with the time drawn again by the GPU, its stages one program whose
+    /// only immediate is the time: its picture on a flat canvas as an effect image, its body in
+    /// 3D by a compute pass into the World's arena (`crates/world/src/effect/mesh/gpu.rs`,
+    /// `crates/stage/src/gpu/world/effect/mesh.rs`, `crates/stage/src/stage/spatial/motion.rs`,
+    /// render's DR-117).
+    pub const MESH_MOTION: &str = "mesh-motion";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -102,6 +108,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::GLYPH_WEIGHT, "prim.wgsl's glyph fragment paths (atlas and curve) with their coverage passed through an sRGB decode and encode (two pow calls per fragment): other SPIR-V for every flat and spatial pipeline"),
     (path::PREVIEW_TEXT, "prim.wgsl's glyph vertex path drawing glyphs of 1 to 3.5 device px per em (the curve path, or a ladder raster scaled down) in views flagged as store miniatures, where it culled them: other SPIR-V for every flat and spatial pipeline"),
     (path::CLIP_CHAIN, "prim.wgsl's vertex paths walking a prim's clip records outward (at most eight, `ClipGpu::parent`) into a third clip of the fragment stage: other SPIR-V for every flat and spatial pipeline"),
+    (path::MESH_MOTION, "a mesh effect's stages (no loop, a bounded cost) as one program with the time its only immediate: a pipeline drawing its triangles with a depth image into an effect image (a picture on a flat canvas), and a compute pipeline writing its vertices into a buffer copied into the World's arena before each 3D frame that shows it"),
 ];
 
 /// The paths of [`PATHS`] that passed validation and run in every process, gate or not.
@@ -141,15 +148,16 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT, path::CLIP_CHAIN] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT, path::CLIP_CHAIN, path::MESH_MOTION] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 17);
+        assert_eq!(PATHS.len(), 18);
         for name in VALIDATED {
             assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
             assert!(allows(name), "{name} runs without the gate");
         }
         assert_eq!(VALIDATED.len(), 15);
         assert_eq!(allows(path::WINDOW_UNMAP), on(), "window-unmap waits for the gate");
+        assert_eq!(allows(path::MESH_MOTION), on(), "mesh-motion waits for the gate");
     }
 }

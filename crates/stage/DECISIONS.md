@@ -6456,6 +6456,52 @@ differently from what it says; **interim** something that stands in until a late
   `a_clip_scrolled_half_out_of_its_viewport_draws_nothing_past_it`. Validation: "Gated GPU paths"
   in HANDOFF.
 
+- **DR-117 — A mesh effect that moves is drawn again by the GPU, its time the only input that
+  changes** (dynamics, 1 December; gate `mesh-motion`; ends DR-104's "the stages run once, at time
+  0" for a moving mesh). The Showoff's WGSL Square built its mesh on the CPU about ten times a
+  second (4 ms a picture in release: the stages interpreted per vertex, the triangles rasterised,
+  the pixels uploaded), and in 3D its body was the mesh at time 0. Now the Program builds the mesh
+  once and writes a *recipe* (`lince_world::effect::mesh::gpu::recipe`: the shape, the stages'
+  texts, their inputs as constants, the target), which any thread makes into one WGSL program
+  (`gpu::program`): the user's functions, then the engine's rules around them as `mesh::build`
+  applies them (a generated vertex kept in the cube, a deformation within its limit, a result
+  that is no number replaced, colours clamped), then its entry points. The time is its one
+  immediate.
+  **The picture** on a flat canvas is an embedded effect view (DR-94) whose text is a picture
+  recipe: the effects worker makes it into a mesh pipeline (`EffectPipeline::mesh`: a vertex stage
+  that makes each corner of the mesh's triangles from the vertex index, no vertex buffer; reversed
+  Z, GREATER), its ring has a depth image, and its tiles are drawn by `mesh_tiles` (each tile
+  cleared, then every triangle within its scissor). The camera, scale and colour encoding are the
+  CPU picture's, so the image is the CPU picture drawn at the device's resolution. That camera is
+  now the old preview's, on the CPU and the GPU alike (`effects::mesh::camera` in the Program;
+  `description/shader/spatial.rs` at 51684cbe): a perspective of 45° vertical over the box's
+  height, the eye at `normalize(1.4, 0.9, 1.7)` × 5 × the extent (0.5 + the deformation's limit)
+  looking at the centre, a quarter turn about Y for "Rotate 3D preview", the picture the box's
+  shape; it replaces the orthographic yaw and tilt that drew the mesh about 10 % too large. Its demand,
+  cadence, budget and steps under pressure are the effect path's: at most once per frame of its
+  output while its row is in view, nothing off screen, one image for a still mesh.
+  **The body** in 3D carries its body recipe in its geometry (`Geometry::motion`); the Stage makes
+  it into a compute pipeline on a worker of its own (`stage/spatial/motion.rs`), and each frame of
+  a spatial view whose cull keeps the body's mesh redraws the layer: before the passes, the
+  compute writes the mesh's vertices at the frame's time into a buffer of the body's own (one
+  invocation a vertex; the arena's transform and encodings), and one copy brings them into the
+  mesh's range of the arena (`gpu/world/motion.rs`); the view composes every vblank while it shows
+  one (`Motions::animates`). The body's own buffer keeps its descriptor set unchanged whatever the
+  arena does (it grows into a new buffer). Shadow maps are not made stale by the motion.
+  **What the GPU may run:** what the effects' check allows (no loop, no entry point or resource,
+  at most 64 functions, a bound per vertex: 3 × 4,096 expressions and the engine's 192); a picture
+  spreads its vertices' work over a tile's least pixels for the tile planner (its bound per pixel,
+  at most 4,096); a body at most 16 million expressions a draw. Anything else, and stages that do
+  not make one module (two texts naming one thing), keep the CPU's picture and a still body.
+  **Not the CPU's exactly:** a shape is not wound again after a deformation (the picture draws
+  both sides with a depth test; a body keeps its first winding), and the GPU's `sin`, `pow` and
+  rounding are its own (`a_bodys_vertices_are_the_cpus_at_each_time` holds a body within 2 × 10⁻³
+  units, a normal within 10⁻², a colour within 3/255 of the CPU's, at three times).
+  Tests: World's `effect::mesh::gpu` (the recipe read back, the Square's programs, what is
+  refused); the Stage's `gpu::world::effect::mesh` and `gpu::world::motion` (GPU, ignored),
+  `tests/mesh_motion_gpu.rs` (a picture in a slot that moves; a body drawn again only where it is
+  seen). Validation and measurements: "Gated GPU paths" in HANDOFF.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

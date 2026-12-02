@@ -542,6 +542,11 @@ impl WorldSync {
         self.slab_meshes.contains_key(&placement)
     }
 
+    /// The mesh of its own `placement`'s card has for a body, if any.
+    pub fn slab_mesh(&self, placement: Pid) -> Option<MeshId> {
+        self.slab_meshes.get(&placement).copied()
+    }
+
     /// The static geometry for the camera and Dynamics (W-53): slabs as boxes, each model instance
     /// through its asset's BVH under its pose, the ground (the canvas plane lifted by the field).
     pub fn colliders(&self, world: &World, meshes: &Meshes, version: u64) -> Colliders {

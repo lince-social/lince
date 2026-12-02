@@ -516,6 +516,8 @@ impl<H: Host> Stage<H> {
         }
         let synced = rec.sync.set_slab_mesh(placement, data.as_ref(), world, meshes, serial);
         rec.note(synced);
+        // A body that moves is drawn again by the GPU from its recipe (DR-117; gated).
+        self.set_body_motion(k, placement, mesh.and_then(|g| g.motion.clone()));
         self.damage_world(k);
         true
     }

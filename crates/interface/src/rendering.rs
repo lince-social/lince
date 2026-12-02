@@ -8,7 +8,7 @@
 //! asked of the Stage thread and nothing is polled: the readout is worked out when the page is
 //! built and when its "Refresh" is pressed.
 //!
-//! The page is hosted by the edit panel through `lince_tool_hosts::RenderingPage`.
+//! The page is hosted by the edit panel through `lince_component_hosts::RenderingPage`.
 //!
 //! Not here, of the old readout: the capture targets' byte budget and "reduced targets" (the new
 //! core sizes a capture to its window, with no budget that shrinks it), and the device's extent
@@ -27,7 +27,7 @@ pub const PREPARING: &str = "Preparing rendering diagnostics…";
 
 /// Installs the page's builder for the edit panel's Park tab.
 pub fn install(w: &mut World) {
-    w.set_ext(Rc::new(lince_tool_hosts::RenderingPage(Rc::new(page))));
+    w.set_ext(Rc::new(lince_component_hosts::RenderingPage(Rc::new(page))));
 }
 
 fn now() -> Arc<str> {

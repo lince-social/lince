@@ -1,4 +1,4 @@
-//! The Karma Castle's panels (`lince_tools_life::karma`), answered by the adapter: its live lists
+//! The Karma Castle's panels (`lince_life::karma`), answered by the adapter: its live lists
 //! (the execution line, scheduled changes, commands, devices), its questions (suggestions, what a
 //! field's tokens name, a rule's history, a local date's resolutions, a device's token) and its
 //! changes (schedules, commands, device access).
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use engine::actions::Action;
 use lince_presentation_models::karma as model;
-use lince_tools_life::karma::{EXECUTION, ailuros, commands, hint, history, schedules, suggest};
+use lince_life::karma::{EXECUTION, ailuros, commands, hint, history, schedules, suggest};
 use nucleus::karma::rule_field::RuleFieldKind;
 use serde_json::{Value as J, json};
 

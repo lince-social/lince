@@ -731,7 +731,7 @@ requirement needs it).
   reason. Gestures made before the Cell opens wait on that thread for the engine's grants. Not yet:
   drops onto the canvas (`Stage::item_at` names the element; read-only grants from the drop's
   `file://` URIs), kept grants stored across restarts for pinned requesters, the picker's folder
-  listing (`lince_tools_workspace::picker::Folders`, once Elements lands it).
+  listing (`lince_workspace::picker::Folders`, once Elements lands it).
 
 - **P-39 — Kept grants and dropped files** (`05u` #40; completes P-38 with the engine's
   `FileGrants::restore`, added under `main`'s one-off while the Backend is paused, and shell's
@@ -771,7 +771,7 @@ requirement needs it).
   a drag of one moves the other by the same distance, both moves saved, and a Ctrl + right click
   selects both.
 
-- **P-41 — The workspace model: the Program's side** (Elements' spec, `crates/tools-workspace/HANDOFF.md`
+- **P-41 — The workspace model: the Program's side** (Elements' spec, `crates/workspace/HANDOFF.md`
   "For the Program: integration"; answers given to `main` on 26 November). `workspace::Feed` keeps,
   on the Content thread, what the panel shows and only the Program's operations change: the saved
   workspaces in order (a row's id is its position, trashed ones included, so ids stay put), the shown
@@ -1505,12 +1505,12 @@ requirement needs it).
       computed once it has handled it.
   - The Content side (items given their effects, the editor, the albedo rule) follows.
 
-- **P-74 — Tools hosted in other tools' views: `lince-tool-hosts`, a contracts crate**
+- **P-74 — Tools hosted in other tools' views: `lince-component-hosts`, a contracts crate**
   (`main`'s design, round 11; Boards' B-45 and B-52).
-  - **The crate.** `crates/tool-hosts` holds only keys (newtypes around the call) and handle traits,
-    no logic, and depends on `lince-content` only. The hosts (components, tools-records,
-    tools-life) depend on it and look a part up with `World::ext::<Key>()`. The providers
-    (tools-boards, tools-life) do not: the Program adapts their own functions into the shapes when
+  - **The crate.** `crates/component-hosts` holds only keys (newtypes around the call) and handle traits,
+    no logic, and depends on `lince-content` only. The hosts (components, lince-records,
+    lince-life) depend on it and look a part up with `World::ext::<Key>()`. The providers
+    (lince-boards, lince-life) do not: the Program adapts their own functions into the shapes when
     it installs them (`boards::install_hosts`).
   - **Its first keys**, all installed from Boards' functions:
     - `AssertionEditor` (saved mode: the Record card, the full Record view);
@@ -1734,7 +1734,7 @@ requirement needs it).
       it.
   - Tests: `notice::tests` (lines said once, in order, in one notice; an action stays with its
     line and closes the notice; a turn's lines never cut), `undo::tests` (only the line that names
-    the workspace offers Show), `commands::tests` (the names), tools-workspace's
+    the workspace offers Show), `commands::tests` (the names), lince-workspace's
     `rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice`.
 
 - **P-80 — Flags for the relation Area and its saved members** (P-77's "not yet"; stage DS-86).
@@ -1964,7 +1964,7 @@ requirement needs it).
     `the_programs_commands_have_a_range_of_their_own`) have never run.
 
 - **P-87 — Events between tools that no tool's Program side hears are carried in one place**
-  (round 14). `src/carry.rs`, `crates/tool-hosts`, `crates/tools-boards/src/assertions/view.rs`.
+  (round 14). `src/carry.rs`, `crates/component-hosts`, `crates/boards/src/assertions/view.rs`.
   - **Why a file of its own.** Each tool's `<tool>.rs` hears what opens that tool. An event
     whose answer is another tool's, or the Program's own (the file picker, the grants), had no
     owner, so five of them were emitted and dropped.
@@ -1982,7 +1982,7 @@ requirement needs it).
   - **Boards' assertion view takes a query** (`State::take_query`, `Boards::set_assertion_query`):
     its subscription has no owner, so the Protein Castle cannot issue it again; the view issues
     it itself and its settings save the query it lists now.
-  - **"file-moved" is passed on as `SOURCE_MOVED`** with a type in `lince-tool-hosts`, so a tool
+  - **"file-moved" is passed on as `SOURCE_MOVED`** with a type in `lince-component-hosts`, so a tool
     that shows files follows a move without depending on the file tools.
   - Tests (never run): `carry::tests`.
 

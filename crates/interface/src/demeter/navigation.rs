@@ -3,7 +3,7 @@
 use crate::adding::{NewItem, Request, new_placement};
 use lince_content::{vocab::ItemId, world::World};
 use lince_scene::{Content, Text, Value};
-use lince_tools_records::{protein, view};
+use lince_records::{protein, view};
 use std::path::Path;
 
 enum Open {
@@ -59,7 +59,7 @@ pub(super) fn open_record(w: &mut World, item: ItemId, uid: &str) {
 }
 
 pub(super) fn shopping(w: &mut World, item: ItemId, title: &str, query: &str) {
-    if !serde_json::from_str(query).is_ok_and(|q| lince_tools_records::query::storable(&q)) {
+    if !serde_json::from_str(query).is_ok_and(|q| lince_records::query::storable(&q)) {
         w.notices.push("The shopping Protein could not read this plan's query.".into());
         return;
     }
@@ -87,11 +87,11 @@ pub(super) fn sources(w: &mut World, item: ItemId) {
     };
     let Ok(address) = lince_resources::Reference::path(&file) else { return };
     let settings = vec![("source.address".into(), Value::Text(address.target.into())), ("source.open".into(), Value::Bool(true))];
-    place(w, item, native(crate::insight::SOURCE, lince_tools_insight::source::SIZE, "Meal preparation source", settings), Open::View);
+    place(w, item, native(crate::insight::SOURCE, lince_insight::source::SIZE, "Meal preparation source", settings), Open::View);
 }
 
 pub(super) fn rule(w: &mut World, item: ItemId, uid: &str) {
     if !nucleus::valid_uid(uid, "rec") || w.cell_source(item).is_some() { return; }
     let rule = nucleus::rows::key_of(uid).0;
-    place(w, item, native(crate::life::KARMA, lince_tools_life::karma::SIZE, "Karma Castle", Vec::new()), Open::Rule(rule));
+    place(w, item, native(crate::life::KARMA, lince_life::karma::SIZE, "Karma Castle", Vec::new()), Open::Rule(rule));
 }

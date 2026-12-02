@@ -1,5 +1,5 @@
 //! The threads' drafts kept beside the workspace (Boards' T84, T85; P-72): every thread's unsent
-//! text, mentions and attached items, as `lince_tools_boards`' `Drafts` holds them, saved to one
+//! text, mentions and attached items, as `lince_boards`' `Drafts` holds them, saved to one
 //! file of the data directory and given back at start.
 //!
 //! - **Saved** when the drafts' revision moves, at most every 250 ms (one Content timer: a burst
@@ -24,7 +24,7 @@ use std::sync::mpsc;
 
 use lince_content::reactive::RtExt;
 use lince_content::world::World;
-use lince_tools_boards::threads::drafts::SavedDraft;
+use lince_boards::threads::drafts::SavedDraft;
 use serde_json::{Value as J, json};
 
 /// The drafts' file, in the data directory.
@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn drafts_are_restored_and_a_burst_of_changes_is_saved_once() {
         use lince_content::harness::{StageDouble, headless_content};
-        use lince_tools_boards::threads::drafts::Draft;
+        use lince_boards::threads::drafts::Draft;
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join(FILE);
         let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");

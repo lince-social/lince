@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 pub(crate) struct LocalIds(pub Arc<std::sync::Mutex<crate::adapter::rows::Interner>>);
 pub(crate) fn call(w:&mut World,owner:ItemId,call:nucleus::component::CallStart){
-    use lince_tools_boards::communication::{Intent,MediaHost};
+    use lince_boards::communication::{Intent,MediaHost};
     if w.cell_source(owner).is_some() || !w.items.contains_key(&owner){return;}
     let (Some(host),Some(ids))=(w.ext::<MediaHost>(),w.ext::<LocalIds>())else{return};
     if host.0.active(w){return;}
@@ -81,9 +81,9 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool {
     let organ=tools.tools.organ.clone();
     let title=n.placement.summary.title.clone();
     w.add_item(item,&title,Rc::new(move|w,item,root|{
-        let parent=w.ext::<lince_tool_hosts::FioteBalloon>().map(|balloon|(balloon.0)(w,root)).unwrap_or(root);
+        let parent=w.ext::<lince_component_hosts::FioteBalloon>().map(|balloon|(balloon.0)(w,root)).unwrap_or(root);
         controls(w,parent,item,&doc.composition,&body,organ.clone());
-        if doc.composition.parts.iter().any(|p|matches!(p.component,ComponentState::Record{mode:nucleus::component::RecordMode::Call,..})) && let Some(call)=w.ext::<lince_tools_boards::communication::MediaHost>(){call.0.controls(w,parent);}
+        if doc.composition.parts.iter().any(|p|matches!(p.component,ComponentState::Record{mode:nucleus::component::RecordMode::Call,..})) && let Some(call)=w.ext::<lince_boards::communication::MediaHost>(){call.0.controls(w,parent);}
         let layout=w.node(parent,lince_content::rows::NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),lince_content::style::Visual::NONE);
         contents(w,item,layout);
     }));

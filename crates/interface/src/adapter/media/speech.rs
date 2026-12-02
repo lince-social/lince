@@ -2,7 +2,7 @@ use super::{devices, Outcome, RunCtx};
 use super::super::fiote::{SpeechInput, encode_speech};
 use crate::bus::{Progress, Reply};
 use cell::speech::{Host, Mode, Request, Service, Status};
-use lince_tools_media::{Finish, speech::{Answer, Endpoint, Inputs, Operation}};
+use lince_media_components::{Finish, speech::{Answer, Endpoint, Inputs, Operation}};
 use std::{sync::Arc, time::Duration};
 
 fn endpoint(settings: &cell::speech::endpoint::Settings) -> Endpoint {

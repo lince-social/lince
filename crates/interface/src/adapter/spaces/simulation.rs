@@ -7,7 +7,7 @@ mod source;
 use super::super::{Adapter, runs::RunCtx};
 use crate::bus::{MutationId, Progress, Reply};
 use engine::file_grants::{GrantToken, Mode, Scope};
-use lince_tools_spaces::simulation::{Answer, Command, Folder, Operation, PREFIX};
+use lince_spaces::simulation::{Answer, Command, Folder, Operation, PREFIX};
 use runner::{Control, Job};
 use std::{
     collections::HashMap,

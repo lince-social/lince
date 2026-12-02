@@ -738,10 +738,10 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 
 - **C-104 — A refused Stage command reaches tools** (stage DS-50). `UiEvent::CommandRefused
   { command, reason }` becomes `ShellEvent::CommandRefused { command, reason }` for every
-  listener; the edit panel (under main's one-off in tools-workspace) shows a group command's
+  listener; the edit panel (under main's one-off in lince-workspace) shows a group command's
   reason. Content also made, under main's one-offs while Elements was paused, the panel's and the
   deletion dialog's program windows and its Group, Ungroup and Detach buttons (noted in
-  `crates/tools-workspace/HANDOFF.md`).
+  `crates/workspace/HANDOFF.md`).
 
 ## Round 6
 
@@ -822,7 +822,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 ## Round 7
 
 - **C-109 — Tools' timers** (gap: Content had no timer a tool could ask for; main's refused-command
-  notice, tools-workspace EL-50). `World::after(delay_ns, f) -> TimerId` runs `f` once on the
+  notice, lince-workspace EL-50). `World::after(delay_ns, f) -> TimerId` runs `f` once on the
   Content thread, in a turn, when it is due; `cancel_timer`; `next_timer`; `run_timers(now)` (the
   turn calls it; a test passes a later time to run timers early). Content's loop parks until the
   earliest of a release grace, a build's promotion dwell and the timers, so a pending timer costs
@@ -941,7 +941,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   item, instead of reporting `Txn::tab_out`. **Reading:** a panel that holds the keyboard until
   Escape (the notifications panel, N9) behaves as a popup for `Tab`, but must not take every key
   or hold presses the way `World::modal` asks the Stage to; so this is Content's alone (no
-  request), beside `modals`. Test: tools-boards `notifications`
+  request), beside `modals`. Test: lince-boards `notifications`
   `the_panel_takes_the_keyboard_and_escape_gives_it_back_to_the_bell`.
 
 ## Round 9
@@ -1043,7 +1043,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   a stall — and it stops where the group can go no further or when the pointer leaves the band.
   Nothing runs otherwise. **Gap:** what drives it is the pointer of a drag over Overview, the
   Stage's (OV26–OV32, not built); `Workspace::overview_edge(w, item, y)` is the entry it calls.
-  Test tools-workspace `overlays` `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
+  Test lince-workspace `overlays` `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
 
 - **C-121 — A create-only file grant, for the picker's name field** (queue item 5; main approved
   the shape and gave a one-off for the wire's `files`, the engine's `file_grants` and three match

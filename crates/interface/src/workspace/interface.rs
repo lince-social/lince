@@ -28,9 +28,9 @@ use std::time::{Duration, Instant};
 
 use lince_content::reactive::RtExt;
 use lince_content::world::World;
-use lince_tools_workspace::keys::Bindings;
-use lince_tools_workspace::shortcuts::file::{Host, Interface, MISSING, Status};
-use lince_tools_workspace::shortcuts::layout::{self, Values};
+use lince_workspace::keys::Bindings;
+use lince_workspace::shortcuts::file::{Host, Interface, MISSING, Status};
+use lince_workspace::shortcuts::layout::{self, Values};
 use serde_json::{Map, Value};
 
 use super::Shared;
@@ -125,7 +125,7 @@ pub fn put_layout(doc: &mut Map<String, Value>, v: &Values) {
 }
 
 /// Everything a file's contents say, or why they are refused as a whole.
-fn decode(table: &[lince_tools_workspace::keys::CommandDef], bytes: &[u8]) -> Result<(Bindings, Values, InputSettings), String> {
+fn decode(table: &[lince_workspace::keys::CommandDef], bytes: &[u8]) -> Result<(Bindings, Values, InputSettings), String> {
     let bindings = crate::commands::decode(table, bytes)?;
     let doc = crate::commands::fields(bytes)?;
     Ok((bindings, layout_of(&doc)?, crate::input_settings::decode(&doc)))

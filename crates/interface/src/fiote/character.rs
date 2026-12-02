@@ -11,7 +11,7 @@ use lince_content::{
     style::{LayoutStyle, Sizing, Visual},
     world::World,
 };
-use lince_tools_fiote::character::{Character, Palette, Portrait, Preferences};
+use lince_fiote_castle::character::{Character, Palette, Portrait, Preferences};
 use lince_wire::Wake;
 use serde::de::DeserializeOwned;
 use std::{

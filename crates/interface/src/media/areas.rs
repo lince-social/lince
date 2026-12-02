@@ -1,6 +1,6 @@
 use lince_content::{reactive::{RtExt, Signal}, vocab::ItemId, world::{ShellEvent, World}};
 use lince_scene::{Text, Value};
-use lince_tools_media::area::Sounds;
+use lince_media_components::area::Sounds;
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 #[derive(Default)]
@@ -9,12 +9,12 @@ struct Registry(RefCell<HashMap<ItemId, Signal<Sounds>>>);
 pub fn install(w: &mut World) {
     let registry = Rc::new(Registry::default());
     w.set_ext(registry.clone());
-    w.set_ext(Rc::new(lince_tool_hosts::AreaSounds(Rc::new(move |w, parent, item| {
-        if let Some(state) = registry.0.borrow().get(&item).copied() { lince_tools_media::area::controls(w, parent, item, state); }
+    w.set_ext(Rc::new(lince_component_hosts::AreaSounds(Rc::new(move |w, parent, item| {
+        if let Some(state) = registry.0.borrow().get(&item).copied() { lince_media_components::area::controls(w, parent, item, state); }
     }))));
 }
 
-pub fn remember(w: &mut World, item: ItemId, saved: &[(Text, Value)], spec: Signal<lince_tools_workspace::areas::Spec>) {
+pub fn remember(w: &mut World, item: ItemId, saved: &[(Text, Value)], spec: Signal<lince_workspace::areas::Spec>) {
     let Some(registry) = w.ext::<Registry>() else { return };
     let mut sounds = Sounds::default();
     for (key, val) in saved { match (key.as_ref(), val) {
@@ -44,7 +44,7 @@ pub fn remember(w: &mut World, item: ItemId, saved: &[(Text, Value)], spec: Sign
                 for (index, (areas, path)) in [(&change.entered, sound.enter), (&change.left, sound.leave)].into_iter().enumerate() {
                     if !areas.contains(&area) || path.is_empty() || seen.iter().any(|(tick, p)| *tick == Some(change.tick) && *p == path) { continue; }
                     seen[index] = (Some(change.tick), path.clone());
-                    lince_tools_media::area::preview(w, item, &path, sound.gain, note);
+                    lince_media_components::area::preview(w, item, &path, sound.gain, note);
                 }
             }
         }));

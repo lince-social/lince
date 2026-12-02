@@ -11,7 +11,7 @@ continue
 # 01: a Source view on a Markdown file of this repository, in edit mode, selected.
 edit on
 wait for group "Edit panel"
-emit "open-source" text "/home/user/git/lince-social/lince/crates/tools-insight/HANDOFF.md"
+emit "open-source" text "/home/user/git/lince-social/lince/crates/insight/HANDOFF.md"
 wait for field "Source file, folder or URI"
 click group "Source"
 settle 3

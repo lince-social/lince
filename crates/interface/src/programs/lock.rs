@@ -18,7 +18,7 @@
 //! - **Unlocked** (or the surfaces gone): the windows are unmapped; the Stage gives the keyboard
 //!   to what follows, as after any window.
 //!
-//! **Not closed here, the Stage's to close** (HANDOFF of `tools-desktop`, "The session lock"):
+//! **Not closed here, the Stage's to close** (HANDOFF of `lince-desktop-settings`, "The session lock"):
 //! the Stage's own key bindings still run while locked (the workspace shown may flash for a turn
 //! before the lock surface follows it), the file picker and the call UI lie in layers above any
 //! window, and an output with no lock surface shows its canvas. A locked mode of the Stage — no

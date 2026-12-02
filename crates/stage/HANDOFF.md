@@ -249,10 +249,10 @@ run at all; the unit tests beside the code have never run.
 | Line of the list | State | Where |
 | --- | --- | --- |
 | `customization/layout.rs` (tiling gap) | built, ticked | `Stage::set_tiling_gap` (`shell/tiling/steps.rs`, DS-120); the Program: `crates/interface/src/theme.rs` (`stage_gap`), `StageSide::take_tiling_gap` |
-| gesture sensitivity and threshold; Overview's edge scroll speed | built (their files were ticked) | `GestureSettings`, `Stage::set_gesture_settings` (`shell/workspaces.rs`, DS-121), read with the input settings (`crates/interface/src/input_settings.rs`); `lince_tools_workspace::overview::set_edge_speed` |
-| `assertion_castle/input.rs` (row drag) | built, ticked | Content's held press (`crates/content/src/held.rs`, `World::on_held`); `crates/tools-boards/src/assertions/drag.rs` |
+| gesture sensitivity and threshold; Overview's edge scroll speed | built (their files were ticked) | `GestureSettings`, `Stage::set_gesture_settings` (`shell/workspaces.rs`, DS-121), read with the input settings (`crates/interface/src/input_settings.rs`); `lince_workspace::overview::set_edge_speed` |
+| `assertion_castle/input.rs` (row drag) | built, ticked | Content's held press (`crates/content/src/held.rs`, `World::on_held`); `crates/boards/src/assertions/drag.rs` |
 | `time_castle/motion.rs` | cards slide: built. Bands falling in, out, blending: **not built**, unticked | `shell/slides.rs` (DS-122), `stage/cards.rs` (`place_anchored`) |
-| `layout/engine.rs` (a Sand as a container) | built but for overflow (Clip, Scroll): unticked | `lince_wire::container`, `shell/containers.rs` (DS-123), `crates/interface/src/containers.rs`, `crates/tools-workspace/src/layout_container.rs` |
+| `layout/engine.rs` (a Sand as a container) | built but for overflow (Clip, Scroll): unticked | `lince_wire::container`, `shell/containers.rs` (DS-123), `crates/interface/src/containers.rs`, `crates/workspace/src/layout_container.rs` |
 | `area_effects.rs` (bodies for every item in a drawn Area's reach) | **not built**: the design is below | — |
 
 **What to check first when this compiles and runs** (nothing here was seen):
@@ -273,7 +273,7 @@ run at all; the unit tests beside the code have never run.
 
 **Left, with its design**
 1. **The Time Castle's bands falling in and out (TC37).** The bands are strokes of one node drawn
-   by Content. Each band needs a node of its own (`crates/tools-life/src/castle/mod.rs`, the two
+   by Content. Each band needs a node of its own (`crates/life/src/castle/mod.rs`, the two
    `face::band` loops) and a node ease on the Stage: a `PropPatch::Ease { slot, from, to,
    opacity, omega, epoch }` beside `Spin`, kept in a list like `shell/spin.rs` and stepped by the
    same look as a slide (`row_slides_due` is the model: closed-form spring, a deadline of
@@ -343,7 +343,7 @@ with its design" above are built; point 2 (a container's overflow) is as it was.
 | A drawn Area that is on makes every saved canvas item in its reach a body, and only while it is on (DS-130) | `shell/area_bodies.rs` (who, when, leaving, saving, the Record); `stage/cards.rs` (`drawn_reaches`, `body_enrolled`, `body_dismissed`, `body_placed`, `body_record`, `is_graph_card`); the marks in `set_owner_areas`, `owner_moved`, `cards_forget`; `area_bodies_due` at the end of `on_mail`; `area_bodies_removed` in `bodies_removed` |
 | An element names its Record for an Area's forces | `ShellRequest::ItemRecord`, `World::item_record`, `Stage::set_item_record`; the Program: `crates/interface/src/records.rs` (`declare`) |
 | A node eases to its place (DS-131) | `PropPatch::Ease`, `shell/ease.rs` (`set_ease`, `eases_due`), `World::ease` and `Ease` (`crates/content/src/world.rs`, `encode.rs` `owner_props`) |
-| The Time Castle's bands fall in, fall out and blend (TC37) | `crates/tools-life/src/castle/bands.rs`, the two band loops of `castle/mod.rs` |
+| The Time Castle's bands fall in, fall out and blend (TC37) | `crates/life/src/castle/bands.rs`, the two band loops of `castle/mod.rs` |
 
 **What to check first when this compiles and runs** (nothing here was seen):
 - **Drawing an Area over items that overlap pushes them apart** (bodies collide, as the
@@ -369,7 +369,7 @@ with its design" above are built; point 2 (a container's overflow) is as it was.
   (`SetOpacity`'s path, never used for strokes before). If bands pop instead of fading, that is
   where to look. A band that falls in from 72 px outside a small clock shows outside the
   item's box on the way: check it is not cut (`reach` only grows the damage).
-- **Life's tests** (`crates/tools-life/tests/castle.rs`, `examples/measure.rs`) count strokes
+- **Life's tests** (`crates/life/tests/castle.rs`, `examples/measure.rs`) count strokes
   and chunks of the dial and seam nodes; the bands are in nodes of their own now, so their
   figures move.
 
@@ -1967,7 +1967,7 @@ records World and reads the object's mesh, then the same in `spatial_gpu` on lav
 reads the time is still; C8's per-frame deform job is not built: new GPU code); (the numeric
 bindings reach the stages since codex's round: `mesh::Inputs::numeric`); the stages' findings show under a fence's picture but are
 not marked in the effect editor; the Shader Castle's own preview pane
-(`crates/tools-spaces/src/shader/preview.rs`, codex's) does not call
+(`crates/spaces/src/shader/preview.rs`, codex's) does not call
 `effects::mesh::preview` yet (`Plan::of_effect` takes a Record's settings); a body is the
 card's box stretched, not the old free-standing anchored instance; a mesh preview has no
 texture, opacity or PBR parameters of the old `lighting.rs` (the World's material gives them).
@@ -2092,7 +2092,7 @@ window now has a shadow command of its own before its surface command.
 
 **The overlay** (DR-101) serves three tools: a relation's name on each arrow
 (`components::protein`'s arrows effect, `OverlayShape::EdgeLabel`, names from
-`tools-records`' `rules::tints`), Inspection's marks (`tools-insight`'s `inspection::marks`) and
+`lince-records`' `rules::tints`), Inspection's marks (`lince-insight`'s `inspection::marks`) and
 a drawn Area's depth in a 3D view (`OverlayShape::Volume`, DR-102, sent by
 `crates/interface/src/areas.rs`; validate it in a spatial view on lavapipe: the eight edges of the box
 below a declared Area, following it as it is moved and turned).
@@ -2175,7 +2175,7 @@ list above, "Not built, and what each needs", are this section's.
   order, the grid of a hole and the grid's cut in `record`).
 - **The wire and Content:** `ShellRequest::Hole`; `World::hole` (`crates/content/src/place.rs`).
 - **The tools and the Program:** `Spec::hole`, `Entry::hole_shows`, `hole_part`
-  (`crates/tools-workspace/src/areas.rs`), the Areas tab's "Hole to workspace below"
+  (`crates/workspace/src/areas.rs`), the Areas tab's "Hole to workspace below"
   (`areas/page.rs`), saved as `area.hole`, sent by an effect of `crates/interface/src/areas.rs` with
   the workspace `crates/interface/src/workspace.rs` `before` names.
 - **Its limits and what to test first** are in DR-110 (a rectangle only, one level, no hole in
@@ -2268,7 +2268,7 @@ three hunks in `stage/input.rs`).
   when a cut member starts moving under the pointer (`layout_ride` lifts it: no clip until
   `layout_moved`). `layout_shows` keeps the pointer off the part cut away (`hit_in_view`).
 - **With the gate off** a scrolled container's members slide past its box: Scroll without its
-  cut. The Layout panel says so (`crates/tools-workspace/src/layout_container.rs`,
+  cut. The Layout panel says so (`crates/workspace/src/layout_container.rs`,
   `overflow_note`).
 - **To check first when this compiles and runs:** (a) the wheel over a member below Live
   passes through it (`hit_content`) and must reach the container by the second test; (b) a

@@ -1,15 +1,15 @@
-//! Life's typed queries and actions (`lince_tools_life::{queries, actions}`), answered by the adapter.
+//! Life's typed queries and actions (`lince_life::{queries, actions}`), answered by the adapter.
 //!
 //! A Time Castle's schedule is the backend's Schedule (`protein::schedule::query`) over the clock's
 //! window, run on the engine like Boards' calendar, with the forecast asked for first; its rows are
-//! given the field names Life reads (`lince_tools_life::FIELDS`, the catalogue's range 80–99). A
+//! given the field names Life reads (`lince_life::FIELDS`, the catalogue's range 80–99). A
 //! stopwatch's Record is a one-row Record query. Both are computed results (`super::computed`,
 //! P-73): re-run on each change that may concern them, an unchanged result sends nothing. The
 //! stopwatch's Start, Pause and log edits are typed actions journaled as the backend's
 //! `Mutation::Timer` and `Mutation::WorkLog`.
 
-use lince_tools_life::actions::LifeAction;
-use lince_tools_life::queries::LifeQuery;
+use lince_life::actions::LifeAction;
+use lince_life::queries::LifeQuery;
 use serde_json::{Value as J, json};
 
 /// Life's questions answered with data (`runs::Ask`).
@@ -213,7 +213,7 @@ fn entry(r: &J) -> Option<J> {
 
 /// A stopwatch's Record (WT10): by uid ("r_…") or by slug, at most one, with its work log.
 async fn work_log(engine: &engine::Engine, reference: &str) -> Result<Vec<J>, String> {
-    let r = lince_tools_life::queries::reference(reference);
+    let r = lince_life::queries::reference(reference);
     if r.is_empty() {
         return Ok(Vec::new());
     }

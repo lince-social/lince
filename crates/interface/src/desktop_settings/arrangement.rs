@@ -2,7 +2,7 @@
 //! display page's Identify, Test, Preview, Keep and Revert).
 //!
 //! - **Identify** asks the Stage thread which displays are on and which workspace each shows,
-//!   and Content puts a label on each for a few seconds (`lince_tools_desktop::identify`). No
+//!   and Content puts a label on each for a few seconds (`lince_desktop_settings::identify`). No
 //!   display host is asked to change anything.
 //! - **Test** asks the Stage whether the arrangement could be shown: the checks a preview makes
 //!   before it asks the host anything. No display changes.
@@ -20,8 +20,8 @@
 use std::rc::Rc;
 
 use lince_content::world::World;
-use lince_tools_desktop::identify::SHOW_NS;
-use lince_tools_desktop::model::{self, DisplayAction, Section};
+use lince_desktop_settings::identify::SHOW_NS;
+use lince_desktop_settings::model::{self, DisplayAction, Section};
 use serde_json::{Value, json};
 
 use super::{Answer, Doc, Installed, StageJob, StageSide, park, put, set, work};

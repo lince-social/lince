@@ -11,7 +11,7 @@
 //! `Paint::PickerHue`), and each is one value region the Stage drags (stage DS-33): a press puts
 //! the colour under the pointer, the Stage moves the ring (or the strip's marker) itself in the
 //! frame the pointer moves, and Content takes the new fractions at most once per turn
-//! (tools-workspace DECISIONS.md EL-08).
+//! (lince-workspace DECISIONS.md EL-08).
 
 use crate::slider::{self, SliderDef};
 use crate::look::{self, DANGER, MUTED, SMALL};

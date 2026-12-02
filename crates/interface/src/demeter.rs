@@ -15,7 +15,7 @@ use nucleus::demeter::{self, Acquisition, Profile, ReferenceGroup, Requirements}
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
-use lince_tools_spaces::demeter::Control;
+use lince_spaces::demeter::Control;
 
 pub(crate) use pages::CREDITS;
 pub(crate) use persistence::{KEY as STATE_KEY, import as import_state};
@@ -27,7 +27,7 @@ pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
     name: "Demeter Castle",
     description: "Plan daily nutrition, compare local prices and schedule food production.",
     size: [720., 820.],
-    group: lince_tools_workspace::model::StoreGroup::Castles,
+    group: lince_workspace::model::StoreGroup::Castles,
 };
 
 /// The page the Castle shows. The Castle has four (Requirements, Foods / prices, Results,

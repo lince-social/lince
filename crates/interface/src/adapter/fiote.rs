@@ -11,7 +11,7 @@ mod speaking;
 use super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
 pub(super) use audio::{Voice, Input as SpeechInput, encode as encode_speech};
-use lince_tools_fiote::session::{PREFIX, SPEECH, Status, WATCH, Watch};
+use lince_fiote_castle::session::{PREFIX, SPEECH, Status, WATCH, Watch};
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -114,7 +114,7 @@ impl Adapter {
             let cell=self.runtime.clone();
             self.runs.start(id,false,move|ctx|Box::pin(async move{crate::fiote::login::serve(cell,identity?,ctx).await}));return true;
         }
-        if let Some(body) = spec.strip_prefix(lince_tools_fiote::session::assistant::PREFIX) {
+        if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::assistant::PREFIX) {
             let request = serde_json::from_str(body).map_err(|e| e.to_string());
             let entries = self.entries.clone();
             let cell = self.runtime.clone();
@@ -123,8 +123,8 @@ impl Adapter {
             });
             return true;
         }
-        if let Some(body) = spec.strip_prefix(lince_tools_fiote::session::voice::INPUT) {
-            let op = serde_json::from_str::<lince_tools_fiote::session::voice::Command>(body)
+        if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::voice::INPUT) {
+            let op = serde_json::from_str::<lince_fiote_castle::session::voice::Command>(body)
                 .map_err(|e| e.to_string());
             let cell = self.runtime.clone();
             let voice = self.voice.clone();

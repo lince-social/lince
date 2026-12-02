@@ -1,0 +1,34 @@
+[package]
+name = "lince-records"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Record tools on the content core: the full Record view, extensions and creation, the relation and Protein castles, the description editor, message content, the source view, information, inspection and the influence report."
+
+# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# binding or the backend.
+
+[dependencies]
+lince-content = { path = "../content" }
+# The shared controls any tool composes (popups, the dropdown, the schedule editor; `main`, 27 November).
+lince-controls = { path = "../controls" }
+# The keys of the parts other tool crates provide (Boards' assertion editor, date picker and
+# threads; Life's work timer and logs), installed by the Program (P-74).
+lince-component-hosts = { path = "../component-hosts" }
+rustc-hash = "=2.1.3"
+# The Record query's JSON lists (assertions, assignees).
+serde_json.workspace = true
+# Mermaid diagrams in a description (DE53–DE56): the renderer makes an SVG, rasterised on the CPU
+# and handed to Content as a PNG.
+mermaid-rs-renderer = { version = "=0.3.1", default-features = false }
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
+image = { workspace = true }
+
+[dev-dependencies]
+smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
+# Tests only: the tools driven through the real Stage on its null host.
+lince-stage = { path = "../stage" }
+lince-wire = { path = "../wire" }
+
+[lints]
+workspace = true

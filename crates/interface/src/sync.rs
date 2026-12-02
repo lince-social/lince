@@ -2,8 +2,8 @@
 //! invitations never become scene settings, bus specs or generic action logs.
 use crate::store::{Entry,ToolKinds};
 use lince_content::{bus::MutationId,reactive::RtExt,vocab::ItemId,world::World};
-use lince_tools_sync::{self as ui,Page};
-use lince_tools_workspace::model::StoreGroup;
+use lince_sync::{self as ui,Page};
+use lince_workspace::model::StoreGroup;
 use lince_scene::{Pid,SceneOp,Text,Value};
 use std::{collections::HashMap,path::Path,rc::Rc,sync::{Arc,LazyLock,Mutex,mpsc},time::{Duration,Instant}};
 use cell::owner_backup::{BackupRequest,Passphrase};
@@ -60,7 +60,7 @@ impl Backup {
     pub fn take(&self)->Option<BackupRequest>{self.pending.lock().ok()?.take()}
 }
 pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::GrantsSlot,uids:Arc<Mutex<crate::adapter::rows::Interner>>){
-    w.set_ext(Rc::new(lince_tool_hosts::LocationControls(Rc::new(move|w,parent,record|{
+    w.set_ext(Rc::new(lince_component_hosts::LocationControls(Rc::new(move|w,parent,record|{
         let Some(uid)=uids.lock().ok().and_then(|i|i.uid(record).cloned())else{return;};
         let open=w.signal(false);ui::button(w,parent,"Location controls",move|w|{let next=!w.get(open);w.set(open,next);});
         w.effect(move|w|if w.get(open){let item=w.rows.item[parent as usize];let p=ui::Panel::new(w,item,Page::Location);ui::location::record_panel(&p,w,parent,&uid,"","");let status=p.status;lince_controls::look::status(w,parent,"Location status",move|w|w.get(status));});
@@ -77,10 +77,10 @@ pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::Gran
         crate::store::add(w,vec![crate::adding::NewItem{placement,area:None,settings:vec![(SHARED_HOST.into(),Value::Text(host.into()))]}]);
     }))));
     // The Organ Castle's "Local settings": the Configuration panel, as the old page held it.
-    w.set_ext(Rc::new(ui::organ::LocalSettings(Rc::new(|w,item,parent|{let panel=lince_tools_spaces::configuration::Panel::new(w,item);(panel.builder())(w,item,parent);}))));
-    w.set_ext(Rc::new(lince_tool_hosts::RemoteProtein(Rc::new(ui::remote::mount))));
+    w.set_ext(Rc::new(ui::organ::LocalSettings(Rc::new(|w,item,parent|{let panel=lince_spaces::configuration::Panel::new(w,item);(panel.builder())(w,item,parent);}))));
+    w.set_ext(Rc::new(lince_component_hosts::RemoteProtein(Rc::new(ui::remote::mount))));
     w.set_ext(Rc::new(ui::Uid(Rc::new(|| nucleus::new_uid("r")))));
-    w.set_ext(Rc::new(lince_tool_hosts::SimulationDiscussion(Rc::new(|w,record,body|{
+    w.set_ext(Rc::new(lince_component_hosts::SimulationDiscussion(Rc::new(|w,record,body|{
         let Some(shared)=nucleus::simulation::sharing::Shared::parse(&body)else{return;};
         if shared.transfer!=record{return;}
         let placement=crate::adding::new_placement(lince_scene::Content::Native{kind:TRANSFERS.kind.into()},[32.,32.],TRANSFERS.size,TRANSFERS.name);
@@ -97,10 +97,10 @@ pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::Gran
         jobs.insert(key.clone(),Pending{id,source,issued:Instant::now(),request});drop(jobs);
         w.on_run_end(id,move|_,_|{if let Ok(mut jobs)=PENDING.lock(){jobs.remove(&key);}});Ok(id)
     }))));
-    w.set_ext(Rc::new(lince_tool_hosts::SyncControls(Rc::new(|w,parent|{
+    w.set_ext(Rc::new(lince_component_hosts::SyncControls(Rc::new(|w,parent|{
         let item=w.rows.item[parent as usize];let panel=ui::Panel::new(w,item,Page::Directory);panel.mount(w,parent,true);
     }))));
-    w.set_ext(Rc::new(lince_tool_hosts::OwnerBackup(Rc::new(move|w,parent|{
+    w.set_ext(Rc::new(lince_component_hosts::OwnerBackup(Rc::new(move|w,parent|{
         let item=w.rows.item[parent as usize];
         ui::backup::overview(w,parent);
         if session||w.cell_source(item).is_some(){ui::note(w,parent,"Owner backup is available in the owner's windowed Cell.");return;}

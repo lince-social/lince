@@ -8,7 +8,7 @@ use crate::{
 };
 use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_fiote::session::Panel;
+use lince_fiote_castle::session::Panel;
 use std::{
     path::Path,
     rc::Rc,
@@ -22,7 +22,7 @@ pub const ENTRY: store::Entry = store::Entry {
     name: "Fiote Castle",
     description: "See your Fiotes, follow their work in Record threads, and configure their connections.",
     size: SIZE,
-    group: lince_tools_workspace::model::StoreGroup::Castles,
+    group: lince_workspace::model::StoreGroup::Castles,
 };
 pub const TOOLS: store::ToolKinds = store::ToolKinds {
     is_kind: |s| s == KIND,
@@ -48,13 +48,13 @@ fn fields(record: &str, thread: &str) -> crate::saving::Settings {
 pub fn restore_colors(w: &mut World, item: ItemId, saved: &[(Text, Value)]) {
     let Some(colors) = saved.iter().find_map(|(key, value)| match value {
         Value::Text(s) if &**key == "fiote.colors" => {
-            serde_json::from_str::<lince_tools_fiote::character::Palette>(s).ok()
+            serde_json::from_str::<lince_fiote_castle::character::Palette>(s).ok()
         }
         _ => None,
     }) else {
         return;
     };
-    if let Some(c) = w.ext::<lince_tools_fiote::character::Character>() {
+    if let Some(c) = w.ext::<lince_fiote_castle::character::Character>() {
         let local = c.local(w, item);
         w.set(local, Some(colors));
     }
@@ -121,7 +121,7 @@ struct ThreadAgent {
     panel: Rc<Panel>,
     source: Option<Text>,
 }
-impl lince_tools_boards::threads::ThreadAgent for ThreadAgent {
+impl lince_boards::threads::ThreadAgent for ThreadAgent {
     fn watch(&self, w: &mut World) {
         self.panel.watch(w);
     }
@@ -140,7 +140,7 @@ impl lince_tools_boards::threads::ThreadAgent for ThreadAgent {
 /// 880 × 660, named "Fiote Castle", and the Castle `title` covering it, one group. The Area does
 /// nothing to what is near it; in edit mode its outline and name show around the Castle.
 pub(crate) fn placed(title: &str, settings: crate::saving::Settings) -> (Vec<NewItem>, lince_scene::Group) {
-    use lince_tools_workspace::areas::{Outline, Spec};
+    use lince_workspace::areas::{Outline, Spec};
     let group = lince_scene::Group { pid: Pid::generate(), parent: None, name: Some(ENTRY.name.into()), orientation: None };
     let mut spec = Spec::new(Outline::Square);
     spec.name = ENTRY.name.into();
@@ -170,7 +170,7 @@ pub(crate) fn open(w: &mut World, record: &str, thread: &str, source: Option<&Te
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     login::install(w);
     w.set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(uids.clone())));
-    w.set_ext(Rc::new(lince_tools_fiote::session::Browser(Rc::new(move|w,url,status|{
+    w.set_ext(Rc::new(lince_fiote_castle::session::Browser(Rc::new(move|w,url,status|{
         let host=url.strip_prefix("https://").or_else(||url.strip_prefix("http://"))
             .and_then(|s|s.split(['/', '?','#']).next()).filter(|host|!host.is_empty());
         if host.is_none() || url.len()>16_384 || url.chars().any(|c|c.is_control() || c.is_whitespace() || c=='\\') {
@@ -185,7 +185,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         if launched.is_err(){w.set(status,"Could not start the browser launcher".into());}
     }))));
     let records = uids.clone();
-    w.set_ext(Rc::new(lince_tools_boards::threads::AgentHost(Rc::new(
+    w.set_ext(Rc::new(lince_boards::threads::AgentHost(Rc::new(
         move |w, item, record, thread| {
             let ids = records.lock().unwrap_or_else(PoisonError::into_inner);
             let uid = ids.uid(record)?;
@@ -198,9 +198,9 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         },
     ))));
     let ids = uids.clone();
-    w.set_ext(Rc::new(lince_tools_fiote::session::Conversations(Rc::new(
+    w.set_ext(Rc::new(lince_fiote_castle::session::Conversations(Rc::new(
         move |w, parent, item, uid, thread, changed,catalog| {
-            let Some(view) = w.ext::<lince_tool_hosts::ThreadsWithCatalog>() else {
+            let Some(view) = w.ext::<lince_component_hosts::ThreadsWithCatalog>() else {
                 return;
             };
             let source = w.cell_source(item).cloned();
@@ -217,7 +217,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                 let tabs=catalog(w);
                 let mut ids=catalog_ids.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut intern=|id:&str|match &source{Some(s)=>ids.scoped_id(s,id),None=>ids.id(id)};
-                tabs.into_iter().filter(|(t,..)|nucleus::valid_uid(t,"r")).map(|(thread,task,title,working)|lince_tool_hosts::ConversationTab{
+                tabs.into_iter().filter(|(t,..)|nucleus::valid_uid(t,"r")).map(|(thread,task,title,working)|lince_component_hosts::ConversationTab{
                     thread:intern(&thread),task:nucleus::valid_uid(&task,"r").then(||intern(&task)),title,working,
                 }).collect()
             });
@@ -241,13 +241,13 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         },
     ))));
     character::install(w, data);
-    w.set_ext(Rc::new(lince_tool_hosts::FioteBalloon(Rc::new(
-        lince_tools_fiote::character::balloon,
+    w.set_ext(Rc::new(lince_component_hosts::FioteBalloon(Rc::new(
+        lince_fiote_castle::character::balloon,
     ))));
-    w.set_ext(Rc::new(lince_tool_hosts::FioteAppearance(Rc::new(
-        lince_tools_fiote::character::Character::settings,
+    w.set_ext(Rc::new(lince_component_hosts::FioteAppearance(Rc::new(
+        lince_fiote_castle::character::Character::settings,
     ))));
-    w.set_ext(Rc::new(lince_tool_hosts::FioteControls(Rc::new(
+    w.set_ext(Rc::new(lince_component_hosts::FioteControls(Rc::new(
         move |w, root, record| {
             let ids = uids.lock().unwrap_or_else(PoisonError::into_inner);
             let Some(uid) = ids.uid(record).cloned() else {

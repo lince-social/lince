@@ -4,7 +4,7 @@ use super::*;
 use crate::store::Entry;
 use lince_content::{reactive::RtExt,vocab::ItemId};
 use lince_scene::{Content,NewPlacement,ZAt};
-use lince_tools_workspace::{Workspace,areas::{Areas,Outline,Spec},edit::Tab};
+use lince_workspace::{Workspace,areas::{Areas,Outline,Spec},edit::Tab};
 
 #[derive(Clone,Copy,Debug)]
 enum Feature { Area, Tool(Entry) }
@@ -40,7 +40,7 @@ impl Feature {
                 let p=crate::adding::new_placement(Content::Native{kind:entry.kind.into()},[0.,0.],entry.size,entry.name);
                 let mut settings=crate::store::starting_settings(entry.kind);
                 if entry.kind==crate::media::RECORDER_ENTRY.kind {
-                    let recorder=lince_tools_media::recorder::Settings{selected:audio::SAMPLE.to_owned(),..Default::default()};
+                    let recorder=lince_media_components::recorder::Settings{selected:audio::SAMPLE.to_owned(),..Default::default()};
                     settings.retain(|(key,_)| key.as_ref()!="media.recorder");
                     settings.push(("media.recorder".into(),Value::Text(serde_json::to_string(&recorder).map_err(|e|e.to_string())?.into())));
                 }

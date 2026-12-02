@@ -3,7 +3,7 @@
 The shared controls on the content core — dropdown, slider, colour picker, question form, schedule
 editor — as ordinary components any tool composes (`05u` #38: interface controls are ordinary
 elements). Owned by the Elements workstream (guard name `elements`). Decisions for this crate and
-`lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
+`lince-workspace` are in `crates/workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
 ## Theme, round 2 (29 November: the old themes and tokens back)
@@ -64,20 +64,20 @@ resolve with `theme::literal`). Never take a reference's channels apart (`c >> 2
 resolve first. To change one part of an interned style and intern it again, start from the style as
 authored (`Styles::v_src`, `t_src`, `l_src`), not from the resolved one, or the rest stops following
 the theme. A tool that measures text itself resolves the style first
-(`w.styles.resolved_text(scope, style)`; `tools-workspace/src/tooltip.rs`).
+(`w.styles.resolved_text(scope, style)`; `crates/workspace/src/tooltip.rs`).
 
 **Who owns the value.** `Themes` is a World extension. The Program restores it before anything is
 built (`crates/interface/src/theme.rs`: the scene's global setting `theme`; a Sand's own values in its
 placement's `theme.tokens`, with its Sand type, when it is declared) and saves it at the end of a
-turn in which it changed. The Customization page (`crates/tools-workspace/src/customization.rs`)
+turn in which it changed. The Customization page (`crates/workspace/src/customization.rs`)
 changes it. The theme's canvas tokens and a workspace's own colours reach the Stage through
 `interface/src/background.rs` only.
 
 **State.** Written without a compiler after the owner's order of no cargo (28 November):
 `lince-content` passed `cargo check --tests` with the core in it; `lince-controls`,
-`lince-components`, `lince-tools-workspace` and `lince-interface` were never compiled with these
+`lince-components`, `lince-workspace` and `lince-interface` were never compiled with these
 changes, and no test was run. `Cargo.lock` gains this crate's dependency at the next build. Tests
-written beside the code: `content::theme`, `controls::theme`, `tools-workspace::customization`,
+written beside the code: `content::theme`, `controls::theme`, `lince-workspace::customization`,
 `next::theme`. Tests elsewhere that compare a style's colour with a look constant now compare a
 resolved colour with a reference: compare with `w.theme().colour(look::INK)`.
 
@@ -96,7 +96,7 @@ resolved colour with a reference: compare with `w.theme().colour(look::INK)`.
   setting a strip's gap is the Shell's).
 - *Per-item values* are saved for store items (what `interface/src/store.rs` declares); a Record card
   inside an Area and the default elements take the shared theme.
-- *Sand tokens.* The Sand kinds in `crates/tools-sands` read `Sand background`, `Sand border` and
+- *Sand tokens.* The Sand kinds in `crates/sands` read `Sand background`, `Sand border` and
   `Sand text` (`sand::SAND_FILL`, `SAND_EDGE`, `SAND_INK`, `SAND_MUTED`; the sweep of 28 November,
   never compiled), as do the summary cards and `components::look::CARD`. `Sand roundness` and
   `Sand border thickness` are not read: their defaults are 0, and a Square with no edge on a canvas
@@ -108,27 +108,27 @@ compiled). What `grep -n 'rgba(' crates/<crate>/src` still finds is literal on p
 
 | Crate | Done | Left literal, and why |
 | --- | --- | --- |
-| `tools-records` | `kit`'s colours are the shared look's references, with `EDGE`, `EMPHASIS`, `CODE_FILL`; the description's Markdown look and the Record card's border read them | the card's shadow (no token); `rules::literal` (a rule's colour is data) |
-| `tools-boards` | `kit` likewise (`EDGE`, `EMPHASIS`, `CODE`, `CODE_FILL`); the messages' Markdown look | the notification panel's two shadows |
-| `tools-instinct` | the reader's Markdown look | — |
-| `tools-files` | nothing to change | a document's page (white paper under rendered pixels); a run's output (a terminal's palette) |
-| `tools-life` | the Time Castle's face: `face::Look::themed(w, item)` gives the Clock tokens and the Sand background as literals (a tracked read: the drawing effects run again), `face::FACE`/`EVENTS`/`PRESENT`/`SECONDARY` are references for styles; `Ctx` carries no look | `Look::default()` (TC93's light values, for what has no World) and `from_hsl` (a computed colour) |
+| `lince-records` | `kit`'s colours are the shared look's references, with `EDGE`, `EMPHASIS`, `CODE_FILL`; the description's Markdown look and the Record card's border read them | the card's shadow (no token); `rules::literal` (a rule's colour is data) |
+| `lince-boards` | `kit` likewise (`EDGE`, `EMPHASIS`, `CODE`, `CODE_FILL`); the messages' Markdown look | the notification panel's two shadows |
+| `lince-instinct` | the reader's Markdown look | — |
+| `lince-files` | nothing to change | a document's page (white paper under rendered pixels); a run's output (a terminal's palette) |
+| `lince-life` | the Time Castle's face: `face::Look::themed(w, item)` gives the Clock tokens and the Sand background as literals (a tracked read: the drawing effects run again), `face::FACE`/`EVENTS`/`PRESENT`/`SECONDARY` are references for styles; `Ctx` carries no look | `Look::default()` (TC93's light values, for what has no World) and `from_hsl` (a computed colour) |
 | `interface` | `area_draw` (`LINE` the accent, `VEIL` the accent at 10/255), `effect_editor::SMALL` | the two fixtures' ink in `programs.rs` (test programs); `canvas_host/native_parts.rs` (token values, codex's) |
 | `components` | `editor.rs`: text, page, find bar, file status, `FINDING` (the error colour); `protein.rs`: the Area's frame (Sand background, card's edge), a spawned card's colour (resolved for the Stage), the default arrow and its label (references; the effect follows the theme) | `editor.rs`'s syntax table and `terminal.rs`'s palette (data) |
-| `tools-sands` | the Sand tokens (see "Known limits") | — |
-| `tools-workspace` | — | the two scrims (`confirm::DIM`, `chooser::DIM`), the picker's swatch and an Area's own colour (data) |
+| `lince-sands` | the Sand tokens (see "Known limits") | — |
+| `lince-workspace` | — | the two scrims (`confirm::DIM`, `chooser::DIM`), the picker's swatch and an Area's own colour (data) |
 | `controls` | — | `look::SCRIM`, the shadows, `colour.rs`'s white square, checkerboard and markers |
-| `tools-ide`, `tools-insight`, `tools-trust`, `tools-desktop` | no literals | — |
-| codex's (`tools-fiote`, `tools-spaces`, `tools-sync`, `tools-media`) | not touched | — |
+| `lince-ide`, `lince-insight`, `lince-trust`, `lince-desktop-settings` | no literals | — |
+| codex's (`lince-fiote-castle`, `lince-spaces`, `lince-sync`, `lince-media-components`) | not touched | — |
 
 Tests that compare a drawn colour with a constant must compare with the resolved colour:
-`crates/tools-life/tests/castle.rs` still expects `Look::default().present` and `look::INK` where
+`crates/life/tests/castle.rs` still expects `Look::default().present` and `look::INK` where
 the castle now draws `Theme::default().colour(face::PRESENT)` and the resolved ink.
 
 ## Round 4 (2026-11-28, Elements active again)
 
 **A popup's Escape reaches controls made after the popup opened, text fields among them**
-(`popup::escape_closes`; EL-58 in `crates/tools-workspace/DECISIONS.md`). Records' change below
+(`popup::escape_closes`; EL-58 in `crates/workspace/DECISIONS.md`). Records' change below
 reached rows built later through the item's root, which hears the keys a focused control leaves;
 a text field does not leave Escape (it gives the keyboard up), so a field made later kept its own.
 Now one effect per call follows the focus (`World::focus_tracked`): a focusable control under the
@@ -152,7 +152,7 @@ Opening a menu and choosing in it re-run one computation more each (`tests/costs
 **State at the round's early end** (the owner's decision of 28 November): both changes above are
 tested (22 tests on the stage double and 1 on the real Stage's null host passed at 10:27 on the
 tree of 3b322be3) and not measured — no figures were taken for them; the dropdown's rows in
-`crates/tools-workspace/HANDOFF.md` ("Measured") are from before DD11's extra computation.
+`crates/workspace/HANDOFF.md` ("Measured") are from before DD11's extra computation.
 
 **The parity check of the five controls against the product (main's queue item 5) was not done:**
 the owner parked parity work on 28 November. What a first pass found, for whoever takes it up:
@@ -183,7 +183,7 @@ under `root`, or nothing in the item is focused. The handler ends with the scope
 `escape_closes` (`on_cleanup`), keeps the root's earlier key handler, and never runs with the
 wrapped one (a control that uses Escape does not leave it). A field made later still uses its own
 Escape. Callers need no change; a tool's own root handler for Escape (as in
-`tools-boards/src/date_picker.rs`) is no longer needed. Test:
+`crates/boards/src/date_picker.rs`) is no longer needed. Test:
 `controls::popup_escape_closes_from_a_row_built_after_the_popup` (a row built later, a control
 that existed, nothing focused).
 
@@ -191,17 +191,17 @@ that existed, nothing focused).
 
 `look::hover_visual(w, n, rest, hovered)` and `look::HOVER_TINT`: a hover highlight on Content's
 `World::on_hover` (C-119), the Stage telling only when the pointer enters and leaves. Overview's
-buttons use it (tools-workspace EL-53); any control here can.
+buttons use it (lince-workspace EL-53); any control here can.
 
 ## Round 8 (2026-11-26, Content under main's one-off; Elements paused)
 
-Nothing changed in this crate. The round's Elements work is in `crates/tools-workspace` (EL-51
+Nothing changed in this crate. The round's Elements work is in `crates/workspace` (EL-51
 Overview's live previews, EL-52 the not-responding notice on its window). Content's scroll groups
 (`World::share_scroll`, C-113) are there for any control whose parts live in two elements.
 
 ## Round 7 (2026-11-26, Content under main's one-off; Elements paused)
 
-Nothing changed in this crate. The round's Elements work is in `crates/tools-workspace` (EL-48
+Nothing changed in this crate. The round's Elements work is in `crates/workspace` (EL-48
 flat and 3D, EL-49 the picker's last folders, EL-50 the refused-command notice, and its real-Stage
 tests made robust under load; its HANDOFF). Content's new timer (`World::after`, C-109) is there
 for any control that must change by itself after a while.
@@ -209,7 +209,7 @@ for any control that must change by itself after a while.
 ## Round 6 (2026-11-26, Content under main's one-off; Elements paused)
 
 Clippy clean (`--all-targets --no-deps`): the slider's step check uses a range's `contains`. The
-round's Elements work is in `crates/tools-workspace` (EL-43–EL-46, its HANDOFF): the tutorial's
+round's Elements work is in `crates/workspace` (EL-43–EL-46, its HANDOFF): the tutorial's
 gate marks what only navigates with Content's `World::set_navigates`, which any control here can
 use too (none needed it).
 
@@ -238,8 +238,8 @@ went once Content carried the tutorial's cut-out, `World::highlight`, 26 Novembe
 
 ### Measured
 
-See `crates/tools-workspace/HANDOFF.md` ("Measured"): the controls are measured with the workspace
-tools by `crates/tools-workspace/examples/measure.rs`, and their computation bounds are asserted in
+See `crates/workspace/HANDOFF.md` ("Measured"): the controls are measured with the workspace
+tools by `crates/workspace/examples/measure.rs`, and their computation bounds are asserted in
 `tests/costs.rs` here.
 
 ## API (what other tool crates use)
@@ -278,7 +278,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
   120 choices, 7 other pickers and 31 other fields.
 - Unit tests in `src/` check the rules (snapping, hex, HSV, form rules, civil dates, popup
   placement).
-- Measurement: `crates/tools-workspace/scripts/measure.sh` (see that crate's hand-off).
+- Measurement: `crates/workspace/scripts/measure.sh` (see that crate's hand-off).
 
 ## Remaining, in order
 
@@ -313,7 +313,7 @@ the Content thread, beside the theme: `crates/content/src/lang.rs`. The catalogu
 
 ```rust
 look::button(w, row, look::tr(look::Tr::Save), move |w| ..);   // lince-controls' re-export
-kit::label(w, col, 13.0, kit::INK, kit::tr(kit::Tr::FeatureMeanings));   // tools-boards' re-export
+kit::label(w, col, 13.0, kit::INK, kit::tr(kit::Tr::FeatureMeanings));   // lince-boards' re-export
 lince_content::lang::tr(lince_content::lang::Token::Save)       // the function itself
 ```
 
@@ -336,7 +336,7 @@ outside every item that holds translated text calls `w.track_language()` (as `tr
 **Who sets it.** The Program (`crates/interface/src/window.rs`): the Cell's setting, read while the
 Cell opens (`lince_i18n::initialize`, codex's lines), is posted to Content right after
 (`set_language`). **Left, in codex's crate:** the Configuration tool
-(`crates/tools-spaces/src/configuration.rs`) saves a new language but does not call
+(`crates/spaces/src/configuration.rs`) saves a new language but does not call
 `w.set_language` yet, so a change made there applies at the next start; the one call is written
 under "Messages between agents" in `.agents/port-chunks.md`.
 
@@ -359,19 +359,19 @@ the sites (string literals equal to a catalogue text, outside tests):
 | Crate | State |
 | --- | --- |
 | `controls` | done (the schedule editor's four; nothing else has a key) |
-| `tools-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Tool::label`, `item::bar::ORDER` (tables of constants) |
-| `tools-boards` | done: notifications, ontology, the threads' Edit, Delete, Cancel, Remove and Stop, the call bar's Close, the calendar's Apply. Left as English: the calendar's and the date picker's "Start" (beside "End", which has no key; the catalogue's `Start` is the verb), the composer's accessible name "Message" (not shown), `ontology/knowledge.rs`'s `UPDATE_FIELDS` and `ontology::TABS` (tables of constants) |
-| `tools-records` | done: the plain buttons and status lines (`kit::tr`: Loading, Saving, Cancel, Back, Remove, Stop, Save), `body.rs`'s Cancel. Left as English: labels that are also names tests and lessons look for (the Protein editor's presses, `create::Input`, `view::Prop`, the query's field names, the description's accessible names "Description") |
-| `tools-life` | Karma's, Frequency's and the Time Castle's buttons, tips and status lines done; left: tables of column names, the fields' names, the confirmations' verbs, the Time Castle's title |
-| `tools-files` | done: the explorer's toolbar and "Ready", the viewer's Open, Previous and Next (`tr_text`), the chooser's Cancel, the command history's Stop. Left as English: the zoom buttons' accessible names (not shown) |
-| `tools-ide` | done: the toolbar and the closing question (through `tr_text`), Disconnect, "Saving…". Left as English: `lang.rs`'s table of diagnostic severities |
+| `lince-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Tool::label`, `item::bar::ORDER` (tables of constants) |
+| `lince-boards` | done: notifications, ontology, the threads' Edit, Delete, Cancel, Remove and Stop, the call bar's Close, the calendar's Apply. Left as English: the calendar's and the date picker's "Start" (beside "End", which has no key; the catalogue's `Start` is the verb), the composer's accessible name "Message" (not shown), `ontology/knowledge.rs`'s `UPDATE_FIELDS` and `ontology::TABS` (tables of constants) |
+| `lince-records` | done: the plain buttons and status lines (`kit::tr`: Loading, Saving, Cancel, Back, Remove, Stop, Save), `body.rs`'s Cancel. Left as English: labels that are also names tests and lessons look for (the Protein editor's presses, `create::Input`, `view::Prop`, the query's field names, the description's accessible names "Description") |
+| `lince-life` | Karma's, Frequency's and the Time Castle's buttons, tips and status lines done; left: tables of column names, the fields' names, the confirmations' verbs, the Time Castle's title |
+| `lince-files` | done: the explorer's toolbar and "Ready", the viewer's Open, Previous and Next (`tr_text`), the chooser's Cancel, the command history's Stop. Left as English: the zoom buttons' accessible names (not shown) |
+| `lince-ide` | done: the toolbar and the closing question (through `tr_text`), Disconnect, "Saving…". Left as English: `lang.rs`'s table of diagnostic severities |
 | `components` | done (`look::tr`, `look::tr_text`, `look::Tr` re-exported by `components::look`): the castles' Add and Delete, the editor's "Saving…", the Kanban's Settings, Resume, Apply, Cancel, the organ's Delete, the Protein Area's "Loading…", its panel's Square, Edit, Up, Remove, Cancel, the Todo focus's title, "Use Protein", "Refresh", the ids toggle, "Undo completion", "Add task". Left as English: accessible names set apart from the label (tests and lessons look for them), `kanban::COLUMNS`, the "Due"/"Start" pair, the Todo focus's status constants (`CONNECTING`, `LOADING`: compared as text), `on`/`off` inside the panel's sentences |
-| `tools-insight` | done: Laboratory, "Download and restart", "Check for updates", the fallback title "Source", Pause/Resume of an Area, on/off of Inspection's toggles. Left: JSON keys, the revision "unknown" (data) |
-| `tools-trust` | done: Stop; the section tabs' labels through `tr_text` (`state::SECTIONS` stays the English names). Left: JSON keys and states inside result lines (data) |
-| `tools-desktop` | done: the opening rules' Edit and "Loading…". Left as English: the words inside `model.rs`'s summaries (the model is free of Content; the sentences have no key) |
-| `tools-sands` | done: `settings::RESET` shown through `tr_text`. `sand::SQUARE` is an accessible name: English |
-| `tools-instinct` | done: the reader's Find |
-| codex's: `tools-sync` (33), `tools-spaces` (25), `tools-fiote` (18), `tools-media` (4) | not touched; `tools-spaces` reads `Token::text()` (the language of the start) |
+| `lince-insight` | done: Laboratory, "Download and restart", "Check for updates", the fallback title "Source", Pause/Resume of an Area, on/off of Inspection's toggles. Left: JSON keys, the revision "unknown" (data) |
+| `lince-trust` | done: Stop; the section tabs' labels through `tr_text` (`state::SECTIONS` stays the English names). Left: JSON keys and states inside result lines (data) |
+| `lince-desktop-settings` | done: the opening rules' Edit and "Loading…". Left as English: the words inside `model.rs`'s summaries (the model is free of Content; the sentences have no key) |
+| `lince-sands` | done: `settings::RESET` shown through `tr_text`. `sand::SQUARE` is an accessible name: English |
+| `lince-instinct` | done: the reader's Find |
+| codex's: `lince-sync` (33), `lince-spaces` (25), `lince-fiote-castle` (18), `lince-media-components` (4) | not touched; `lince-spaces` reads `Token::text()` (the language of the start) |
 
 Also not done: the lesson targets in `crates/interface/src/instinct.rs` and the Program's command
 names stay English text (looked up with `tr_text` where shown); item titles given to

@@ -24,7 +24,7 @@ use lince_content::jobs::Poster;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Batch, Content, Pid, PlacementValue, Quat, SceneOp, WorldPos};
-use lince_tools_workspace::scene::bridge as ui;
+use lince_workspace::scene::bridge as ui;
 use nucleus::canvas::scene::{CanvasBinding, Handle, Scene};
 use nucleus::karma::DecimalValue;
 

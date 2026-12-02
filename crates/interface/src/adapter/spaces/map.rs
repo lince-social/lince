@@ -10,7 +10,7 @@ use super::super::{
 use crate::bus::{MutationId, Progress, Reply};
 use engine::file_grants::{GrantToken, Scope};
 use lince_map::{Settings, TileStore, pack};
-use lince_tools_spaces::map::{Draft, PREFIX, Request, Snapshot, Source};
+use lince_spaces::map::{Draft, PREFIX, Request, Snapshot, Source};
 use std::{
     io::Read,
     path::{Path, PathBuf},
@@ -285,13 +285,13 @@ impl Maps {
 }
 impl Adapter {
     pub(in crate::adapter) fn map_run(&mut self, id: MutationId, spec: &str) -> bool {
-        if let Some(body)=spec.strip_prefix(lince_tools_spaces::map::navigation::PREFIX){
+        if let Some(body)=spec.strip_prefix(lince_spaces::map::navigation::PREFIX){
             let req=if body.len()<=65536{serde_json::from_str(body).map_err(|e|e.to_string())}else{Err("Map provider request too large".into())};
             let engine=self.runtime.engine.clone();let maps=self.maps.clone();
             self.runs.start(id,false,move|ctx|Box::pin(async move{maps.navigate(engine,req?,ctx).await}));
             return true;
         }
-        if let Some(body) = spec.strip_prefix(lince_tools_spaces::map::castle::VIEW) {
+        if let Some(body) = spec.strip_prefix(lince_spaces::map::castle::VIEW) {
             let req = if body.len() <= 2 * 1024 * 1024 {
                 serde_json::from_str(body).map_err(|e| e.to_string())
             } else {

@@ -40,7 +40,7 @@ field rewritten around the one engine, the test reference moved to `whole.rs`, `
 restored for fields, `World::area_owed`, a lint fix in `field_rows::materialise`. Everything
 compiles (`cargo check --tests --examples` of content, components, the tool crates, lince-interface;
 clippy clean on content and components). **Run first:** `cargo test -p lince-content
--p lince-components`, then controls' and tools-workspace's suites (they read fields' values; they
+-p lince-components`, then controls' and lince-workspace's suites (they read fields' values; they
 failed on a mistake of mine since fixed, and were not run again), then Life's `castle` and
 `castle_cards_null_stage` (two tests about card sizes failed once that night in a run with other
 workstreams' edits in the tree; they hold no field, and I could not look further).
@@ -240,7 +240,7 @@ invocations of three runs each: the median of nine, range in brackets):
 ## Made by Life under main's one-off (27 November)
 
 - **The Protein Area hears "Record selected"** (`crates/components/src/protein.rs`; Life's TC60–TC61,
-  `crates/tools-life/DECISIONS.md` LF-27): `ProteinDef::listen_record_selection` (off in
+  `crates/life/DECISIONS.md` LF-27): `ProteinDef::listen_record_selection` (off in
   `ProteinDef::new`). An Area with it on listens, in its kept scope, for `protein::RECORD_SELECTED`
   (the payload is the Record, `u64`: a Time Castle's selected entry) and re-issues its query as
   `record {id}` (`World::hold_query` on its own subscription) — the text of Records' `RecordQuery::Record`,
@@ -324,10 +324,10 @@ invocations of three runs each: the median of nine, range in brackets):
 ## Made by the Program under main's one-off (27 November; Content paused)
 
 - **The Record card hosts the assertion editor** (lince-interface P-74): `card.rs`'s Record card looks up
-  `lince_tool_hosts::AssertionEditor` with `World::ext` and, when the Program installed it (Boards'
+  `lince_component_hosts::AssertionEditor` with `World::ext` and, when the Program installed it (Boards'
   saved-mode editor), builds it in place of the assertions' text, editable, for the card's Record;
   without it the text shows as before. `lince-components` depends on the new contracts crate
-  `lince-tool-hosts` (keys and handle traits only, on `lince-content`), never on tools-boards. Test:
+  `lince-component-hosts` (keys and handle traits only, on `lince-content`), never on lince-boards. Test:
   `tests/tools.rs` `the_record_card_hosts_the_assertion_editor_the_program_installed`.
 
 ## What it is
@@ -379,7 +379,7 @@ library (`organ`); `Tools` installs them for the Program.
   `PreviewDragEnded` (`content.rs`); the region carries `hit_flags::DRAG` (`encode.rs`);
   `Handlers::preview_drag`, `preview_hear` (`rows.rs`). Test `protocol`
   `a_press_that_travels_5_px_drags_an_element_onto_previews`. Overview's use is in
-  `tools-workspace` (its HANDOFF).
+  `lince-workspace` (its HANDOFF).
 - **F5 effect diagnostics** (stage DS-83): `UiEvent::EffectChecked` → `ShellEvent::EffectChecked {
   effect, revision, diagnostics }` (`content.rs`, `world.rs`); `vocab::{EffectDiagnostic,
   source_revision, PreviewAt}`; `World::code_line_fn` (tests read what a line draws). The code
@@ -426,7 +426,7 @@ library (`organ`); `Tools` installs them for the Program.
   / `Mode::Create`; minted for `folder/name` only while nothing is there; read before the first
   save: not found; the first save creates the file exclusively and the grant turns read-write;
   `FileGrants::set_on_created` for the Program to keep its record read-write across restarts
-  (the Program's to wire). The picker's name field uses it (tools-workspace EL-54).
+  (the Program's to wire). The picker's name field uses it (lince-workspace EL-54).
 
 Round 9 figures (the measuring lock; fast profile; the stage double; binaries from clean
 snapshots kept in `target/next-content/bins/` with their `.tree`; raw runs, ambient and summaries
@@ -483,27 +483,27 @@ mean powersave, GPU busy 9 %; two processes, three runs each): a Markdown docume
   that takes it away removes it from the field (undoable through the session), a copy leaves it.
   `Field::{selected, on_selection}`.
 - **`World::keep_tab(item, on)`** (C-115): `Tab` wraps inside an element without making it modal;
-  the notifications panel uses it (tools-boards, main's one-off).
+  the notifications panel uses it (lince-boards, main's one-off).
 
 Round 8 figures (Overview's previews on the GPU and the double; the full table and conditions in
-`crates/tools-workspace/HANDOFF.md`): opening Overview over 5 workspaces (500 buttons, 5 previews)
+`crates/workspace/HANDOFF.md`): opening Overview over 5 workspaces (500 buttons, 5 previews)
 3 frames, 0 late, Content's build turn 0.9–1.0 ms; scrolling one wheel step a frame, 90 of 90 on
 time in three runs, Content 12 µs per wheel turn (p95 26–34 µs), Stage compose 0.14–0.18 ms p50,
 GPU 0.84–1.39 ms p50; nothing at rest.
 
 Round 8 tests: content 47 unit, protocol 36 (new: previews, a scroll group, a field's selection
-dragged out), the rest unchanged; tools-workspace overlays 8 (new: live previews), dialogs 6
-(rewritten: the notice on its window), null_stage 6; tools-boards notifications 10 (fixed); all
+dragged out), the rest unchanged; lince-workspace overlays 8 (new: live previews), dialogs 6
+(rewritten: the notice on its window), null_stage 6; lince-boards notifications 10 (fixed); all
 pass, clippy clean.
-- **In tools-workspace, under main's one-off (Elements paused):** Overview's live previews as two
+- **In lince-workspace, under main's one-off (Elements paused):** Overview's live previews as two
   elements drawn as one (EL-51) and the not-responding notice on its own window (EL-52); see
-  `crates/tools-workspace/HANDOFF.md`.
+  `crates/workspace/HANDOFF.md`.
 
 ## Round 7 (2026-11-26): what was added
 
 - **Tools' timers** (C-109): `World::after(delay_ns, f) -> TimerId`, `cancel_timer`,
   `next_timer`, `run_timers(now)`; Content's loop parks until the earliest timer too, so a pending
-  one costs one wake when due. First user: the refused-command notice (tools-workspace EL-50).
+  one costs one wake when due. First user: the refused-command notice (lince-workspace EL-50).
 - **A text field's inline text boxes** (C-110, queue item 4): non-secret fields get Parley's
   `TextRun` children (characters' lengths, positions, widths; words), their caret and selection as
   `text_selection`, and `SetTextSelection` (gated like a focus); Parley's `accesskit` feature is
@@ -529,11 +529,11 @@ f84b3bc0 (`load.tree`); one process, three runs; raw output and ambient in
 | A worker's thumbnail of 108 × 81 from a 2048 × 1536 JPEG photo | decoded from the bytes 32.6 ms (30.1–32.8); made from its Live version (512 × 384) 0.77 ms (0.77–1.30) |
 | The same from a 320 × 240 PNG | decoded 821 µs (778–913); from the Live version (320 × 240) 421 µs (378–496) |
 | For reference, never-built summaries (`summary_pictures`, unchanged) | a thumbnail landing 14.9 µs of Content time (14.0–15.7); a worker's decode 908 µs (842–999) |
-- **In tools-workspace and controls, under main's one-off (Elements paused):** flat and 3D from
+- **In lince-workspace and controls, under main's one-off (Elements paused):** flat and 3D from
   the interface (EL-48), the picker's last folders across restarts (EL-49), a refused command's
   reason as a notice that goes by itself (EL-50), and the two flaky idle checks of its
   `null_stage.rs` found — a test start-up race, behind which the Stage composed a frame for a
-  hidden element's released rows (fixed by render, DR-68); see `crates/tools-workspace/HANDOFF.md`.
+  hidden element's released rows (fixed by render, DR-68); see `crates/workspace/HANDOFF.md`.
 
 Round 7 tests: content 47 unit, protocol 33 (new: a timer, a field's text runs), the rest
 unchanged; all pass.
@@ -561,11 +561,11 @@ unchanged; all pass.
   the picked file's grant source and no text; declared again, the editor reads the file through
   the grant (`editor::is_file_source`); Ctrl+O asks with `keep: true`. Waits for the Program to
   save tools' settings and the Backend to persist grants.
-- **Clippy clean** over content, components, controls and tools-workspace (`--all-targets
+- **Clippy clean** over content, components, controls and lince-workspace (`--all-targets
   --no-deps`).
-- **In tools-workspace and controls, under main's one-off (Elements paused):** EL-43–EL-46 (the
+- **In lince-workspace and controls, under main's one-off (Elements paused):** EL-43–EL-46 (the
   tutorial's gate, `TutorialOp::Start`, Overview's close, programs not responding); see
-  `crates/tools-workspace/HANDOFF.md`.
+  `crates/workspace/HANDOFF.md`.
 
 Round 6 tests: content 47 unit, protocol 31 (new: the gate, a program finishing a drop), images 6
 (new: a picture card's summary, a summary's picture by source), null_stage 5 (new: content moved
@@ -622,10 +622,10 @@ translucent rect more per card, a small share of the 0.6 M more fragments per fr
 - **Builds nearest the centre, on the real Stage**: a burst of 45 cards is built from the view's
   centre outwards (content `null_stage`).
 - **A refused Stage command** (C-104): `ShellEvent::CommandRefused { command, reason }`.
-- **In tools-workspace, under main's one-offs while Elements was paused** (34eaa25d, 04b00fe1):
+- **In lince-workspace, under main's one-offs while Elements was paused** (34eaa25d, 04b00fe1):
   program windows in the edit panel's selection and the deletion dialog (`Model::windows`,
   `selection_windows`; Delete closes them with `World::close_windows`); Group, Ungroup and Detach
-  buttons with the refusal's reason. Noted in `crates/tools-workspace/HANDOFF.md`.
+  buttons with the refusal's reason. Noted in `crates/workspace/HANDOFF.md`.
 - **Under main's one-off for Stage · shell (26 November; stage DS-54, DS-58)**, in `content.rs`
   and `world.rs`: `Tab` past an item's last focusable control (`Shift+Tab` past its first) reports
   `Txn::tab_out { item, back, seq }` instead of wrapping, and the Stage moves the keyboard to the
@@ -826,7 +826,7 @@ turn in which tool code ran, before layout and publication, never at rest;
 (C-79). Content depends on `lince-wire` (the contract with the Stage and Dynamics), Parley,
 swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
 real Dynamics thread in tests). Consumers: `crates/interface` (the Program: `Tools`, the bus,
-`Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
+`Content::run`), `crates/boards`, `crates/controls` and the other tool crates.
 
 Round 9 additions: `template::{TemplateLogic, Click}`, `SlotProp::Computed`,
 `TemplateDef::{computed_text, on_logic_click, listen, part, logic, semantics, event_name}`,
@@ -947,7 +947,7 @@ description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`r
    per distinct document a session shows); keep a label's Parley layout for its runs, so a
    document read with a screen reader attached does not lay out each entering block twice (about
    0.35 ms more per 240 px step with a client).
-4. The picker's name field: **done** in round 9 (C-121, tools-workspace EL-54). The Program
+4. The picker's name field: **done** in round 9 (C-121, lince-workspace EL-54). The Program
    registers `FileGrants::set_on_created` and keeps a created file's grant read-write across
    restarts (48c1d167, its P-65).
 4. Overview (its previews are live: the Program sets `Model::overview_spaces` since 849ece69); edge
@@ -975,7 +975,7 @@ description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`r
    (`World::summary_picture`).
 
 Done in round 7 from the round-6 list: inline text boxes for fields (C-110), the picker's last
-folders (tools-workspace EL-49), a summary thumbnail from the Live decode (C-111), narrowing
+folders (lince-workspace EL-49), a summary thumbnail from the Live decode (C-111), narrowing
 `World::shell` (C-112).
 
 ## Next steps after round 6 (kept for reference)
@@ -983,7 +983,7 @@ folders (tools-workspace EL-49), a summary thumbnail from the Live decode (C-111
 1. Inline text boxes in the accessibility tree; compositions on the template path (about 1.2×
    a built-in); the text tools.
 2. Smaller: the Program saving tools' settings (`Tools::settings`, now also an editor's picked
-   file, C-108); the picker's last folders across restarts (tools-workspace, EL-47); a summary
+   file, C-108); the picker's last folders across restarts (lince-workspace, EL-47); a summary
    thumbnail from the Live decode (one decode instead of two when a card is let go: the worker
    could resize the decoded Live pixels).
 
@@ -1066,12 +1066,12 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 
 ## From Records, round 5 (28 November; additive, code only, never run)
 
-- **A colour per card instance and per arrow** (Records' relation colour rules): `template::InstanceTint` with `World::tint_instance` (an instance's fills, root border and texts; `None` gives the template's own back), `World::set_edges_coloured` (a colour per edge, through the existing edge drawing), and `tint.rs` (`Tints`: one signal per Area, set by the tool that works the colours out, read by `components::protein` where it builds a card and lists its arrows). `components::protein` also hosts the Area's own controls (`lince_tool_hosts::AreaControls`).
-- **Markdown's links and transclusions**: `Block::links` (targets of Markdown links, autolinks, `[[target]]`, `[[Title|target]]`, `@slug`; part of a block's identity), `BlockKind::Embed` (`![[target]]` alone in a paragraph), and two hooks found with `World::ext`: `markdown::OpenLink` (with one installed, a block with links shows a control per link under its text: Content's labels have no hit test from a point to a byte) and `markdown::BlockHook` (a host builds a transclusion, a picture or a code block itself). `md_block_update` makes a block with links again. Records installs both (`lince_tools_records::body`).
+- **A colour per card instance and per arrow** (Records' relation colour rules): `template::InstanceTint` with `World::tint_instance` (an instance's fills, root border and texts; `None` gives the template's own back), `World::set_edges_coloured` (a colour per edge, through the existing edge drawing), and `tint.rs` (`Tints`: one signal per Area, set by the tool that works the colours out, read by `components::protein` where it builds a card and lists its arrows). `components::protein` also hosts the Area's own controls (`lince_component_hosts::AreaControls`).
+- **Markdown's links and transclusions**: `Block::links` (targets of Markdown links, autolinks, `[[target]]`, `[[Title|target]]`, `@slug`; part of a block's identity), `BlockKind::Embed` (`![[target]]` alone in a paragraph), and two hooks found with `World::ext`: `markdown::OpenLink` (with one installed, a block with links shows a control per link under its text: Content's labels have no hit test from a point to a byte) and `markdown::BlockHook` (a host builds a transclusion, a picture or a code block itself). `md_block_update` makes a block with links again. Records installs both (`lince_records::body`).
 
 ## From Records, round 6 (28 November; additive, code only, never run)
 
-- **Columns another tool adds to an Area's cards** (Records' extension columns): `columns::Columns` (`src/columns.rs`), one signal of bindings per Area, set by the tool and read by `components::protein`'s card builder, which makes one 180 px cell per binding and hands it to `lince_tool_hosts::ExtensionColumn`.
+- **Columns another tool adds to an Area's cards** (Records' extension columns): `columns::Columns` (`src/columns.rs`), one signal of bindings per Area, set by the tool and read by `components::protein`'s card builder, which makes one 180 px cell per binding and hands it to `lince_component_hosts::ExtensionColumn`.
 - **A point to a byte of a label** (a link opened in the text itself): `TextSys::byte_at` and `World::label_byte_at` lay the label's text out again with Parley on demand (a press), as `access_runs` does, and answer the character under the point; nothing is kept per label. `markdown` gives each text of a block with links a press handler (`md_link_press`) that opens the link under the point through `markdown::OpenLink`; the control per link under the text stays as the keyboard's way.
 
 ## Made by Theme under main's one-off (28 November; Content paused; lince-content checked with `cargo check --tests`, nothing run)
@@ -1101,7 +1101,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 ## Made by Stage · shell under main's one-off (28 November, the port; code only, never compiled or run)
 
 - **A held press heard by its control** (`src/held.rs`; for the assertion view's row drag,
-  `crates/tools-boards/src/assertions/drag.rs`). `World::on_held(node, hear)`: the control hears
+  `crates/boards/src/assertions/drag.rs`). `World::on_held(node, hear)`: the control hears
   `Held::Begin { point }` at the press (its own box), `Held::Move { travel }` whenever the pointer
   moved while the press lasts (the travel since the press, in the item's own units) and
   `Held::End { released }` once. The Stage already sent the motion (its implicit grab,

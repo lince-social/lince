@@ -3,7 +3,7 @@
 use crate::adapter::{Adapter, lock, runs::RunCtx, sync::Sessions};
 use crate::bus::{MutationId, Progress, RecordId, Reply};
 use futures::{StreamExt, stream::{self, BoxStream, SelectAll}};
-use lince_tools_spaces::shader::{READINGS, REMOTE_LOOKUP, REMOTE_PUBLISH, Readings, RemoteRecord};
+use lince_spaces::shader::{READINGS, REMOTE_LOOKUP, REMOTE_PUBLISH, Readings, RemoteRecord};
 use nucleus::shader_effect::Extension;
 use nucleus::shader_effect::bindings::{self, NumericBinding};
 use protein::{Include, Predicate, Protein, Source, shader_inputs};

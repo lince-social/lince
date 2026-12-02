@@ -1,6 +1,6 @@
 use lince_content::{reactive::RtExt, rows::NodeIdx, vocab::ItemId, world::World};
-use lince_tools_boards::communication::{Intent, Media, MediaHost};
-use lince_tools_media::calls::{self, Panel};
+use lince_boards::communication::{Intent, Media, MediaHost};
+use lince_media_components::calls::{self, Panel};
 use std::rc::Rc;
 struct Host(Rc<Panel>);
 impl Media for Host {

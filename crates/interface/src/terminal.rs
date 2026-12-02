@@ -31,7 +31,7 @@ pub const ROWS: u16 = 30;
 pub const SIZE: [f32; 2] = [820.0, 540.0];
 
 /// The store's entry.
-pub const ENTRY: crate::store::Entry = crate::store::Entry { kind: KIND, name: "Terminal", description: "Open shell: your shell in a terminal on the canvas.", size: SIZE, group: lince_tools_workspace::model::StoreGroup::Sands };
+pub const ENTRY: crate::store::Entry = crate::store::Entry { kind: KIND, name: "Terminal", description: "Open shell: your shell in a terminal on the canvas.", size: SIZE, group: lince_workspace::model::StoreGroup::Sands };
 
 thread_local! {
     /// The session of each Terminal declared on this (the Content) thread, by its item.

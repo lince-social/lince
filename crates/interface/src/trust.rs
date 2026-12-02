@@ -1,4 +1,4 @@
-//! The Trust Castle (`lince-tools-trust`) in the program (P-69's seam, as `life`): installed once
+//! The Trust Castle (`lince-trust`) in the program (P-69's seam, as `life`): installed once
 //! in Content, added from the store, and opened for something when another tool asks ("trust-open":
 //! a Person's or an Organ's permitted Transfer experience, a profile's claim, an Organ's owner
 //! identity, sharing one piece of evidence). A Record the castle names is opened in full by its
@@ -15,7 +15,7 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_trust::{Kind, Opening, Trust};
+use lince_trust::{Kind, Opening, Trust};
 
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
@@ -63,10 +63,10 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let installed = Rc::new(Installed { trust: Trust::install(w) });
     w.set_ext(installed.clone());
     let root = w.rt.root();
-    let open = w.rt.event_name(lince_tools_trust::OPEN);
-    let open_record = w.rt.event_name(lince_tools_trust::OPEN_RECORD);
+    let open = w.rt.event_name(lince_trust::OPEN);
+    let open_record = w.rt.event_name(lince_trust::OPEN_RECORD);
     // A Record's full view is the Record tools' ("open-record" takes Content's id of the Record).
-    let record_view = w.rt.event_name(lince_tools_records::view::OPEN_RECORD);
+    let record_view = w.rt.event_name(lince_records::view::OPEN_RECORD);
     w.within(root, |w| {
         w.listen(open, |w, msg| {
             if let Some(opening) = msg.payload.downcast_ref::<Arc<str>>().and_then(|text| Opening::parse(text)) {
@@ -85,7 +85,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
 
 /// Adds a Trust Castle opened for `opening` at the centre of the view, as one user action.
 fn add(w: &mut World, opening: &Opening) {
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(CASTLE) }, [0.0, 0.0], lince_tools_trust::SIZE, "Trust");
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(CASTLE) }, [0.0, 0.0], lince_trust::SIZE, "Trust");
     let settings = vec![(Text::from(OPENING), Value::Text(Text::from(opening.to_text().as_str())))];
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }

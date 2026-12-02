@@ -1,4 +1,4 @@
-//! Instinct (`lince-tools-instinct`) in the program, on the tool seam (`store::TOOLS`): the
+//! Instinct (`lince-instinct`) in the program, on the tool seam (`store::TOOLS`): the
 //! handbook reader added from the store and saved with its open entry (I25); the book read on the
 //! lessons worker and given to the readers (I8 changed: the reader does no file I/O); the learning
 //! progress given as the lesson engine records it (I15 changed); and the reader's named events
@@ -20,8 +20,8 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{ShellEvent, World};
 use lince_practice::practice::{LearningProgress, Mode, Operation};
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_instinct::book::{Book, Page, valid_page};
-use lince_tools_instinct::{Instinct, Kind, ReaderDef, StartLesson};
+use lince_instinct::book::{Book, Page, valid_page};
+use lince_instinct::{Instinct, Kind, ReaderDef, StartLesson};
 
 use crate::adding::NewItem;
 use crate::saving::Settings;
@@ -70,10 +70,10 @@ pub fn install(w: &mut World) -> Rc<Installed> {
     let installed = Rc::new(Installed { instinct: Instinct::install(w) });
     w.set_ext(installed.clone());
     let root = w.rt.root();
-    let start = w.rt.event_name(lince_tools_instinct::START_LESSON);
-    let record = w.rt.event_name(lince_tools_instinct::OPEN_RECORD);
-    let reference = w.rt.event_name(lince_tools_instinct::OPEN_REFERENCE);
-    let karma = w.rt.event_name(lince_tools_instinct::OPEN_KARMA);
+    let start = w.rt.event_name(lince_instinct::START_LESSON);
+    let record = w.rt.event_name(lince_instinct::OPEN_RECORD);
+    let reference = w.rt.event_name(lince_instinct::OPEN_REFERENCE);
+    let karma = w.rt.event_name(lince_instinct::OPEN_KARMA);
     w.within(root, |w| {
         // I15, TU1: a page's lesson, in the mode chosen.
         w.listen(start, |w, msg| {
@@ -120,7 +120,7 @@ fn open_record(w: &mut World, reference: &str) {
         return w.notices.push(Arc::from(format!("Opening the Record “{reference}” by its name is not available yet.")));
     }
     let id = nucleus::rows::key_of(reference).0;
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::records::RECORD_VIEW) }, [0.0, 0.0], lince_tools_records::view::SIZE, "Record");
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::records::RECORD_VIEW) }, [0.0, 0.0], lince_records::view::SIZE, "Record");
     let settings = vec![(Text::from("record.id"), Value::Int(id as i64)), (Text::from("record.uid"), Value::Text(Text::from(reference)))];
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }
@@ -275,9 +275,9 @@ const NAMES: [(&str, Operation); 88] = [
     ("save a Frequency", Operation::CreateFrequency),
     ("save a rule", Operation::RunRule),
     ("pause a rule", Operation::PauseRule),
-    (lince_tools_instinct::OP_HABIT_PREVIEW, Operation::PreviewHabit),
-    (lince_tools_instinct::OP_HABIT_IMPORT, Operation::ImportHabit),
-    (lince_tools_instinct::OP_HABIT_COMPLETE, Operation::CompleteHabit),
+    (lince_instinct::OP_HABIT_PREVIEW, Operation::PreviewHabit),
+    (lince_instinct::OP_HABIT_IMPORT, Operation::ImportHabit),
+    (lince_instinct::OP_HABIT_COMPLETE, Operation::CompleteHabit),
     ("save a Command", Operation::SaveCommand),
     ("run a Command", Operation::RunCommand),
     // Tools (`practice/tools.rs`, `practice/local.rs`).
@@ -310,10 +310,10 @@ const NAMES: [(&str, Operation); 88] = [
     ("activate a transfer", Operation::ActivateTransfer),
     ("pause a transfer rule", Operation::PauseTransferRule),
     // Trails and data on disk (`practice/disk.rs`), and the handbook import.
-    (lince_tools_instinct::OP_PREVIEW_CONFLICT, Operation::PreviewImportConflict),
-    (lince_tools_instinct::OP_CANCEL_PREVIEW, Operation::CancelImportPreview),
-    (lince_tools_instinct::OP_PREVIEW_CLEAN, Operation::PreviewCleanImport),
-    (lince_tools_instinct::OP_IMPORT, Operation::ImportPreparedRecords),
+    (lince_instinct::OP_PREVIEW_CONFLICT, Operation::PreviewImportConflict),
+    (lince_instinct::OP_CANCEL_PREVIEW, Operation::CancelImportPreview),
+    (lince_instinct::OP_PREVIEW_CLEAN, Operation::PreviewCleanImport),
+    (lince_instinct::OP_IMPORT, Operation::ImportPreparedRecords),
     ("export Records to files", Operation::ExportPracticeFiles),
     ("apply a file edit", Operation::EditPracticeFile),
     ("stop a folder sync", Operation::StopPracticeSync),
@@ -362,23 +362,23 @@ pub fn confirmable(operation: Operation) -> bool {
     use Operation as O;
     matches!(
         operation,
-        // The Program, and the handbook reader (`tools-instinct`).
+        // The Program, and the handbook reader (`lince-instinct`).
         O::OpenEdit | O::PreviewHabit | O::ImportHabit | O::CompleteHabit | O::PreviewImportConflict | O::PreviewCleanImport | O::CancelImportPreview | O::ImportPreparedRecords
         // `practice.rs`: the store's additions (`store::add_at`), grouping (the edit panel, the
-        // item bar), Areas (`tools-workspace::areas`, `areas::install`), Proteins
-        // (`components::protein`, `tools-records::protein`).
+        // item bar), Areas (`lince-workspace::areas`, `areas::install`), Proteins
+        // (`components::protein`, `lince-records::protein`).
         | O::PlaceSand | O::PlaceArea | O::ComposeCastle | O::UngroupCastle | O::Attract | O::Repel
         | O::CreateProteinArea | O::PreviewProtein | O::PresentProperties | O::MatchRecord | O::EnterArea | O::LeaveArea
         // `practice/lessons.rs`: workspaces and the view (`workspace`), the corner controls, text
-        // Sands (`tools-sands`), a Sand's look (`theme`), the edit panel's pages, the Area's
-        // settings, the Record's views (`tools-records::view`, Boards' assertion view).
+        // Sands (`lince-sands`), a Sand's look (`theme`), the edit panel's pages, the Area's
+        // settings, the Record's views (`lince-records::view`, Boards' assertion view).
         | O::CreateWorkspace | O::FrameCanvas | O::MoveSand | O::EditText | O::SetAppearance | O::ResetAppearance | O::InspectShortcuts
         | O::ScaleArea | O::DisableAreaEffect | O::InspectArea | O::OpenRecordViews | O::ReadFacts | O::ArrangeProtein
         // `practice/work.rs`: the Kanban's columns, the Operation Sand.
         | O::MoveTask | O::SetOperation
         // `practice/automation.rs`: the Frequency Castle, the Karma Castle and its commands.
         | O::CreateFrequency | O::RunRule | O::PauseRule | O::SaveCommand | O::RunCommand
-        // `practice/tools.rs`, `practice/local.rs`: the Simulation Castle (`tools-spaces`), the
+        // `practice/tools.rs`, `practice/local.rs`: the Simulation Castle (`lince-spaces`), the
         // IDE, the document viewer, the terminal, a drop's chooser.
         | O::StepSimulation | O::StopSimulation | O::OpenPracticeFile | O::EditSavePracticeFile | O::InspectLanguageTools | O::NextDocumentPage
         | O::InspectTerminal | O::InspectFileChoices | O::CancelFileChoices
@@ -392,7 +392,7 @@ pub fn confirmable(operation: Operation) -> bool {
         | O::PreviewRecording | O::StopRecordingPlayback | O::EnableAreaSound
         | O::AssignAreaSound | O::PreviewAreaSound
         // `practice/visual.rs`, `practice/laboratory_practice.rs`: the view's mode, custom
-        // Castles (`castles`), Inspection and the Information page (`tools-insight`), the credits.
+        // Castles (`castles`), Inspection and the Information page (`lince-insight`), the credits.
         | O::SwitchSpatialView | O::ReturnFlatView | O::SaveCustomCastle | O::AddCustomCastle | O::InspectControl | O::InspectInformation
         | O::InspectSandCredits | O::InspectLaboratory
     )
@@ -404,30 +404,30 @@ pub fn confirmable(operation: Operation) -> bool {
 /// take input (TU26–TU28). Found twice, or not at all, the card says so and nothing is gated.
 /// `None`: the operation has no single control — it is done on the canvas, its control is named
 /// after a Record, or its name changes with what it shows.
-pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::Target> {
+pub fn target(operation: Operation) -> Option<lince_workspace::tutorial::Target> {
     use Operation as O;
     use lince_content::lang::{Token, tr};
     use lince_content::rows::Role;
-    use lince_tools_workspace::edit::Tab;
+    use lince_workspace::edit::Tab;
     let (role, name) = match operation {
-        // The toolbar and the corner controls (`tools-workspace::toolbar`), named in the
+        // The toolbar and the corner controls (`lince-workspace::toolbar`), named in the
         // interface's language.
         O::OpenEdit => (Role::Button, tr(Token::EditMode)),
         O::FrameCanvas => (Role::Button, tr(Token::Recenter)),
         O::MoveSand => (Role::Button, tr(Token::BringHere)),
         // The old "2D / 3D" control, named the same in either view.
-        O::SwitchSpatialView => (Role::Button, lince_tools_workspace::toolbar::VIEW),
-        O::ReturnFlatView => (Role::Button, lince_tools_workspace::toolbar::VIEW),
-        // The item bar and the edit panel's tabs (`tools-workspace::item::bar`, `edit`).
+        O::SwitchSpatialView => (Role::Button, lince_workspace::toolbar::VIEW),
+        O::ReturnFlatView => (Role::Button, lince_workspace::toolbar::VIEW),
+        // The item bar and the edit panel's tabs (`lince-workspace::item::bar`, `edit`).
         O::ComposeCastle => (Role::Button, "Group selected Sands"),
         O::UngroupCastle => (Role::Button, "Ungroup Sands"),
         O::InspectShortcuts => (Role::Button, Tab::Shortcuts.name()),
         O::InspectInformation => (Role::Button, Tab::Information.name()),
         O::InspectSandCredits => (Role::Button, Tab::Licenses.name()),
         O::InspectArea => (Role::Button, Tab::Areas.name()),
-        // Proteins (`components::protein::panel`, `tools-records::protein`).
+        // Proteins (`components::protein::panel`, `lince-records::protein`).
         O::CreateProteinArea => (Role::Button, lince_components::protein::panel::MAKE),
-        O::PreviewProtein => (Role::Button, lince_tools_records::protein::RUN),
+        O::PreviewProtein => (Role::Button, lince_records::protein::RUN),
         // The Time Castle's stopwatch (one control starts and pauses it), the Karma Castle.
         O::StartTimer | O::StopTimer => (Role::Button, "Start"),
         O::StepSimulation => (Role::Button,"Next event"),
@@ -435,16 +435,16 @@ pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::T
         O::PreviewRule => (Role::Button, "Simulation"),
         O::RunRule => (Role::Button, "Save"),
         O::SaveCommand => (Role::Button, "Save command"),
-        // The handbook reader (`tools-instinct`).
+        // The handbook reader (`lince-instinct`).
         O::PreviewHabit => (Role::Button, "Preview daily task"),
         O::ImportHabit => (Role::Button, "Import daily task"),
-        O::PreviewImportConflict | O::PreviewCleanImport => (Role::Button, lince_tools_instinct::import::PREVIEW),
+        O::PreviewImportConflict | O::PreviewCleanImport => (Role::Button, lince_instinct::import::PREVIEW),
         O::CancelImportPreview => (Role::Button, "Cancel import"),
         O::ImportPreparedRecords => (Role::Button, "Import these Records"),
-        // Files (`tools-ide`, `tools-files`), messages (`tools-boards`), Castles (`components`).
+        // Files (`lince-ide`, `lince-files`), messages (`lince-boards`), Castles (`components`).
         O::OpenPracticeFile => (Role::Button, "Open…"),
         O::InspectLanguageTools => (Role::Button, "Language tools"),
-        O::SetOperation => (Role::TextInput, lince_tools_files::operation::FIELD_NAME),
+        O::SetOperation => (Role::TextInput, lince_files::operation::FIELD_NAME),
         O::SendPracticeMessage => (Role::Button, "Send message"),
         O::InspectOrgan => (Role::Button, "Inspect this Organ"),
         O::SwitchOrgan => (Role::Button, "Switch to Organ"),
@@ -473,7 +473,7 @@ pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::T
         O::InspectLaboratory => (Role::Button, "Laboratory"),
         _ => return None,
     };
-    Some(lince_tools_workspace::tutorial::Target { role, name: Arc::from(name) })
+    Some(lince_workspace::tutorial::Target { role, name: Arc::from(name) })
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use engine::Engine;
 use engine::actions::Action;
-use lince_tools_boards::queries::Inspect;
+use lince_boards::queries::Inspect;
 use serde_json::{Value as J, json};
 
 use super::{calls, ontology, threads};
@@ -84,7 +84,7 @@ fn a_threads_messages_carry_their_parts_links_plan_and_tool_call() {
     let stored: J = serde_json::from_str(row["parts"].as_str().unwrap()).unwrap();
     assert_eq!(stored.as_array().unwrap().len(), 4);
     assert_eq!(stored[3]["bytes"], 5, "an attachment is stored by its size");
-    assert_eq!(lince_tools_boards::threads::parts::parse_stored(row["parts"].as_str().unwrap()).map(|p| p.len()), Some(4), "the board reads them");
+    assert_eq!(lince_boards::threads::parts::parse_stored(row["parts"].as_str().unwrap()).map(|p| p.len()), Some(4), "the board reads them");
     let plan: J = serde_json::from_str(row["plan"].as_str().unwrap()).unwrap();
     assert_eq!(plan["state"], "working");
     let tool: J = serde_json::from_str(row["tool"].as_str().unwrap()).unwrap();
@@ -97,7 +97,7 @@ fn a_threads_messages_carry_their_parts_links_plan_and_tool_call() {
     assert!(c.block(threads::attachment_bytes(&c.engine, message.clone(), 0, 1024)).is_err(), "a text part is not an attachment");
 
     // "Change status": the whole field written back with the step's new state (B-37).
-    let changed = lince_tools_boards::threads::parts::with_step_state(row["parts"].as_str().unwrap(), 2, 0, lince_tools_boards::threads::parts::StepState::Completed).unwrap();
+    let changed = lince_boards::threads::parts::with_step_state(row["parts"].as_str().unwrap(), 2, 0, lince_boards::threads::parts::StepState::Completed).unwrap();
     let fds = threads::content_extension(&changed).unwrap();
     c.act(Action::SetExtension { target: message.clone(), namespace: "lince.message-content".into(), fds });
     let rows = c.block(threads::messages(&c.engine, &thread)).unwrap();

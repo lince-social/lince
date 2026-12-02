@@ -1,4 +1,4 @@
-//! The Sands (`lince-tools-sands`) in the program, on the tool seam (P-69, `store::TOOLS`):
+//! The Sands (`lince-sands`) in the program, on the tool seam (P-69, `store::TOOLS`):
 //! installed once in Content; the Square, the Plain text Sand, the Editable text Sand, the Image
 //! Sand and the Link Sand added from the store and saved with their settings; what a drop becomes
 //! placed where it was dropped — dropped text as an Editable text Sand, a dropped picture as an
@@ -32,11 +32,11 @@ use lince_content::rows::NodeIdx;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, InstanceSpec, Pid, SceneOp, Spatial, Text, Value};
-use lince_tools_files::drop::{self, Choice, Dropped, PlaceDropped, Shape};
-use lince_tools_sands::media::{self, ImageDef, LinkDef};
-use lince_tools_sands::sand::{self, SandDef};
-use lince_tools_sands::{Kind, Sands};
-use lince_tools_workspace::model::StoreGroup;
+use lince_files::drop::{self, Choice, Dropped, PlaceDropped, Shape};
+use lince_sands::media::{self, ImageDef, LinkDef};
+use lince_sands::sand::{self, SandDef};
+use lince_sands::{Kind, Sands};
+use lince_workspace::model::StoreGroup;
 
 use crate::adding::{NewItem, Request, World3d};
 use crate::saving::Settings;
@@ -61,7 +61,7 @@ pub const ENTRIES: [Entry; 6] = [
     Entry { kind: IMAGE, name: "Image Sand", description: "A PNG, JPEG, GIF or WebP picture. Display only; no Record is created.", size: media::IMAGE_SIZE, group: StoreGroup::Sands },
     Entry { kind: LINK, name: "Link Sand", description: "A web address that opens in your browser.", size: media::LINK_SIZE, group: StoreGroup::Sands },
     // The old store's Overview Sand: one button that opens Overview.
-    Entry { kind: OVERVIEW, name: "Overview", description: "Open the workspace and window overview.", size: lince_tools_sands::overview::SIZE, group: StoreGroup::Sands },
+    Entry { kind: OVERVIEW, name: "Overview", description: "Open the workspace and window overview.", size: lince_sands::overview::SIZE, group: StoreGroup::Sands },
 ];
 
 /// The Sands on the tool seam.
@@ -143,16 +143,16 @@ pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
     let installed = Rc::new(Installed { sands: Sands::install(w), read: RefCell::default(), dropped_at: Cell::new(None), assets });
     w.set_ext(installed.clone());
     // The chooser offers a dropped 3D model: `place_dropped` places it.
-    w.set_ext(Rc::new(lince_tool_hosts::DroppedModels));
+    w.set_ext(Rc::new(lince_component_hosts::DroppedModels));
     let preview = installed.sands.clone();
-    w.set_ext(Rc::new(lince_tool_hosts::DroppedSands(Rc::new(move |w: &mut World, parent: NodeIdx, source: &str, name: &str| preview.drop_preview(w, parent, source, name)))));
+    w.set_ext(Rc::new(lince_component_hosts::DroppedSands(Rc::new(move |w: &mut World, parent: NodeIdx, source: &str, name: &str| preview.drop_preview(w, parent, source, name)))));
     // A Sand's own settings and its text page, hosted by the workspace tools' Item controls for
     // the selected element (nothing for an element that is no Sand).
     let squares = installed.sands.squares().clone();
-    w.set_ext(Rc::new(lince_tool_hosts::SandSettings(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_tools_sands::settings::panel(w, parent, &squares, item)))));
+    w.set_ext(Rc::new(lince_component_hosts::SandSettings(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_sands::settings::panel(w, parent, &squares, item)))));
     // Its text page alone, for the edit panel's "Edit text in …".
     let squares = installed.sands.squares().clone();
-    w.set_ext(Rc::new(lince_tool_hosts::SandText(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_tools_sands::settings::text_page(w, parent, &squares, item)))));
+    w.set_ext(Rc::new(lince_component_hosts::SandText(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_sands::settings::text_page(w, parent, &squares, item)))));
     let root = w.rt.root();
     let place = w.rt.event_name(drop::PLACE_DROPPED);
     let open = w.rt.event_name(media::OPEN_IN_BROWSER);
@@ -464,7 +464,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lince_tools_sands::sand::{TextArea, TextOverflow};
+    use lince_sands::sand::{TextArea, TextOverflow};
 
     #[test]
     fn a_sands_settings_round_trip() {

@@ -12,7 +12,7 @@
 //! | `fn volume_sample(…)`, or a `shade` of a `vec3<f32>` point | a volume, where volumes run | `effects::volume::program` at the product's default quality and density |
 //! | `fn shade_mesh(…)`, `fn generate_vertex(…)`, `fn deform_vertex(…)` | its geometry as a picture, where mesh effects are made into geometry (the gate `mesh-effect`); else its source | — (no Stage program: `effects::mesh::preview`, installed below as `MeshPreview`) |
 //!
-//! The edit panel's switches apply (`lince_tools_workspace::model::Settings`): with shader effects
+//! The edit panel's switches apply (`lince_workspace::model::Settings`): with shader effects
 //! switched off nothing is previewed (the fence shows its source), and with reduced motion a
 //! preview is one image, a snapshot.
 //!
@@ -25,7 +25,7 @@ use std::sync::Arc;
 use lince_content::effect_preview::{Adapt, Adapted};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::world::World;
-use lince_tools_workspace::model::Settings;
+use lince_workspace::model::Settings;
 
 use crate::effects::{self, Inputs};
 

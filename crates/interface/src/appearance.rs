@@ -2,7 +2,7 @@
 //! radius, the background blur radius and the appearance fade, with reduced motion and the
 //! effects switch, carried to the Stage thread when they are read and whenever one changes.
 //!
-//! The values are the workspace model's settings (`lince_tools_workspace::model::Settings`, saved
+//! The values are the workspace model's settings (`lince_workspace::model::Settings`, saved
 //! as scene settings by `workspace`); one Content effect reads them and hands the Stage what
 //! changed through the settings' way into the Stage thread (`Adder::desktop`). The Stage keeps
 //! them (`Stage::set_appearance`): it draws the appearance fade from the third — behind its gate
@@ -12,7 +12,7 @@
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::world::World;
 use lince_stage::stage::appearance::{AppearanceSettings, BLUR_RADIUS_MAX, FADE_MS_MAX, SHADOW_RADIUS_MAX};
-use lince_tools_workspace::model::Settings;
+use lince_workspace::model::Settings;
 
 use crate::adding::Adder;
 use crate::desktop_settings::{StageJob, StageSide};

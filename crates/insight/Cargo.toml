@@ -1,0 +1,20 @@
+[package]
+name = "lince-insight"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Tools that explain the running program on the content core: Information, Inspection, the influence report and the Source view."
+
+# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# binding or the backend. `lince-controls` gives the shared controls as ordinary rows. The edit
+# panel hosts this crate's pages through keys of `lince-component-hosts`; a provider does not depend on
+# that crate: the Program adapts these functions into its shapes (`crates/interface/src/insight.rs`).
+
+[dependencies]
+lince-content = { path = "../content" }
+lince-component-hosts = { path = "../component-hosts" }
+lince-controls = { path = "../controls" }
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+
+[lints]
+workspace = true

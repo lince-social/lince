@@ -26,7 +26,7 @@ use lince_content::{
 };
 use lince_components::card;
 use lince_controls::look;
-use lince_tools_sync::{self as ui,workspace::Command};
+use lince_sync::{self as ui,workspace::Command};
 use serde_json::Value as Json;
 use std::{cell::{Cell,RefCell},collections::{BTreeMap,HashMap},rc::{Rc,Weak},sync::Arc};
 
@@ -303,7 +303,7 @@ impl Mirror{
     /// feeds (`None`); an Extension Editor's goes on to the Program, which reads the schemas in
     /// that Organ, and is also followed here.
     fn subscriptions(&self,r:Request,poster:&Poster)->Option<Request>{
-        use lince_tools_records::queries::{parse,RecordQuery};
+        use lince_records::queries::{parse,RecordQuery};
         match &r{
             Request::Subscribe{sub,query,demand} if query.starts_with("record ")||query.starts_with("extensions of record ")=>match parse(query){
                 Some(RecordQuery::Record{record}) if self.remote(record)=>{
@@ -410,7 +410,7 @@ impl Mirror{
                     if let Some(v)=self.views.borrow_mut().get_mut(&sub){v.1=demand.fields.clone();}
                     self.answer_view(w,sub,true);
                 }
-                Request::Subscribe{sub,query,..}=>if let Some(lince_tools_records::queries::RecordQuery::Extensions{record:Some(record)})=lince_tools_records::queries::parse(&query){self.follow_values(w,sub,record);},
+                Request::Subscribe{sub,query,..}=>if let Some(lince_records::queries::RecordQuery::Extensions{record:Some(record)})=lince_records::queries::parse(&query){self.follow_values(w,sub,record);},
                 Request::Unsubscribe{sub}=>{
                     self.views.borrow_mut().remove(&sub);
                     if let Some(Some(id))=self.extensions.borrow_mut().remove(&sub){w.forget_run(id);}

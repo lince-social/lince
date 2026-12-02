@@ -1,7 +1,7 @@
 mod process;
 use super::*;
 use lince_content::{media::MediaSource,reactive::Signal};
-use lince_tools_spaces::freedoom::{Game,Player};
+use lince_spaces::freedoom::{Game,Player};
 use lince_wire::{Wake,media::{self,Layout,MediaClock,PixelFormat,StreamWriter}};
 use std::{sync::{mpsc,atomic::{AtomicBool,Ordering}},thread};
 

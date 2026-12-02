@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use lince_content::{vocab::ItemId,world::World};
 use std::rc::Rc;
 type Mail=tokio::sync::mpsc::Sender<topology::Job>;
-pub(crate) const ENTRY:crate::store::Entry=crate::store::Entry{kind:"spaces.physical",name:"Physical Workspace",description:"Register calibrated cameras and projection surfaces and assign local placements.",size:[660.,680.],group:lince_tools_workspace::model::StoreGroup::Castles};
+pub(crate) const ENTRY:crate::store::Entry=crate::store::Entry{kind:"spaces.physical",name:"Physical Workspace",description:"Register calibrated cameras and projection surfaces and assign local placements.",size:[660.,680.],group:lince_workspace::model::StoreGroup::Castles};
 const SAVED:&str="physical.installation";
 struct Service(Mail);
 pub(crate) fn install(w:&mut World,tx:Mail){w.set_ext(Rc::new(Service(tx)));}

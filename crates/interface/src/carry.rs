@@ -2,7 +2,7 @@
 //! side hears (P-87). Tool crates never depend on each other, so what one asks of another goes
 //! through the root as a named event and the Program carries it:
 //!
-//! - **Karma's firmware setup** (`lince_tools_life::karma::firmware`): "Choose project folder"
+//! - **Karma's firmware setup** (`lince_life::karma::firmware`): "Choose project folder"
 //!   ("choose-folder") opens the interface's file picker in its folder mode for the castle, and
 //!   the folder granted is answered with "folder-chosen"; "Edit firmware" and "Firmware
 //!   resources" ("open-file" with a path as text) open the file in the code editor, through the
@@ -10,7 +10,7 @@
 //! - **A query the Protein Castle's editor ran for Boards' assertion view** ("query-run"): the
 //!   view takes it (Records' own listener saves a Protein Area's).
 //! - **A file moved or renamed in the file explorer** ("file-moved"): sent on as
-//!   `lince_tool_hosts::SOURCE_MOVED`, a shape whoever shows files can hear without depending on
+//!   `lince_component_hosts::SOURCE_MOVED`, a shape whoever shows files can hear without depending on
 //!   the file tools.
 //!
 //! "trust-open" is heard by `trust.rs`, the explorer's "open-file" by `files.rs`.
@@ -24,9 +24,9 @@ use engine::file_grants::{FileGrants, GrantToken};
 use lince_content::reactive::RtExt;
 use lince_content::vocab::{FileMode, FileScope, ItemId};
 use lince_content::world::{ShellEvent, World};
-use lince_tools_files::explorer::{self, Moved, OpenFile};
-use lince_tools_life::karma::firmware;
-use lince_tools_records::protein;
+use lince_files::explorer::{self, Moved, OpenFile};
+use lince_life::karma::firmware;
+use lince_records::protein;
 
 /// The Cell's file grants, set once the backend is open: a granted folder's path is read from
 /// them, on the Content thread (a lookup in a table, no file work).
@@ -95,7 +95,7 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
     let chosen = w.rt.event_name(firmware::FOLDER_CHOSEN);
     let ran = w.rt.event_name(protein::QUERY_RUN);
     let moved = w.rt.event_name(explorer::FILE_MOVED);
-    let source_moved = w.rt.event_name(lince_tool_hosts::SOURCE_MOVED);
+    let source_moved = w.rt.event_name(lince_component_hosts::SOURCE_MOVED);
     w.within(root, |w| {
         // A file named by its path (the explorer's own "open-file" carries an `OpenFile`, which
         // `files.rs` places): opened through the grant of the folder chosen for a castle.
@@ -105,7 +105,7 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
             let place = place_in(&c.folders.borrow(), Path::new(&**path));
             match place {
                 Some(place) => {
-                    let name: Arc<str> = lince_tools_files::runs::place::name_of(&place).into();
+                    let name: Arc<str> = lince_files::runs::place::name_of(&place).into();
                     w.emit(root, open_file, Rc::new(OpenFile { place: Arc::from(place), name }));
                 }
                 None => w.notices.push(Arc::from(CHOOSE_FIRST)),
@@ -135,7 +135,7 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
         });
         w.listen(moved, move |w, msg| {
             if let Some(m) = msg.payload.downcast_ref::<Moved>() {
-                w.emit(root, source_moved, Rc::new(lince_tool_hosts::SourceMoved { from: m.from.clone(), to: m.to.clone() }));
+                w.emit(root, source_moved, Rc::new(lince_component_hosts::SourceMoved { from: m.from.clone(), to: m.to.clone() }));
             }
         });
         // The picker's answer for a castle that asked for its folder.

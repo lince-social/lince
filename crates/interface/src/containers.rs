@@ -1,5 +1,5 @@
 //! Containers of placed items on the Program's side (the product's `layout/engine.rs`; the
-//! Stage's `shell::containers`, stage DS-123; the page: `lince_tools_workspace::layout_container`).
+//! Stage's `shell::containers`, stage DS-123; the page: `lince_workspace::layout_container`).
 //!
 //! The Stage solves a container's layout and places what is inside it; what it needs to know is
 //! each item's rules and which item it is inside. Both are kept here, with the item's saved
@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 use lince_content::world::World;
 use lince_scene::{Pid, SceneOp, Text, Value};
-use lince_tools_workspace::layout_container::{self as page, Containers};
+use lince_workspace::layout_container::{self as page, Containers};
 use lince_wire::ItemId;
 use lince_wire::container::LayoutRules;
 

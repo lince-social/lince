@@ -1,7 +1,7 @@
 //! Orthographic projection and depth-tested triangles for the small, transparent media frame.
 use super::model::{Model, Role, color};
 use glam::{Mat4, Vec2, Vec3, Vec4};
-use lince_tools_fiote::character::Palette;
+use lince_fiote_castle::character::Palette;
 
 #[derive(Clone, Copy, Default)]
 struct Projected {

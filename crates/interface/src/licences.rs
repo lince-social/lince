@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use lince_tools_workspace::model::Licence;
+use lince_workspace::model::Licence;
 
 /// The Apache License 2.0, as the libraries ship it.
 const APACHE: &str = include_str!("../licenses/Apache-2.0.txt");
@@ -107,7 +107,7 @@ fn text(authors: &str, terms: Terms) -> String {
 
 /// The list the panel's "Licenses and credits" shows.
 pub fn list() -> Vec<Licence> {
-    ENTRIES.iter().map(|&(name, author, terms)| Licence { name: Arc::from(name), author: Arc::from(author), text: Arc::from(text(author, terms)) }).chain(lince_tools_fiote::credits::ENTRIES.iter().chain(crate::demeter::CREDITS.iter()).map(|&(name,author,notice)|Licence{name:name.into(),author:author.into(),text:notice.into()})).collect()
+    ENTRIES.iter().map(|&(name, author, terms)| Licence { name: Arc::from(name), author: Arc::from(author), text: Arc::from(text(author, terms)) }).chain(lince_fiote_castle::credits::ENTRIES.iter().chain(crate::demeter::CREDITS.iter()).map(|&(name,author,notice)|Licence{name:name.into(),author:author.into(),text:notice.into()})).collect()
 }
 
 #[cfg(test)]
@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn every_entry_carries_its_licence() {
         let all = list();
-        assert_eq!(all.len(), ENTRIES.len() + lince_tools_fiote::credits::ENTRIES.len() + crate::demeter::CREDITS.len(), "the libraries, then Fiote's and Demeter's credits");
+        assert_eq!(all.len(), ENTRIES.len() + lince_fiote_castle::credits::ENTRIES.len() + crate::demeter::CREDITS.len(), "the libraries, then Fiote's and Demeter's credits");
         for l in &all[..ENTRIES.len()] {
             assert!(!l.name.is_empty() && !l.author.is_empty() && l.text.len() > 500, "{}", l.name);
         }

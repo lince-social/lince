@@ -1,4 +1,4 @@
-//! Life's runs (`lince_tools_life::runs`, Content's C-122) on the adapter's runs (`super::super::runs`,
+//! Life's runs (`lince_life::runs`, Content's C-122) on the adapter's runs (`super::super::runs`,
 //! P-76): Karma's Simulation and its readings.
 //!
 //! A Simulation is the engine's `PreviewKarmaProposal`, awaited inside the run's own task: the
@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use engine::actions::Action;
 use engine::karma_preview::{Limits, Progress as SimProgress, ProgressObserver, ProposedRule, Report, Request};
-use lince_tools_life::runs::{LifeRun, Reading, SimCycle, SimCycleKind, SimFailure, SimReport, SimRequest, SimStop, SimValue, SimWitness};
+use lince_life::runs::{LifeRun, Reading, SimCycle, SimCycleKind, SimFailure, SimReport, SimRequest, SimStop, SimValue, SimWitness};
 use nucleus::karma::rule_field::{RuleFieldInput, RuleIdentity};
 use serde_json::{Value as J, json};
 
@@ -302,7 +302,7 @@ pub fn sim_report(report: &Report, names: &HashMap<String, String>) -> SimReport
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lince_tools_life::runs::Proposal;
+    use lince_life::runs::Proposal;
 
     fn request() -> SimRequest {
         SimRequest {
@@ -382,7 +382,7 @@ mod tests {
         assert_eq!((first.done, first.total, first.note.as_deref(), first.partial.is_none()), (0, 100, Some("day 1"), true));
         let later = sim_progress(&step(30, 11 * DAY_MS + 5));
         assert_eq!(later.fraction(), Some(0.3));
-        assert_eq!(lince_tools_life::karma::sim::progress_text(&later), "30 of 100 evaluations · day 12");
+        assert_eq!(lince_life::karma::sim::progress_text(&later), "30 of 100 evaluations · day 12");
     }
 
     #[test]
@@ -411,6 +411,6 @@ mod tests {
         assert_eq!(r.values, vec![SimValue::Quantity { name: "Practice note".into(), value: Some("0".into()) }, SimValue::Quantity { name: "r_other".into(), value: None }]);
         assert_eq!(r.cycles, vec![SimCycle { kind: SimCycleKind::Feedback, rules: vec!["Pay".into(), "k_x".into()] }], "a rule's name, else its id");
         assert_eq!(r.unsupported, vec![Arc::<str>::from("A resulting action failed")]);
-        assert_eq!(lince_tools_life::karma::sim::headline(&r), "Reached the chosen end at 1970-01-01 00:01:00 UTC · 3 evaluations");
+        assert_eq!(lince_life::karma::sim::headline(&r), "Reached the chosen end at 1970-01-01 00:01:00 UTC · 3 evaluations");
     }
 }

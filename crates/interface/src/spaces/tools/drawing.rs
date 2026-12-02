@@ -1,5 +1,5 @@
 use super::*;
-use lince_tools_spaces::drawing::{Canvas,Drawing,Registry};
+use lince_spaces::drawing::{Canvas,Drawing,Registry};
 use std::{cell::RefCell,collections::HashMap};
 
 struct Placing{

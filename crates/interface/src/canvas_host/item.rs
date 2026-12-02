@@ -3,7 +3,7 @@
 //! "Material and attached light"), on the scene worker with the Topology Castle's edits: the
 //! element's placement is read from the saved scene (a flat workspace's Stage rows hold no
 //! elevation, orientation or depth), changed as one undo group, and the accepted ops replayed on
-//! the Stage and the 3D world. Its key is `lince_tool_hosts::ItemPlacement`.
+//! the Stage and the 3D world. Its key is `lince_component_hosts::ItemPlacement`.
 //!
 //! - **Material:** the element's own material (its `3d.material` setting), made, changed or
 //!   dropped (and removed from the workspace when nothing else names it).
@@ -13,7 +13,7 @@
 use super::*;
 use lince_content::{jobs::Poster,reactive::{RtExt,Signal},vocab::ItemId,world::World};
 use lince_scene::{Content,Group,NewPlacement,Placement,PlacementValue as P,WorldPos,ZAt,spatial::*};
-use lince_tool_hosts::{ItemFacts,ItemPlacement,LightFacts,MaterialFacts,PlacementEdit};
+use lince_component_hosts::{ItemFacts,ItemPlacement,LightFacts,MaterialFacts,PlacementEdit};
 use std::rc::Rc;
 
 /// The old Item controls' default depth, and its limits.

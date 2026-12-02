@@ -23,8 +23,8 @@ use std::sync::Arc;
 
 use lince_content::reactive::RtExt;
 use lince_content::world::World;
-use lince_tools_workspace::Workspace;
-use lince_tools_workspace::refused::{self, NoticeAction};
+use lince_workspace::Workspace;
+use lince_workspace::refused::{self, NoticeAction};
 
 /// The most earlier lines kept above a turn's own.
 pub const KEPT_LINES: usize = 3;
@@ -129,7 +129,7 @@ mod tests {
         use lince_content::rows::Role;
         let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
         let mut d = StageDouble::new(c, block, [1280.0, 800.0]);
-        let tools = Workspace::install(d.w(), lince_tools_workspace::Env::default());
+        let tools = Workspace::install(d.w(), lince_workspace::Env::default());
         install(d.w(), &tools);
         d.pump();
         let st = tools.refused_state();

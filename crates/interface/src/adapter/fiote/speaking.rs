@@ -5,7 +5,7 @@ use cell::{
     fiote_communication::speech::voice,
     speech::{Host, Request, Service},
 };
-use lince_tools_fiote::session::voice::Feedback;
+use lince_fiote_castle::session::voice::Feedback;
 use std::{
     collections::VecDeque,
     sync::{

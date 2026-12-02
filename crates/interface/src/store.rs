@@ -20,8 +20,8 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, Scene, SceneOp, Text, Value};
 use std::collections::BTreeSet;
-use lince_tools_workspace::Workspace;
-use lince_tools_workspace::model::{PlacedItem, StoreGroup, StoreKind};
+use lince_workspace::Workspace;
+use lince_workspace::model::{PlacedItem, StoreGroup, StoreKind};
 
 use crate::adding::{self, Adder, NewItem, Request};
 
@@ -58,12 +58,12 @@ pub const KINDS: &[Entry] = &[
     crate::sands::ENTRIES[0],
     crate::sands::ENTRIES[1],
     crate::sands::ENTRIES[2],
-    Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
+    Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_files::operation::SIZE, group: StoreGroup::Sands },
     crate::sands::ENTRIES[5],
     Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
     Entry { group: StoreGroup::Sands, ..crate::sync::ACCESS },
     crate::spaces::tools::ENTRY,
-    Entry { kind: crate::trust::CASTLE, name: "Trust", description: "Signed contacts, permitted evidence paths and independent checks of claims.", size: lince_tools_trust::SIZE, group: StoreGroup::Sands },
+    Entry { kind: crate::trust::CASTLE, name: "Trust", description: "Signed contacts, permitted evidence paths and independent checks of claims.", size: lince_trust::SIZE, group: StoreGroup::Sands },
     Entry { group: StoreGroup::Sands, ..crate::media::VIDEO_ENTRY },
     crate::terminal::ENTRY,
     crate::spaces::tools::CELL_ENTRY,
@@ -86,21 +86,21 @@ pub const KINDS: &[Entry] = &[
     crate::sync::ORGAN,
     Entry { group: StoreGroup::Castles, ..crate::media::hand::ENTRY },
     // Instinct (I1): the handbook reader.
-    Entry { kind: crate::instinct::READER, name: "Instinct", description: "Read Lince's guide and tutorials.", size: lince_tools_instinct::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::instinct::READER, name: "Instinct", description: "Read Lince's guide and tutorials.", size: lince_instinct::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_records::protein::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::life::KARMA, name: "Karma Castle", description: "Condition, threshold, consequence. Reuse fields and watch live readings.", size: [980.0, 620.0], group: StoreGroup::Castles },
-    Entry { kind: crate::life::FREQUENCY, name: "Frequency Castle", description: "Create, edit, and delete shared frequencies.", size: lince_tools_life::frequency::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::life::FREQUENCY, name: "Frequency Castle", description: "Create, edit, and delete shared frequencies.", size: lince_life::frequency::SIZE, group: StoreGroup::Castles },
     crate::sync::TRANSFERS,
-    Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_files::command::SIZE, group: StoreGroup::Castles },
     crate::fiote::ENTRY,
     Entry { kind: crate::records::CASTLE, name: "Record Castle", description: "Find a Record by its properties, or create one with the values you enter.", size: [560.0, 680.0], group: StoreGroup::Castles },
     // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
     Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
     crate::media::RECORDER_ENTRY,
-    Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_tools_files::document::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_files::document::SIZE, group: StoreGroup::Castles },
     crate::demeter::ENTRY,
-    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse directories, search paths, and open files in an IDE Castle.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_tools_ide::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse directories, search paths, and open files in an IDE Castle.", size: lince_files::explorer::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_ide::SIZE, group: StoreGroup::Castles },
     crate::spaces::tools::SHADER_ENTRY,
     Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
     Entry { kind: crate::boards::CALENDAR, name: "Calendar", description: "Browse dates and plan Records.", size: [840.0, 680.0], group: StoreGroup::Castles },
@@ -240,7 +240,7 @@ pub fn seed_tools(scene: &Scene, workspace: Pid) -> Vec<SceneOp> {
     if !scene.workspaces.contains_key(&workspace) {
         return Vec::new();
     }
-    let corner = crate::elements::saved(scene, workspace).into_iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).map(|e| e.pid);
+    let corner = crate::elements::saved(scene, workspace).into_iter().find(|e| e.kind == lince_workspace::Kind::CornerMark).map(|e| e.pid);
     TOOLS.iter().filter(|t| !scene.settings.contains_key(&(workspace, Text::from(t.seeded)))).flat_map(|t| (t.seed_ops)(workspace, corner)).collect()
 }
 
@@ -596,14 +596,14 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
 /// becomes the library's status. A contact's UID is the adapter's for its Record.
 fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
     use lince_components::organ::{RemoteAsk, RemoteOrgan};
-    use lince_tools_sync::workspace::Command;
-    type Panels = std::cell::RefCell<std::collections::BTreeMap<ItemId, (Rc<lince_tools_sync::Panel>, Rc<std::cell::Cell<bool>>)>>;
+    use lince_sync::workspace::Command;
+    type Panels = std::cell::RefCell<std::collections::BTreeMap<ItemId, (Rc<lince_sync::Panel>, Rc<std::cell::Cell<bool>>)>>;
     let panels: Rc<Panels> = Rc::default();
     let ask = Rc::new(move |w: &mut World, item: ItemId, host: Arc<str>, ask: RemoteAsk, answer: Rc<dyn Fn(&mut World, &serde_json::Value)>| {
         let known = panels.borrow().get(&item).cloned();
         let (panel, answered) = known.unwrap_or_else(|| {
             let root = w.rt.root();
-            let panel = w.within(root, |w| lince_tools_sync::Panel::new(w, item, lince_tools_sync::Page::Workspace));
+            let panel = w.within(root, |w| lince_sync::Panel::new(w, item, lince_sync::Page::Workspace));
             let answered = Rc::new(std::cell::Cell::new(false));
             let (status, o, heard) = (panel.status, organ.clone(), answered.clone());
             // Only what is not an answer reaches the library: a refusal or a lost connection.
@@ -626,7 +626,7 @@ fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
             RemoteAsk::Query(query) => Command::Protein { host, query },
             RemoteAsk::Act(action) => Command::Component { host, action },
         };
-        panel.call(w, lince_tools_sync::Request::Workspace(request), move |w, v| {
+        panel.call(w, lince_sync::Request::Workspace(request), move |w, v| {
             answered.set(true);
             answer(w, v);
         });
@@ -790,7 +790,7 @@ mod tests {
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
             let tools = Tools::install(&mut c.w);
-            let workspace = Workspace::install(&mut c.w, lince_tools_workspace::Env::default());
+            let workspace = Workspace::install(&mut c.w, lince_workspace::Env::default());
             c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
             let worker = crate::castles::Worker::spawn(
                 library,
@@ -916,7 +916,7 @@ mod tests {
             let mut c = lince_content::content::Content::new(grants, content_fonts).expect("content");
             c.w.schema = lince_content::bus::FieldCatalogue::new(&catalogue());
             let tools = Tools::install(&mut c.w);
-            let workspace = Workspace::install(&mut c.w, lince_tools_workspace::Env::default());
+            let workspace = Workspace::install(&mut c.w, lince_workspace::Env::default());
             c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
             crate::records::install(&mut c.w, Arc::new(Mutex::new(crate::adapter::rows::Interner::default())));
             let poster = c.w.poster();
@@ -930,7 +930,7 @@ mod tests {
         // A tool asks for Record 7's full view (Boards' calendar, the Record view's own button).
         go_tx
             .send(Box::new(|w: &mut World| {
-                let (root, name) = (w.rt.root(), w.rt.event_name(lince_tools_records::view::OPEN_RECORD));
+                let (root, name) = (w.rt.root(), w.rt.event_name(lince_records::view::OPEN_RECORD));
                 w.emit(root, name, Rc::new(7u64));
             }))
             .expect("posted");
@@ -965,7 +965,7 @@ mod tests {
         .expect("the null host starts");
         assert!(placed.iter().all(Option::is_some), "{placed:?}");
         assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(30)), "the screen rests");
-        let found: Vec<_> = boxes(&mut stage).into_iter().filter(|(_, _, n)| *n == lince_tools_records::view::SIZE).collect();
+        let found: Vec<_> = boxes(&mut stage).into_iter().filter(|(_, _, n)| *n == lince_records::view::SIZE).collect();
         assert_eq!(found.len(), 1, "one item of the Record view's size");
         assert_eq!(found[0].1, [300.0, -200.0]);
         stage.stop().expect("a clean stop");
@@ -974,7 +974,7 @@ mod tests {
         let mut d = lince_content::harness::StageDouble::new(c, block, [800.0, 480.0]);
         d.w().schema = lince_content::bus::FieldCatalogue::new(&catalogue());
         let tools = Tools::install(d.w());
-        let workspace = Workspace::install(d.w(), lince_tools_workspace::Env::default());
+        let workspace = Workspace::install(d.w(), lince_workspace::Env::default());
         d.w().set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: None, view: 0, sands: Default::default() }));
         crate::records::install(d.w(), Arc::new(Mutex::new(crate::adapter::rows::Interner::default())));
         declare(d.w(), 5, &restored[0]);

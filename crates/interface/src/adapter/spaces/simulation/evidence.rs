@@ -1,4 +1,4 @@
-use lince_tools_spaces::simulation::{Evidence, Pages};
+use lince_spaces::simulation::{Evidence, Pages};
 use nucleus::simulation::Observation;
 use simulation::artifacts::Bundle;
 use std::sync::Arc;

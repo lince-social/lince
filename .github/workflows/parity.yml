@@ -37,13 +37,13 @@ jobs:
             packages: lince-stage lince-wire lince-dynamics
           - name: records-insight-boards
             kind: test
-            packages: lince-tools-records lince-tools-insight lince-tools-boards
+            packages: lince-records lince-insight lince-boards
           - name: life-instinct-workspace-sands
             kind: test
-            packages: lince-tools-life lince-tools-instinct lince-tools-workspace lince-tools-sands
+            packages: lince-life lince-instinct lince-workspace lince-sands
           - name: files-ide-media-fiote-sync-spaces-trust-desktop
             kind: test
-            packages: lince-tools-files lince-tools-ide lince-tools-media lince-tools-fiote lince-tools-sync lince-tools-spaces lince-tools-trust lince-tools-desktop
+            packages: lince-files lince-ide lince-media-components lince-fiote-castle lince-sync lince-spaces lince-trust lince-desktop-settings
           - name: interface
             kind: test
             packages: lince-interface

@@ -1,7 +1,7 @@
 mod entry;
 use super::*;
-use lince_tools_spaces::simulation::{Castle, Draft, Types};
-use lince_tools_life::karma::sim;
+use lince_spaces::simulation::{Castle, Draft, Types};
+use lince_life::karma::sim;
 use ::simulation::{fixtures, scenario::Scenario};
 
 fn prepared(scenario: Scenario, current: bool) -> Draft {
@@ -40,7 +40,7 @@ fn place(w:&mut World,draft:Draft) {
     }
 }
 pub(super) fn install(w:&mut World,uids:Arc<Mutex<Interner>>){
-    w.set_ext(Rc::new(lince_tool_hosts::OpenSimulation(Rc::new(|w,body|{
+    w.set_ext(Rc::new(lince_component_hosts::OpenSimulation(Rc::new(|w,body|{
         if body.len()>1024*1024{return}
         let result=serde_json::from_str::<Scenario>(&body).map_err(|e|e.to_string()).and_then(|s|{
             s.validate().map_err(|e|e.to_string())?;
@@ -49,7 +49,7 @@ pub(super) fn install(w:&mut World,uids:Arc<Mutex<Interner>>){
         });
         match result{Ok(d)=>place(w,d),Err(e)=>w.notices.push(e.into())}
     }))));
-    w.set_ext(Rc::new(lince_tool_hosts::TransferSimulation(Rc::new(|w,request|match entry::draft(request) {
+    w.set_ext(Rc::new(lince_component_hosts::TransferSimulation(Rc::new(|w,request|match entry::draft(request) {
         Ok(draft)=>place(w,draft),Err(e)=>w.notices.push(e.to_string().into()),
     }))));
     let event=w.rt.event_name(sim::OPEN_SIMULATION);let root=w.rt.root();

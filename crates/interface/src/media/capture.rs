@@ -22,7 +22,7 @@ struct Live(Signal<Vec<Session>>);
 pub fn install(w: &mut World) {
     let sessions = w.signal(Vec::new());
     w.set_ext(Rc::new(Live(sessions)));
-    w.set_ext(Rc::new(lince_tool_hosts::CapturePage(Rc::new(page))));
+    w.set_ext(Rc::new(lince_component_hosts::CapturePage(Rc::new(page))));
 }
 
 pub fn publish(w: &mut World, sessions: Vec<Session>) {

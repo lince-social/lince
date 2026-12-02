@@ -69,7 +69,7 @@ pub(super) fn arrange_cards(
     w: &mut lince_content::world::World, item: lince_wire::ItemId, width: f32, initial: LayoutRules, planar_column: bool, plane: bool, has_layout: bool,
 ) {
     use lince_content::{place::Arrangement, reactive::RtExt};
-    let container = lince_tools_workspace::layout_container::Containers::of(w);
+    let container = lince_workspace::layout_container::Containers::of(w);
     let mut previous = None;
     w.effect(move |w| {
         let rules = container.current(w, item).unwrap_or(initial);

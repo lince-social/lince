@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lince_tools_workspace::picker::{Entry, Folders, Place};
+use lince_workspace::picker::{Entry, Folders, Place};
 
 /// The local file system's places and folders.
 #[derive(Debug, Default)]

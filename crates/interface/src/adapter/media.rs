@@ -10,7 +10,7 @@ mod tiles;
 mod recording;
 use super::{Adapter, runs::{Outcome, RunCtx}};
 use crate::{bus::{MutationId, Reply}, media::devices};
-use lince_tools_media::{Library as Listing, Request, PREFIX};
+use lince_media_components::{Library as Listing, Request, PREFIX};
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone)]
@@ -92,7 +92,7 @@ impl Drop for Playing {
 /// The same output mixes local and sample clips. Only the library that supplied the bytes
 /// depends on the Cell. Acquire no input device while playing a clip.
 async fn play_clip(clip:lince_av::audio::Clip,gain:f32,ctx:&RunCtx)->Outcome {
-    use lince_tools_media::practice::{PlaybackStarted,PlaybackStopped};
+    use lince_media_components::practice::{PlaybackStarted,PlaybackStopped};
     let audio=devices::audio()?;
     let mut output=devices::watch_output();
     let initial_failures=output.borrow().failures;
@@ -134,7 +134,7 @@ impl Adapter {
                 let ids = super::lock(&self.interner);
                 if ids.is_practice() { return Err("Live calls and hardware devices are unavailable in practice".into()); }
                 if body.len() > 256 { return Err("Call request is too large".into()); }
-                let start: Option<lince_tools_media::calls::Start> = serde_json::from_str(body).map_err(|e| e.to_string())?;
+                let start: Option<lince_media_components::calls::Start> = serde_json::from_str(body).map_err(|e| e.to_string())?;
                 start.map(|s| {
                     let thread = ids.uid(s.thread).ok_or("Unknown call thread")?;
                     let row = ids.uid(s.person).ok_or("Choose a Person")?;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::adapter::spaces::shader::readings::{REFERENCE, Reference};
 use lince_content::bus::MutationId;
-use lince_tools_spaces::shader::{READINGS, Readings, current_readings};
+use lince_spaces::shader::{READINGS, Readings, current_readings};
 use nucleus::shader_effect::Effect;
 use std::collections::HashSet;
 

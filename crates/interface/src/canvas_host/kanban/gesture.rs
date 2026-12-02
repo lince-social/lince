@@ -4,7 +4,7 @@
 use super::*;
 use lince_content::{bus::{SubId, Value as Scalar}, reactive::RtExt, world::World};
 use lince_stage::stage::{KanbanGesture as CardGesture, KanbanPoint as CardPoint};
-use lince_tools_workspace::areas::{Areas, changes::Standing};
+use lince_workspace::areas::{Areas, changes::Standing};
 use lince_wire::{AreaId, AreaRules, AreaSpec, ItemId};
 use std::{cell::RefCell, rc::Rc, sync::atomic::{AtomicBool, Ordering}, time::Instant};
 
@@ -217,7 +217,7 @@ impl SceneFace {
 
         let spec = crate::areas::from_saved(&p.summary.title, p.natural, Some(area), &n.settings);
         let filter = self.rules.as_ref().and_then(|r| r.filter.clone());
-        let rules = lince_tools_workspace::areas::changes::rules(&spec, filter);
+        let rules = lince_workspace::areas::changes::rules(&spec, filter);
         if !spec.changes_on || !spec.changes.valid() || rules != self.rules { return false; }
         let Some(drawn) = crate::areas::def(&spec, self.size, None).drawn else { return false };
         let mut aperture = AreaSpec::rect([0.;2], [0.;2]);

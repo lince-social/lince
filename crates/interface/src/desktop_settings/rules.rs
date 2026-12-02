@@ -1,4 +1,4 @@
-//! The opening rules' list and editor (`lince_tools_desktop::opening`; the old
+//! The opening rules' list and editor (`lince_desktop_settings::opening`; the old
 //! `layout/desktop/opening/ui*`) in the program. The rules themselves are `crate::opening`'s
 //! (P-90): Records with the product's extension, in the order the interface document names,
 //! decided by the glue. Here is what the list and the editor ask:
@@ -25,8 +25,8 @@ use std::sync::Arc;
 use lince_content::reactive::RtExt;
 use lince_content::store::ReceiptState;
 use lince_content::world::World;
-use lince_tools_desktop::model::Section;
-use lince_tools_desktop::opening::model as page;
+use lince_desktop_settings::model::Section;
+use lince_desktop_settings::opening::model as page;
 use nucleus::property_rule::{Property, PropertyRule};
 use nucleus::window_opening::{Dimension, Properties, Rule};
 use serde_json::Value;
@@ -160,7 +160,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
 /// id of the Record).
 fn open_record(w: &mut World, uid: &str) {
     let Some(record) = opening::record_of(w, uid) else { return };
-    let (root, name) = (w.rt.root(), w.rt.event_name(lince_tools_records::view::OPEN_RECORD));
+    let (root, name) = (w.rt.root(), w.rt.event_name(lince_records::view::OPEN_RECORD));
     w.emit(root, name, Rc::new(record));
 }
 

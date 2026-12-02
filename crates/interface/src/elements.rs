@@ -1,6 +1,6 @@
 //! The default elements of a workspace (`05u` #38): the corner mark, the toolbar it reveals, the
 //! edit panel, the palette, the deletion dialog, the tooltip, the tutorial's card and Overview, as
-//! `lince_tools_workspace::Workspace::defaults` lists them. They are ordinary placements of the
+//! `lince_workspace::Workspace::defaults` lists them. They are ordinary placements of the
 //! saved scene (J-23: a pin, a fill flag, a visibility rule, a layer), seeded into a workspace once
 //! (P-31), so the user moves, restyles and removes them like any element and the change is saved.
 //!
@@ -14,8 +14,8 @@ use lince_scene::{Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, Sc
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::Stage;
-use lince_tools_workspace::model::Op;
-use lince_tools_workspace::{Kind, Placement as Place, Show, Workspace};
+use lince_workspace::model::Op;
+use lince_workspace::{Kind, Placement as Place, Show, Workspace};
 use lince_wire::ItemId;
 use std::rc::Rc;
 
@@ -198,7 +198,7 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
 /// toolbar's percentage follows its zoom).
 pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
     // The file picker lists folders through trusted Program code (`folders`), never a composition.
-    let env = lince_tools_workspace::Env { folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)), ..lince_tools_workspace::Env::default() };
+    let env = lince_workspace::Env { folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)), ..lince_workspace::Env::default() };
     let tools = Workspace::install(w, env);
     for p in placed {
         tools.declare(w, p.item, p.kind, &p.title, workspace);
@@ -284,13 +284,13 @@ mod tests {
         }
         let corner = &saved[0];
         assert_eq!(corner.kind, Kind::CornerMark);
-        assert_eq!(corner.pin, Some(lince_tools_workspace::BOTTOM_LEFT));
+        assert_eq!(corner.pin, Some(lince_workspace::BOTTOM_LEFT));
         assert!(!corner.flags.has(PlacementFlags::MAXIMISED) && !corner.flags.has(PlacementFlags::FULLSCREEN));
         assert_eq!(corner.visibility, Visibility::Always);
         // The toolbar is revealed by the corner mark, by its persistent id.
         let bar = saved.iter().find(|e| e.kind == Kind::Toolbar).expect("the toolbar");
         assert_eq!(bar.visibility, Visibility::Reveal { trigger: corner.pid, hide_ms: 1000 });
-        assert_eq!(bar.natural, lince_tools_workspace::toolbar::SIZE);
+        assert_eq!(bar.natural, lince_workspace::toolbar::SIZE);
         let panel = saved.iter().find(|e| e.kind == Kind::EditPanel).expect("the panel");
         assert_eq!((panel.flags.has(PlacementFlags::MAXIMISED), panel.visibility), (true, Visibility::EditMode));
         let dialog = saved.iter().find(|e| e.kind == Kind::DeleteDialog).expect("the dialog");
@@ -444,9 +444,9 @@ mod tests {
         let bar = r.placed.iter().find(|p| p.kind == Kind::Toolbar).expect("the toolbar").clone();
         settle(&r.stage, "at start");
         // Pinned at the bottom-left of the usable rectangle (the whole output here).
-        let c = lince_tools_workspace::toolbar::CORNER;
+        let c = lince_workspace::toolbar::CORNER;
         assert_eq!(item_box(&mut r.stage, corner.item), Some(([f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0], [c, c])), "the corner mark");
-        let size = lince_tools_workspace::toolbar::SIZE;
+        let size = lince_workspace::toolbar::SIZE;
         assert_eq!(item_box(&mut r.stage, bar.item), Some(([f64::from(size[0]) / 2.0, 480.0 - f64::from(size[1]) / 2.0], size)), "the toolbar");
         // The toolbar revealed by the corner mark, then carried by the Stage's move (a right press
         // on its Edit toggle: it is transparent between its controls) 40 px right and 160 px up:
@@ -454,7 +454,7 @@ mod tests {
         let corner_at = [f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0];
         pointer(&mut r.stage, corner_at, PointerCtl::Motion);
         settle(&r.stage, "revealed");
-        use lince_tools_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
+        use lince_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
         let from = [f64::from(PAD + EDIT_W / 2.0), 480.0 - f64::from(PAD + CONTROL_H / 2.0)];
         pointer(&mut r.stage, from, PointerCtl::Motion);
         pointer(&mut r.stage, from, PointerCtl::Press { button: lince_wire::button::RIGHT });

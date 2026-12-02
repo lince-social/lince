@@ -13,7 +13,7 @@ use cell::{
     fiote_communication::speech::segment,
     speech::{Host, ListeningMode, Request, Service},
 };
-use lince_tools_fiote::session::voice::Feedback;
+use lince_fiote_castle::session::voice::Feedback;
 use std::{
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},

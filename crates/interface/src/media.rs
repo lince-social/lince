@@ -11,7 +11,7 @@ pub(crate) mod model;
 use crate::store;
 use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
 use lince_scene::{Pid, SceneOp, Text, Value};
-use lince_tools_workspace::model::StoreGroup;
+use lince_workspace::model::StoreGroup;
 use std::{rc::Rc, sync::Arc};
 
 const PREVIEW: &str = "media.preview";
@@ -49,7 +49,7 @@ fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, saved: &[(Text,
             _ => None,
         }).unwrap_or_default();
         let scope = w.kept_scope(item);
-        let panel = w.within(scope, |w| lince_tools_media::video::Panel::new(w, item, state));
+        let panel = w.within(scope, |w| lince_media_components::video::Panel::new(w, item, state));
         w.add_item(item, title, panel.builder());
         crate::saving::watch(w, item, pid, saved, Rc::new(move |w, _| {
             serde_json::to_string(&w.get(panel.settings)).ok().into_iter().map(|s| (VIDEO.into(), Value::Text(s.into()))).collect()
@@ -62,7 +62,7 @@ fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, saved: &[(Text,
         _ => None,
     }).unwrap_or_default();
     let scope = w.kept_scope(item);
-    let panel = w.within(scope, |w| lince_tools_media::recorder::Panel::new(w, item, state));
+    let panel = w.within(scope, |w| lince_media_components::recorder::Panel::new(w, item, state));
     w.add_item(item, title, panel.builder());
     crate::saving::watch(w, item, pid, saved, Rc::new(move |w, _| {
         serde_json::to_string(&w.get(panel.settings)).ok().into_iter()
@@ -75,19 +75,19 @@ pub fn install(w: &mut World, records: Arc<std::sync::Mutex<crate::adapter::rows
     areas::install(w);
     capture::install(w);
     calls::install(w);
-    w.set_ext(Rc::new(lince_tool_hosts::EmbeddedResource(Rc::new(embedded::show))));
-    w.set_ext(Rc::new(lince_tool_hosts::Dictation(Rc::new(lince_tools_media::speech::controls))));
-    w.set_ext(Rc::new(lince_tools_media::speech::Credential(Rc::new(credential::put))));
-    w.set_ext(Rc::new(lince_tool_hosts::MediaPreview(Rc::new(|w, item, node, source| {
-        lince_tools_media::video::Panel::attachment(w, item, node, source.to_owned());
+    w.set_ext(Rc::new(lince_component_hosts::EmbeddedResource(Rc::new(embedded::show))));
+    w.set_ext(Rc::new(lince_component_hosts::Dictation(Rc::new(lince_media_components::speech::controls))));
+    w.set_ext(Rc::new(lince_media_components::speech::Credential(Rc::new(credential::put))));
+    w.set_ext(Rc::new(lince_component_hosts::MediaPreview(Rc::new(|w, item, node, source| {
+        lince_media_components::video::Panel::attachment(w, item, node, source.to_owned());
     }))));
-    let event = w.rt.event_name(lince_tools_life::karma::firmware::OPEN_SIGNAL_VIDEO);
+    let event = w.rt.event_name(lince_life::karma::firmware::OPEN_SIGNAL_VIDEO);
     let root = w.rt.root();
     w.within(root, |w| w.listen(event, move |w, msg| {
         let Some(id) = msg.payload.downcast_ref::<u64>() else { return };
         let ids = records.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(uid) = ids.uid(*id) else { return };
-        let state = lince_tools_media::video::Settings { source: uid.to_string(), ..Default::default() };
+        let state = lince_media_components::video::Settings { source: uid.to_string(), ..Default::default() };
         let mut settings = vec![(VIDEO.into(), Value::Text(serde_json::to_string(&state).unwrap_or_default().into()))];
         if let Some(source) = ids.source(*id) { settings.push((crate::practice::KEY.into(), Value::Text(source.clone()))); }
         drop(ids);
@@ -97,7 +97,7 @@ pub fn install(w: &mut World, records: Arc<std::sync::Mutex<crate::adapter::rows
         }]);
     }));
     lince_av::process::set_command_hook(lince_stage::gpu::driver_env::remove_from);
-    w.set_ext(Rc::new(lince_tool_hosts::SoundCue(Rc::new(|_, cue| {
+    w.set_ext(Rc::new(lince_component_hosts::SoundCue(Rc::new(|_, cue| {
         let clip = lince_av::audio::Clip { samples: cue.samples.clone(), rate: cue.rate };
         devices::audio()?.mixer().play(clip, cue.gain, None).map(|_| ()).map_err(|e| Arc::from(e.to_string()))
     }))));

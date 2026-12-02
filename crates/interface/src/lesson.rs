@@ -3,7 +3,7 @@
 //!
 //! Lessons come from the external handbook's practice declaration and run on the reviewed runner of
 //! `lince-practice` (`practice::Runner`), driven on the Content thread. The card is Elements'
-//! (`tools-workspace::tutorial`): it shows what the Program sets in `Model::lesson` and hands back
+//! (`lince-workspace::tutorial`): it shows what the Program sets in `Model::lesson` and hands back
 //! what the user chose (`Op::Tutorial`). Content does no I/O for lessons: a worker reads the handbook
 //! and the saved progress at start ([`install`]), then stays as the progress's writer (the newest
 //! progress, replaced atomically, after every card command).
@@ -48,8 +48,8 @@ use lince_content::world::{ShellEvent, World};
 use lince_practice::practice::{LearningProgress, Lesson, Mode as RunMode, Observation, Operation, Phase, Progress, Runner};
 use utils::diagnostics::Diagnostics;
 use lince_scene::Pid;
-use lince_tools_workspace::Workspace;
-use lince_tools_workspace::tutorial::{Lesson as Card, LessonPage, Mode as CardMode, TutorialOp};
+use lince_workspace::Workspace;
+use lince_workspace::tutorial::{Lesson as Card, LessonPage, Mode as CardMode, TutorialOp};
 
 use crate::adding::Adder;
 
@@ -145,7 +145,7 @@ pub fn use_product_source() {
 /// of its names.
 pub fn performs(name: &str) -> Option<Operation> {
     use lince_components::todo;
-    use lince_tools_boards::{assertions, calendar, notifications, ontology, threads};
+    use lince_boards::{assertions, calendar, notifications, ontology, threads};
     const NAMES: [(&str, Operation); 20] = [
         (notifications::OP_OPEN, Operation::ShowNotice),
         (notifications::OP_CLOSE_TOAST, Operation::DismissNotice),
@@ -162,14 +162,14 @@ pub fn performs(name: &str) -> Option<Operation> {
         (todo::OP_COMPLETE, Operation::CompleteTask),
         (todo::OP_UNDO, Operation::UndoTask),
         // Life's Karma Castle: a Simulation of unsaved rules, reported once the run is confirmed.
-        (lince_tools_life::karma::sim::OP_SIMULATE, Operation::PreviewRule),
+        (lince_life::karma::sim::OP_SIMULATE, Operation::PreviewRule),
         // Life's rules, Frequencies and stopwatch, by the names the tools report (the Frequency
         // Castle's is lower case, unlike the handbook's list in `instinct::NAMES`).
-        (lince_tools_life::karma::OP_SAVE_RULE, Operation::RunRule),
-        (lince_tools_life::karma::OP_PAUSE_RULE, Operation::PauseRule),
-        (lince_tools_life::frequency::OP_SAVE, Operation::CreateFrequency),
-        (lince_tools_life::castle::timer::OP_START, Operation::StartTimer),
-        (lince_tools_life::castle::timer::OP_STOP, Operation::StopTimer),
+        (lince_life::karma::OP_SAVE_RULE, Operation::RunRule),
+        (lince_life::karma::OP_PAUSE_RULE, Operation::PauseRule),
+        (lince_life::frequency::OP_SAVE, Operation::CreateFrequency),
+        (lince_life::castle::timer::OP_START, Operation::StartTimer),
+        (lince_life::castle::timer::OP_STOP, Operation::StopTimer),
     ];
     // The other operations' names, and Instinct's own, are the Program's list (`instinct::NAMES`).
     NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation).or_else(|| crate::instinct::performs(name))
@@ -544,7 +544,7 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
     };
     let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global(), quiet: RefCell::new(None) });
     w.set_ext(ls.clone());
-    let areas=lince_tools_workspace::areas::Areas::of(w);
+    let areas=lince_workspace::areas::Areas::of(w);
     let placed=tools.model().placed;
     w.effect(move |w|{
         w.get(areas.generation);
@@ -1081,7 +1081,7 @@ mod tests {
     #[test]
     fn the_tools_named_operations_perform_the_practice_operations() {
         use lince_components::todo;
-        use lince_tools_boards::{assertions, calendar, notifications, ontology, threads};
+        use lince_boards::{assertions, calendar, notifications, ontology, threads};
         assert_eq!(performs(notifications::OP_OPEN), Some(Operation::ShowNotice));
         assert_eq!(performs(notifications::OP_DELETE), Some(Operation::DismissNotice));
         assert_eq!(performs(notifications::OP_CLOSE), None, "closing the panel keeps every notice (N10)");
@@ -1091,11 +1091,11 @@ mod tests {
         assert_eq!(performs(ontology::OP_CREATE_CONCEPT), Some(Operation::ReadVocabulary));
         assert_eq!(performs(todo::OP_COMPLETE), Some(Operation::CompleteTask));
         assert_eq!(performs(todo::OP_UNDO), Some(Operation::UndoTask));
-        assert_eq!(performs(lince_tools_life::karma::sim::OP_SIMULATE), Some(Operation::PreviewRule));
-        assert_eq!(performs(lince_tools_life::castle::OP_COMPLETE), None, "Life: it performs none of the lessons' operations");
+        assert_eq!(performs(lince_life::karma::sim::OP_SIMULATE), Some(Operation::PreviewRule));
+        assert_eq!(performs(lince_life::castle::OP_COMPLETE), None, "Life: it performs none of the lessons' operations");
         assert_eq!(performs("something else"), None);
         // Every operation a name performs is one a step can be confirmed for.
-        for name in [notifications::OP_OPEN, notifications::OP_CLOSE_TOAST, notifications::OP_DELETE_ALL, calendar::OP_OPEN_DATED, threads::OP_SEND, assertions::editor::OP_ASSERT, ontology::OP_ASSERT, ontology::OP_IDENTITY, ontology::OP_CONNECT_PARENT, ontology::OP_CREATE_LINGUA, todo::OP_COMPLETE, todo::OP_UNDO, lince_tools_life::karma::sim::OP_SIMULATE] {
+        for name in [notifications::OP_OPEN, notifications::OP_CLOSE_TOAST, notifications::OP_DELETE_ALL, calendar::OP_OPEN_DATED, threads::OP_SEND, assertions::editor::OP_ASSERT, ontology::OP_ASSERT, ontology::OP_IDENTITY, ontology::OP_CONNECT_PARENT, ontology::OP_CREATE_LINGUA, todo::OP_COMPLETE, todo::OP_UNDO, lince_life::karma::sim::OP_SIMULATE] {
             assert!(performs(name).is_some_and(confirmable), "{name}");
         }
         assert!(confirmable(Operation::OpenEdit), "the Program reports it");
@@ -1107,7 +1107,7 @@ mod tests {
     #[test]
     fn next_performs_a_sample_or_waits_for_a_tool_to_confirm() {
         use lince_components::todo;
-        use lince_tools_boards::notifications;
+        use lince_boards::notifications;
         let h = practice_handbook();
         let (lesson, _) = h.resolve("notices").expect("a lesson");
         let log = Diagnostics::default();
@@ -1217,7 +1217,7 @@ mod null_stage {
     use crate::adding::{Ext, SharedSink};
     use crate::workspace::{Feed, Items};
     use lince_scene::{Batch, BatchSink, NewWorkspace, Scene, SceneOp, Text, Value, Workspace as SavedWorkspace};
-    use lince_tools_workspace::model::Op;
+    use lince_workspace::model::Op;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -1245,7 +1245,7 @@ mod null_stage {
         rrx.recv_timeout(PATIENCE).expect("Content answers")
     }
 
-    fn model(w: &World) -> Rc<lince_tools_workspace::model::Model> {
+    fn model(w: &World) -> Rc<lince_workspace::model::Model> {
         w.ext::<crate::store::Placing>().expect("placing").workspace.model()
     }
 

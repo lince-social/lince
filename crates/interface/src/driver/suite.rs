@@ -218,7 +218,7 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
         ),
         case::KarmaFixture::Frequency { slug, name, cadence } => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-            let mut draft = lince_tools_life::frequency::new_draft(now);
+            let mut draft = lince_life::frequency::new_draft(now);
             draft["fields"][0] = json!(slug);
             draft["fields"][1] = json!(name);
             draft["fields"][2] = json!(cadence);

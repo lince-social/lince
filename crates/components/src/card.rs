@@ -589,8 +589,8 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
                         property_box(w, row, k, record, f);
                     }
                     // The assertions: the assertion editor the Program installed (Boards' editor,
-                    // `lince_tool_hosts::AssertionEditor`, P-74), else their text.
-                    match w.ext::<lince_tool_hosts::AssertionEditor>() {
+                    // `lince_component_hosts::AssertionEditor`, P-74), else their text.
+                    match w.ext::<lince_component_hosts::AssertionEditor>() {
                         Some(e) => {
                             let slot = w.node(closed, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
                             (e.0)(w, slot, record, true);
@@ -657,7 +657,7 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
                         }
                     }
                     if group == GROUPS[0].0 {
-                        if let Some(e) = w.ext::<lince_tool_hosts::AssertionEditor>() {
+                        if let Some(e) = w.ext::<lince_component_hosts::AssertionEditor>() {
                             let slot = w.node(g, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
                             (e.0)(w, slot, record, true);
                         }

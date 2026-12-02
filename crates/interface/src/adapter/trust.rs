@@ -1,4 +1,4 @@
-//! The Trust Castle's runs (`lince_tools_trust::runs`, Content's C-122) on the adapter's runs
+//! The Trust Castle's runs (`lince_trust::runs`, Content's C-122) on the adapter's runs
 //! (`super::runs`, P-76).
 //!
 //! Every question of the castle is a run of its own task: the backend's request is built here
@@ -17,8 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use engine::actions::Action;
-use lince_tools_trust::form::{F, Form, Rule, Scope, T, flag_patch, text_patch};
-use lince_tools_trust::runs::{Answer, TrustRun, What};
+use lince_trust::form::{F, Form, Rule, Scope, T, flag_patch, text_patch};
+use lince_trust::runs::{Answer, TrustRun, What};
 use nucleus::karma::CanonicalHash;
 use nucleus::transfer::outcome::Role;
 use nucleus::transfer::receipt::{Measurement, RecordedFloat};
@@ -755,7 +755,7 @@ fn plan(what: What, arg: &J, form: &Form) -> Result<Plan, String> {
     }
 }
 
-/// The engine's reply as the tool reads it (`lince_tools_trust::runs`).
+/// The engine's reply as the tool reads it (`lince_trust::runs`).
 fn shape(what: What, form: &Form, data: Option<J>) -> Result<J, String> {
     let data = data.unwrap_or(J::Null);
     let mut result = if data["identity"].is_object() {

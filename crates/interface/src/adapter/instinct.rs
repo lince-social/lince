@@ -1,4 +1,4 @@
-//! Instinct's runs (`lince_tools_instinct::runs`), answered by the adapter: the handbook import's
+//! Instinct's runs (`lince_instinct::runs`), answered by the adapter: the handbook import's
 //! preview and import, the daily habit's preview and import, the habit task's quantity followed,
 //! and its completion. Each is an engine action of the local owner session whose data becomes the
 //! reply the tool's contract names, its lines already written; a refusal is the run's error.
@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lince_tools_instinct::runs::{HabitForm, HabitImported, HabitObject, HabitPreview, HabitTask, ImportPreview, ImportRecord, Imported, InstinctRun};
+use lince_instinct::runs::{HabitForm, HabitImported, HabitObject, HabitPreview, HabitTask, ImportPreview, ImportRecord, Imported, InstinctRun};
 use serde_json::{Value as J, json};
 
 use super::runs::{Outcome, Run, RunCtx, Work};
@@ -207,7 +207,7 @@ mod tests {
         assert!(matches!(run(&InstinctRun::PreviewImport.spec(), None, &uid), Some(Ok(_))));
         assert!(run(r#"{"life":"simulate"}"#, None, &uid).is_none());
         assert!(super::super::runs::parse(&InstinctRun::HabitTask { record: "r_1".into() }.spec(), None, &uid).is_some_and(|r| r.is_ok()), "listed in runs::RUNNERS");
-        assert_eq!(quantity(&json!("0.0")).as_deref().map(lince_tools_instinct::runs::is_zero), Some(true));
+        assert_eq!(quantity(&json!("0.0")).as_deref().map(lince_instinct::runs::is_zero), Some(true));
         assert!(input(&HabitForm::default()).is_ok());
     }
 }

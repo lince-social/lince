@@ -1,4 +1,4 @@
-//! The workspace tools' model, the Program's side (Elements' spec, `crates/tools-workspace/HANDOFF.md`
+//! The workspace tools' model, the Program's side (Elements' spec, `crates/workspace/HANDOFF.md`
 //! "For the Program: integration"; P-41): the signals the Program sets from its sources and the
 //! operations it carries out at the end of each Content turn. The tools keep no copies: a signal is
 //! set from its source and set again after an operation changes that source; an operation the
@@ -25,9 +25,9 @@ use std::sync::Arc;
 use lince_content::reactive::RtExt;
 use lince_content::world::{ShellEvent, World};
 use lince_scene::{NewWorkspace, Pid, PlacementValue, Scene, SceneOp, Text, Value, Visibility, Workspace as SavedWorkspace, WorkspaceValue};
-use lince_tools_workspace::Workspace;
-use lince_tools_workspace::keys::{Bindings, CommandDef};
-use lince_tools_workspace::model::{Inspect, Op, Setting, Settings, TrashRow, WorkspaceRow};
+use lince_workspace::Workspace;
+use lince_workspace::keys::{Bindings, CommandDef};
+use lince_workspace::model::{Inspect, Op, Setting, Settings, TrashRow, WorkspaceRow};
 use lince_wire::ItemId;
 
 use crate::adding::Adder;
@@ -88,8 +88,8 @@ impl Saved {
     /// Workspace `ws` as `scene` holds it.
     pub(crate) fn of(scene: &Scene, ws: &SavedWorkspace) -> Saved {
         let saved = crate::elements::saved(scene, ws.pid);
-        let pid_of = |kind: lince_tools_workspace::Kind| saved.iter().find(|e| e.kind == kind).map(|e| (e.pid, e.visibility));
-        let toolbar = pid_of(lince_tools_workspace::Kind::Toolbar);
+        let pid_of = |kind: lince_workspace::Kind| saved.iter().find(|e| e.kind == kind).map(|e| (e.pid, e.visibility));
+        let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             pid: ws.pid,
             name: Arc::from(&*ws.name),
@@ -102,7 +102,7 @@ impl Saved {
             config_error: None,
             config_requested: false,
             tiling: matches!(scene.settings.get(&(ws.pid, Text::from(key::TILING))), Some(Value::Bool(true))),
-            corner: pid_of(lince_tools_workspace::Kind::CornerMark).map(|(p, _)| p),
+            corner: pid_of(lince_workspace::Kind::CornerMark).map(|(p, _)| p),
             toolbar: toolbar.map(|(p, _)| p),
             always: toolbar.is_some_and(|(_, v)| v == Visibility::Always),
             bell: crate::boards::bell_pid(scene, ws.pid),
@@ -504,8 +504,8 @@ pub struct Items {
 impl Items {
     /// The corner mark and toolbar among a workspace's placed elements.
     pub fn of(placed: &[crate::elements::Placed]) -> Items {
-        let item = |kind: lince_tools_workspace::Kind| placed.iter().find(|e| e.kind == kind).map(|e| e.item);
-        Items { corner: item(lince_tools_workspace::Kind::CornerMark), toolbar: item(lince_tools_workspace::Kind::Toolbar) }
+        let item = |kind: lince_workspace::Kind| placed.iter().find(|e| e.kind == kind).map(|e| e.item);
+        Items { corner: item(lince_workspace::Kind::CornerMark), toolbar: item(lince_workspace::Kind::Toolbar) }
     }
 }
 
@@ -742,7 +742,7 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
 /// Stage workspace, the rectangle the Stage fits into its preview and the boxes, so the item
 /// buttons lie over the items the preview draws. Both are set in the same turn.
 fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
-    use lince_tools_workspace::overview::{OverviewItem, OverviewSpace, PREVIEW_H, item_name};
+    use lince_workspace::overview::{OverviewItem, OverviewSpace, PREVIEW_H, item_name};
     let Some(sh) = w.ext::<Shared>() else { return };
     let focus = w.focus.map(|(item, _)| item);
     let (mut items, mut spaces) = (Vec::new(), Vec::new());
@@ -864,7 +864,7 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     }));
     // The same when the Overview Sand's button opens it (the named event the tools answer).
     let a = adder.clone();
-    let (root, opened) = (w.rt.root(), w.rt.event_name(lince_tools_workspace::overview::OPEN_EVENT));
+    let (root, opened) = (w.rt.root(), w.rt.event_name(lince_workspace::overview::OPEN_EVENT));
     w.within(root, |w| {
         w.listen(opened, move |w, _| {
             a.held(w.poster(), Box::new(set_overview));
@@ -898,7 +898,7 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
             }
             Op::SurfaceEffect(item) => crate::spaces::tools::surface::open(w,item),
             // "Edit native component": the inspector over the element's parts (the tools' own).
-            Op::EditComponent(item) => lince_tools_workspace::component::open(w, item),
+            Op::EditComponent(item) => lince_workspace::component::open(w, item),
             Op::SaveBindings(b) => save_bindings(w, &shared, b, adder.clone()),
             // The Stage shows it; the feed follows `WorkspaceShown`.
             Op::SwitchWorkspace(id) | Op::OpenWorkspace { workspace: id, .. } => {
@@ -1068,7 +1068,7 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
         w.stage_command(cmd);
         return;
     }
-    let step = lince_tools_workspace::toolbar::ZOOM_STEP;
+    let step = lince_workspace::toolbar::ZOOM_STEP;
     match id {
         "view.zoom-in" | "view.zoom-out" => {
             if let Some(item) = items.corner.or(items.toolbar) {
@@ -1095,7 +1095,7 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
         "window.properties" => {
             if !crate::records::window_properties(w) {
                 let m = tools.model();
-                lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a program's window, or an item that shows a Record, first: its Record opens in a view."));
+                lince_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a program's window, or an item that shows a Record, first: its Record opens in a view."));
             }
         }
         // F5's editor for the first selected item that shows a Record (P-78).
@@ -1104,7 +1104,7 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
             let selected = w.peek(m.selection).unwrap_or_default();
             match selected.iter().find_map(|item| w.items.get(item).and_then(|it| it.record)) {
                 Some(record) => crate::effect_editor::add(w, record),
-                None => lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a Record's card first: its effect opens in an editor.")),
+                None => lince_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a Record's card first: its effect opens in an editor.")),
             }
         }
         // The opening rules applied again to the selected program windows (P-90).
@@ -1265,7 +1265,7 @@ mod tests {
         assert_eq!((back.shadow_radius, back.fade_ms, back.retention_days), (4.0, 120, 30));
         // Back to revealed: the toolbar's rule names the corner mark again.
         set(&mut f, &mut s, Setting::AlwaysControls(false));
-        let bar = crate::elements::saved(&s, a).into_iter().find(|e| e.kind == lince_tools_workspace::Kind::Toolbar).expect("the toolbar");
+        let bar = crate::elements::saved(&s, a).into_iter().find(|e| e.kind == lince_workspace::Kind::Toolbar).expect("the toolbar");
         assert!(matches!(bar.visibility, Visibility::Reveal { trigger, .. } if Some(trigger) == f.workspaces[0].corner));
         s.check().expect("consistent");
     }

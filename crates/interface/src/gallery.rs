@@ -28,7 +28,7 @@ use lince_scene::Content;
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::Stage;
-use lince_tools_workspace::model::Gallery;
+use lince_workspace::model::Gallery;
 
 use crate::adding::{self, NewItem};
 use crate::store::{self, Entry, Placing};
@@ -98,7 +98,7 @@ fn part(n: &NewItem) -> [f32; 4] {
 }
 
 /// `Op::OpenGallery`: the gallery is placed on the Stage thread, once a run; then each copy is
-/// declared inert and the store's model learns of it ([`lince_tools_workspace::model::Model::gallery`]).
+/// declared inert and the store's model learns of it ([`lince_workspace::model::Model::gallery`]).
 pub fn open(w: &mut World) {
     if w.ext::<Asked>().is_some() {
         return;

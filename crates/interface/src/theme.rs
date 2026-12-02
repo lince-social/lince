@@ -31,7 +31,7 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::theme::{self, ItemStyle, SandStyleKind, ThemeSettings, Token, TokenOverrides, TokenValue};
 use lince_scene::{Pid, Scene, SceneOp, Text, Value};
-use lince_tools_workspace::customization::{self, Ask, CanvasColours};
+use lince_workspace::customization::{self, Ask, CanvasColours};
 
 use crate::adding::Adder;
 

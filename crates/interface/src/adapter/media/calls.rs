@@ -3,7 +3,7 @@ use crate::bus::{Reply, Progress};
 use engine::calls::{Identity, Operation, Signal, Snapshot, Tracks};
 use lince_media::native::{capture::AudioInput, peer, preview::{Command as Capture, Devices, Preview},
     session::{Command as Media, Event, Session}};
-use lince_tools_media::calls::{Command, Controls, Intent};
+use lince_media_components::calls::{Command, Controls, Intent};
 use std::{collections::BTreeMap, sync::Arc, time::{Duration, Instant}};
 
 #[derive(Clone)]

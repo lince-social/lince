@@ -2,7 +2,7 @@ use super::{devices, Outcome, RunCtx};
 use crate::bus::{Progress, Reply};
 use lince_av::{Event, Media, Options, Player};
 use lince_content::media::MediaSource;
-use lince_tools_media::video::{Action, Playback, Settings};
+use lince_media_components::video::{Action, Playback, Settings};
 use std::{io::Write, sync::{Arc, Mutex}};
 
 fn staged(bytes: &[u8]) -> Result<(tempfile::NamedTempFile, Media), String> {
@@ -34,7 +34,7 @@ pub(super) async fn play(engine: Arc<engine::Engine>, settings: Settings, attach
         (Some(file), media)
     } else if source.starts_with("https://") || source.starts_with("http://") {
         if !physical { return Err("External video is unavailable in a practice Cell".into()); }
-        let url = lince_tools_sands::media::web_url(source)?;
+        let url = lince_sands::media::web_url(source)?;
         (None, Media::Url(url.to_string().into_boxed_str()))
     } else {
         let bytes = if let Some((uid, part)) = attachment {

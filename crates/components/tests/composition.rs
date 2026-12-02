@@ -10,9 +10,9 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
 use lince_content::text::face_from_bytes;
 use lince_content::vocab::Lod;
-use lince_tools_boards::calendar::CalendarDef;
-use lince_tools_boards::date::days_from_civil;
-use lince_tools_boards::{Boards, Kind as Board};
+use lince_boards::calendar::CalendarDef;
+use lince_boards::date::days_from_civil;
+use lince_boards::{Boards, Kind as Board};
 use std::sync::Arc;
 
 const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));

@@ -10,8 +10,8 @@ pub(crate) struct Placement {
     pub billboard:bool,
     pub sphere:bool,
 }
-impl From<&lince_tools_spaces::shader::surface::Appearance> for Placement{
-    fn from(a:&lince_tools_spaces::shader::surface::Appearance)->Self{
+impl From<&lince_spaces::shader::surface::Appearance> for Placement{
+    fn from(a:&lince_spaces::shader::surface::Appearance)->Self{
         Self{size:a.size,gap:a.gap,elevation:a.elevation,billboard:a.billboard,sphere:a.sphere}
     }
 }

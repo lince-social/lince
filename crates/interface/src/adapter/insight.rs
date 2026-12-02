@@ -1,4 +1,4 @@
-//! Insight's typed queries and actions (`lince_tools_insight::{queries, actions}`), answered by
+//! Insight's typed queries and actions (`lince_insight::{queries, actions}`), answered by
 //! the adapter.
 //!
 //! Both queries are computed results (`super::computed`, P-73): an unchanged result sends nothing.
@@ -12,14 +12,14 @@
 
 use std::sync::Arc;
 
-use lince_tools_insight::actions::{Control, InsightAction};
-use lince_tools_insight::queries::{self, Availability, Info, InsightQuery, Line, Phase, SyncSummary};
+use lince_insight::actions::{Control, InsightAction};
+use lince_insight::queries::{self, Availability, Info, InsightQuery, Line, Phase, SyncSummary};
 use nucleus::sync::{Destination, Direction, Instance, Outcome};
 use serde_json::{Value as J, json};
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::{MutationId, MutationOk, Reply, SubId};
-use lince_tools_insight::runs::{InsightRun, RecordState, SourceAnswer, SourceCommand};
+use lince_insight::runs::{InsightRun, RecordState, SourceAnswer, SourceCommand};
 
 /// The Cell's information service as one row.
 pub struct Information {
@@ -257,7 +257,7 @@ impl Run for PreviewResource {
         Box::pin(async move {
             let resource: lince_resources::Resource = serde_json::from_str(&self.resource).map_err(|e| Arc::<str>::from(format!("the reference could not be read: {e}")))?;
             let picture = tokio::task::spawn_blocking(move || preview_picture(&resource)).await.map_err(|_| Arc::<str>::from("The source could not be previewed"))?.map_err(Arc::<str>::from)?;
-            Ok(Some(Reply::new(lince_tools_insight::runs::ResourcePreview(picture.into()))))
+            Ok(Some(Reply::new(lince_insight::runs::ResourcePreview(picture.into()))))
         })
     }
 }

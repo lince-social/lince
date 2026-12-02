@@ -1,6 +1,6 @@
-//! The Insight tools (`lince-tools-insight`) in the program (P-69's seam, as `life`): installed
+//! The Insight tools (`lince-insight`) in the program (P-69's seam, as `life`): installed
 //! once in Content, their pages given to the edit panel through the shared keys
-//! (`lince_tool_hosts`, EL-57) — the Information page, Inspection's toggles and the influence
+//! (`lince_component_hosts`, EL-57) — the Information page, Inspection's toggles and the influence
 //! report — and the Source view placed when a tool emits "open-source", saved with its address.
 //!
 //! What the tools ask of the program by events is heard here too: a web page a source names
@@ -26,9 +26,9 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use lince_content::text::session::SaveStatus;
-use lince_tools_insight::information;
-use lince_tools_insight::source::{self, SourceDef};
-use lince_tools_insight::{Insight, Kind};
+use lince_insight::information;
+use lince_insight::source::{self, SourceDef};
+use lince_insight::{Insight, Kind};
 
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
@@ -76,35 +76,35 @@ impl std::fmt::Debug for Installed {
 /// Installs Insight in Content, gives the edit panel its pages and hears the events that open a
 /// Source view or a Record a source names. `session`: the program runs as the desktop session, so
 /// an installed update waits for the user to log out (IF16, IF20); `uids` is the adapter's map.
-/// The field catalogue must name `lince_tools_insight::FIELDS` already (`fields::FIELDS` does).
+/// The field catalogue must name `lince_insight::FIELDS` already (`fields::FIELDS` does).
 pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let insight = Insight::install(w);
     insight.set_park_session(w, session);
     let (information, inspection, influence) = (insight.clone(), insight.clone(), insight.clone());
-    w.set_ext(Rc::new(lince_tool_hosts::InformationPage(Rc::new(move |w: &mut World, page: NodeIdx| information.information_page(w, page)))));
-    w.set_ext(Rc::new(lince_tool_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
-    w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
+    w.set_ext(Rc::new(lince_component_hosts::InformationPage(Rc::new(move |w: &mut World, page: NodeIdx| information.information_page(w, page)))));
+    w.set_ext(Rc::new(lince_component_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
+    w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
     // Parts other tools host: a Record's source card (the Record card and the full view look it
     // up) and, for the Sync Castle, its "Sources" section (SV5: previews, importing, the folder
     // actions) after its folder syncs, as the old one, and "Sync activity" at its end.
     let (card, sync, sources, hand) = (insight.clone(), insight.clone(), insight.clone(), insight.clone());
-    w.set_ext(Rc::new(lince_tool_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
-    w.set_ext(Rc::new(lince_tool_hosts::SyncSources(Rc::new(move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent)))));
-    w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
+    w.set_ext(Rc::new(lince_component_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
+    w.set_ext(Rc::new(lince_component_hosts::SyncSources(Rc::new(move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent)))));
+    w.set_ext(Rc::new(lince_component_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
     // A media reference's preview, for the tools that name one (a video's poster, an embedded card).
-    w.set_ext(Rc::new(lince_tool_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
-        lince_tools_insight::preview::resource_preview(w, parent, resource);
+    w.set_ext(Rc::new(lince_component_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
+        lince_insight::preview::resource_preview(w, parent, resource);
     }))));
     let installed = Rc::new(Installed { insight });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     let open_source = w.rt.event_name(source::OPEN_SOURCE);
     let open_uid = w.rt.event_name(source::OPEN_RECORD_UID);
-    let open_record = w.rt.event_name(lince_tools_records::view::OPEN_RECORD);
+    let open_record = w.rt.event_name(lince_records::view::OPEN_RECORD);
     let open_link = w.rt.event_name(source::OPEN_LINK);
     let open_resource = w.rt.event_name(source::OPEN_RESOURCE);
     let open_laboratory = w.rt.event_name(information::OPEN_LABORATORY);
-    let import_through_sync = w.rt.event_name(lince_tools_insight::sources::IMPORT_THROUGH_SYNC);
+    let import_through_sync = w.rt.event_name(lince_insight::sources::IMPORT_THROUGH_SYNC);
     w.within(root, |w| {
         // "Import through Sync" on a browsed source (SV52): a new Sync Castle, whose Sources
         // section opens the address the Source view last opened.
@@ -197,7 +197,7 @@ fn open_resource_in(w: &mut World, resource: &str) {
         Opens::Source => place_source(w, uri, false),
         Opens::Media => crate::media::embedded::place(w,resource),
         Opens::Document => {
-            use lince_tools_files::document;
+            use lince_files::document;
             let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::files::DOCUMENT) }, [0.0, 0.0], document::SIZE, data["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Document"));
             let settings = vec![(Text::from(crate::files::key::DOC_SOURCE), Value::Text(Text::from(uri)))];
             crate::store::add(w, vec![NewItem { placement, area: None, settings }]);

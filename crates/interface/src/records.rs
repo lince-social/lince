@@ -1,4 +1,4 @@
-//! The Record tools (`lince-tools-records`) in the program, on the tool seam (P-69,
+//! The Record tools (`lince-records`) in the program, on the tool seam (P-69,
 //! `store::TOOLS`): installed once in Content; a Record's full view placed at the centre of the
 //! view when a tool asks for it ("open-record": Boards' assertion view and calendar, the Record
 //! view's "Edit Record data…"; RV2–RV3 changed); the Extension Editor added from the store (RX2)
@@ -23,14 +23,14 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_records::columns;
-use lince_tools_records::create::{self, CastleDef};
-use lince_tools_records::ext::{self, ExtensionsDef, Scope};
-use lince_tools_records::protein::{self, ProteinDef};
-use lince_tools_records::rules::{self, RulesDef};
-use lince_tools_records::view::{self, ViewDef};
-use lince_tools_records::window::{self, WindowDef};
-use lince_tools_records::{Kind, Records};
+use lince_records::columns;
+use lince_records::create::{self, CastleDef};
+use lince_records::ext::{self, ExtensionsDef, Scope};
+use lince_records::protein::{self, ProteinDef};
+use lince_records::rules::{self, RulesDef};
+use lince_records::view::{self, ViewDef};
+use lince_records::window::{self, WindowDef};
+use lince_records::{Kind, Records};
 
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
@@ -79,9 +79,9 @@ pub(crate) const PROTEIN_QUERY: &str = "protein.query";
 const CASTLE_COMMAND: &str = "castle.command";
 /// A Protein Area's query, as the Program saves it (`tools::protein_def`).
 pub(crate) const AREA_PROTEIN: &str = "area.protein";
-/// A relation Area's colour rules (RL70), as `lince_tools_records::relation::to_json` writes them.
+/// A relation Area's colour rules (RL70), as `lince_records::relation::to_json` writes them.
 pub(crate) const AREA_RULES: &str = "area.relation-rules";
-/// A Protein Area's extension columns (RX72), as `lince_tools_records::columns::to_json` writes them.
+/// A Protein Area's extension columns (RX72), as `lince_records::columns::to_json` writes them.
 pub(crate) const AREA_COLUMNS: &str = "area.extension-columns";
 /// A Protein Area's own settings — its view, its row template, its date order, whether it runs —
 /// as `lince_components::protein::to_json` writes them (`tools::protein_def_of` reads them).
@@ -156,30 +156,30 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 }
 
 /// Installs the Record tools in Content and hears the events that open them; `uids` is the
-/// adapter's map. The field catalogue must name `lince_tools_records::FIELDS` already
+/// adapter's map. The field catalogue must name `lince_records::FIELDS` already
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
     let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false), window_apps: RefCell::default(), followed: RefCell::default() });
     w.set_ext(installed.clone());
-    // The parts other tools host (`lince_tool_hosts`): a Protein Area's own controls, and the
+    // The parts other tools host (`lince_component_hosts`): a Protein Area's own controls, and the
     // colour rules' editor for the edit panel's Areas page (RL55).
-    w.set_ext(Rc::new(lince_tool_hosts::AreaControls(Rc::new(|w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| rules::area_controls(w, parent, area, arrows)))));
+    w.set_ext(Rc::new(lince_component_hosts::AreaControls(Rc::new(|w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| rules::area_controls(w, parent, area, arrows)))));
     let relations = installed.records.relations();
-    w.set_ext(Rc::new(lince_tool_hosts::RelationRules(Rc::new(move |w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| {
+    w.set_ext(Rc::new(lince_component_hosts::RelationRules(Rc::new(move |w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| {
         // On the Areas page an Area the user drew gets its Protein controls first.
         area_section(w, section, area);
         rules::section(w, section, &relations, area)
     }))));
     // A Protein Area's own controls, in the window of its settings.
-    w.set_ext(Rc::new(lince_tool_hosts::ProteinControls(Rc::new(|w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| area_section(w, section, area)))));
+    w.set_ext(Rc::new(lince_component_hosts::ProteinControls(Rc::new(|w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| area_section(w, section, area)))));
     // A castle opened on another tool's selector (Access Control's "Edit selector with Protein").
-    w.set_ext(Rc::new(lince_tool_hosts::ProteinSelector(Rc::new(open_selector))));
+    w.set_ext(Rc::new(lince_component_hosts::ProteinSelector(Rc::new(open_selector))));
     // The Areas ordered by the nearest date follow the local date.
     keep_area_today(w);
     // An extension column under a card of a Protein Area (RX70).
     let column_store = installed.records.columns();
-    w.set_ext(Rc::new(lince_tool_hosts::ExtensionColumn(Rc::new(move |w: &mut World, cell: lince_content::rows::NodeIdx, card: ItemId, record: u64, binding: &str| columns::column(w, cell, card, record, binding, &column_store)))));
+    w.set_ext(Rc::new(lince_component_hosts::ExtensionColumn(Rc::new(move |w: &mut World, cell: lince_content::rows::NodeIdx, card: ItemId, record: u64, binding: &str| columns::column(w, cell, card, record, binding, &column_store)))));
     let root = w.rt.root();
     let open = w.rt.event_name(view::OPEN_RECORD);
     let extensions = w.rt.event_name(view::EDIT_EXTENSIONS);
@@ -310,7 +310,7 @@ struct Selectors(RefCell<HashMap<Pid, protein::Accept>>);
 /// Opens a Protein Castle named `name` on `query` with the control `label` under it, handing
 /// `chosen` the castle's draft compiled as a Record query (the old Access Control's "Edit selector
 /// with Protein" and "Use this selector in the policy").
-fn open_selector(w: &mut World, name: &str, query: &serde_json::Value, label: &str, chosen: Rc<lince_tool_hosts::SelectorChosen>) {
+fn open_selector(w: &mut World, name: &str, query: &serde_json::Value, label: &str, chosen: Rc<lince_component_hosts::SelectorChosen>) {
     let selectors = match w.ext::<Selectors>() {
         Some(s) => s,
         None => {
@@ -440,7 +440,7 @@ fn open_window_record(w: &mut World, id: lince_content::vocab::WindowId) {
     if w.items.keys().any(|item| windows.window(*item) == Some(id)) || i.window_adds.borrow().values().any(|added| *added == id) {
         return;
     }
-    let identity = i.window_identities.borrow_mut().entry(id).or_insert_with(lince_tools_records::create::identity).clone();
+    let identity = i.window_identities.borrow_mut().entry(id).or_insert_with(lince_records::create::identity).clone();
     let placement = crate::adding::new_placement(Content::Native { kind: Text::from(WINDOW) }, [0.0, 0.0], view::SIZE, "Window Record");
     let settings = vec![(Text::from(WINDOW_TITLE), Value::Text(Text::from(&*title))), (Text::from(WINDOW_IDENTITY), Value::Text(Text::from(&*identity)))];
     i.window_adds.borrow_mut().insert(placement.pid, id);
@@ -471,8 +471,8 @@ fn add_fiote(w: &mut World, record: u64) {
 fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
     let Some(i) = w.ext::<Installed>() else { return };
     let Some(uid) = i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(subject.record).cloned() else { return };
-    let opening: Arc<str> = lince_tools_trust::Opening::Subject { organ: subject.organ, uid: Arc::from(&*uid) }.to_text().into();
-    let (name, root) = (w.rt.event_name(lince_tools_trust::OPEN), w.rt.root());
+    let opening: Arc<str> = lince_trust::Opening::Subject { organ: subject.organ, uid: Arc::from(&*uid) }.to_text().into();
+    let (name, root) = (w.rt.event_name(lince_trust::OPEN), w.rt.root());
     w.emit(root, name, Rc::new(opening));
 }
 
@@ -538,7 +538,7 @@ pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     follow_area(w, item, false);
 }
 
-/// The Protein controls of Area `area` under `section` (`lince_tool_hosts::ProteinControls`): the
+/// The Protein controls of Area `area` under `section` (`lince_component_hosts::ProteinControls`): the
 /// Protein Area's own; for an Area the user drew, also what makes it a Protein Area in place and
 /// the editor of the filter of the Records it moves.
 fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId) {
@@ -546,7 +546,7 @@ fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: Item
     if crate::canvas_host::kanban::source_section(w, section, area) {
         return;
     }
-    let drawn = w.ext::<lince_tools_workspace::areas::Areas>().is_some_and(|a| a.entry(area).is_some());
+    let drawn = w.ext::<lince_workspace::areas::Areas>().is_some_and(|a| a.entry(area).is_some());
     lince_components::protein::panel::section(w, section, area, drawn);
     if drawn {
         // The filter is a Protein: the Protein Castle edits it, and what it runs is the filter.
@@ -666,7 +666,7 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     let area_sub = lince_components::protein::Areas::sub(w, run.owner);
     // On an Area the user drew, a query that is not its Protein's is the filter of the Records
     // it moves: the Area's own setting, saved by the Area.
-    if let Some(areas) = w.ext::<lince_tools_workspace::areas::Areas>().filter(|a| a.entry(run.owner).is_some())
+    if let Some(areas) = w.ext::<lince_workspace::areas::Areas>().filter(|a| a.entry(run.owner).is_some())
         && (area_sub.is_none() || ran != area_sub)
     {
         areas.edit(w, run.owner, |s| s.filter = run.query.clone());
@@ -855,7 +855,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         RECORD_VIEW => {
             let Some((record, _)) = record else { return false };
             let arrangement = if flag(settings, FIOTE) { view::Arrangement::Fiote } else { view::Arrangement::Full };
-            let presentation = text(settings, PRESENTED).and_then(|t| lince_tools_records::present::Presented::from_text(t));
+            let presentation = text(settings, PRESENTED).and_then(|t| lince_records::present::Presented::from_text(t));
             Kind::RecordView(ViewDef { delete: flag(settings, DELETE), arrangement, presentation, ..ViewDef::new(record, w.own_sub()) })
         }
         EXTENSIONS | DROPDOWN => {
@@ -903,7 +903,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
                 window,
                 title: saved(WINDOW_TITLE).unwrap_or_else(|| Arc::from("")),
                 app_id: saved(WINDOW_APP).unwrap_or_else(|| Arc::from("")),
-                identity: saved(WINDOW_IDENTITY).unwrap_or_else(lince_tools_records::create::identity),
+                identity: saved(WINDOW_IDENTITY).unwrap_or_else(lince_records::create::identity),
             })
         }
         _ => return false,

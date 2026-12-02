@@ -2,7 +2,7 @@
 //! changes to the set of tiles and can reattach a released view to its latest picture.
 use lince_content::media::MediaSource;
 use lince_media::video::VideoFrame;
-use lince_tools_media::calls::Tile;
+use lince_media_components::calls::Tile;
 use lince_wire::{Wake, media::{Layout, MediaClock, PixelFormat, StreamWriter, stream}};
 use std::{collections::BTreeMap, sync::{Arc, Mutex}};
 

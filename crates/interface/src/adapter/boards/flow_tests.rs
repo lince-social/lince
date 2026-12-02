@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::Engine;
-use lince_tools_boards::outbox::Action as BoardAction;
-use lince_tools_boards::queries::BoardQuery;
+use lince_boards::outbox::Action as BoardAction;
+use lince_boards::queries::BoardQuery;
 
 use super::super::rows::{Interner, days};
 use super::super::{AdapterLink, RingOut};

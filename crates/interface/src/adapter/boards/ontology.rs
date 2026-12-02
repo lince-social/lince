@@ -19,7 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use lince_tools_boards::queries::Inspect;
+use lince_boards::queries::Inspect;
 use serde_json::{Value as J, json};
 
 use super::{failed, run, text};
@@ -147,7 +147,7 @@ fn item_rows(source: &str, item: &str, i: &J, availability: &str) -> Vec<J> {
 /// documents each answer's rows). `target` is the uid of the Record it names: the saved knowledge
 /// Record, or the Organ a save preview is made for (else this Cell's).
 async fn knowledge_read(engine: &engine::Engine, read: &str, target: Option<&str>) -> Result<Vec<J>, String> {
-    use lince_tools_boards::ontology::KnowledgeRead as R;
+    use lince_boards::ontology::KnowledgeRead as R;
     use nucleus::knowledge::Command as K;
     let named = || target.map(str::to_string).ok_or_else(|| "Choose the saved knowledge or reference Record".to_string());
     match R::parse(read).ok_or_else(|| "This knowledge question could not be read".to_string())? {

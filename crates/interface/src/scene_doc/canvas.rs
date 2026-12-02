@@ -32,7 +32,7 @@ pub(crate) fn dispatch(w: &mut World, mut task: Task) {
         (slot.session.take().unwrap(), slot.linked)
     };
     if let Some((pid, Some(item))) = linked
-        && let Some(host) = w.ext::<lince_tool_hosts::ItemRecords>()
+        && let Some(host) = w.ext::<lince_component_hosts::ItemRecords>()
         && let Some(uid) = w.untrack(|w| (host.attached)(w, Placed::Item(item))) {
         task.canvas.attached.push((pid, uid));
     }

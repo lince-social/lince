@@ -158,7 +158,7 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
 }
 
 /// The uids of a body's Record links (`[label](record:uid)`), in the order and with the same rule
-/// as `lince_tools_boards::threads::mentions::linked_labels`, so a row pairs each label with its
+/// as `lince_boards::threads::mentions::linked_labels`, so a row pairs each label with its
 /// Record (B-36).
 pub fn body_links(body: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -234,7 +234,7 @@ pub fn ranked_mentions(rows: &[J], text: &str) -> Vec<J> {
 /// written as `[text](record:uid)` (`threads::mentions::encode`); a Record without a uid here stays
 /// plain text.
 pub fn post_body(body: &str, mentions: &[(u32, u32, RecordId)], uid: impl Fn(RecordId) -> Option<String>) -> String {
-    use lince_tools_boards::threads::mentions::{Link, encode};
+    use lince_boards::threads::mentions::{Link, encode};
     let links: Vec<Link> = mentions.iter().map(|&(start, end, record)| Link { range: start as usize..end as usize, record }).collect();
     encode(body, &links, uid)
 }
@@ -293,7 +293,7 @@ mod tests {
     fn body_links_follow_the_labels_order_and_rule() {
         let body = r"Hello [@a\_b\*c](record:r_4) and [@bo](record:r_5)! see [the \[x\]](record:r_1) and [web](https://x)";
         assert_eq!(body_links(body), ["r_4", "r_5", "r_1"]);
-        let labels = lince_tools_boards::threads::mentions::linked_labels(body);
+        let labels = lince_boards::threads::mentions::linked_labels(body);
         assert_eq!(labels.len(), body_links(body).len(), "one uid per label");
         assert!(body_links("no [links](https://x) here").is_empty());
         assert_eq!(body_links("[a](record:r_1) [a](record:r_1)"), ["r_1", "r_1"], "a repeat keeps its place");

@@ -14,7 +14,7 @@ use lince_stage::shell::placements::{ContentRef, pl_flags};
 use lince_stage::stage::Stage;
 use lince_wire::ItemId;
 
-/// The tools' preview of a workspace: 900 × `PREVIEW_H` px (`lince_tools_workspace::overview`).
+/// The tools' preview of a workspace: 900 × `PREVIEW_H` px (`lince_workspace::overview`).
 const PREVIEW_W: f64 = 900.0;
 
 /// A Stage workspace as Overview shows it.

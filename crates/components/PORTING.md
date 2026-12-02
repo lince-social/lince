@@ -5,7 +5,7 @@ How to port one of the product's tools to the interface core. The design is `05a
 Protein Area). The Todo (`src/todo.rs`) is the worked example throughout; the Record card, the
 Protein Area and the Kanban (`src/card.rs`, `src/protein.rs`, `src/kanban.rs`) show the rest.
 
-A tool lives in its own crate (`crates/components`, `crates/tools-boards`, ...) and depends on
+A tool lives in its own crate (`crates/components`, `crates/boards`, ...) and depends on
 `lince-content` only (`05x`): never on `lince-stage`, `lince-wire`, a GPU binding or a backend
 crate. Everything you need is `lince_content::world::World`'s API and the plain types in
 `lince_content::vocab`. Tests may use `lince-stage` and `lince-wire` as dev-dependencies.

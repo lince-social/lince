@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::{Engine, actions::Action};
-use lince_tools_life::actions::LifeAction;
-use lince_tools_life::queries::LifeQuery;
-use lince_tools_life::runs::{LifeRun, Proposal, Reading, SimReport, SimRequest, SimStop, SimValue};
+use lince_life::actions::LifeAction;
+use lince_life::queries::LifeQuery;
+use lince_life::runs::{LifeRun, Proposal, Reading, SimReport, SimRequest, SimStop, SimValue};
 
 use super::super::rows::Interner;
 use super::super::{AdapterLink, RingOut};

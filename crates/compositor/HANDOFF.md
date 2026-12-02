@@ -336,7 +336,7 @@ host. The tests written beside the code state what is expected.
   `protocols/lince-park-control-v1.xml` here; `crates/interface/src/programs/automation.rs` (the
   contract, the snapshot, the permissions, the invocation, `AutomationLink`); the edit panel's
   Park page shows who is connected and "Revoke automation connections"
-  (`lince_tool_hosts::ParkAutomation`); `lince-interface window --helper GRANTS=CMD` starts a helper with
+  (`lince_component_hosts::ParkAutomation`); `lince-interface window --helper GRANTS=CMD` starts a helper with
   grants.
 - **Untested, in order of risk:** `pointer_taken` against Smithay's grab (a click after a
   program-asked move must reach the window under the pointer); a dialog over a fullscreen

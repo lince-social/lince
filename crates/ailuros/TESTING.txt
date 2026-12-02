@@ -304,7 +304,7 @@ remains. Diagnostic firmware is not a camera receiver or production workflow.
 4. Native/backend checks, without opening the desktop app
 
    nix develop .#interface --command cargo check -p lince --features facade
-   nix develop .#interface --command cargo test -p lince-tools-life --lib -- karma::ailuros karma::firmware
+   nix develop .#interface --command cargo test -p lince-life --lib -- karma::ailuros karma::firmware
    nix develop .#interface --command cargo test -p engine --test signal_endpoints
    nix develop .#interface --command cargo test -p lince-facade --lib signal_streams
 

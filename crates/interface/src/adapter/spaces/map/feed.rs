@@ -4,7 +4,7 @@ use super::{Outcome,Progress,Reply,RunCtx};
 use engine::actions::Action;
 use futures::{stream,StreamExt};
 use lince_map::Coordinate;
-use lince_tools_spaces::map::feed::{Marker,Page,Scope};
+use lince_spaces::map::feed::{Marker,Page,Scope};
 use nucleus::{location::{Command,Context,Invitation,Status,View},vocabulary::{LocationCandidate,SavedLocation,SavedLocationCommand}};
 use serde_json::Value;
 use std::{collections::HashSet,sync::Arc,time::{Duration,Instant}};

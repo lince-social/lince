@@ -7,7 +7,7 @@ use crate::{
 };
 use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_spaces::visibility::{
+use lince_spaces::visibility::{
     Editor,
     model::{Data, Target},
 };
@@ -23,12 +23,12 @@ pub(crate) mod surface;
 pub const DRAWING: &str = "spaces.drawing";
 pub const DRAWING_ENTRY: store::Entry = store::Entry {
     kind: DRAWING, name: "Drawing Sand", description: "Draw, copy and export", size: [680.,610.],
-    group: lince_tools_workspace::model::StoreGroup::Sands,
+    group: lince_workspace::model::StoreGroup::Sands,
 };
 pub const FREEDOOM: &str = "spaces.freedoom";
 pub const FREEDOOM_ENTRY: store::Entry = store::Entry {
     kind: FREEDOOM, name: "Freedoom", description: "Play Freedoom locally with keyboard controls.", size: [520.,540.],
-    group: lince_tools_workspace::model::StoreGroup::Sands,
+    group: lince_workspace::model::StoreGroup::Sands,
 };
 pub const SIMULATION: &str = "spaces.simulation";
 pub const SIMULATION_ENTRY: store::Entry = store::Entry {
@@ -36,7 +36,7 @@ pub const SIMULATION_ENTRY: store::Entry = store::Entry {
     name: "Simulation Castle",
     description: "Prepare a seed and events, run headless Cells, and inspect or replay the result.",
     size: [1000., 800.],
-    group: lince_tools_workspace::model::StoreGroup::Castles,
+    group: lince_workspace::model::StoreGroup::Castles,
 };
 pub const MAP: &str = "spaces.map";
 pub const MAP_ENTRY: store::Entry = store::Entry {
@@ -44,7 +44,7 @@ pub const MAP_ENTRY: store::Entry = store::Entry {
     name: "Map",
     description: "Offline world overview, Record locations and downloadable detail.",
     size: [900., 680.],
-    group: lince_tools_workspace::model::StoreGroup::Castles,
+    group: lince_workspace::model::StoreGroup::Castles,
 };
 pub const SHADER: &str = "spaces.shader";
 pub const SHADER_ENTRY: store::Entry = store::Entry {
@@ -52,7 +52,7 @@ pub const SHADER_ENTRY: store::Entry = store::Entry {
     name: "Shader Castle",
     description: "Edit and preview a Record's typed WGSL extension, rules and input mappings.",
     size: [920.0, 900.0],
-    group: lince_tools_workspace::model::StoreGroup::Castles,
+    group: lince_workspace::model::StoreGroup::Castles,
 };
 pub const CONFIGURATION: &str = "spaces.configuration";
 pub const CELL_ENTRY: store::Entry = store::Entry {
@@ -60,7 +60,7 @@ pub const CELL_ENTRY: store::Entry = store::Entry {
     name: "Configuration",
     description: "Cell identity, discovery, storage, and contacts.",
     size: [520.0, 540.0],
-    group: lince_tools_workspace::model::StoreGroup::Sands,
+    group: lince_workspace::model::StoreGroup::Sands,
 };
 pub const VISIBILITY: &str = "spaces.visibility";
 const SIZE: [f32; 2] = [520.0, 540.0];
@@ -69,7 +69,7 @@ pub const ENTRY: store::Entry = store::Entry {
     name: "Visibility",
     description: "Compose Organ and proximity rules for Record data, saved places, and live locations.",
     size: SIZE,
-    group: lince_tools_workspace::model::StoreGroup::Sands,
+    group: lince_workspace::model::StoreGroup::Sands,
 };
 pub const TOOLS: store::ToolKinds = store::ToolKinds {
     is_kind: |kind| matches!(kind, crate::demeter::KIND | VISIBILITY | CONFIGURATION | SHADER | MAP | SIMULATION | FREEDOOM | DRAWING | surface::KIND),
@@ -142,7 +142,7 @@ fn declare(
     if kind == MAP {
         let restored = saved.iter().find_map(|(k, v)| match v {
             Value::Text(t) if &**k == "map.castle" => {
-                serde_json::from_str::<lince_tools_spaces::map::castle::Saved>(t).ok()
+                serde_json::from_str::<lince_spaces::map::castle::Saved>(t).ok()
             }
             _ => None,
         });
@@ -162,7 +162,7 @@ fn declare(
         }
         let kept = w.kept_scope(item);
         let map = w.within(kept, |w| {
-            lince_tools_spaces::map::castle::Castle::new(w, item, state, ws,crate::boards::map_sources,map_reference)
+            lince_spaces::map::castle::Castle::new(w, item, state, ws,crate::boards::map_sources,map_reference)
         });
         if let Some(pending)=w.ext::<MapRequests>(){
             let target = pending.0.borrow_mut().remove(&pid);
@@ -197,11 +197,11 @@ fn declare(
         let kept = w.kept_scope(item);
         let castle = w.within(kept, |w| {
             crate::adapter::spaces::shader::install_authoring(w);
-            lince_tools_spaces::shader::Castle::new(
+            lince_spaces::shader::Castle::new(
                 w,
                 item,
                 raw,
-                lince_tools_spaces::shader::Host {
+                lince_spaces::shader::Host {
                     preset: crate::adapter::spaces::shader::preset,
                     selected: crate::adapter::spaces::shader::selected_with_readings,
                     preview: crate::adapter::spaces::shader::preview,
@@ -233,7 +233,7 @@ fn declare(
     if kind == CONFIGURATION {
         let kept = w.kept_scope(item);
         let panel = w.within(kept, |w| {
-            lince_tools_spaces::configuration::Panel::new(w, item)
+            lince_spaces::configuration::Panel::new(w, item)
         });
         w.add_item(item, title, panel.builder());
         return true;
@@ -257,7 +257,7 @@ fn declare(
 }
 
 enum MapRequest {
-    Records(lince_tool_hosts::MapTarget),
+    Records(lince_component_hosts::MapTarget),
     Public([(f64, f64, u32); 2], std::time::Instant),
 }
 
@@ -287,16 +287,16 @@ fn open_map(w: &mut World, request: MapRequest) {
         requests.0.borrow_mut().remove(&pid);
     }
 }
-fn map_reference(reference:&str)->Result<lince_tool_hosts::MapTarget,String>{
+fn map_reference(reference:&str)->Result<lince_component_hosts::MapTarget,String>{
     let invitation=nucleus::location::Invitation::parse(reference)?;
-    Ok(lince_tool_hosts::MapTarget{records:vec![invitation.record_uid],person:invitation.grant.as_ref().map(|g|g.recipient.clone()).unwrap_or_default(),authority:Some(invitation.authority_node_id),invitation:invitation.grant.map(|_|reference.to_owned())})
+    Ok(lince_component_hosts::MapTarget{records:vec![invitation.record_uid],person:invitation.grant.as_ref().map(|g|g.recipient.clone()).unwrap_or_default(),authority:Some(invitation.authority_node_id),invitation:invitation.grant.map(|_|reference.to_owned())})
 }
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
     surface::install(w,uids.clone());
     drawing::install(w, uids.clone());
     simulation::install(w, uids.clone());
     w.set_ext(Rc::new(MapRequests::default()));
-    w.set_ext(Rc::new(lince_tool_hosts::OpenMap(Rc::new(|w, mut target| {
+    w.set_ext(Rc::new(lince_component_hosts::OpenMap(Rc::new(|w, mut target| {
         if let Some(reference) = target.invitation.as_deref() {
             let Ok(mut parsed) = map_reference(reference) else { return };
             if parsed.person.is_empty() {
@@ -308,7 +308,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
         }
         open_map(w, MapRequest::Records(target));
     }))));
-    w.set_ext(Rc::new(lince_tool_hosts::PublicMap(Rc::new(|w, mut points, expiry| {
+    w.set_ext(Rc::new(lince_component_hosts::PublicMap(Rc::new(|w, mut points, expiry| {
         for (lat, lon, radius) in &mut points {
             if !(1000..=1_000_000).contains(&*radius) { return; }
             let Ok(area) = nucleus::social::transport::Area::approximate(*lat, *lon, *radius) else { return };
@@ -322,10 +322,10 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
             open_map(w, MapRequest::Public(points, deadline));
         }
     }))));
-    w.set_ext(Rc::new(lince_tool_hosts::MapSettings(Rc::new(
-        lince_tools_spaces::map::settings,
+    w.set_ext(Rc::new(lince_component_hosts::MapSettings(Rc::new(
+        lince_spaces::map::settings,
     ))));
-    w.set_ext(Rc::new(lince_tool_hosts::VisibilityControls(Rc::new(
+    w.set_ext(Rc::new(lince_component_hosts::VisibilityControls(Rc::new(
         move |w, parent, record| {
             let uid = uids
                 .lock()
@@ -335,7 +335,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
             let Some(uid) = uid else {
                 return;
             };
-            lince_tools_spaces::visibility::record_controls(w, parent, uid.to_string(), |w, t| {
+            lince_spaces::visibility::record_controls(w, parent, uid.to_string(), |w, t| {
                 let placement = new_placement(
                     Content::Native {
                         kind: Text::from(VISIBILITY),

@@ -14,7 +14,7 @@ lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
 # Parts of other tools hosted in the Record card (the assertion editor), looked up with
 # `World::ext` (the Program installs them; P-74).
-lince-tool-hosts = { path = "../tool-hosts" }
+lince-component-hosts = { path = "../component-hosts" }
 rustc-hash = "=2.1.3"
 # The code editor's text (an edit costs about a microsecond wherever it is, `05ae` B).
 ropey.workspace = true
@@ -31,7 +31,7 @@ workspace = true
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 # Tests only: a built-in tool of another crate whose events a composition hears (the calendar).
-lince-tools-boards = { path = "../tools-boards" }
+lince-boards = { path = "../boards" }
 # Tests only: the tools with the real Dynamics thread (an Area's rules decided there).
 lince-dynamics = { path = "../dynamics" }
 # Measurements only: pictures to land (`examples/load`).

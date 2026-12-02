@@ -178,10 +178,10 @@ fn operations_made_on_a_text_the_replica_moved_past_are_rebased() {
 fn boards_actions_create_threads_and_messages_and_name_what_they_made() {
     let mut h = Harness::new();
     let (_uid, id) = h.record("Plan", "");
-    let thread = lince_tools_boards::outbox::Action::CreateThread { record: id, title: Arc::from("Questions") };
+    let thread = lince_boards::outbox::Action::CreateThread { record: id, title: Arc::from("Questions") };
     h.send(Request::Action { id: 1, record: Some(id), action: Arc::from(thread.json()) });
     let made = h.accepted(1).created.expect("the thread it made");
-    let message = lince_tools_boards::outbox::Action::CreateMessage { thread: made, body: Arc::from("First \"one\"") };
+    let message = lince_boards::outbox::Action::CreateMessage { thread: made, body: Arc::from("First \"one\"") };
     h.send(Request::Action { id: 2, record: Some(made), action: Arc::from(message.json()) });
     assert!(h.accepted(2).created.is_some(), "the message it made");
     h.send(Request::Action { id: 3, record: None, action: Arc::from(r#"{"unknown":{}}"#) });
@@ -268,19 +268,19 @@ fn this_organs_packages_are_listed_and_inspected_by_their_row() {
 fn the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions() {
     let mut h = Harness::new();
     let field = |row: &crate::bus::Row, name: &str| row.values.iter().find(|(f, _)| Some(*f) == fields::id(name)).map(|(_, v)| v.clone());
-    let create = lince_tools_boards::outbox::Action::CreateLingua { name: Arc::from("Cooking"), organ: None };
+    let create = lince_boards::outbox::Action::CreateLingua { name: Arc::from("Cooking"), organ: None };
     h.send(Request::Action { id: 1, record: None, action: Arc::from(create.json()) });
     h.accepted(1);
-    h.send(Request::Subscribe { sub: 1, query: lince_tools_boards::queries::BoardQuery::Linguas.to_query(), demand: crate::bus::everything() });
+    h.send(Request::Subscribe { sub: 1, query: lince_boards::queries::BoardQuery::Linguas.to_query(), demand: crate::bus::everything() });
     let Body::Snapshot(linguas) = h.wait("the Linguas", |b| matches!(b, Body::Snapshot(s) if s.sub == 1)) else { unreachable!() };
     let cooking = linguas.rows.iter().find(|r| field(r, "name") == Some(Value::Text(Arc::from("Cooking")))).expect("the new Lingua").clone();
     assert_eq!(field(&cooking, "concept_count"), Some(Value::Int(0)));
     assert_eq!(field(&cooking, "permanent"), Some(Value::Bool(false)));
     assert!(field(&cooking, "visibility").is_some() && field(&cooking, "organ_count").is_some());
-    h.send(Request::Subscribe { sub: 2, query: lince_tools_boards::queries::BoardQuery::Concepts.to_query(), demand: crate::bus::everything() });
+    h.send(Request::Subscribe { sub: 2, query: lince_boards::queries::BoardQuery::Concepts.to_query(), demand: crate::bus::everything() });
     h.wait("the concepts", |b| matches!(b, Body::Snapshot(s) if s.sub == 2));
     // A concept created in the Lingua: the concepts follow, naming the Lingua by its row's id.
-    let concept = lince_tools_boards::outbox::Action::CreateConcept { lingua: cooking.record, name: Arc::from("braise") };
+    let concept = lince_boards::outbox::Action::CreateConcept { lingua: cooking.record, name: Arc::from("braise") };
     h.send(Request::Action { id: 2, record: None, action: Arc::from(concept.json()) });
     h.accepted(2);
     let deadline = Instant::now() + Duration::from_secs(20);

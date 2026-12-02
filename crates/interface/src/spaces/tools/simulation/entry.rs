@@ -1,6 +1,6 @@
 //! Converts permitted Transfer projections into private simulation drafts.
-use lince_tool_hosts::TransferSimulationRequest as Request;
-use lince_tools_spaces::simulation::Draft;
+use lince_component_hosts::TransferSimulationRequest as Request;
+use lince_spaces::simulation::Draft;
 use serde_json::Value;
 use ::simulation::assumptions::TransferSource;
 

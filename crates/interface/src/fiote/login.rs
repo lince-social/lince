@@ -69,7 +69,7 @@ pub(crate) async fn serve(cell:cell::CellRuntime,identity:(String,String),ctx:Ru
 }
 
 pub(super) fn install(w:&mut World) {
-    w.set_ext(Rc::new(lince_tool_hosts::FioteLoginTerminal(Rc::new(mount))));
+    w.set_ext(Rc::new(lince_component_hosts::FioteLoginTerminal(Rc::new(mount))));
 }
 fn mount(w:&mut World,parent:NodeIdx,record:&str,login:&str){
     let Ok(body)=serde_json::to_string(&(record,login))else{return};

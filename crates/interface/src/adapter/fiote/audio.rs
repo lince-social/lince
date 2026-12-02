@@ -8,7 +8,7 @@ use cell::{
     speech::{Request, Service},
 };
 use lince_av::audio::{Audio, Listener, ListenerState};
-use lince_tools_fiote::session::voice::{Command, Feedback, Operation};
+use lince_fiote_castle::session::voice::{Command, Feedback, Operation};
 use lince_wire::Wake;
 use std::{
     collections::HashMap,

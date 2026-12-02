@@ -7,7 +7,7 @@
 //! by the selected placement and kept local or allowed out. All of it runs on the command's
 //! worker. A definition is named by its place in the list the tools were given.
 
-use lince_tools_workspace::scene::library as view;
+use lince_workspace::scene::library as view;
 use nucleus::canvas::scene::{DefinitionKind, Pin, Scene};
 use store::workspace_scene::library::{Catalog, Review, Status};
 

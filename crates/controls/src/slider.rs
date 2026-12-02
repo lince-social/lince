@@ -8,7 +8,7 @@
 //! (`Handlers::value`). A press puts the value under the pointer, the Stage moves the thumb itself
 //! in the frame the pointer moves, with no round trip, and Content takes each new fraction (at most
 //! once per turn), snaps it to the steps and shows it in the readout and the filled part of the
-//! line (tools-workspace DECISIONS.md EL-07).
+//! line (lince-workspace DECISIONS.md EL-07).
 
 use crate::look::{self, INK, SURFACE, TRACK};
 use lince_content::reactive::{RtExt, Signal};

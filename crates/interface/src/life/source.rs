@@ -16,8 +16,8 @@ use std::sync::Arc;
 use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
-use lince_tools_life::castle::EDIT_SCHEDULE_SOURCE;
-use lince_tools_records::protein;
+use lince_life::castle::EDIT_SCHEDULE_SOURCE;
+use lince_records::protein;
 use serde_json::{Value as J, json};
 
 /// What the clock says of a query it cannot take (TC90).

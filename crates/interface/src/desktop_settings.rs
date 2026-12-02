@@ -1,6 +1,6 @@
-//! The desktop settings editors (`lince-tools-desktop`) in the program: installed once in
+//! The desktop settings editors (`lince-desktop-settings`) in the program: installed once in
 //! Content, offered to the edit panel's Customization page through
-//! `lince_tool_hosts::DesktopSettings`, and each change an editor makes saved and applied here.
+//! `lince_component_hosts::DesktopSettings`, and each change an editor makes saved and applied here.
 //!
 //! **Which file holds what.** Two files in lince-interface's data directory, never the owner's
 //! `~/.config/lince`:
@@ -39,9 +39,9 @@ use std::sync::Arc;
 use lince_content::world::World;
 use lince_stage::host::Host;
 use lince_stage::stage::Stage;
-use lince_tools_desktop::Desktop as Tool;
-use lince_tools_desktop::model::{self, Change, Section};
-use lince_tools_desktop::state::Notes;
+use lince_desktop_settings::Desktop as Tool;
+use lince_desktop_settings::model::{self, Change, Section};
+use lince_desktop_settings::state::Notes;
 use lince_wire::input::{AbsolutePreference, AbsolutePreferences, KeyboardSettings, validate_absolute};
 use serde_json::{Map, Value, json};
 
@@ -107,7 +107,7 @@ pub trait StageSide {
     fn revert_mode(&mut self) -> Result<bool, String>;
     /// The displays that are on, as "Identify displays" labels them: each one's number, name,
     /// mode, scale and the workspace it shows.
-    fn identified(&self) -> Vec<lince_tools_desktop::identify::Identified>;
+    fn identified(&self) -> Vec<lince_desktop_settings::identify::Identified>;
     /// Gives the display named `output` its saved scale, place and adaptive sync while the host
     /// runs (stage DS-133); what the host refused, in words. Nothing for a display that is not
     /// connected or a host that changes no display (a window): the saved choice waits for the
@@ -236,7 +236,7 @@ impl<H: Host> StageSide for Stage<H> {
         self.revert_output_mode().map(|output| output.is_some())
     }
 
-    fn identified(&self) -> Vec<lince_tools_desktop::identify::Identified> {
+    fn identified(&self) -> Vec<lince_desktop_settings::identify::Identified> {
         self.output_descs()
             .into_iter()
             .enumerate()
@@ -245,7 +245,7 @@ impl<H: Host> StageSide for Stage<H> {
             .filter(|(o, _)| self.output_state(*o).is_none_or(|state| state.enabled))
             .filter_map(|(o, d)| {
                 let refresh_mhz = 1_000_000_000_000u64.checked_div(d.period_ns).and_then(|mhz| u32::try_from(mhz).ok()).unwrap_or(0);
-                Some(lince_tools_desktop::identify::Identified { number: o + 1, name: Arc::from(d.name.as_str()), width: d.width, height: d.height, refresh_mhz, scale: d.scale, workspace: self.shown_workspace(o)? })
+                Some(lince_desktop_settings::identify::Identified { number: o + 1, name: Arc::from(d.name.as_str()), width: d.width, height: d.height, refresh_mhz, scale: d.scale, workspace: self.shown_workspace(o)? })
             })
             .collect()
     }
@@ -383,7 +383,7 @@ pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool)
     let tool = Tool::install(w, Rc::new(carry_out));
     tool.set_notes(w, Notes { physical });
     let page = tool.clone();
-    w.set_ext(Rc::new(lince_tool_hosts::DesktopSettings(Rc::new(move |w: &mut World, parent| page.page(w, parent)))));
+    w.set_ext(Rc::new(lince_component_hosts::DesktopSettings(Rc::new(move |w: &mut World, parent| page.page(w, parent)))));
     let installed = Rc::new(Installed { tool, adder, data: data.to_path_buf(), physical, input: RefCell::default(), previewed: RefCell::default() });
     w.set_ext(installed.clone());
     work(w, &installed, Write::Nothing, Answer::Quiet);
@@ -939,7 +939,7 @@ fn shown(w: &mut World, read: Read, outputs: &[Output], devices: Option<Vec<mode
     me.tool.set_devices(w, devices);
     rules::choices(w, &me);
     // Overview's lists scroll at their edges at the speed the file holds, from the next drag step.
-    lince_tools_workspace::overview::set_edge_speed(w, read.edge_scroll);
+    lince_workspace::overview::set_edge_speed(w, read.edge_scroll);
     match (answer, written) {
         (Answer::Quiet, _) => {}
         (Answer::Reloaded, _) => {

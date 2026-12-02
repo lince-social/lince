@@ -24,7 +24,7 @@ use lince_content::style::{Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{layer, CoverRect, ItemId, Pose, Visible};
 use lince_content::world::{BodyHit, Builder, DeclareAt, Stroke, World};
-use lince_tools_workspace::areas::{self as ui, Areas, NewArea, Outline, Spec, Tool};
+use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Spec, Tool};
 use lince_wire::ValuePhase;
 
 /// The element's title.

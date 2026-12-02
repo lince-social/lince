@@ -1,11 +1,11 @@
-//! The Frequency Castle (`lince_tools_life::frequency`), answered by the adapter: its live list
+//! The Frequency Castle (`lince_life::frequency`), answered by the adapter: its live list
 //! and its two changes. What the form's texts mean — the cadence in words, the definition a draft
 //! makes, what "Next date" holds for a frequency — is the view-model crate's
 //! (`lince_presentation_models::frequency`), used as it is.
 
 use engine::actions::Action;
 use lince_presentation_models::frequency as model;
-use lince_tools_life::frequency::{DELETE, FREQUENCIES, SAVE};
+use lince_life::frequency::{DELETE, FREQUENCIES, SAVE};
 use nucleus::karma::FrequencyCadenceAst;
 use serde_json::{Value as J, json};
 
@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn a_draft_becomes_the_cells_save() {
-        let draft = lince_tools_life::frequency::new_draft(1_795_773_600_000);
+        let draft = lince_life::frequency::new_draft(1_795_773_600_000);
         let mut filled = draft.clone();
         filled["fields"] = json!(["practice-clock", "A one-minute practice clock", "1 minute", "2026-11-27T10:01:00.000Z"]);
         match change(SAVE, &filled, None) {

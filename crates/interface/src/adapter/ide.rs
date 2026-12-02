@@ -1,4 +1,4 @@
-//! The IDE's runs (`lince_tools_ide::runs`), carried out by the adapter (C-122, as `runs`): a
+//! The IDE's runs (`lince_ide::runs`), carried out by the adapter (C-122, as `runs`): a
 //! project folder listed, the search through a project's files, the files in tabs watched on
 //! disk, and the language tools — a formatter or a linter fed through standard input, a language
 //! server connected, told of edits and asked for completions and formatting.
@@ -31,7 +31,7 @@ use std::time::Duration;
 use engine::file_grants::{FileGrants, GrantToken, Scope as GrantScope};
 use lince_editor::files::Scope;
 use lince_editor::lsp::{self, Client};
-use lince_tools_ide::runs::{Completion, Completions, Diagnostic, Draft, Drafts, Edits, Entry, IdeRun, Listing, MAX_DRAFT_BYTES, Mailbox, Match, Matches, ServerEvent, TextEdit, ToolOutput, place};
+use lince_ide::runs::{Completion, Completions, Diagnostic, Draft, Drafts, Edits, Entry, IdeRun, Listing, MAX_DRAFT_BYTES, Mailbox, Match, Matches, ServerEvent, TextEdit, ToolOutput, place};
 
 use super::runs::{Outcome, Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};

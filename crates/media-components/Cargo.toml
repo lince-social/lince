@@ -1,0 +1,16 @@
+[package]
+name = "lince-media-components"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+lince-content = { path = "../content" }
+lince-controls = { path = "../controls" }
+lince-wire = { path = "../wire" }
+lince-component-hosts = { path = "../component-hosts" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

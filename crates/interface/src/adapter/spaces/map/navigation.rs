@@ -2,7 +2,7 @@
 use super::{Cancel,Maps,Outcome,Progress,Reply,RunCtx};
 use engine::file_grants::{Grant,GrantToken,Scope,Mode};
 use lince_map::navigation::{Provider,Settings,Geocoder,Router};
-use lince_tools_spaces::map::navigation::{Answer,Command};
+use lince_spaces::map::navigation::{Answer,Command};
 use std::{path::{Component,Path,PathBuf},sync::{Arc,atomic::Ordering},time::Duration};
 pub(super) struct Service{settings:Settings,provider:Arc<Provider>,revision:u64}
 fn load(path:&Path)->Result<Service,String>{

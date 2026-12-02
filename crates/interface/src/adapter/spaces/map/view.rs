@@ -6,7 +6,7 @@ use lince_map::{
     Camera, TileStore,
     raster::{Frame, Palette},
 };
-use lince_tools_spaces::map::castle::{Answer, Picture, Task};
+use lince_spaces::map::castle::{Answer, Picture, Task};
 use std::{
     sync::Arc,
     time::{Duration, Instant},

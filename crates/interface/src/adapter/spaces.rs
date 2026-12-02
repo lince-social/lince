@@ -8,7 +8,7 @@ pub(crate) mod shader;
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::Reply;
-use lince_tools_spaces::visibility::model as ui;
+use lince_spaces::visibility::model as ui;
 use nucleus::visibility as vis;
 use std::sync::Arc;
 

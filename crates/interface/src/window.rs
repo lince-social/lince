@@ -1764,7 +1764,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         answer.recv_timeout(Duration::from_secs(1)).ok()
     };
     // (The relation Area's workspace's: looked for only when it is shown at start, P-45.)
-    let corner = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).map(|e| e.item).filter(|_| start_shown);
+    let corner = started.elements.iter().find(|e| e.kind == lince_workspace::Kind::CornerMark).map(|e| e.item).filter(|_| start_shown);
     let (mut first_frame_ms, mut scene_shown_ms, mut elements_live_ms) = (None, None, None);
     let deadline = Instant::now() + Duration::from_secs(20);
     while (scene_shown_ms.is_none() || (corner.is_some() && elements_live_ms.is_none())) && Instant::now() < deadline {
@@ -2135,12 +2135,12 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     // back there when the saved scene had it moved; the Stage saves its pin, and the next run
     // restores it (`elements.at_start` of that run).
     let mut elements_moved = None;
-    let toolbar = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::Toolbar).map(|e| e.item);
+    let toolbar = started.elements.iter().find(|e| e.kind == lince_workspace::Kind::Toolbar).map(|e| e.item);
     if opts.elements
         && let (Some(corner), Some(item)) = (corner, toolbar)
         && let (Some((corner_at, _)), Some((from, size))) = (item_box(&mut ctl, corner), item_box(&mut ctl, item))
     {
-        let offset = elements_saved.iter().find(|s| s.kind == lince_tools_workspace::Kind::Toolbar).and_then(|s| s.pin).map_or([0.0, 0.0], |p| p.offset);
+        let offset = elements_saved.iter().find(|s| s.kind == lince_workspace::Kind::Toolbar).and_then(|s| s.pin).map_or([0.0, 0.0], |p| p.offset);
         let delta = if offset == [0.0, 0.0] { [240.0, -160.0] } else { [-f64::from(offset[0]), -f64::from(offset[1])] };
         let scale = f64::from(screen.scale);
         pointer(&mut ctl, [corner_at[0] * scale, corner_at[1] * scale], PointerCtl::Motion);
@@ -2386,7 +2386,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         // If Delete reached the focused element rather than the Stage's binding: "Delete
         // selection", as the edit panel's General tab and the palette's /selection/delete run it
         // (`World::stage_command`, EL-36).
-        let dialog = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::DeleteDialog).map(|e| e.item);
+        let dialog = started.elements.iter().find(|e| e.kind == lince_workspace::Kind::DeleteDialog).map(|e| e.item);
         let by_key = dialog.is_some() && keyboard_focus(&mut ctl) == dialog;
         if !by_key && let Some(poster) = &content_poster {
             poster.post(|w: &mut lince_content::world::World| w.stage_command(lince_wire::screen::command::DELETE_SELECTION));
@@ -2790,7 +2790,7 @@ fn snapshot(ctl: &mut lince_wire::Sender<StageCtl>, status: &StageStatus, path: 
 /// the toolbar's box (centre, size): where a press reaches the toolbar, which is transparent
 /// between its controls.
 fn toggle_at(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
-    use lince_tools_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
+    use lince_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
     let (left, bottom) = (centre[0] - f64::from(size[0]) / 2.0, centre[1] + f64::from(size[1]) / 2.0);
     [left + f64::from(PAD + EDIT_W / 2.0), bottom - f64::from(PAD + CONTROL_H / 2.0)]
 }
@@ -2799,7 +2799,7 @@ fn toggle_at(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
 /// at the row's middle height: in edit mode a press there selects and moves the toolbar (its box is
 /// its body in edit mode only, stage DS-38); outside edit mode it passes through.
 fn body_gap(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
-    use lince_tools_workspace::toolbar::{EDIT_W, PAD, ROW_H};
+    use lince_workspace::toolbar::{EDIT_W, PAD, ROW_H};
     let (left, bottom) = (centre[0] - f64::from(size[0]) / 2.0, centre[1] + f64::from(size[1]) / 2.0);
     [left + f64::from(PAD + EDIT_W) + 3.0, bottom - f64::from(ROW_H) / 2.0]
 }

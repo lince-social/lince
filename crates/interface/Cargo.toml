@@ -63,33 +63,33 @@ lince-world = { path = "../world" }
 # The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
 lince-components = { path = "../components" }
 # The workspace's tools as ordinary elements; the default elements a workspace starts with.
-lince-tools-workspace = { path = "../tools-workspace" }
+lince-workspace = { path = "../workspace" }
 # The boards, and the typed contract of their queries and actions the adapter answers.
-lince-tools-boards = { path = "../tools-boards" }
+lince-boards = { path = "../boards" }
 # The shapes of tools hosted in other tools' views (P-74): the Program adapts the providers into
 # them and installs them with `World::set_ext`.
-lince-tool-hosts = { path = "../tool-hosts" }
+lince-component-hosts = { path = "../component-hosts" }
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
-lince-tools-life = { path = "../tools-life" }
+lince-life = { path = "../life" }
 # What reads Karma's rule language and the Frequency form for Life's adapter (`adapter/life/`): the
 # renderer-independent view models, used as they are.
 lince-presentation-models = { workspace = true, features = ["models"] }
 # The firmware project, serial ports and device setup behind the Karma Castle's Ailuros steps.
 lince-ailuros = { workspace = true }
 # The Trust Castle, and the typed contract of the runs the adapter answers.
-lince-tools-trust = { path = "../tools-trust" }
+lince-trust = { path = "../trust" }
 # Instinct: the handbook reader, the handbook import and the daily habit helper.
-lince-tools-instinct = { path = "../tools-instinct" }
+lince-instinct = { path = "../instinct" }
 # The tools that explain the running program (Information, Inspection, the influence report, the
 # Source view), and the typed contract of their queries and actions the adapter answers.
-lince-tools-insight = { path = "../tools-insight" }
-lince-tools-spaces = { path = "../tools-spaces" }
-lince-tools-sync = { path = "../tools-sync" }
+lince-insight = { path = "../insight" }
+lince-spaces = { path = "../spaces" }
+lince-sync = { path = "../sync" }
 schemars.workspace = true
-lince-tools-fiote = { path = "../tools-fiote" }
+lince-fiote-castle = { path = "../fiote-castle" }
 lince-hand-input = { path = "../hand-input" }
-lince-tools-media = { path = "../tools-media" }
+lince-media-components = { path = "../media-components" }
 lince-map = { path = "../map", default-features = false, features = ["software"] }
 futures.workspace = true
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
@@ -108,15 +108,15 @@ lince-i18n.workspace = true
 lince-ithkuil.workspace = true
 # The Record tools (a Record's full view, the Extension Editor), and the typed contract of their
 # queries and actions the adapter answers.
-lince-tools-records = { path = "../tools-records" }
+lince-records = { path = "../records" }
 # The file tools (the file explorer, the Operation Sand, the Command Castle, the document viewer),
 # and the typed contract of the runs the adapter carries out.
-lince-tools-files = { path = "../tools-files" }
-lince-tools-sands = { path = "../tools-sands" }
-lince-tools-ide = { path = "../tools-ide" }
+lince-files = { path = "../files" }
+lince-sands = { path = "../sands" }
+lince-ide = { path = "../ide" }
 # The Park desktop's settings editors (focus, keyboard, pointer, Overview, gestures, touch and
 # tablets, external commands, session programs, displays), hosted by the Customization page.
-lince-tools-desktop = { path = "../tools-desktop" }
+lince-desktop-settings = { path = "../desktop-settings" }
 # Folders as capabilities, listings, path search, changes of files and watching, for the file
 # tools' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
 lince-editor = { path = "../editor" }

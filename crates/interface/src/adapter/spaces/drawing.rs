@@ -1,7 +1,7 @@
 use super::super::runs::{Run, RunCtx, Work};
 use crate::bus::Reply;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use lince_tools_spaces::drawing::{self,Asset,Command,Drawing,Format};
+use lince_spaces::drawing::{self,Asset,Command,Drawing,Format};
 use nucleus::description_asset::{self as domain,Kind,Request,Response};
 use std::sync::Arc;
 

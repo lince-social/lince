@@ -6,7 +6,7 @@ use super::{
 };
 use glam::{Mat4, Quat, Vec3};
 use lince_content::{jobs::Poster, reactive::RtExt};
-use lince_tools_fiote::character::{Appearance, Character, Palette, behavior::Behavior};
+use lince_fiote_castle::character::{Appearance, Character, Palette, behavior::Behavior};
 use lince_wire::media::{Layout, PixelFormat, StreamWriter};
 use std::{
     collections::BTreeMap,

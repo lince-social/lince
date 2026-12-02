@@ -3,7 +3,7 @@
 use super::*;
 use lince_content::{place::SpawnMode,reactive::{RtExt,Signal},rows::NodeIdx,style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
 use lince_controls::look;
-use lince_tools_sync::{self as ui,Panel,Request,workspace::Command};
+use lince_sync::{self as ui,Panel,Request,workspace::Command};
 use std::{cell::RefCell,rc::{Rc,Weak}};
 
 pub(super) fn organ(config:&Json)->Result<Option<&str>,String>{
@@ -332,7 +332,7 @@ impl Cards{
 }
 
 /// `None` when `n`'s board reads this Cell.
-pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&Region,entry:&lince_tools_workspace::areas::Entry)->Option<Cards>{
+pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&Region,entry:&lince_workspace::areas::Entry)->Option<Cards>{
     let Some(host)=text_setting(n,REMOTE)else{return None;};
     if slot>7{return Some(Cards(None));}
     let state=shared(w,item,owner,host);let cfg=region::config(r).unwrap_or_default();

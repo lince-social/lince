@@ -233,10 +233,10 @@ that moved).
 The meal planner: `src/demeter.rs` (state, operations, replies), `src/demeter/` — `controller.rs`
 and `controller/replies.rs` (pure: an operation or a Cell reply changes the editor and returns
 effects), `editor.rs` (drafts → exact plan edits), `pages.rs` + `pages/` (the eleven pages as
-`lince_tools_spaces::demeter::Control`s), `placement.rs` (fields, Cell requests and their
+`lince_spaces::demeter::Control`s), `placement.rs` (fields, Cell requests and their
 sessions, polling, saving), `transport.rs` (the local Cell runner), `navigation.rs` (Records,
 the shopping Protein, the Karma rule, the sources), `persistence.rs` (`demeter.castle`), `tests.rs`.
-The panel itself is `crates/tools-spaces/src/demeter.rs`.
+The panel itself is `crates/spaces/src/demeter.rs`.
 
 - **The uncommitted Demeter work** (an earlier session's, released by the owner) is all in:
   the engine half is commit `3e4a1829` (live shopping Needs, Shopping / CompleteShopping /
@@ -308,7 +308,7 @@ why, and "Workspace 1" is made as before.
 | an Area's `changes_enabled`, `changes.enter` / `.leave` (`quantity`, `assert`, `retract`, `assign`, `unassign`) | `area.changes.off`, the entry and exit crossings (same quantity syntax, same limits; refused whole when the new rules refuse them) |
 | an Area's `creation` (`file_origin`, `assertions`) | the creation defaults: the origin, each Assertion as the draft assertion editor's entry (`concept` = predicate; the object a `target` when it is a plain slug or identity, else an `address`; `amount`, `unit`); not "everywhere" |
 | an Area's `protein` (local, a query of Records) | **the drawn Area made a Protein Area in place** (`records::declare_drawn_protein`): `area.protein` (the draft compiled as the old Castle did, its fields dropped — the cards ask for theirs —, written without its defaults; a relation view asks for its links, `kinds: ["*"]`, both ways, depth 1), `area.presentation` (`lince_components::protein::to_json`'s form: `view` relation when `relations` and an enabled graph layout, else cards; `arrows` = `relations`; `listen` = `listen_record_selection`; `columns`, `gap`, `width` clamped to the new ranges; `group` from `grouping.horizontal/vertical.property` when the new cards have that field; `record` = `record_cards` without a presentation; `nearest` = `closest_end_date`; `effects` = `shader_effects`; `enabled`; `delete` = `delete_button`; `properties` from the presentation's `fields` — else the `bindings` — each with its binding's `square`, `editable`, width, height, overflow and the presentation's `fills` as its `local`) |
-| the Protein's `relation_styles` (a relation view) | `area.relation-rules` in `lince_tools_records::relation::to_json`'s form (tokens by their place in `relation::TOKENS`, the same 19 in the same order), refused whole when `relation::from_json` refuses them; none saved is `[]` |
+| the Protein's `relation_styles` (a relation view) | `area.relation-rules` in `lince_records::relation::to_json`'s form (tokens by their place in `relation::TOKENS`, the same 19 in the same order), refused whole when `relation::from_json` refuses them; none saved is `[]` |
 | a binding `schema:<schema>:<field>` (an extension column) | `area.extension-columns` (`columns::to_json`'s form) |
 | an Area whose Protein asked for one Record by identity (limit 1) shown as its Record card | that Record's tool, titled with the Area's name: `window_record` → `records.window-record` (`record.uid`, or `window.identity` while it was being created; `window.title`, `window.app-id`); `command` → `files.command` (`record.uid`, `command.cwd`, `command.show-output` when off); otherwise `records.record-view` (`record.uid`, `record.fiote` for a Fiote Castle, `record.delete`) |
 
@@ -399,7 +399,7 @@ the new limits.
 | Moving the selection to another workspace (`adding.rs`, `commands.rs`, J-25, P-61) | yes (round 9): `Scene::can_move`; `item.move-to-workspace-1…9` (Mod+Shift+N) → the Stage's DS-78 queue → checked on a `workspace-move` thread against the journal's copy → refused or saved (one batch) and carried out | scene tests; the ops and refusals (unit); the Stage's side in shell's `moves_null` | — |
 | Picker's last folders (`folders.rs`, P-59) and `view.spatial`/`view.flat` (P-60) | yes (round 9) | unit tests (the list, the writer, a damaged file; the table) | — |
 | Park mode's start-up (Seat's one-off, 27 November): `CAP_SYS_NICE` (`src/caps.rs`, P-66), programs at the base nice (`launch::at_base`, P-67), `window --host drm` (P-68) | yes: the capability's ambient and inheritable sets cleared on the main thread right after the re-exec, before any thread, the permitted and effective sets kept for the queue's ladder and P-28's raise; Xwayland and `--program` children started at the process's base nice; raised threads marked `SCHED_RESET_ON_FORK`, so the Stage's workers start at nice 0; the displays themselves through `lince_host_drm::open` on the raised Stage thread; the run record's `priorities` gains `queue_priority`, `capabilities` and `children` (name, nice, capability sets), and the record gains `host` (on the displays: direct and overlay frames, the GPU floor read only) | `tests/children.rs` (harness = false: in a user namespace the NixOS wrapper's state leaks into a launched program without the clear and not after it, from the main thread and a later thread; a program started from a thread below the base starts at the base); `caps::tests`; `config::tests` (`--host`) | never run on the displays here; the owner tries it in a real Park session |
-| The boards (`src/boards.rs`, P-69, round 11) | yes: `lince_tools_boards` installed in Content (one notice log for every bell, panel and toast stack); the bell, the panel and the toasts seeded once per workspace as ordinary pinned elements (the bell revealed by the corner mark after the toolbar's controls, following "Always show controls"); the calendar, the assertion view and the ontology in the store, saved with their view state; today at start and local midnight; the shown workspace's Protein Areas for calendars; N6/N17's events between the boards and the workspace tools; Boards' round-3 field ids 55–62 | unit (seeds, settings round trips, today); the null Stage: the elements pinned, the bell revealed by the corner and opening the panel, a notice toasting; a calendar added, its settings and a month's change saved, restored on that month | — |
+| The boards (`src/boards.rs`, P-69, round 11) | yes: `lince_boards` installed in Content (one notice log for every bell, panel and toast stack); the bell, the panel and the toasts seeded once per workspace as ordinary pinned elements (the bell revealed by the corner mark after the toolbar's controls, following "Always show controls"); the calendar, the assertion view and the ontology in the store, saved with their view state; today at start and local midnight; the shown workspace's Protein Areas for calendars; N6/N17's events between the boards and the workspace tools; Boards' round-3 field ids 55–62 | unit (seeds, settings round trips, today); the null Stage: the elements pinned, the bell revealed by the corner and opening the panel, a notice toasting; a calendar added, its settings and a month's change saved, restored on that month | — |
 | Saved view state (`src/saving.rs`, P-69) | yes: any tool's settings read at the end of each Content turn that ran tool code and saved, what changed only, as a batch of group 0 | unit (the diff); the calendar's null-Stage test | — |
 | Todo and Kanban in the store, the tools' settings saved (`src/tool_settings.rs`, P-75, round 11) | yes: Todo (520 × 540) and Kanban (4,760 × 720) store kinds; a Todo's settings, a Kanban's query and an editor's picked file saved through the saver and restored | unit (round trips, defaults, a new board's query reads) | — |
 | The tool crates' table (`store::TOOLS`, P-69) | yes: one line per tool crate (its kinds, defaults, declaration, forgetting, starting settings, seed marker and ops), the pattern Records and Life follow; every tool crate's `FIELDS` checked against `fields::FIELDS` | `fields::every_tool_field_has_an_id` | — |
@@ -819,17 +819,17 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   custom Castles' 3D records (P-83), the Program's commands by key (P-84), F5's albedo rule
   (P-85).
 - **Under `main`'s one-off, in others' crates:** lingua's build script (104ea393); the transient
-  notice's action and polite region in `tools-workspace` (d83d76d1, its whole suite green: 89
+  notice's action and polite region in `lince-workspace` (d83d76d1, its whole suite green: 89
   passed, 1 ignored); `WorldSync::material_slot` and `Stage::world_material` with the albedo
   rule.
-- **`lince-tool-hosts`:** the calls' shapes are type aliases (6c0353be): clippy's
+- **`lince-component-hosts`:** the calls' shapes are type aliases (6c0353be): clippy's
   `type_complexity` reported six keys. A key with a new shape names it the same way.
 - **Elements' switcher rows** say where an entry is: the workspace model sets
   `Model::workspace_names` (Stage workspace → name) wherever it sets `workspaces`. A workspace
   restored from the trash gets its Stage workspace a moment later, so its name joins at the next
   change of the list.
-- **Commits of round 12:** 104ea393 (lingua), 6c0353be (tool-hosts), d83d76d1 (the notice, in
-  tools-workspace), 775c1f8e (the suite's five tests), 86e15dc1 (the restore), e05b079e (F5's
+- **Commits of round 12:** 104ea393 (lingua), 6c0353be (lince-component-hosts), d83d76d1 (the notice, in
+  lince-workspace), 775c1f8e (the suite's five tests), 86e15dc1 (the restore), e05b079e (F5's
   editor), ef7acd37 (notices, undo's Show, the palette's names), e0f7f624 (the relation flags),
   957d931e (the lesson slice), c10aee65 (the session), 691baf30 (the Park package), 2b2f6c8f
   (Castles' 3D records), 37a25457 (commands by key), ad463e54 (the albedo rule), and this
@@ -880,19 +880,19 @@ a snapshot check of lince-interface starts from nothing and checks the whole bac
 with `cargo check --bins --tests` of lince-interface from a clean snapshot of `HEAD` with the round's
 hunks (`program-r11/snap-check.sh` in the session's temporary directory; the shared tree never
 compiled lince-interface that afternoon, other workstreams being mid-edit), and `--tests` of
-`lince-tools-boards` and `lince-tool-hosts` on the shared tree.
+`lince-boards` and `lince-component-hosts` on the shared tree.
 
 - **Events a tool emits that nothing heard** (P-87, `src/carry.rs`): Karma's firmware setup
   ("choose-folder" opens the file picker's folder mode and answers "folder-chosen" with the
   granted folder's path; "open-file" with a path opens the file in the code editor through that
   folder's grant), "open-signal-video" and "open-simulation" (a line: neither castle is
   built yet), "query-run" for Boards' assertion view (it takes the query and saves it), and
-  "file-moved" passed on as `lince_tool_hosts::SOURCE_MOVED`. "trust-open" was already heard
+  "file-moved" passed on as `lince_component_hosts::SOURCE_MOVED`. "trust-open" was already heard
   (`trust.rs`).
 - **The lesson engine** names Life's operations (`lesson::performs`): saving and pausing a rule,
   saving a Frequency, starting and stopping the stopwatch. A step waits for the stopwatch's two;
   the three that write Records are named and not waited for until a lesson has its sample Cell.
-- **A sound cue's key** (`lince_tool_hosts::SoundCue`, `Cue`): `SoundCue::play(w, &cue)` is
+- **A sound cue's key** (`lince_component_hosts::SoundCue`, `Cue`): `SoundCue::play(w, &cue)` is
   silent until the media tools install the output (`w.set_ext(Rc::new(SoundCue(..)))` calling
   `Mixer::play`). Nothing asks for a cue yet (the Time Castle's blip, an Area's sound).
 - **The desktop's settings** (P-88, `src/desktop.rs`): `<data>/park.json` read at start — the
@@ -921,10 +921,10 @@ compiled lince-interface that afternoon, other workstreams being mid-edit), and 
     `damage_workspace`; then the Program reads a workspace's saved colours and grid at load and
     sets them through a `Job` of `adding.rs`. The pattern's strength (the old `CanvasPattern`
     token) is not in `Background`: that part needs the grid's shader.
-  - **The trust buttons of other tools** (`crates/tools-trust/HANDOFF.md`, step 2): none of
+  - **The trust buttons of other tools** (`crates/trust/HANDOFF.md`, step 2): none of
     them sat in Boards or the workspace tools. They were in the Record card's rows and the
     Record view (Records'), the Organ Castle and the Transfer Castle (not ported yet). Each
-    emits `lince_tools_trust::OPEN` with `Opening::to_text()`; the listener exists.
+    emits `lince_trust::OPEN` with `Opening::to_text()`; the listener exists.
   - **The Protein Castle's editor opened on an assertion view starts from a new Protein**, not
     the view's: `records::edit_query` reads `protein::owner_query`, which finds only Proteins of
     a subscription the owner owns. Records' side: read the view's query
@@ -982,7 +982,7 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   assertion view's query), 1def4660 (opening rules), 3fe8c0ec (a window's saved profile),
   the Terminal's commit, the fonts' and "Window properties", Park's file and the hardware
   keys, and this hand-off. Additive hunks in `crates/stage` (DS-118, DS-119, two helpers: its
-  HANDOFF, "From the Program, round 15"), `crates/tools-boards/src/lib.rs` and
+  HANDOFF, "From the Program, round 15"), `crates/boards/src/lib.rs` and
   `crates/content/src/text/mod.rs`.
 - **Not done, with what each needs:**
   - **The tray** (`tray.rs`, unticked): the icon ("Show Lince", "Quit Lince"), closing the
@@ -998,7 +998,7 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   - **The CJK face** (`theme/cjk.rs`): built later that night, see "The CJK face on first
     need" below.
   - **The opening rules' list and editor** (chunk 5d, eight files): not started.
-    `crates/tools-desktop` exists and its agent was still at work. The Program's side is
+    `crates/desktop-settings` exists and its agent was still at work. The Program's side is
     ready: `opening::rows` (the listed rules in order and the unlisted ones), `set_order`
     (after the list saved `opening_rules` in `interface.lingua`) and `save` (a rule at its
     next revision). A new rule is a plain Record (`create-record`) and then `save`.
@@ -1058,7 +1058,7 @@ compiled or run; expect small compile errors in these hunks.
   cannot magnify.
 - **A display's mode, tried and kept** (stage DS-126, host-drm H-28; `desktop_settings.rs`
   `mode_asked`, `StageSide::modes`, `try_mode`, `keep_mode`, `revert_mode`; the editor's row
-  in `crates/tools-desktop/src/displays.rs`, `model::ModeAsk`, `model::parse_mode`). The
+  in `crates/desktop-settings/src/displays.rs`, `model::ModeAsk`, `model::parse_mode`). The
   Program only passes the request on and says the answer in the Displays section's status
   line; the deadline is the Stage's. No mode is written to any file or given to a host at
   start. Left unticked (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`):
@@ -1189,10 +1189,10 @@ compiled or run; expect small compile errors in these hunks.
 ## Areas the user draws (28 November; code only, never run)
 
 The Areas workstream's round: Areas of influence the user draws, across `lince-wire`, the Stage's
-card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo check --tests` of
-`lince-wire`, `lince-stage`, `lince-tools-workspace` and `cargo check --bins --tests` of
+card code, `lince-workspace` and the Program. **Nothing was run**: `cargo check --tests` of
+`lince-wire`, `lince-stage`, `lince-workspace` and `cargo check --bins --tests` of
 `lince-interface` only. The tests beside the code were written and never run. Parity: AR in
-`crates/tools-workspace/PARITY.md`.
+`crates/workspace/PARITY.md`.
 
 **How an Area is built**
 - **An ordinary element.** A drawn Area is a placement whose content is `Content::Area`, with its
@@ -1204,7 +1204,7 @@ card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo 
   `NewItem` and calls `store::add`; `store::restorable` takes Areas marked `area.drawn` beside the
   Protein Areas; `store::declare_in` hands them to `areas::declare`; `store::forget` drops them.
 - **Declared** (`areas::declare`, once per item, under the item's kept scope): the tools' builder
-  (`lince_tools_workspace::areas::view::area`), then three effects — the filter's query
+  (`lince_workspace::areas::view::area`), then three effects — the filter's query
   (`hold_query`, keys only), what the Stage gets (`World::areas` with `AreaDef::drawn`, sent again
   when the settings, the item's size or the matches change), and the Area record
   (`SceneOp::SetArea` through `Adder::record`, no undo step). Settings are saved by
@@ -1216,8 +1216,8 @@ card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo 
 - **Drawing** (`src/area_draw.rs`): while `Areas::tool` holds a tool, one element covers the
   output (layer `CORNER − 1`) as a value region; on release the Area is asked for as an offset
   from the view's centre, screen px divided by the zoom `Areas` hears from the shell.
-- **The tab** is `lince_tools_workspace::areas::page` (`Tab::Areas` of the edit panel); it hosts
-  Records' `lince_tool_hosts::RelationRules` when installed.
+- **The tab** is `lince_workspace::areas::page` (`Tab::Areas` of the edit panel); it hosts
+  Records' `lince_component_hosts::RelationRules` when installed.
 - `areas::install` is called in `window.rs` beside `records::install`, and lazily by `declare`:
   the other runs (`boards.rs`, `lesson.rs`, `workspace.rs` tests) get it at the first Area.
 
@@ -1257,7 +1257,7 @@ card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo 
 **Record changes, creation defaults, the summary and the colour (28 November evening; written,
 never compiled — the owner's order of no cargo).** Items 3 and 6 above are superseded for these:
 - **Record changes** (`area_mutation.rs`, `area_mutation_panel.rs`; parity AR90–AR99). The model,
-  the status and the panel's section are `lince_tools_workspace::areas::changes`; they are part
+  the status and the panel's section are `lince_workspace::areas::changes`; they are part
   of the Area's `Spec` (`changes`, `changes_on`), saved as `area.changes.off`,
   `area.changes.enter` and `area.changes.leave`. `changes::follow`, called in `areas::declare`,
   sends the rules to the physics thread (`World::set_area_rules`, key 0, the filter's matches as
@@ -1269,7 +1269,7 @@ never compiled — the owner's order of no cargo).** Items 3 and 6 above are sup
   retracted, and a concept the Organ does not have refuses the change.
 - **Creation defaults** (`area/creation.rs`; AR100–AR106): `areas::creation` (`Spec::creation`;
   `area.creation.origin`, `.assertions`, `.everywhere`). Records' form asks
-  `lince_tool_hosts::CreationDefaults` (installed in `areas::install`) before it creates: the
+  `lince_component_hosts::CreationDefaults` (installed in `areas::install`) before it creates: the
   Assertions join the form's, the file origin waits in `adapter::areas::set_origin` for the
   creation of that identity (`adapter/records.rs` takes it). The Areas a form is in are the ones
   the physics thread reported it entering (`Areas::inside`): a form on the canvas is no body yet
@@ -1290,7 +1290,7 @@ never compiled — the owner's order of no cargo).** Items 3 and 6 above are sup
   (item 1), for a form to be inside an Area.
 
 **How the commit was checked.** The tree of 81539b69's hunks on b40923a1 passed `cargo check`
-from a clean snapshot (`lince-wire`, `lince-stage`, `lince-tools-workspace`, `lince-interface`, with
+from a clean snapshot (`lince-wire`, `lince-stage`, `lince-workspace`, `lince-interface`, with
 `--bins --tests`, no warnings). By the time it was committed HEAD had moved to 8251eae6, whose
 own `crates/stage/src/shell/program_asks.rs` (b1965ec7) names `command::POINTER_MOVE` and
 `POINTER_RESIZE`, which were not committed yet: 81539b69 itself fails there from a clean
@@ -1301,7 +1301,7 @@ use exists there).
 ## From Insight, round 2 (28 November; code only, never run)
 
 - `src/insight.rs` hears `open-link`, `open-resource`, `open-laboratory` and `restart-for-update`, and installs the keys `RecordSourceCard` and `SyncActivity`; `adapter/insight.rs` has the Record inspection run and the declared-control action.
-- `window.rs`, four exact edits for the restart after an update (`insight::Restart`): made beside the session's end channel, heard after `insight::install`, the hold ends early on it, and after `backend.shutdown()` the new program file is started. **Never run**: see `crates/tools-insight/HANDOFF.md`, "Known weak points".
+- `window.rs`, four exact edits for the restart after an update (`insight::Restart`): made beside the session's end channel, heard after `insight::install`, the hold ends early on it, and after `backend.shutdown()` the new program file is started. **Never run**: see `crates/insight/HANDOFF.md`, "Known weak points".
 
 ## Build, test, measure
 
@@ -1389,7 +1389,7 @@ owner's desktop runs at 0.
   `Backend::open_at` opens it with its threads lowered (P-28), `Backend::load` keeps it busy for
   measurements.
 - **Journal and scene**: `Journal::open`, `Sender` as `BatchSink`, `Scene`, `SceneOp`.
-- **Workspace tools** (`lince-tools-workspace`, the Elements workstream's): `Workspace::defaults`,
+- **Workspace tools** (`lince-workspace`, the Elements workstream's): `Workspace::defaults`,
   `install`, `declare`, `model().take_ops()`; `elements.rs` is the Program's side: `seed`,
   `saved`, `place` (Stage thread), `declare` and `carry_out` (Content thread, through Content's
   `World::on_turn_end` and `World::remove`).
@@ -1407,7 +1407,7 @@ owner's desktop runs at 0.
   `lessons` worker), `tutorial(w, TutorialOp)` (Start and the card's commands), `trashed(w, pid)`,
   `set_up_source(root, owner)` (start-up, before any handbook load), `Handbook::load`.
   - **Instinct's hunks in `lesson.rs`** (28 November, the Instinct workstream; compiled only): the worker also reads the handbook reader's book (`instinct::read_book`) and posts it; `loaded` and `set_card` give the readers the learning progress.
-  - `performs` and `confirmable` fall through to `instinct::performs` and `instinct::confirmable`: one name per operation of the 97 (`instinct::NAMES`), for the tools to report (`crates/tools-instinct/HANDOFF.md`).
+  - `performs` and `confirmable` fall through to `instinct::performs` and `instinct::confirmable`: one name per operation of the 97 (`instinct::NAMES`), for the tools to report (`crates/instinct/HANDOFF.md`).
 - **Custom Castles** (P-37, `castles.rs`): `drain` (Content's outbox at turn end), `Worker`
   (`Job::Save`, `Add`, `Delete`, `Refresh`), `capture`, `encode`/`decode`, `instantiate`, `Library`
   (the directory and its limits), `journal_reader` (the journal's `Sender::read_scene`).
@@ -1558,7 +1558,7 @@ owner's desktop runs at 0.
      scratch commands are toggles, so "Mark" on a scratch item unmarks it (exact commands
      need the item's state, or one-way commands from shell); the Stage's two chords for one
      command show as one in the shortcut editor.
-   - **The Information tab's page** (Elements, 57cbc42d): `lince_tool_hosts::InformationPage` is
+   - **The Information tab's page** (Elements, 57cbc42d): `lince_component_hosts::InformationPage` is
      installed where the Record tools are installed, once Records has built the page;
      `InspectionToggles` and `InfluenceReport` follow the same way.
    - **The lesson engine's names still missing** (P-81): Life does not yet report the stopwatch's
@@ -1685,7 +1685,7 @@ What each request becomes:
 
 - **Subscribe**: a Protein (with an optional `"arrange"`) becomes a `Watch`; snapshots and deltas
   are checked against a replica (`nucleus::rows::Mirror`) and translated; a gap asks for `Resync`.
-  A query Boards' parser reads (`lince_tools_boards::queries::parse`) is a board query: notices,
+  A query Boards' parser reads (`lince_boards::queries::parse`) is a board query: notices,
   a Record's assertions, completions of concepts and Records (at most 12), a month of an Area
   (calendar), a Record's threads, a thread's messages. The adapter computes each on the Cell's
   runtime (off its loop), feeds the result to a `nucleus::rows::Feed` (so windows,
@@ -1707,7 +1707,7 @@ What each request becomes:
   (`text::transform_lists`). An update the Cell refuses makes the adapter join the document again
   and show Content the Cell's text. At most 32 documents stay joined; the least recently edited
   idle one is left first.
-- **Action**: Boards' typed actions (`lince_tools_boards::outbox::Action::parse`): `assert`,
+- **Action**: Boards' typed actions (`lince_boards::outbox::Action::parse`): `assert`,
   `retract`, `number` through the edit journal; `create_thread`, `create_message` as engine actions
   whose receipt names what they made; `stop` to Fiote. The ontology's: `create_lingua` (a private
   Vocabulary owned by the Organ this Cell manages), `create_concept`, `set_identity`, `add_term`
@@ -1809,14 +1809,14 @@ Lince's data directory (a process-wide setting) at it.
 
 - `src/programs.rs`: dialogs follow their parents (`Window::parent`, `adopt` → `Stage::set_window_parent`); a program's own move, resize, maximise and minimise reach the Stage (`program_move`, `program_resize`, `program_maximise`, `program_minimise`, then the Compositor's `pointer_taken`). Details: `crates/compositor/DECISIONS.md`, the glue section.
 - `src/programs/automation.rs` (new): desktop automation for external helpers — the product's contract as it is, the snapshot, the permissions, invocations run through `Stage::asked_command` onto the command table, and `AutomationLink` (status, revoke, a helper's connection).
-- Shared files, small additions: `config.rs` (`--helper GRANTS=CMD`, `WindowOptions::helpers`), `window.rs` (`Started::automation`, the Park page's rows through `programs::park_page`, the helpers' launch), `crates/tool-hosts` (`ParkAutomation`), `crates/tools-workspace/src/edit.rs` (the Park tab calls it).
+- Shared files, small additions: `config.rs` (`--helper GRANTS=CMD`, `WindowOptions::helpers`), `window.rs` (`Started::automation`, the Park page's rows through `programs::park_page`, the helpers' launch), `crates/component-hosts` (`ParkAutomation`), `crates/workspace/src/edit.rs` (the Park tab calls it).
 - Left for the Program: workspace names and the focused native item for automation's snapshot; `AutomationLink::helper` for session programs started with capabilities (then `--helper` can go); whether the program is the session, for `session.logout`.
 
 ## Item properties and a Sand's settings (28 November, by Elements; written, never compiled)
 
-- `src/item_properties.rs` (new; `mod` line in `main.rs`, install line in `window.rs` after Insight's): `lince_tool_hosts::ItemRecords` for the workspace tools' "Record properties" page. Attachments by uid in one signal; the values through `RecordQuery::Record` on one subscription of Content's own range; "Open attached Record" places a Record view saved by its uid.
+- `src/item_properties.rs` (new; `mod` line in `main.rs`, install line in `window.rs` after Insight's): `lince_component_hosts::ItemRecords` for the workspace tools' "Record properties" page. Attachments by uid in one signal; the values through `RecordQuery::Record` on one subscription of Content's own range; "Open attached Record" places a Record view saved by its uid.
 - **Left:** attachments are not saved (a placement setting `record-properties.uid` for elements, the window profile Record for windows); the last attached Record's subscription stays open under the panel's item while nothing is attached.
-- `src/sands.rs`: one install line for `lince_tool_hosts::SandSettings`.
+- `src/sands.rs`: one install line for `lince_component_hosts::SandSettings`.
 
 ## The driver (28 November; chunk 5e's `laboratory`; code only, never compiled, never run)
 
@@ -2003,25 +2003,25 @@ the adapter now feeds it (28 November night; `cargo check` only, never run):
 `Body::RemoteCursors`, with presence events heard by the run loop and one more timer in its
 `select!` (`CURSOR_RECHECK`). What it does, the one backend method it uses
 (`TextReplica::cursor_byte`) and what still waits (this side's own cursor is not announced;
-documents are joined at their first edit) is in `crates/tools-records/HANDOFF.md`, "Waits on
+documents are joined at their first edit) is in `crates/records/HANDOFF.md`, "Waits on
 the backend".
 
 ## Chunk 5e's life, files and media lines (28 November evening; written only, never compiled or run)
 
 - **The Time Castle's sound** (`src/life/cues.rs`): Life's speech is the `fiote.input` `Read` run (the Cell's
-  one voice); a blip goes through `lince_tool_hosts::SoundCue`, installed by `media::install` on the one
+  one voice); a blip goes through `lince_component_hosts::SoundCue`, installed by `media::install` on the one
   audio service of `src/media/devices.rs`. Nothing here creates a service.
 - **The clock's schedule source** (`src/life/source.rs`): `edit-schedule-source` emits Records'
   "edit-query" for the clock; `records::edit_query` starts the editor from `life::source::query_of`, and a
   clock's editor is declared with `protein::Scope::Clock`; "query-run" on a clock sets its filters and work
   order (`Life::set_castle_schedule`).
-- **A listening Area's projection preview**: `lince_tool_hosts::ProjectionPreview`, installed in
+- **A listening Area's projection preview**: `lince_component_hosts::ProjectionPreview`, installed in
   `life::install`, looked up at the end of the Protein Area's builder (`crates/components/src/protein.rs`).
 - **A run's saved output** (`src/adapter/files.rs`, `Commands::output`): the reader obeys the tool's
   `Playback` and no longer ends by itself.
-- **A source's preview** (`src/adapter/insight.rs`, `PreviewResource`; `lince_tool_hosts::SourcePreview`
-  installed in `src/insight.rs`); `Cargo.toml` names `lince-resources`, and `crates/tools-life` names
-  `lince-tool-hosts`: `Cargo.lock` gets both lines at the first build.
+- **A source's preview** (`src/adapter/insight.rs`, `PreviewResource`; `lince_component_hosts::SourcePreview`
+  installed in `src/insight.rs`); `Cargo.toml` names `lince-resources`, and `crates/life` names
+  `lince-component-hosts`: `Cargo.lock` gets both lines at the first build.
 - Not done: `message_content/attachments.rs` (a WAV attachment's playing is codex's `MediaPreview`; its
   adapter refuses `message-attachment:` sources).
 

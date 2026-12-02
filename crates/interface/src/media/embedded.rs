@@ -2,7 +2,7 @@ use super::model::Mesh;
 use lince_content::{image::{ImageFit,ImageKey}, reactive::{RtExt,Signal}, rows::NodeIdx, runs::RunState, style::{LayoutStyle,Sizing,Visual}, vocab::ItemId, world::World};
 use lince_controls::look;
 use lince_resources::Resource;
-use lince_tools_media::{Request,request};
+use lince_media_components::{Request,request};
 use std::{cell::{Cell,RefCell},rc::Rc,sync::Arc};
 
 pub const KIND: &str = "media.resource";
@@ -68,11 +68,11 @@ pub fn show(w: &mut World, parent: NodeIdx, json: &str) {
         col
     });
     if r.media_type.starts_with("video/") || r.media_type.starts_with("audio/") || r.media_type=="image/gif" {
-        lince_tools_media::video::Panel::resource(w,item,root,json,r.locator.start_ms.unwrap_or(0));
+        lince_media_components::video::Panel::resource(w,item,root,json,r.locator.start_ms.unwrap_or(0));
         return;
     }
     if !r.media_type.starts_with("image/") && !matches!(r.media_type.as_str(),"model/gltf-binary"|"model/gltf+json") {
-        if let Some(preview)=w.ext::<lince_tool_hosts::SourcePreview>(){(preview.0)(w,root,json);}
+        if let Some(preview)=w.ext::<lince_component_hosts::SourcePreview>(){(preview.0)(w,root,json);}
         return;
     }
     let image=w.signal(None);

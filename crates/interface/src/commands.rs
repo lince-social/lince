@@ -11,8 +11,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lince_tools_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
-use lince_tools_workspace::palette::CommandRow;
+use lince_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
+use lince_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).

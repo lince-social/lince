@@ -5,7 +5,7 @@ use super::super::{
     runs::{Run, RunCtx, Work},
 };
 use crate::bus::Reply;
-use lince_tools_spaces::shader::{LOOKUP, PUBLISH};
+use lince_spaces::shader::{LOOKUP, PUBLISH};
 use nucleus::shader_effect::{Effect, Extension, NAMESPACE};
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
@@ -103,7 +103,7 @@ pub fn selected(catalog: &Json, effect: &str, quantity: &str) -> Result<String, 
     selected_with_readings(catalog, effect, quantity, &Default::default())
 }
 
-pub fn selected_with_readings(catalog: &Json, effect: &str, quantity: &str, readings: &lince_tools_spaces::shader::Readings) -> Result<String,String> {
+pub fn selected_with_readings(catalog: &Json, effect: &str, quantity: &str, readings: &lince_spaces::shader::Readings) -> Result<String,String> {
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(effect)).ok_or("Select an effect")?;
     let value = if quantity.is_empty() {
@@ -117,7 +117,7 @@ pub fn selected_with_readings(catalog: &Json, effect: &str, quantity: &str, read
     Ok(effect.selected_with_inputs(value, &numeric_values(effect,readings)?).to_owned())
 }
 
-pub(crate) fn numeric_values(effect: &Effect, readings: &lince_tools_spaces::shader::Readings) -> Result<nucleus::shader_effect::bindings::NumericValues,String> {
+pub(crate) fn numeric_values(effect: &Effect, readings: &lince_spaces::shader::Readings) -> Result<nucleus::shader_effect::bindings::NumericValues,String> {
     nucleus::shader_effect::bindings::NumericValues::resolve(&effect.bindings, |source| {
         let binding = effect.bindings.iter().find(|b| &b.source == source)?;
         readings.0.get(usize::from(binding.slot))?.clone()
@@ -131,9 +131,9 @@ pub fn embedded(
     source: &str,
     quantity: &str,
     size: [u32; 2],
-    readings: &lince_tools_spaces::shader::Readings,
+    readings: &lince_spaces::shader::Readings,
     frozen: bool,
-) -> Result<lince_tools_spaces::shader::Embedded, String> {
+) -> Result<lince_spaces::shader::Embedded, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(id)).ok_or("Select an effect.")?;
@@ -147,7 +147,7 @@ pub fn embedded(
             let signature = serde_json::to_string(&(settings, inputs.quantity, inputs.numeric, inputs.numeric_present, inputs.mapped.task as u32, inputs.mapped.progress, inputs.still))
                 .map_err(|e| e.to_string())?;
             let plan = mesh::Plan::of_effect(settings, &std::sync::Arc::from(source), inputs);
-            return Ok(lince_tools_spaces::shader::Embedded::Mesh {
+            return Ok(lince_spaces::shader::Embedded::Mesh {
                 revision: lince_wire::source_revision(&signature),
                 mount: std::rc::Rc::new(move |w, _, parent| {
                     mesh::preview(w, parent, plan.clone(), size);
@@ -164,11 +164,11 @@ pub fn embedded(
             (crate::effects::volume::program(source, inputs, v.density), v.quality.steps())
         }
     };
-    Ok(lince_tools_spaces::shader::Embedded::Stage(lince_content::effect_preview::Adapted { program: program.into(), steps, frozen: false }))
+    Ok(lince_spaces::shader::Embedded::Stage(lince_content::effect_preview::Adapted { program: program.into(), steps, frozen: false }))
 }
 
-pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_tools_spaces::shader::Target<'_>,
-    catalog: &Json, effect: &str, source: &str, quantity: &str, readings: &lince_tools_spaces::shader::Readings) -> Result<bool, String> {
+pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_spaces::shader::Target<'_>,
+    catalog: &Json, effect: &str, source: &str, quantity: &str, readings: &lince_spaces::shader::Readings) -> Result<bool, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let draft = ext.selected(Some(effect)).ok_or("Select an effect")?;
@@ -182,7 +182,7 @@ pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, t
     let inputs = crate::effects::Inputs::new([0.0; 2], nucleus::shader_effect::gpu_quantity(Some(quantity)))
         .with_numeric(&numeric_values(draft, readings)?);
     let inputs = crate::effects::Inputs { mapped:draft.inputs.resolve(Some(quantity)), ..inputs };
-    use lince_tools_spaces::shader::Target;
+    use lince_spaces::shader::Target;
     Ok(match target {
         Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),inputs,mode))),
         Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),inputs,mode),
@@ -249,7 +249,7 @@ mod tests {
 }
 
 pub(crate) fn install_authoring(w:&mut lince_content::world::World) {
-    use lince_tools_spaces::shader::rules::{Authoring,Preset};
+    use lince_spaces::shader::rules::{Authoring,Preset};
     use nucleus::shader_effect as model;
     if w.ext::<Authoring>().is_some(){return;}
     w.set_ext(std::rc::Rc::new(Authoring {

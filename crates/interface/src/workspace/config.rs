@@ -326,8 +326,8 @@ pub fn install(w: &mut World) {
     w.set_ext(report);
 }
 
-impl lince_tools_insight::influence::Rules for Report {
-    fn settings(&self, w: &mut World, canvas: u8) -> lince_tools_insight::influence::RuleSettings {
+impl lince_insight::influence::Rules for Report {
+    fn settings(&self, w: &mut World, canvas: u8) -> lince_insight::influence::RuleSettings {
         w.get(self.changed);
         let rules = w
             .ext::<Shared>()
@@ -340,7 +340,7 @@ impl lince_tools_insight::influence::Rules for Report {
                     .map(|s| s.config.rules)
             })
             .unwrap_or_default();
-        lince_tools_insight::influence::RuleSettings {
+        lince_insight::influence::RuleSettings {
             paused: rules.paused,
             max_pending: rules.max_pending.into(),
             max_repeats: rules.max_repeats.into(),
@@ -352,7 +352,7 @@ impl lince_tools_insight::influence::Rules for Report {
         _: &mut World,
         _: u8,
         _: lince_wire::ItemId,
-    ) -> Option<std::rc::Rc<lince_tools_insight::influence::Evaluation>> {
+    ) -> Option<std::rc::Rc<lince_insight::influence::Evaluation>> {
         // No evaluation has been delivered until the Stage publishes DynContentEvent::Influence.
         None
     }
@@ -361,9 +361,9 @@ impl lince_tools_insight::influence::Rules for Report {
         &self,
         w: &mut World,
         canvas: u8,
-        change: lince_tools_insight::influence::RuleChange,
+        change: lince_insight::influence::RuleChange,
     ) {
-        use lince_tools_insight::influence::RuleChange;
+        use lince_insight::influence::RuleChange;
         let Some(sh) = w.ext::<Shared>() else { return };
         let pid = sh
             .feed

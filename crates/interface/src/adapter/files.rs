@@ -1,4 +1,4 @@
-//! The Files tools' runs (`lince_tools_files::runs`), carried out by the adapter (C-122, as
+//! The Files tools' runs (`lince_files::runs`), carried out by the adapter (C-122, as
 //! `runs`): a folder listed, a path search, a change of files, a watch.
 //!
 //! **Every place is resolved inside its grant** (`05u` #40). A place is a grant's source and a
@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use engine::file_grants::{FileGrants, GrantToken, Mode, Scope as GrantScope};
 use lince_editor::files::Scope;
 use lince_content::term::{Cell, Grid, TermShared};
-use lince_tools_files::runs::{doc, place, Ask, Change, CommandRunInfo, Created, DocInfo, DocLayout, Entry, FileOp, FilesRun, Found, FoundEntry, Listing, Mailbox, OpDone, OutputView, Playback, Ticket, OUTPUT_END, OUTPUT_FOLLOWING, OUTPUT_LOADING, OUTPUT_PAUSED};
+use lince_files::runs::{doc, place, Ask, Change, CommandRunInfo, Created, DocInfo, DocLayout, Entry, FileOp, FilesRun, Found, FoundEntry, Listing, Mailbox, OpDone, OutputView, Playback, Ticket, OUTPUT_END, OUTPUT_FOLLOWING, OUTPUT_LOADING, OUTPUT_PAUSED};
 use transport::command::{Event, Request, Response, Run as HostRun};
 use transport::terminal::commands::CommandHost;
 
@@ -261,10 +261,10 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
     }
 }
 
-/// The Operation's catalogue (`lince_tools_files::operation::CATALOGUE`, the palette's too) as
+/// The Operation's catalogue (`lince_files::operation::CATALOGUE`, the palette's too) as
 /// the Protein the Cell watches: every Record's slug and head. `None` for another query.
 pub(super) fn catalogue(query: &str) -> Option<Arc<str>> {
-    (query == lince_tools_files::operation::CATALOGUE).then(|| Arc::from(r#"{"source":"record","fields":["uid","head","slug"],"limit":null}"#))
+    (query == lince_files::operation::CATALOGUE).then(|| Arc::from(r#"{"source":"record","fields":["uid","head","slug"],"limit":null}"#))
 }
 
 /// What a saved Command's runs work with: the Cell's command host and engine, and the Command's uid.
@@ -470,7 +470,7 @@ mod docs {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Duration;
 
-    use lince_tools_files::runs::{DocInfo, DocLayout};
+    use lince_files::runs::{DocInfo, DocLayout};
 
     /// What is asked of a document.
     pub enum Ask {
@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(base64_encode(b"abc"), "YWJj");
         assert_eq!(base64_encode(b""), "");
         assert_eq!(base64(&base64_encode("ls -l\r".as_bytes())), b"ls -l\r");
-        assert_eq!(catalogue(lince_tools_files::operation::CATALOGUE).is_some(), true);
+        assert_eq!(catalogue(lince_files::operation::CATALOGUE).is_some(), true);
         assert_eq!(catalogue("karma rules"), None);
     }
 

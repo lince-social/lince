@@ -1,4 +1,4 @@
-//! The boards (`lince-tools-boards`) in the program (P-69): installed once in Content, their
+//! The boards (`lince-boards`) in the program (P-69): installed once in Content, their
 //! notification elements seeded into every workspace as ordinary pinned placements (`05u` #38,
 //! P-31's rule: once, so a removed one stays removed), their tools added from the store and saved
 //! with their view state, today's date and the shown workspace's Protein Areas given to them.
@@ -29,11 +29,11 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::{ShellEvent, World};
 use lince_scene::{Content, NewPlacement, Pid, Pin, Placement, Scene, SceneOp, Summary, Text, Value, Visibility, WorldPos, ZAt};
-use lince_tools_boards::assertions::view::ViewDef;
-use lince_tools_boards::calendar::{AreaRef, CalendarDef};
-use lince_tools_boards::notifications::{self, NoticesDef};
-use lince_tools_boards::ontology::OntologyDef;
-use lince_tools_boards::{Boards, Kind};
+use lince_boards::assertions::view::ViewDef;
+use lince_boards::calendar::{AreaRef, CalendarDef};
+use lince_boards::notifications::{self, NoticesDef};
+use lince_boards::ontology::OntologyDef;
+use lince_boards::{Boards, Kind};
 
 use crate::saving::Settings;
 
@@ -73,7 +73,7 @@ const HIDE_MS: u32 = 1_000;
 /// The bell's pin: the bottom-left, 6 px after the toolbar's last control, its button level with
 /// the toolbar's controls (4 px above the bottom).
 pub fn bell_pin() -> Pin {
-    use lince_tools_workspace::toolbar::{CONTROLS, EDIT_W, GAP, PAD};
+    use lince_workspace::toolbar::{CONTROLS, EDIT_W, GAP, PAD};
     let after = PAD + EDIT_W + CONTROLS.iter().map(|(_, w)| GAP + w).sum::<f32>() + GAP;
     Pin { anchor: [0.0, 1.0], offset: [after, -PAD], scale: 1.0 }
 }
@@ -322,7 +322,7 @@ impl std::fmt::Debug for Installed {
 
 /// Installs the boards in Content: today kept, the events between the boards and the workspace
 /// tools wired; `shown` is the Stage workspace the first output shows. The field catalogue must
-/// name `lince_tools_boards::FIELDS` already (`fields::FIELDS` does).
+/// name `lince_boards::FIELDS` already (`fields::FIELDS` does).
 pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     let boards = Boards::install(w);
     let notices = w.own_sub();
@@ -349,13 +349,13 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
         w.listen(information, |w, _| {
             if let Some(p) = w.ext::<crate::store::Placing>() {
                 let panel = p.workspace.panel_state();
-                w.set(panel.tab, lince_tools_workspace::edit::Tab::Information);
+                w.set(panel.tab, lince_workspace::edit::Tab::Information);
             }
             w.set_edit_mode(true);
         });
     });
     // C73: the calendar's "×" asks the deletion confirmation for its item, as for any canvas item.
-    let close = w.rt.event_name(lince_tools_boards::calendar::CLOSE_ITEM);
+    let close = w.rt.event_name(lince_boards::calendar::CLOSE_ITEM);
     w.within(root, |w| {
         w.listen(close, |w, m| {
             let Some(&item) = m.payload.downcast_ref::<ItemId>() else { return };
@@ -367,13 +367,13 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     installed
 }
 
-/// The assertion editor for the tools that host it (`lince_tool_hosts`, P-74): Boards' own
+/// The assertion editor for the tools that host it (`lince_component_hosts`, P-74): Boards' own
 /// functions in the hosts' shapes — the saved-mode editor of a Record (the Record card, the full
 /// Record view) and the draft-mode editor of a creation form, whose entries the host reads as
 /// plain JSON.
 fn install_hosts(w: &mut World, boards: &Boards) {
-    use lince_tool_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor};
-    use lince_tools_boards::assertions::editor;
+    use lince_component_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor};
+    use lince_boards::assertions::editor;
     struct Draft(Rc<editor::Draft>);
     impl AssertionDraftHandle for Draft {
         fn take_json(&self, w: &mut World) -> Result<Vec<String>, Arc<str>> {
@@ -393,33 +393,33 @@ fn install_hosts(w: &mut World, boards: &Boards) {
     w.set_ext(Rc::new(AssertionEditor(Rc::new(move |w: &mut World, parent, record, editable| editor::hosted(w, parent, record, editable, outbox.clone())))));
     w.set_ext(Rc::new(AssertionDraft(Rc::new(|w: &mut World, parent| -> Rc<dyn AssertionDraftHandle> { Rc::new(Draft(editor::draft(w, parent))) }))));
     // The date picker of a Record's date fields (B-52).
-    w.set_ext(Rc::new(lince_tool_hosts::DatePicker(Rc::new(|w: &mut World, parent, record, due| {
-        use lince_tools_boards::date_picker::{DateEnd, date_button};
+    w.set_ext(Rc::new(lince_component_hosts::DatePicker(Rc::new(|w: &mut World, parent, record, due| {
+        use lince_boards::date_picker::{DateEnd, date_button};
         date_button(w, parent, record, if due { DateEnd::Due } else { DateEnd::Start });
     }))));
     // A day for a date field whose Record does not exist yet (B-61), given back to its host.
-    w.set_ext(Rc::new(lince_tool_hosts::DateChoice(Rc::new(|w: &mut World, parent, name: &str, current: lince_tools_boards::date_picker::Current, chosen: lince_tools_boards::date_picker::Chosen| {
-        lince_tools_boards::date_picker::date_choice(w, parent, name, current, chosen);
+    w.set_ext(Rc::new(lince_component_hosts::DateChoice(Rc::new(|w: &mut World, parent, name: &str, current: lince_boards::date_picker::Current, chosen: lince_boards::date_picker::Chosen| {
+        lince_boards::date_picker::date_choice(w, parent, name, current, chosen);
     }))));
     // A Record's threads (T1–T91) in the full Record view (RV47); a view built again (its
     // item released and shown again) opens the same two subscriptions again, so they resume.
     let (outbox,drafts)=(boards.outbox(),boards.drafts());
-    w.set_ext(Rc::new(lince_tool_hosts::ThreadsWithCatalog(Rc::new(move|w,parent,record,initial,changed,catalog|{
+    w.set_ext(Rc::new(lince_component_hosts::ThreadsWithCatalog(Rc::new(move|w,parent,record,initial,changed,catalog|{
         let item=w.rows.item[parent as usize];
         let threads=w.own_sub();let messages=w.own_sub();
-        let def=lince_tools_boards::threads::ThreadsDef{record,threads,messages};
-        lince_tools_boards::threads::threads_at(w,item,parent,def,outbox.clone(),drafts.clone(),initial,Some(changed),Some(catalog));
+        let def=lince_boards::threads::ThreadsDef{record,threads,messages};
+        lince_boards::threads::threads_at(w,item,parent,def,outbox.clone(),drafts.clone(),initial,Some(changed),Some(catalog));
         w.on_cleanup(move|w|{for sub in [threads,messages]{w.unsubscribe(sub);}});
     }))));
     let (outbox, drafts) = (boards.outbox(), boards.drafts());
     let subs: RefCell<std::collections::HashMap<(ItemId, u64), (SubId, SubId)>> = RefCell::default();
-    w.set_ext(Rc::new(lince_tool_hosts::Threads(Rc::new(move |w: &mut World, parent, record| {
+    w.set_ext(Rc::new(lince_component_hosts::Threads(Rc::new(move |w: &mut World, parent, record| {
         let item = w.rows.item[parent as usize];
         let known = subs.borrow().get(&(item, record)).copied();
         let (threads, messages) = known.unwrap_or_else(|| (w.own_sub(), w.own_sub()));
         subs.borrow_mut().insert((item, record), (threads, messages));
-        let def = lince_tools_boards::threads::ThreadsDef { record, threads, messages };
-        lince_tools_boards::threads::threads(w, item, parent, def, outbox.clone(), drafts.clone());
+        let def = lince_boards::threads::ThreadsDef { record, threads, messages };
+        lince_boards::threads::threads(w, item, parent, def, outbox.clone(), drafts.clone());
     }))));
 }
 
@@ -436,7 +436,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         }
         PANEL => Kind::NotificationPanel(notices),
         TOASTS => Kind::NotificationToasts(notices),
-        CALL => Kind::CallWindow(lince_tools_boards::communication::CallDef),
+        CALL => Kind::CallWindow(lince_boards::communication::CallDef),
         CALENDAR => {
             let def = calendar_def(settings, w.own_sub());
             let (boards, d) = (b.boards.clone(), def.clone());
@@ -503,9 +503,9 @@ pub fn shown(w: &mut World, ws: u8) {
     }
 }
 
-pub fn map_sources(w:&mut World,item:ItemId,ws:u8)->Vec<lince_tools_spaces::map::feed::Area>{
+pub fn map_sources(w:&mut World,item:ItemId,ws:u8)->Vec<lince_spaces::map::feed::Area>{
     let Some(b)=w.ext::<Installed>() else{return vec![];};w.get(b.areas_changed);
-    b.areas.borrow().iter().filter(|(s,other,..)|*s==ws && w.cell_source(*other)==w.cell_source(item)).map(|(_,_,pid,a)|lince_tools_spaces::map::feed::Area{id:pid.to_string(),name:a.name.to_string(),query:a.query.clone()}).collect()
+    b.areas.borrow().iter().filter(|(s,other,..)|*s==ws && w.cell_source(*other)==w.cell_source(item)).map(|(_,_,pid,a)|lince_spaces::map::feed::Area{id:pid.to_string(),name:a.name.to_string(),query:a.query.clone()}).collect()
 }
 
 fn set_areas(w: &mut World, b: &Installed) {
@@ -556,7 +556,7 @@ mod tests {
         let (mut s, ws) = scene_with_workspace();
         apply(&mut s, &crate::elements::seed_ops(ws));
         s.check().expect("consistent");
-        let corner = crate::elements::saved(&s, ws).into_iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).expect("the corner mark").pid;
+        let corner = crate::elements::saved(&s, ws).into_iter().find(|e| e.kind == lince_workspace::Kind::CornerMark).expect("the corner mark").pid;
         let bell = native(&s, ws, BELL);
         assert_eq!(bell.pin, Some(bell_pin()));
         assert_eq!(bell.natural, BELL_SIZE);
@@ -565,7 +565,7 @@ mod tests {
         assert_eq!(bell_pid(&s, ws), Some(bell.pid));
         // A control's gap after the toolbar's last control, level with its controls: the toolbar's
         // box less its right padding, whatever controls it holds.
-        use lince_tools_workspace::toolbar::{GAP, PAD, SIZE};
+        use lince_workspace::toolbar::{GAP, PAD, SIZE};
         assert_eq!(bell_pin().offset, [SIZE[0] - PAD + GAP, -PAD]);
         // The open panel's card ends 8 px above the bell's button, wherever the bell's pin puts it.
         assert_eq!((notifications::BELL_BOTTOM, BELL_SIZE[1]), (-bell_pin().offset[1], 48.0));
@@ -802,7 +802,7 @@ mod tests {
             fn notices(&self) -> u32 {
                 for _ in 0..500 {
                     let found = self.requests.lock().expect("requests").iter().find_map(|r| match r {
-                        Request::Subscribe { sub, query, .. } if lince_tools_boards::queries::parse(query) == Some(lince_tools_boards::queries::BoardQuery::Notices) => Some(*sub),
+                        Request::Subscribe { sub, query, .. } if lince_boards::queries::parse(query) == Some(lince_boards::queries::BoardQuery::Notices) => Some(*sub),
                         _ => None,
                     });
                     if let Some(s) = found {
@@ -862,7 +862,7 @@ mod tests {
             let button = [x + 20.0, h - 4.0 - 48.0 + 8.0 + 20.0];
             r.click(button);
             r.settle("a click where the hidden bell is");
-            let c = f64::from(lince_tools_workspace::toolbar::CORNER) / 2.0;
+            let c = f64::from(lince_workspace::toolbar::CORNER) / 2.0;
             r.pointer([c, h - c], PointerCtl::Motion);
             r.settle("the corner mark pointed at");
             r.click(button);
@@ -948,14 +948,14 @@ mod tests {
         let mut d = StageDouble::new(c, block, [800.0, 480.0]);
         let catalogue: Vec<(&str, u32)> = crate::fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         d.w().schema = lince_content::bus::FieldCatalogue::new(&catalogue);
-        assert!(d.w().ext::<lince_tool_hosts::AssertionEditor>().is_none());
+        assert!(d.w().ext::<lince_component_hosts::AssertionEditor>().is_none());
         install(d.w(), 0);
-        let editor = d.w().ext::<lince_tool_hosts::AssertionEditor>().expect("the saved-mode editor");
-        assert!(d.w().ext::<lince_tool_hosts::DatePicker>().is_some(), "the date picker");
-        let draft = d.w().ext::<lince_tool_hosts::AssertionDraft>().expect("the draft-mode editor");
+        let editor = d.w().ext::<lince_component_hosts::AssertionEditor>().expect("the saved-mode editor");
+        assert!(d.w().ext::<lince_component_hosts::DatePicker>().is_some(), "the date picker");
+        let draft = d.w().ext::<lince_component_hosts::AssertionDraft>().expect("the draft-mode editor");
         // Built under items of their own, as a host builds them.
         d.w().add_item(1, "Card", Rc::new(move |w: &mut World, _, root| (editor.0)(w, root, 42, true)));
-        let handle: Rc<std::cell::RefCell<Option<Rc<dyn lince_tool_hosts::AssertionDraftHandle>>>> = Rc::default();
+        let handle: Rc<std::cell::RefCell<Option<Rc<dyn lince_component_hosts::AssertionDraftHandle>>>> = Rc::default();
         let h = handle.clone();
         d.w().add_item(2, "Form", Rc::new(move |w: &mut World, _, root| {
             let slot = w.node(root, NodeKind::Box, LayoutStyle::column(), Visual::NONE);

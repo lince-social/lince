@@ -199,7 +199,7 @@ impl Model {
                 Clip { duration, channels },
             );
         }
-        for a in lince_tools_fiote::character::behavior::Activity::ALL {
+        for a in lince_fiote_castle::character::behavior::Activity::ALL {
             if !clips.contains_key(a.clip()) {
                 return Err(format!("Missing Fiote clip {}", a.clip()));
             }

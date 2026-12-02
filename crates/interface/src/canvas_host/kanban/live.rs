@@ -212,7 +212,7 @@ fn placement_of(m:&Members)->&'static str{
 
 /// As the old board showed its Areas: the source Area only in edit mode, and a column's name,
 /// effects and summary only in edit mode — out of it, the column is its outline and its tint.
-fn in_edit_mode(w:&mut World,item:ItemId,slot:usize,entry:&lince_tools_workspace::areas::Entry){
+fn in_edit_mode(w:&mut World,item:ItemId,slot:usize,entry:&lince_workspace::areas::Entry){
     let Some(full)=w.items.get(&item).and_then(|p|p.builder.clone())else{return};
     let (edit,spec)=(crate::areas::install(w).edit,entry.spec);
     w.set_builder(item,Rc::new(move|w,i,root|{
@@ -224,7 +224,7 @@ fn in_edit_mode(w:&mut World,item:ItemId,slot:usize,entry:&lince_tools_workspace
                 w.hit_dirty.insert(i);
                 if editing{return full(w,i,root);}
                 if let Some(it)=w.items.get_mut(&i){
-                    it.body=if slot==0{lince_content::world::BodyHit::None}else{lince_content::world::BodyHit::Band(lince_tools_workspace::areas::view::BAND)};
+                    it.body=if slot==0{lince_content::world::BodyHit::None}else{lince_content::world::BodyHit::Band(lince_workspace::areas::view::BAND)};
                 }
                 if slot==0{return;}
                 let frame=w.node(root,lince_content::rows::NodeKind::Box,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),lince_content::style::Visual::NONE);
@@ -232,7 +232,7 @@ fn in_edit_mode(w:&mut World,item:ItemId,slot:usize,entry:&lince_tools_workspace
                 // Area's opacity in its own colour, did not show against it.
                 w.effect(move|w|{
                     let spec=w.get(spec);let size=w.item_size(i);
-                    let (fill,radius)=lince_tools_workspace::areas::view::fill_on_canvas(w,&spec,size);
+                    let (fill,radius)=lince_workspace::areas::view::fill_on_canvas(w,&spec,size);
                     w.untrack(|w|w.set_visual(frame,lince_content::style::Visual{fill,radius,..lince_content::style::Visual::NONE}));
                 });
             });
@@ -368,9 +368,9 @@ pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,ar
     let col=look::column(w,parent,look::CASTLE_GAP);
     look::label(w,col,18.,look::INK,"Protein");
     let b=board.clone();
-    look::button(w,col,lince_tools_records::rules::CONFIGURE_PROTEIN,move|w|{
+    look::button(w,col,lince_records::rules::CONFIGURE_PROTEIN,move|w|{
         let Some(Some((host,_)))=w.peek(b.feed)else{return};
-        let (name,root)=(w.rt.event_name(lince_tools_records::protein::EDIT_QUERY),w.rt.root());
+        let (name,root)=(w.rt.event_name(lince_records::protein::EDIT_QUERY),w.rt.root());
         w.emit(root,name,Rc::new(host));
     });
     spawn_controls(w,col,&board);

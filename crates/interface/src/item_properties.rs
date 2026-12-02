@@ -1,5 +1,5 @@
 //! A Record's properties attached to any element or program window: the Program's part of the workspace tools' "Record properties" page
-//! (`lince_tool_hosts::ItemRecords`, looked up by `lince_tools_workspace::item::properties`).
+//! (`lince_component_hosts::ItemRecords`, looked up by `lince_workspace::item::properties`).
 //!
 //! The Program keeps which Record is attached to what, by the Record's uid, and shows the
 //! Record's values through the adapter's ordinary watched path: the Record tools' query
@@ -28,8 +28,8 @@ use lince_content::vocab::{ItemId, Placed};
 use lince_content::world::World;
 use lince_controls::look::{self, INK, MUTED, SMALL};
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_workspace::item::properties::MAX_UID;
-use lince_tools_records::queries::RecordQuery;
+use lince_workspace::item::properties::MAX_UID;
+use lince_records::queries::RecordQuery;
 
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
@@ -97,7 +97,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
     // attachment or the subject changes.
     let sub: Rc<Cell<Option<SubId>>> = Rc::new(Cell::new(None));
     let attach_uids = uids.clone();
-    w.set_ext(Rc::new(lince_tool_hosts::ItemRecords {
+    w.set_ext(Rc::new(lince_component_hosts::ItemRecords {
         attached: Rc::new(move |w: &mut World, target: Placed| -> Option<Arc<str>> { w.with(attached, |a| a.get(&target).map(|(_, uid)| uid.clone())) }),
         attach: Rc::new(move |w: &mut World, target: Placed, uid: &str| -> Result<(), Arc<str>> {
             let uid = uid.trim();
@@ -123,7 +123,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
                 return w.notices.push(Arc::from("Attach a Record first to open it."));
             };
             // A Record's full view, placed like any the Record tools open and saved by its uid.
-            let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::records::RECORD_VIEW) }, [0.0, 0.0], lince_tools_records::view::SIZE, "Record");
+            let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::records::RECORD_VIEW) }, [0.0, 0.0], lince_records::view::SIZE, "Record");
             let settings = vec![(Text::from("record.id"), Value::Int(id as i64)), (Text::from("record.uid"), Value::Text(Text::from(&*uid)))];
             crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
         }),

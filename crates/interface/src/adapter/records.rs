@@ -1,4 +1,4 @@
-//! The Record tools' typed queries and actions (`lince_tools_records::{queries, actions}`), answered
+//! The Record tools' typed queries and actions (`lince_records::{queries, actions}`), answered
 //! by the adapter (`main`'s one-off for the Records workstream, 27 November).
 //!
 //! - **`record {id}`**: one Record, live, through the adapter's ordinary watched path: a Protein of
@@ -39,9 +39,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use lince_tools_records::actions::{DraftAssertion, RecordAction};
-use lince_tools_records::queries::{self, Pick, RecordQuery};
-use lince_tools_records::runs::{ProteinRows, ProteinSaved, RecordsRun, RelationRows};
+use lince_records::actions::{DraftAssertion, RecordAction};
+use lince_records::queries::{self, Pick, RecordQuery};
+use lince_records::runs::{ProteinRows, ProteinSaved, RecordsRun, RelationRows};
 use serde_json::{Value as J, json};
 
 use super::computed::{Event, Query, Rows};
@@ -432,7 +432,7 @@ fn columns(rows: &[J]) -> Vec<Arc<str>> {
     for row in rows {
         names.extend(row.as_object().into_iter().flat_map(|o| o.keys().map(String::as_str)));
     }
-    names.into_iter().take(lince_tools_records::query::COLUMNS).map(Arc::from).collect()
+    names.into_iter().take(lince_records::query::COLUMNS).map(Arc::from).collect()
 }
 
 /// What a Protein run reports of `rows`.

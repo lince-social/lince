@@ -554,17 +554,17 @@ impl Adapter {
                     self.computed_subscribe(sub, Arc::new(opening::Opening(namespace)), &demand);
                     return;
                 }
-                if let Some(board) = lince_tools_boards::queries::parse(&query) {
+                if let Some(board) = lince_boards::queries::parse(&query) {
                     self.boards_subscribe(sub, board, &demand);
                     return;
                 }
                 // Insight's queries: the information service and the sync activity.
-                if let Some(q) = lince_tools_insight::queries::parse(&query) {
+                if let Some(q) = lince_insight::queries::parse(&query) {
                     self.insight_subscribe(sub, q, &demand);
                     return;
                 }
                 // Life's queries: a Time Castle's schedule, a stopwatch's Record, the Karma rules.
-                if let Some(q) = lince_tools_life::queries::parse(&query) {
+                if let Some(q) = lince_life::queries::parse(&query) {
                     self.computed_subscribe(sub, Arc::new(life::Computed(q)), &demand);
                     return;
                 }
@@ -591,7 +591,7 @@ impl Adapter {
                 }
                 // The Record tools' queries (`records`): one Record through the watched path
                 // below, the others computed.
-                let query = match lince_tools_records::queries::parse(&query) {
+                let query = match lince_records::queries::parse(&query) {
                     Some(q) => match self.records_subscribe(sub, q, &demand) {
                         Some(watched) => watched,
                         None => return,
@@ -726,13 +726,13 @@ impl Adapter {
                     return;
                 }
                 // Insight's actions: the update service's commands and the sync history's policy.
-                if let Some(a) = lince_tools_insight::actions::InsightAction::parse(&action) {
+                if let Some(a) = lince_insight::actions::InsightAction::parse(&action) {
                     self.insight_action(id, a).await;
                     return;
                 }
                 // Life's actions: Karma's are engine actions on the rule; the stopwatch's are journaled
                 // on its Record, as field edits are.
-                if let Some(a) = lince_tools_life::actions::LifeAction::parse(&action) {
+                if let Some(a) = lince_life::actions::LifeAction::parse(&action) {
                     let uid = record.and_then(|r| lock(&self.interner).uid(r).map(|u| u.to_string()));
                     match (life::engine_action(&a, uid), life::mutation(&a), record) {
                         (Some(Ok(act)), _, _) => {
@@ -746,11 +746,11 @@ impl Adapter {
                     return;
                 }
                 // The Record tools' typed actions (`records`).
-                if let Some(action) = lince_tools_records::actions::RecordAction::parse(&action) {
+                if let Some(action) = lince_records::actions::RecordAction::parse(&action) {
                     self.records_action(session, id, action).await;
                     return;
                 }
-                match lince_tools_boards::outbox::Action::parse(&action) {
+                match lince_boards::outbox::Action::parse(&action) {
                     Some(action) => self.boards_action(session, id, action).await,
                     None => self.receipt(id, Err(Arc::from("this action is not one the Program knows"))),
                 }

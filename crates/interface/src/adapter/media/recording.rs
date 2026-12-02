@@ -1,7 +1,7 @@
 use super::{devices, library::Clip, RunCtx};
 use crate::bus::{Progress, Reply};
 use lince_av::audio::{TakeEvent, MAX_TAKE_SECONDS};
-use lince_tools_media::Finish;
+use lince_media_components::Finish;
 use std::{sync::Arc, time::{Duration, Instant}};
 use tokio::sync::Notify;
 

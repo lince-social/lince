@@ -359,7 +359,7 @@ Also parked, from the round's brief: a signal for live call presence.
   - The adapter: a Simulation's run wraps its `act` in `with_progress`. Its observer makes at
     most one `Progress` per 16 ms (`runs::PROGRESS_EVERY`), since a run can take millions of
     steps: `done` is the evaluations, `total` the run's evaluation limit (the unit
-    `lince_tools_life::karma::sim::progress_text` writes) and `note` the simulated day reached
+    `lince_life::karma::sim::progress_text` writes) and `note` the simulated day reached
     ("day 12"). It carries no partial result, so Stop still returns none.
 - **Known limits.**
   - If the engine ever runs the Simulation service in another task than the caller's, the

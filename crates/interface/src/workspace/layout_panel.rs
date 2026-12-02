@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use lince_content::world::World;
-use lince_tools_workspace::layout_panel::{Host, LayoutPanel};
+use lince_workspace::layout_panel::{Host, LayoutPanel};
 use lince_wire::ItemId;
 
 use crate::adding::Adder;

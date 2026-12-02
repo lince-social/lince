@@ -1,7 +1,7 @@
 //! The workspace trash's retention (P-45). A workspace in the trash (the setting
 //! `workspace.trashed`, P-41) for longer than the retention (`trash.retention-days`, 10 days by
 //! default) is purged when the program starts, as agreed with Elements
-//! (`crates/tools-workspace/HANDOFF.md`, "For the Program"), with everything only it holds: its
+//! (`crates/workspace/HANDOFF.md`, "For the Program"), with everything only it holds: its
 //! placements (members before their owners, a placement before what it reveals is let go), the
 //! groups and rooms nothing else names, its settings, materials and lighting (they go with the
 //! workspace), and its place in the outputs' records. What other workspaces hold of it lets go
@@ -320,7 +320,7 @@ mod tests {
             b.seed(ws);
         }
         let tip = b.add(graph, Content::Native { kind: "test.tip".into() }, false);
-        let corner = crate::elements::saved(&b.s, old).into_iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).expect("Old's corner mark").pid;
+        let corner = crate::elements::saved(&b.s, old).into_iter().find(|e| e.kind == lince_workspace::Kind::CornerMark).expect("Old's corner mark").pid;
         b.op(SceneOp::SetPlacement { pid: tip, value: PlacementValue::Visibility(Visibility::Reveal { trigger: corner, hide_ms: 500 }) });
         b.trash(old, now - 11 * DAY);
         b.trash(recent, now - 2 * DAY);

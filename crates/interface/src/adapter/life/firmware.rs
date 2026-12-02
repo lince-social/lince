@@ -1,4 +1,4 @@
-//! The Karma Castle's firmware setup (`lince_tools_life::karma::firmware`, K117–K131): each step
+//! The Karma Castle's firmware setup (`lince_life::karma::firmware`, K117–K131): each step
 //! of installing and connecting an ESP, run here for the tool. Local hardware and project work
 //! (`lince_ailuros`: serial ports, the firmware project, compiling and flashing) runs on the
 //! runtime's blocking threads, one step per question, and ends at its next check when the
@@ -264,7 +264,7 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
 
 /// The answer to the firmware question; `None`: another question.
 pub async fn answer(engine: &engine::Engine, what: &str, form: &J) -> Option<Result<J, Arc<str>>> {
-    if what != lince_tools_life::karma::firmware::FIRMWARE {
+    if what != lince_life::karma::firmware::FIRMWARE {
         return None;
     }
     Some(step(engine, form).await.map_err(Arc::from))

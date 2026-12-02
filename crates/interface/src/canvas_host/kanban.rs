@@ -287,7 +287,7 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
     }
     for (ws,new) in added{
         let current=trial.areas.keys().filter(|id|trial.placements.get(*id).is_some_and(|p|p.workspace==ws)).count();
-        if current+new>lince_tools_workspace::areas::MAX_AREAS{return Err("No room for the Kanban's source and column Areas.".into());}
+        if current+new>lince_workspace::areas::MAX_AREAS{return Err("No room for the Kanban's source and column Areas.".into());}
     }
     for (ws,_) in rooms{
         let public=trial.placements.values().filter(|p|p.workspace==ws&&p.room.is_some()&&owner(&trial,p.pid).is_none()).count();

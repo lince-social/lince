@@ -550,7 +550,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         w.effect(move |w| {
             let arrows = w.read(arrows);
             w.untrack(|w| {
-                if let Some(c) = w.ext::<lince_tool_hosts::AreaControls>() {
+                if let Some(c) = w.ext::<lince_component_hosts::AreaControls>() {
                     (c.0)(w, controls, item, arrows);
                 }
             });
@@ -560,7 +560,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         // A projection preview selected in the Area's event scope (Life's TC62) is shown by the
         // tool that owns it, against the status line, while the Area listens for selections.
         if def.listen_record_selection
-            && let Some(preview) = w.ext::<lince_tool_hosts::ProjectionPreview>()
+            && let Some(preview) = w.ext::<lince_component_hosts::ProjectionPreview>()
         {
             (preview.0)(w, status, item);
         }
@@ -702,7 +702,7 @@ fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions)
     } else {
         event_button(w, row, "Open Record", OPEN_RECORD, record);
     }
-    if let Some(picker) = w.ext::<lince_tool_hosts::DatePicker>() {
+    if let Some(picker) = w.ext::<lince_component_hosts::DatePicker>() {
         for (due, shown) in a.dates.iter().enumerate() {
             if *shown {
                 w.label(row, LayoutStyle::default().pad(3.0), card::text(12.0, MUTED), if due == 1 { "Due" } else { "Start" });
@@ -831,7 +831,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                 if bindings.is_empty() {
                     return;
                 }
-                let Some(column) = w.ext::<lince_tool_hosts::ExtensionColumn>() else { return };
+                let Some(column) = w.ext::<lince_component_hosts::ExtensionColumn>() else { return };
                 w.untrack(|w| {
                     if !fit_height {
                         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));

@@ -27,7 +27,7 @@ use lince_compositor as comp;
 use lince_compositor::Automation;
 use lince_stage::host::Host;
 use lince_stage::stage::Stage;
-use lince_tools_workspace::keys::Scope;
+use lince_workspace::keys::Scope;
 use serde::{Deserialize, Serialize};
 
 use super::Programs;
@@ -434,7 +434,7 @@ pub fn spawn_helper(link: &AutomationLink, grants: Automation, mut command: std:
 
 /// Installs desktop automation on the edit panel's Park page (Content's thread): what is
 /// connected, as a sentence that follows the glue's status, and what "Revoke automation
-/// connections" does. The page's rows are the workspace tools' (`lince_tool_hosts`).
+/// connections" does. The page's rows are the workspace tools' (`lince_component_hosts`).
 pub fn park_page(w: &mut lince_content::world::World, link: &AutomationLink) {
     use lince_content::reactive::RtExt;
     use lince_content::world::World;
@@ -447,7 +447,7 @@ pub fn park_page(w: &mut lince_content::world::World, link: &AutomationLink) {
         });
     }));
     let link = link.clone();
-    w.set_ext(std::rc::Rc::new(lince_tool_hosts::ParkAutomation { status, revoke: std::rc::Rc::new(move || link.revoke()) }));
+    w.set_ext(std::rc::Rc::new(lince_component_hosts::ParkAutomation { status, revoke: std::rc::Rc::new(move || link.revoke()) }));
 }
 
 // ── the glue's part ──────────────────────────────────────────────────────────────────────────────

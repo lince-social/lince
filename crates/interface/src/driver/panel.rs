@@ -45,7 +45,7 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::look;
 use lince_scene::{Pid, SceneOp, Text, Value};
-use lince_tools_workspace::model::StoreGroup;
+use lince_workspace::model::StoreGroup;
 use serde_json::json;
 
 use super::resources::{self, Snapshot, Sort};

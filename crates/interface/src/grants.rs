@@ -455,12 +455,12 @@ mod tests {
     /// The picker lists the test's folder only.
     struct OneFolder(PathBuf);
 
-    impl lince_tools_workspace::picker::Folders for OneFolder {
-        fn places(&self) -> Vec<lince_tools_workspace::picker::Place> {
-            vec![lince_tools_workspace::picker::Place { name: "Notes".into(), path: self.0.clone() }]
+    impl lince_workspace::picker::Folders for OneFolder {
+        fn places(&self) -> Vec<lince_workspace::picker::Place> {
+            vec![lince_workspace::picker::Place { name: "Notes".into(), path: self.0.clone() }]
         }
 
-        fn list(&self, dir: &Path) -> Result<Vec<lince_tools_workspace::picker::Entry>, String> {
+        fn list(&self, dir: &Path) -> Result<Vec<lince_workspace::picker::Entry>, String> {
             crate::folders::LocalFolders.list(dir)
         }
     }
@@ -528,7 +528,7 @@ mod tests {
         let listed = folder.path().to_path_buf();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let ws = lince_tools_workspace::Workspace::install(&mut c.w, lince_tools_workspace::Env { folders: Some(Arc::new(OneFolder(listed))), ..Default::default() });
+            let ws = lince_workspace::Workspace::install(&mut c.w, lince_workspace::Env { folders: Some(Arc::new(OneFolder(listed))), ..Default::default() });
             c.w.add_item(editor, "Code editor", Rc::new(|_w: &mut World, _item, _root| {}));
             let h = h1.clone();
             let root = c.w.rt.root();

@@ -4,7 +4,7 @@ use super::super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
 use cell::{CellRuntime, configuration::Configuration};
 use engine::actions::Action;
-use lince_tools_spaces::configuration::model::{self as ui, Request};
+use lince_spaces::configuration::model::{self as ui, Request};
 use std::sync::Arc;
 
 fn snapshot(config: Configuration) -> ui::Snapshot {

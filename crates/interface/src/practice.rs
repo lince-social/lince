@@ -579,7 +579,7 @@ pub fn open_record(w: &mut World, pid: Pid) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .scoped_id(&source, &uid);
-    let name = w.rt.event_name(lince_tools_records::view::OPEN_RECORD);
+    let name = w.rt.event_name(lince_records::view::OPEN_RECORD);
     w.emit(w.rt.root(), name, Rc::new(record));
     true
 }

@@ -10,7 +10,7 @@ use super::{Adapter,runs::{Outcome,RunCtx}};
 use crate::bus::{MutationId,Progress,Reply};
 use cell::CellRuntime;
 use engine::{actions::Action,file_grants::{GrantToken,Mode,Scope}};
-use lince_tools_sync::{self as ui,Page,Request};
+use lince_sync::{self as ui,Page,Request};
 use serde_json::{json,Value};
 use std::{path::PathBuf,sync::Arc,time::Duration};
 use tokio::sync::Mutex;

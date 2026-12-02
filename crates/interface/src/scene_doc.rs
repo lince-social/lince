@@ -1,5 +1,5 @@
 //! A workspace's scene document (the workspace tools' Scene document inspector, parity
-//! EM57–EM66): the Program's part, installed as `lince_tools_workspace::scene::Host`.
+//! EM57–EM66): the Program's part, installed as `lince_workspace::scene::Host`.
 //!
 //! A document is the backend's model scene (`nucleus::canvas::scene`): parts, their placements
 //! in exact metres, the definitions they pin; published to a folder by `store::workspace_scene`
@@ -41,7 +41,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::vocab::{FileMode, FileScope, ItemId, Placed};
 use lince_content::world::{ShellEvent, World};
 use lince_scene::{Pid, PlacementValue, SceneOp};
-use lince_tools_workspace::scene::{self as ui, Command};
+use lince_workspace::scene::{self as ui, Command};
 use nucleus::canvas::scene::{Handle, PART_ORIGIN, Scene};
 use nucleus::karma::{CanonicalHash, DecimalValue};
 use store::workspace_scene;
@@ -553,7 +553,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         elements.push((pid, item));
     }
     let mut attached = Vec::new();
-    if let Some(host) = w.ext::<lince_tool_hosts::ItemRecords>() {
+    if let Some(host) = w.ext::<lince_component_hosts::ItemRecords>() {
         for (pid, item) in &elements {
             if let Some(uid) = w.untrack(|w| (host.attached)(w, Placed::Item(*item))) {
                 attached.push((*pid, uid));

@@ -5,10 +5,10 @@ use lince_content::{image::ImageFit,media::MediaSource,reactive::{RtExt,Signal},
 use lince_controls::look;
 use lince_hand_input::{HandTracker,HeadRelativePan,PointerGesture,PointerTracker};
 use lince_stage::{host::Host,stage::{Stage,input::HandMotion}};
-use lince_tools_media::{Request,request};
+use lince_media_components::{Request,request};
 use std::{cell::{Cell,RefCell},rc::Rc,sync::{Arc,atomic::{AtomicBool,AtomicU8,AtomicUsize,Ordering}},time::{Duration,Instant}};
 pub const KIND:&str="media.hand-camera";
-pub const ENTRY:crate::store::Entry=crate::store::Entry {kind:KIND,name:"Hand Camera",description:"Preview a camera and control a flat workspace with hand movements.",size:[640.,470.],group:lince_tools_workspace::model::StoreGroup::Sands};
+pub const ENTRY:crate::store::Entry=crate::store::Entry {kind:KIND,name:"Hand Camera",description:"Preview a camera and control a flat workspace with hand movements.",size:[640.,470.],group:lince_workspace::model::StoreGroup::Sands};
 pub enum Job {
     Outputs { poster:lince_content::jobs::Poster, answers:Signal<Vec<(usize,String)>> },
     Motion {item:ItemId,output:usize,motion:HandMotion,time:std::time::Instant},
@@ -139,7 +139,7 @@ pub fn declare(w:&mut World,item:ItemId,title:&str) {
     w.add_item(item,title,Rc::new(move |w,_,root| {
         let Some(adder)=w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) else {return};
         // The old panel: "Hand Camera Castle" over its controls.
-        let root=lince_tools_media::video::sand_frame(w,root,"Hand Camera Castle");look::block_input(w,root);
+        let root=lince_media_components::video::sand_frame(w,root,"Hand Camera Castle");look::block_input(w,root);
         let p=Rc::new(Panel{item,adder,devices:w.signal(vec![]),outputs:w.signal(vec![]),status:w.signal("Off".into()),picture:w.signal(None),source:Default::default(),state:Default::default(),generation:Cell::new(0),mode:Cell::new(0),output:Cell::new(0)});
         // The old controls: the help, the camera, the analysis and its display, the mode; a line
         // saying which camera, display and mode; the status.

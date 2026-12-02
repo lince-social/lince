@@ -4,7 +4,7 @@ What each shared control lets the user see and do, taken from today's product, a
 rebuilt control is checked against (`05ah` step 1). **What** a control can do comes from the
 product; **how** it does it on the new core comes from the design. The controls are ordinary
 components any tool composes (`05u` #38). The workspace tools' lists and the decisions behind both
-crates are in `crates/tools-workspace/` (`PARITY.md`, `DECISIONS.md`).
+crates are in `crates/workspace/` (`PARITY.md`, `DECISIONS.md`).
 
 **Reading the lists.** Lines are numbered per control with a prefix, so tests can name them:
 **DD** the dropdown, **SL** the slider, **CP** the colour picker, **QF** the question form,
@@ -80,7 +80,7 @@ Sources: `native/slider.rs`; its Laboratory cases `ranges_snap_to_steps_and_supp
 | SL4 | The starting value is snapped too; a value that is not a number is refused and the slider keeps its value |
 | SL5 | The readout shows the value with its decimals and a suffix ("50%", "0.50") |
 | SL6 | The thumb is a 16 px round ink mark on a 2 px track line, at the value's share of the range. **changed**: the part of the line before the thumb is drawn in the accent colour |
-| SL7 | A press on the track moves the value to that point, snapped. **changed** (interim, tools-workspace DECISIONS.md EL-07): until the Stage drags value regions, the track is cut into at most 32 equal parts and a press takes the value of its part |
+| SL7 | A press on the track moves the value to that point, snapped. **changed** (interim, lince-workspace DECISIONS.md EL-07): until the Stage drags value regions, the track is cut into at most 32 equal parts and a press takes the value of its part |
 | SL8 | Dragging the thumb moves the value continuously. **changed**: the Stage drags the thumb (`05k`); interim: not yet, SL7 and SL10 meanwhile |
 | SL9 | A press gives the slider the keyboard; it is in the Tab order |
 | SL10 | Keys: Left/Down one step less, Right/Up one step more, Home the start, End the end. **added**: Page Down/Page Up ten steps (or a tenth of the range when that is more) |

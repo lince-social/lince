@@ -1,4 +1,4 @@
-//! The file tools (`lince-tools-files`) in the program, on the tool seam (P-69, `store::TOOLS`):
+//! The file tools (`lince-files`) in the program, on the tool seam (P-69, `store::TOOLS`):
 //! installed once in Content; the file explorer added from the store and saved with its roots and
 //! its view (FE60); a file the explorer opens placed at the centre of the view in the code editor
 //! (FE13), through the grant it lies in; the Operation Sand from the store, with the commands the
@@ -27,15 +27,15 @@ use lince_content::vocab::ItemId;
 use lince_content::vocab::DragBytes;
 use lince_content::world::{ShellEvent, World};
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_tools_files::command::{self, CommandDef};
-use lince_tools_files::document::{self, DocumentDef, Place};
-use lince_tools_files::drop::{self, Choice, Dropped, PlaceDropped, Shape};
-use lince_tools_files::explorer::{self, ExplorerDef, OpenFile, Root};
-use lince_tools_files::operation::{self, OperationDef};
-use lince_tools_files::runs::place;
-use lince_tools_files::{Files, Kind};
-use lince_tools_workspace::model::Op;
-use lince_tools_workspace::palette;
+use lince_files::command::{self, CommandDef};
+use lince_files::document::{self, DocumentDef, Place};
+use lince_files::drop::{self, Choice, Dropped, PlaceDropped, Shape};
+use lince_files::explorer::{self, ExplorerDef, OpenFile, Root};
+use lince_files::operation::{self, OperationDef};
+use lince_files::runs::place;
+use lince_files::{Files, Kind};
+use lince_workspace::model::Op;
+use lince_workspace::palette;
 
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
@@ -315,7 +315,7 @@ fn run_command(w: &mut World, path: &str) -> Result<(), Arc<str>> {
     if let Some(page) = path.strip_prefix(palette::PRACTICE)
         && w.with(m.lesson_pages, |pages| pages.iter().any(|l| *l.page == *page))
     {
-        m.push(Op::Tutorial(lince_tools_workspace::tutorial::TutorialOp::Start { page: page.into(), mode: lince_tools_workspace::tutorial::Mode::Free }));
+        m.push(Op::Tutorial(lince_workspace::tutorial::TutorialOp::Start { page: page.into(), mode: lince_workspace::tutorial::Mode::Free }));
         return Ok(());
     }
     let commands = w.peek(m.commands).unwrap_or_default();
@@ -532,7 +532,7 @@ fn area_text(pid: Pid) -> Value {
 /// `title` with `settings` covering it, one group. The Area does nothing to what is near it; in
 /// edit mode its outline and name show around the castle.
 pub(crate) fn placed(title: &str, mut settings: Settings) -> (Vec<NewItem>, lince_scene::Group) {
-    use lince_tools_workspace::areas::{Outline, Spec};
+    use lince_workspace::areas::{Outline, Spec};
     let group = lince_scene::Group { pid: Pid::generate(), parent: None, name: Some(COMMAND_NAME.into()), orientation: None };
     let mut spec = Spec::new(Outline::Square);
     spec.name = COMMAND_NAME.into();

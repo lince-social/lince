@@ -1,6 +1,6 @@
 //! Areas of influence the user draws: the Program's side (`01` §3.3, R44–R47).
 //!
-//! The tools are `lince_tools_workspace::areas` (the Area on the canvas and the edit panel's
+//! The tools are `lince_workspace::areas` (the Area on the canvas and the edit panel's
 //! Areas tab) and [`crate::area_draw`] (drawing one with the pointer). Here an Area is:
 //!
 //! - **saved** as a placement whose content is `Content::Area`, with its Area record (the drawn
@@ -26,7 +26,7 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::{GraphLayout, Immunity, ItemId, RecordSet};
 use lince_content::world::World;
 use lince_scene::{Area, Content, Pid, SceneOp, Text, Value};
-use lince_tools_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, Sorting, Spec};
+use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, Sorting, Spec};
 use lince_wire::dynamics::{Axis, Force, ForceKind, ForceLaw, Sort};
 use lince_wire::{AreaDef, DrawnArea};
 
@@ -365,7 +365,7 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     // the Assertions go back to the form, the file origin waits with the adapter for the
     // creation of that identity (`adapter::areas`).
     let a = areas.clone();
-    w.set_ext(Rc::new(lince_tool_hosts::CreationDefaults(Rc::new(move |w: &mut World, form: ItemId, identity: &str| -> Result<Vec<String>, Arc<str>> {
+    w.set_ext(Rc::new(lince_component_hosts::CreationDefaults(Rc::new(move |w: &mut World, form: ItemId, identity: &str| -> Result<Vec<String>, Arc<str>> {
         let defaults = ui::creation::for_form(w, &a, form).map_err(Arc::<str>::from)?;
         crate::adapter::areas::set_origin(identity, (!defaults.origin.is_empty()).then_some(&*defaults.origin));
         Ok(defaults.assertions.iter().map(|e| e.to_string()).collect())

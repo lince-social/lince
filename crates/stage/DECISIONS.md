@@ -2383,7 +2383,7 @@ differently from what it says; **interim** something that stands in until a late
     file held over a card (OV35–OV39) and the four-finger gestures are separate.
   - **Content's side, under main's one-off (Content paused):** `World::preview_drag(node, start,
     hear)` (`lince_content::drag`: `PreviewDragStart`, `PreviewDragEvent`; the 5 px rule shared with
-    drag-outs; the region carries `hit_flags::DRAG`); Overview's item buttons (`tools-workspace`'s
+    drag-outs; the region carries `hit_flags::DRAG`); Overview's item buttons (`lince-workspace`'s
     `overview.rs`: the floating card `DRAG_CARD`, 220 px wide at most 80 % of Overview, surface
     colour, 2 px accent border, in the menu layer, never hit; the target's preview border
     `TARGET_BORDER` 3 px accent; `edge` from `at`; the moved button focused). The Program refreshes
@@ -2395,7 +2395,7 @@ differently from what it says; **interim** something that stands in until a late
     heard under it, the move carried out with the canvas unchanged; refused with no press, abandoned
     by a modal, a switch of the canvas and the carried element's removal; the previews moving under
     a still pointer changing the target, the follower inside the moved element); content
-    `protocol` `a_press_that_travels_5_px_drags_an_element_onto_previews`; tools-workspace
+    `protocol` `a_press_that_travels_5_px_drags_an_element_onto_previews`; lince-workspace
     `overlays` `ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keyboard`.
 
 - **DS-82 — A test's virtual clock is installed on the Stage thread before the host is made**
@@ -3213,7 +3213,7 @@ differently from what it says; **interim** something that stands in until a late
   output**, which stays the Stage's default — the product's fixed 80 applies only once the
   interface file names a threshold (the editor writes one at its first save). The fast release
   commits as before. Overview's edge scroll speed is Content's
-  (`lince_tools_workspace::overview::set_edge_speed`), not the Stage's. **Never compiled or
+  (`lince_workspace::overview::set_edge_speed`), not the Stage's. **Never compiled or
   run.**
 - **DS-122 — Placements slide to their places, stepped like a turning dial**
   (`AnchoredLayout::slide`, `time_castle/motion.rs`, TC41; `shell/slides.rs`). The note below
@@ -3241,7 +3241,7 @@ differently from what it says; **interim** something that stands in until a late
     way; not done.
   - **Not built: the bands' own motion** (TC37: a band falling in from 72 px and fading, falling
     out over 700 ms, blending to a new lane). The bands are strokes of one node drawn by Content
-    (`crates/tools-life/src/castle/mod.rs`); moving one needs each band in a node of its own and
+    (`crates/life/src/castle/mod.rs`); moving one needs each band in a node of its own and
     a node ease on the Stage (a `PropPatch` beside `Spin`: transform and opacity from one value
     to another on a spring, stepped by the same look as a slide), with Content keeping a leaving
     band's node for the 700 ms. No GPU-path code is needed; it is the Time Castle's drawing that
@@ -3380,7 +3380,7 @@ differently from what it says; **interim** something that stands in until a late
   - **Nothing only tried is saved**, by the same reasoning as a mode's: the Program saves no
     mode, no display turned off and no turn, and no host is given one at start; "Keep
     arrangement" saves each display's scale, place and adaptive sync only.
-  - **Identify needs nothing here**: it is ordinary content (`lince-tools-desktop`'s
+  - **Identify needs nothing here**: it is ordinary content (`lince-desktop-settings`'s
     `identify`), one pinned element per display in the workspace that display shows.
   - **A turned picture is the host's** (a plane property after the kernel's test, H-29): the
     Stage composes the same picture and draws nothing turned, so there is no new GPU path.
@@ -3391,7 +3391,7 @@ differently from what it says; **interim** something that stands in until a late
     planes cannot turn) would be a GPU path: gated, validated on lavapipe first. Not built.
   - **The colour mode is stated by the editor, not carried here**: every host composes SDR
     sRGB, and the old page's HDR10 is a rendering path in another colour space, not written
-    blind (`crates/tools-desktop/HANDOFF.md`, "The displays together").
+    blind (`crates/desktop-settings/HANDOFF.md`, "The displays together").
   - **Not built:** putting a trial back at
     the Stage's shutdown (the next start begins from the saved choices, which hold nothing
     tried); a display that is off keeps its workspace, which is unreachable until it is on
@@ -3474,7 +3474,7 @@ differently from what it says; **interim** something that stands in until a late
     the node's own box (`Ease::PLACE`, `moved`, `scaled`, `turned`); `owner_props` sends it as
     it sends a turn, and again when the node's place changes (the move goes on from the clock).
     A node the Stage turns is not eased; a node inside a turned one is (a band on the dial).
-  - **The Time Castle** (`crates/tools-life/src/castle/bands.rs`): a node per band under its
+  - **The Time Castle** (`crates/life/src/castle/bands.rs`): a node per band under its
     layer; fall-in from 72 px outside with a fade, fall-out the same way with the node kept
     700 ms, and a blend from the old lane or time. ω 12: done in about 0.7 s.
   - **Placement motion only:** two table writes per step, no shader, pass or device command.
@@ -5111,7 +5111,7 @@ differently from what it says; **interim** something that stands in until a late
     are still marked for a rebuild and the old chunk is retired as before. `set_hidden` still
     damages the row's box when it hides (to erase it) and when it shows (to draw its content as it
     is then), so nothing goes stale.
-  - Tests: tools-workspace's `null_stage::a_hidden_panel_whose_rows_are_released_composes_nothing`
+  - Tests: lince-workspace's `null_stage::a_hidden_panel_whose_rows_are_released_composes_nothing`
     (no frame; one before), the Stage's null suites.
 
 - **DR-66 — The memory audit: every GPU allocation counted by owner, the driver's share by
@@ -5955,7 +5955,7 @@ differently from what it says; **interim** something that stands in until a late
   - **Above the Stage:** the Program's adapter turns a fence's text into the Stage's program
     (`crates/interface/src/effect_preview.rs`: surface, volume, or no preview for a mesh text; effects
     switched off: none; reduced motion: frozen); Records builds the block
-    (`crates/tools-records/src/shader_block.rs`: "Shader preview", 280 px, "Compiling WGSL…",
+    (`crates/records/src/shader_block.rs`: "Shader preview", 280 px, "Compiling WGSL…",
     then the check's findings by line).
   - **Gated** (`embedded-effect`): without the gate Content builds no preview node and a fence
     shows its source, as before.
@@ -6164,7 +6164,7 @@ differently from what it says; **interim** something that stands in until a late
     holes draws exactly the views it drew, and a hole never pushes a screen layer out.
   - **Limits.** A rectangle: a view has no clip, so a Circle's hole is the square inscribed in
     its ellipse and a drawn outline's the largest rectangle of a 16 × 16 grid inside it
-    (`tools-workspace` `hole_part`). One level: a hole in the lower workspace is not seen
+    (`lince-workspace` `hole_part`). One level: a hole in the lower workspace is not seen
     through the upper one (the old code nested them). Not shown for a rotated Area, a rotated
     canvas camera, a 3D view or a slide's strip. An output capture draws every view's whole
     grid, so a capture shows the upper workspace without the hole. A window seen through a hole

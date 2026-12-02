@@ -9,7 +9,7 @@ use cell::{
     fiote_communication::decision,
     speech::{Request as Speech, Service},
 };
-use lince_tools_fiote::session::assistant::{Answer, Command};
+use lince_fiote_castle::session::assistant::{Answer, Command};
 use rustix::fs::{Mode, OFlags, openat};
 use serde::{Deserialize, Serialize};
 use std::{

@@ -40,9 +40,9 @@ use lince_controls::theme::{Token, TokenOverrides, TokenValue};
 use lince_content::reactive::RtExt;
 use lince_content::store::ReceiptState;
 use lince_scene::{Content, IDENTITY, Pid, PlacementValue, Room, RoomMember, RoomRole, SceneOp, Text, Value};
-use lince_tools_records::actions::RecordAction;
-use lince_tools_sands::sand::{SandDef, TextArea};
-use lince_tools_workspace::areas::{Outline, Pull, Reach, Spec};
+use lince_records::actions::RecordAction;
+use lince_sands::sand::{SandDef, TextArea};
+use lince_workspace::areas::{Outline, Pull, Reach, Spec};
 use lince_wire::screen::CameraOp;
 
 use crate::adding::{NewItem, Request, new_placement};
@@ -191,7 +191,7 @@ fn mesh_square(mesh: &str) -> NewItem {
     let caption = TextArea { rect: Some([0.0, 0.0, SIZE[0], CAPTION_HEIGHT]), text_size: Some(CAPTION_SIZE), ..TextArea::new(false, MESH) };
     let def = SandDef { areas: vec![caption], ..SandDef::default() };
     let mut n = NewItem { placement: new_placement(Content::Native { kind: Text::from(crate::sands::SQUARE) }, [-230.0, -230.0], SIZE, MESH), area: None, settings: crate::sands::sand_settings(&def) };
-    let appearance = lince_tools_spaces::shader::surface::Appearance { record: mesh.to_owned(), ..Default::default() };
+    let appearance = lince_spaces::shader::surface::Appearance { record: mesh.to_owned(), ..Default::default() };
     if let Ok(json) = serde_json::to_string(&appearance) {
         n.settings.push((Text::from(crate::spaces::tools::surface::KEY), Value::Text(Text::from(json.as_str()))));
     }
@@ -210,7 +210,7 @@ fn gravity() -> NewItem {
 /// The bracket, with a Record identity attached as the old one had (`Attachment`, a new uid).
 fn bracket() -> NewItem {
     let mut n = note(BRACKET, false, [-240.0, 640.0], [238.0, 114.0]);
-    n.settings.push((Text::from(crate::item_properties::KEY), Value::Text(Text::from(&*lince_tools_records::create::identity()))));
+    n.settings.push((Text::from(crate::item_properties::KEY), Value::Text(Text::from(&*lince_records::create::identity()))));
     n
 }
 
@@ -271,7 +271,7 @@ pub fn open(w: &mut World) {
 /// The pebbles' Records, made in the user's Cell under identities chosen here, so the pebbles and
 /// the playground's filter name them before they exist.
 fn pebble_records(w: &mut World) -> [Arc<str>; 3] {
-    let uids: [Arc<str>; 3] = std::array::from_fn(|_| lince_tools_records::create::identity());
+    let uids: [Arc<str>; 3] = std::array::from_fn(|_| lince_records::create::identity());
     for (i, uid) in uids.iter().enumerate() {
         let action = RecordAction::Create {
             identity: uid.clone(),
@@ -295,7 +295,7 @@ fn pebble_records(w: &mut World) -> [Arc<str>; 3] {
 /// here, its effect ([`mesh_extension`]) stored on it once it exists (the Shader Castle's
 /// publication, checked by the backend as every effect is).
 fn mesh_record(w: &mut World) -> Arc<str> {
-    let uid = lince_tools_records::create::identity();
+    let uid = lince_records::create::identity();
     let action = RecordAction::Create {
         identity: uid.clone(),
         head: Arc::from(MESH_RECORD),
@@ -316,7 +316,7 @@ fn mesh_record(w: &mut World) -> Arc<str> {
             _ => return w.notices.push(Arc::from("The Showoff's mesh Record could not be made.")),
         };
         if let Ok(body) = serde_json::to_string(&mesh_extension()) {
-            w.run(None, Some(made), &format!("{}{body}", lince_tools_spaces::shader::PUBLISH));
+            w.run(None, Some(made), &format!("{}{body}", lince_spaces::shader::PUBLISH));
         }
     });
     uid
@@ -375,7 +375,7 @@ mod tests {
     use super::*;
 
     fn uids() -> [Arc<str>; 3] {
-        std::array::from_fn(|_| lince_tools_records::create::identity())
+        std::array::from_fn(|_| lince_records::create::identity())
     }
 
     #[test]
@@ -420,11 +420,11 @@ mod tests {
         let square = all.iter().find(|n| n.placement.summary.title.starts_with("WGSL")).expect("the Square");
         let saved = square.settings.iter().find(|(k, _)| &**k == crate::spaces::tools::surface::KEY).map(|(_, v)| v.clone()).expect("its appearance");
         let Value::Text(t) = saved else { panic!("text") };
-        let a: lince_tools_spaces::shader::surface::Appearance = serde_json::from_str(&t).expect("an appearance");
+        let a: lince_spaces::shader::surface::Appearance = serde_json::from_str(&t).expect("an appearance");
         assert!(a.valid() && a.record == "r_mesh" && a.organ.is_empty());
         // Its caption: the old 14 px label at its top left corner.
         let Some((_, Value::Text(areas))) = square.settings.iter().find(|(k, _)| &**k == crate::sands::key::AREAS) else { panic!("its areas") };
-        let areas = lince_tools_sands::sand::areas_from_json(areas);
+        let areas = lince_sands::sand::areas_from_json(areas);
         assert_eq!((areas.len(), &*areas[0].text, areas[0].text_size, areas[0].rect.map(|r| [r[0], r[1]])), (1, MESH, Some(14.0), Some([0.0, 0.0])));
         let ext = mesh_extension();
         assert!(ext.bounded());
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(spec.reach, Reach::Shape(0.0));
         assert_eq!(spec.background, Some([80, 170, 210, 56]));
         let _: protein::Protein = serde_json::from_str(&spec.filter).expect("the filter is a Protein");
-        assert_eq!(lince_tools_workspace::areas::view::readable_filter(&spec.filter), "Text contains showoff-physics");
+        assert_eq!(lince_workspace::areas::view::readable_filter(&spec.filter), "Text contains showoff-physics");
         for (i, uid) in u.iter().enumerate() {
             let p = all.iter().find(|n| &*n.placement.summary.title == format!("Physics {}", i + 1)).expect("pebble");
             assert!(p.settings.iter().any(|(k, v)| &**k == crate::item_properties::KEY && *v == Value::Text(Text::from(&**uid))));

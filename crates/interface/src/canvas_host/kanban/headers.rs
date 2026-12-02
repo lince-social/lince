@@ -78,7 +78,7 @@ fn follow_width(w: &mut World, item: ItemId, shared: &Rc<Live>, slot: usize) {
 }
 
 /// The Area of column `slot` while it is placed, with its entry in the Areas' list.
-fn column(w: &mut World, shared: &Live, slot: usize) -> Option<(ItemId, lince_tools_workspace::areas::Entry)> {
+fn column(w: &mut World, shared: &Live, slot: usize) -> Option<(ItemId, lince_workspace::areas::Entry)> {
     let item = *w.get(shared.members).placements.get(&slot)?;
     let entry = crate::areas::install(w).entry(item)?;
     Some((item, entry))
@@ -176,7 +176,7 @@ fn configure(w: &mut World, shared: &Live, slot: usize) {
     // The column alone selected: in edit mode the press selected its header (and the group), and
     // the Areas tab shows the first selected Area.
     w.select(vec![item]);
-    w.set(placing.workspace.panel_state().tab, lince_tools_workspace::edit::Tab::Areas);
+    w.set(placing.workspace.panel_state().tab, lince_workspace::edit::Tab::Areas);
     placing.workspace.set_edit_mode(w, true);
     w.set_edit_mode(true);
 }

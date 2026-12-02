@@ -467,7 +467,7 @@ impl Run<'_> {
         if crate::commands::id_of(path).is_none() {
             return Err(format!("{path} is not a command of the table"));
         }
-        let op = lince_tools_workspace::model::Op::RunCommand(Arc::from(path));
+        let op = lince_workspace::model::Op::RunCommand(Arc::from(path));
         match find::ask(self.poster()?, move |w: &mut World| w.ext::<crate::store::Placing>().map(|p| p.workspace.model().push(op)).is_some())? {
             true => Ok(None),
             false => Err("the workspace tools are not installed".into()),

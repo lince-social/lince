@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use engine::canvas::scene_edits::{LocalScene, Outcome};
-use lince_tools_workspace::scene::{self as ui, accepted as view};
+use lince_workspace::scene::{self as ui, accepted as view};
 use nucleus::canvas::scene::operation::{Availability, Edit, Operation, Receipt};
 use nucleus::canvas::scene::{Handle, Scene};
 use nucleus::karma::CanonicalHash;

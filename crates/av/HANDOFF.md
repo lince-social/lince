@@ -8,7 +8,7 @@ microphone and a camera are each acquired once and shared. Every choice is in `D
 (MD-1 to MD-30).
 
 **This crate is the core the media tools are built on; the tools are not here.** They are
-`crates/tools-media` (the video castle, embedded media, the media Sand, sound and the sound Area,
+`crates/media-components` (the video castle, embedded media, the media Sand, sound and the sound Area,
 the recorder, speech, capture, the hand camera, the media parts of communication), a tools crate
 on `lince-content`, with its Program side in `crates/interface`. "Building a tool on this", below,
 says how a tool reaches this crate.
@@ -126,8 +126,8 @@ playing.stop(); // with the next buffer; playing.set_gain(..); playing.playing()
 The output opens for the first sound and closes two seconds after the last. A tool that
 replaces its own sound (a preview, a spoken reply) keeps the `ClipHandle` and stops the one
 before. `Mixer::play` returns `AudioError::Busy` when 64 sounds wait: show `to_string()`.
-Cues that other tool crates ask for (the Time Castle's blip and spoken titles, `tools-life`'s
-LF-9; an Area's sound on crossing) need a key in `crates/tool-hosts` (through main): the
+Cues that other tool crates ask for (the Time Castle's blip and spoken titles, `lince-life`'s
+LF-9; an Area's sound on crossing) need a key in `crates/component-hosts` (through main): the
 Program installs a function there that calls `Mixer::play`, and the asking tool looks it up
 with `World::ext`, as hosted parts do.
 

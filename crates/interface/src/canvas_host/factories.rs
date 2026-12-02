@@ -189,9 +189,9 @@ pub(super) fn build(component:&api::Component,pid:Pid,ws:Pid,g:&api::Geometry)->
                         match (e.kind,key.as_str()){
                             ("kanban","state")=>{kanban::validate(raw,bindings)?;}
                             ("spaces.drawing","state")=>{let d:nucleus::drawing::Drawing=serde_json::from_str(raw).map_err(|e|e.to_string())?;d.validate()?;}
-                            ("media.recorder","state")=>{let d:lince_tools_media::recorder::Settings=serde_json::from_str(raw).map_err(|e|e.to_string())?;if d.name.len()>180 || d.effects.values().any(|e|!e.valid()){return Err("Invalid Recorder settings.".into());}}
-                            ("spaces.simulation","state")=>{let d:lince_tools_spaces::simulation::Draft=serde_json::from_str(raw).map_err(|e|e.to_string())?;
-                                if !matches!(d.source,lince_tools_spaces::simulation::Folder::Private)||!matches!(d.output,lince_tools_spaces::simulation::Folder::Private)||d.run.is_some(){return Err("The Simulation Castle must choose its own folders.".into());}}
+                            ("media.recorder","state")=>{let d:lince_media_components::recorder::Settings=serde_json::from_str(raw).map_err(|e|e.to_string())?;if d.name.len()>180 || d.effects.values().any(|e|!e.valid()){return Err("Invalid Recorder settings.".into());}}
+                            ("spaces.simulation","state")=>{let d:lince_spaces::simulation::Draft=serde_json::from_str(raw).map_err(|e|e.to_string())?;
+                                if !matches!(d.source,lince_spaces::simulation::Folder::Private)||!matches!(d.output,lince_spaces::simulation::Folder::Private)||d.run.is_some(){return Err("The Simulation Castle must choose its own folders.".into());}}
                             ("spaces.shader","slug")=>text=json!({"slug":raw,"drafts":[]}).to_string(),
                             ("sands.link","link.url") if !raw.is_empty() && !(raw.starts_with("https://")||raw.starts_with("http://"))=>return Err("Use an HTTP or HTTPS link.".into()),
                             ("records.protein-castle","query")=>{let _:Json=serde_json::from_str(raw).map_err(|e|e.to_string())?;}

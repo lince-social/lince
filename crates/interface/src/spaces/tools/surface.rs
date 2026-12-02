@@ -2,7 +2,7 @@
 //! to its Castle placement and Record UID, never to the generated item number.
 use super::*;
 use lince_content::reactive::Signal;
-use lince_tools_spaces::shader::surface::{self as ui, Appearance};
+use lince_spaces::shader::surface::{self as ui, Appearance};
 use std::{cell::RefCell, collections::HashMap};
 pub(crate) const KEY:&str="shader.appearance";
 const RECORD:&str="shader.appearance.record.";

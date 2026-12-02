@@ -47,8 +47,8 @@ use std::sync::Arc;
 use lince_content::vocab::Immunity;
 use lince_presentation_models::queries::ProteinDraft;
 use lince_scene::{Area, Arrangement, Cameras, Content, FlatCamera, Group, HeightSpec, MAX_SIZE, NewPlacement, NewWorkspace, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Text, Tile, TileColumn, TileMode, Value, WidthSpec, Workspace, WorkspaceValue, WorldPos, ZAt};
-use lince_tools_sands::sand::{self, TextArea, TextOverflow};
-use lince_tools_workspace::areas as ui;
+use lince_sands::sand::{self, TextArea, TextOverflow};
+use lince_workspace::areas as ui;
 use nucleus::property_rule::{Property, PropertyRule};
 use serde_json::{Value as Json, json};
 
@@ -722,7 +722,7 @@ impl Builder {
             "karma_castles" | "frequency_castles" => {
                 let castle = v.get("castle");
                 let key = if l.key == "karma_castles" { crate::life::key::KARMA_FILTER } else { crate::life::key::FREQUENCY_FILTER };
-                let max = if l.key == "karma_castles" { lince_tools_life::karma::MAX_FILTER_CHARS } else { lince_tools_life::frequency::MAX_FILTER_CHARS };
+                let max = if l.key == "karma_castles" { lince_life::karma::MAX_FILTER_CHARS } else { lince_life::frequency::MAX_FILTER_CHARS };
                 if let Some(search) = word(castle.and_then(|c| c.get("search"))).filter(|s| s.chars().count() <= max)
                     && let Some(value) = self.text(search)
                 {
@@ -784,7 +784,7 @@ impl Builder {
                 }
             }
             "instincts" => {
-                if let Some(page) = word(v.get("instinct").and_then(|i| i.get("page"))).filter(|p| lince_tools_instinct::book::valid_page(p))
+                if let Some(page) = word(v.get("instinct").and_then(|i| i.get("page"))).filter(|p| lince_instinct::book::valid_page(p))
                     && let Some(value) = self.text(page)
                 {
                     carried.push((Text::from(crate::instinct::PAGE), value));
@@ -802,7 +802,7 @@ impl Builder {
             }
             // The strokes, in the format both interfaces save (`nucleus::drawing`).
             "drawings" => {
-                let drawing = v.get("drawing").cloned().and_then(|d| serde_json::from_value::<lince_tools_spaces::drawing::Drawing>(d).ok()).filter(|d| d.validate().is_ok());
+                let drawing = v.get("drawing").cloned().and_then(|d| serde_json::from_value::<lince_spaces::drawing::Drawing>(d).ok()).filter(|d| d.validate().is_ok());
                 match drawing.and_then(|d| serde_json::to_string(&d).ok()).map(|text| self.big_text(&text, 4 << 20)) {
                     Some(Some(value)) => carried.push((Text::from("drawing.strokes"), value)),
                     Some(None) => self.report.left(name, "its strokes (larger than the import carries)"),
@@ -836,7 +836,7 @@ impl Builder {
             }
             "documents" => {
                 let castle = v.get("castle");
-                if let Some(zoom) = castle.and_then(|c| c.get("zoom")).and_then(Json::as_f64).filter(|z| (f64::from(lince_tools_files::document::ZOOM[0])..=f64::from(lince_tools_files::document::ZOOM[1])).contains(z)) {
+                if let Some(zoom) = castle.and_then(|c| c.get("zoom")).and_then(Json::as_f64).filter(|z| (f64::from(lince_files::document::ZOOM[0])..=f64::from(lince_files::document::ZOOM[1])).contains(z)) {
                     carried.push((Text::from(crate::files::key::DOC_ZOOM), Value::Float(zoom)));
                 }
                 if set(castle.and_then(|c| c.get("path"))) || set(castle.and_then(|c| c.get("resource"))) {
@@ -936,7 +936,7 @@ impl Builder {
             carried.push((Text::from(crate::files::key::UID), record));
             let cwd = word(command.get("cwd"));
             if !cwd.is_empty()
-                && cwd.len() <= lince_tools_files::command::MAX_CWD_BYTES
+                && cwd.len() <= lince_files::command::MAX_CWD_BYTES
                 && let Some(value) = self.text(&cwd)
             {
                 carried.push((Text::from(crate::files::key::CWD), value));
@@ -1045,7 +1045,7 @@ impl Builder {
         let (mut properties, mut columns): (Vec<Json>, Vec<Json>) = (Vec::new(), Vec::new());
         for field in &fields {
             if field.starts_with("schema:") {
-                if lince_tools_records::columns::parts(field).is_some() && columns.len() < lince_tools_records::columns::MAX && !columns.iter().any(|c| c.as_str() == Some(field.as_str())) {
+                if lince_records::columns::parts(field).is_some() && columns.len() < lince_records::columns::MAX && !columns.iter().any(|c| c.as_str() == Some(field.as_str())) {
                     columns.push(Json::from(field.as_str()));
                 } else {
                     self.report.left(name, "an extension column (it does not read in the interface)");
@@ -1231,7 +1231,7 @@ impl Builder {
 /// Every Record, as the Areas' panel sets it: what the adapter's matcher of property rules reads.
 const EVERY_RECORD: &str = r#"{"source":"record","limit":null}"#;
 /// The previous interface's colour tokens, in the order of the new rules' theme colours
-/// (`lince_tools_records::relation::TOKENS`).
+/// (`lince_records::relation::TOKENS`).
 const COLOUR_TOKENS: [&str; 19] = [
     "Surface", "Ink", "Accent", "Warning", "Error", "CanvasBackground", "CanvasGrid", "TableGrid", "SandBackground", "SandBorder", "SandInk", "ClockTrack", "ClockEvent", "ClockOverlap", "ClockPresent", "ClockMuted", "Connections",
     "ConnectionFill", "ControlsCornerColor",
@@ -1464,12 +1464,12 @@ fn filter_of(a: &Json, spec: &ui::Spec) -> (Option<String>, Vec<String>) {
 }
 
 /// A relation view's colour rules in the form the new rules are saved in
-/// (`lince_tools_records::relation::to_json`); `None` when they do not read or the new rules
+/// (`lince_records::relation::to_json`); `None` when they do not read or the new rules
 /// refuse them.
 fn colour_rules(old: &Json) -> Option<String> {
     let rules = old.get("rules")?.as_array()?;
     let text = Json::Array(rules.iter().map(colour_rule).collect::<Option<Vec<_>>>()?).to_string();
-    lince_tools_records::relation::from_json(&text).map(|_| text)
+    lince_records::relation::from_json(&text).map(|_| text)
 }
 
 fn colour_rule(r: &Json) -> Option<Json> {
@@ -2092,10 +2092,10 @@ mod tests {
         assert!(query.include.links.is_some(), "a relation view asks for its links");
         let def = crate::tools::protein_def_of(&scene.placements[&pid].summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
         assert_eq!((def.view, def.arrows), (lince_components::protein::View::Relation, true));
-        let saved = lince_tools_records::relation::from_json(text_of(&settings, crate::records::AREA_RULES).expect("its rules")).expect("rules the new view takes");
+        let saved = lince_records::relation::from_json(text_of(&settings, crate::records::AREA_RULES).expect("its rules")).expect("rules the new view takes");
         assert_eq!(saved.len(), 1);
-        assert_eq!(saved[0].colours.background, Some(lince_tools_records::relation::Colour::Token(3)), "Warning is the fourth theme colour");
-        assert_eq!(saved[0].colours.text, Some(lince_tools_records::relation::Colour::Specific([1, 2, 3, 255])));
+        assert_eq!(saved[0].colours.background, Some(lince_records::relation::Colour::Token(3)), "Warning is the fourth theme colour");
+        assert_eq!(saved[0].colours.text, Some(lince_records::relation::Colour::Specific([1, 2, 3, 255])));
         assert!(!report.list(Path::new("x")).contains("graph layout"), "the default layout is the new one's");
     }
 

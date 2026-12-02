@@ -4,7 +4,7 @@
 //! modes and key capture through Content's `World` methods (`cover`, `popup`, `dismiss`, `modal`,
 //! `capture_keys`, `set_edit_mode`, …).
 //!
-//! **Interim** (tools-workspace DECISIONS.md EL-04): until the Stage grants Content a block of
+//! **Interim** (lince-workspace DECISIONS.md EL-04): until the Stage grants Content a block of
 //! item ids (`World::alloc_item`), [`next_item`] gives popups ids. The Stage's placement
 //! rule for popups is written here as a pure function ([`place_popup`]) so tests and the Stage
 //! agree.

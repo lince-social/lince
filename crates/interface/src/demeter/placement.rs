@@ -3,7 +3,7 @@ use super::{Command, Control, DemeterCastle, Operation, Page, Reply, Value, cont
 use controller::Effect;
 use lince_content::{reactive::{RtExt, Signal}, runs::RunState, vocab::ItemId, world::World};
 use lince_scene::{Pid, Text};
-use lince_tools_spaces::demeter::{self as ui, Fields};
+use lince_spaces::demeter::{self as ui, Fields};
 use std::{cell::{Cell, RefCell}, collections::BTreeMap, rc::Rc, sync::Arc};
 
 struct Ticket {

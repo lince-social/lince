@@ -9,7 +9,7 @@
 // - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
 //   Sites unwrap (134).
 
-use lince_tools_media::dsp::Effects;
+use lince_media_components::dsp::Effects;
 use std::path::{Path, PathBuf};
 
 pub const MAX_SECONDS: u32 = 120;
@@ -199,7 +199,7 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-// The Sound Area Castle filters its own list (`lince_tools_media::area`), which cannot name this crate.
+// The Sound Area Castle filters its own list (`lince_media_components::area`), which cannot name this crate.
 #[allow(dead_code)]
 pub fn suggestions<'a>(paths: &'a [String], query: &str) -> Vec<&'a str> {
     let query = query.trim();

@@ -1,4 +1,4 @@
-//! Boards' typed queries, actions and field writes (`lince_tools_boards::{queries, outbox}`),
+//! Boards' typed queries, actions and field writes (`lince_boards::{queries, outbox}`),
 //! answered by the adapter (the Boards workstream's file while the Backend boundary waits).
 //!
 //! **Queries** are results the adapter computes from the Cell (`super::computed`): one
@@ -27,7 +27,7 @@ pub(super) mod threads;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
-use lince_tools_boards::queries::{BoardQuery, Complete, Inspect};
+use lince_boards::queries::{BoardQuery, Complete, Inspect};
 use serde_json::{Value as J, json};
 
 use super::computed::{Event, Rows};
@@ -100,7 +100,7 @@ fn named(query: &BoardQuery) -> Option<RecordId> {
         BoardQuery::Inspect(Inspect::Export { lingua }) => Some(*lingua),
         BoardQuery::Inspect(Inspect::Meaning { concept } | Inspect::FeaturePreview { concept, .. }) => Some(*concept),
         // The saved knowledge Record a question names, or the Organ a save preview is made for.
-        BoardQuery::Inspect(Inspect::Knowledge { read }) => lince_tools_boards::ontology::KnowledgeRead::parse(read).and_then(|r| r.record()),
+        BoardQuery::Inspect(Inspect::Knowledge { read }) => lince_boards::ontology::KnowledgeRead::parse(read).and_then(|r| r.record()),
         _ => None,
     }
 }
@@ -373,9 +373,9 @@ impl super::Adapter {
 
     /// One of Boards' typed actions: assertions through the edit journal, a Stop to the assistant,
     /// the rest as the engine's actions, whose receipts name what they made.
-    pub(super) async fn boards_action(&mut self, session: &mut transport::Session, id: MutationId, action: lince_tools_boards::outbox::Action) {
+    pub(super) async fn boards_action(&mut self, session: &mut transport::Session, id: MutationId, action: lince_boards::outbox::Action) {
         use engine::record_change::Mutation;
-        use lince_tools_boards::outbox::Action as A;
+        use lince_boards::outbox::Action as A;
         match action {
             A::Assert { record, concept, pinned, target, address, amount, unit } => {
                 // The exact concept when pinned, else the name; a Record or an address.
@@ -414,9 +414,9 @@ impl super::Adapter {
     }
 
     /// A typed action that is one of the engine's actions.
-    async fn board_act(&mut self, action: lince_tools_boards::outbox::Action) -> Result<MutationOk, Arc<str>> {
+    async fn board_act(&mut self, action: lince_boards::outbox::Action) -> Result<MutationOk, Arc<str>> {
         use engine::actions::Action as E;
-        use lince_tools_boards::outbox::Action as A;
+        use lince_boards::outbox::Action as A;
         use nucleus::vocabulary::Command as V;
         match action {
             A::CreateThread { record, title } => {
@@ -530,7 +530,7 @@ impl super::Adapter {
                 // A change of the knowledge sources or of saved knowledge (O66, O71; the boards'
                 // `KnowledgeChange`); portable knowledge is imported into the Organ chosen, else
                 // this Cell's.
-                use lince_tools_boards::ontology::KnowledgeChange as C;
+                use lince_boards::ontology::KnowledgeChange as C;
                 use nucleus::knowledge::Command as K;
                 let request = match C::parse(&change).ok_or_else(|| Arc::<str>::from("This knowledge change could not be read"))? {
                     C::InstallArchive { package } => K::InstallArchive { package: package.to_string() },

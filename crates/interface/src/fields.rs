@@ -30,7 +30,7 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     // From includes.
     (16, "links"),
     (17, "extension"),
-    // The boards' rows (`lince_tools_boards::FIELDS`), as the adapter answers their queries: the
+    // The boards' rows (`lince_boards::FIELDS`), as the adapter answers their queries: the
     // notice log, assertions, completions, the calendar, threads and messages.
     (18, "source"),
     (19, "message"),
@@ -139,7 +139,7 @@ mod tests {
     /// The fields each tool crate the Program installs reads beyond the Record fields (its own
     /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
     /// [`super::FIELDS`]; a tool crate wired into the Program adds its line here (P-69).
-    const TOOL_FIELDS: [(&str, &[&str]); 5] = [("lince-tools-spaces", &lince_tools_spaces::FIELDS), ("lince-tools-boards", &lince_tools_boards::FIELDS), ("lince-tools-life", &lince_tools_life::FIELDS), ("lince-tools-records", &lince_tools_records::FIELDS), ("lince-tools-insight", &lince_tools_insight::FIELDS)];
+    const TOOL_FIELDS: [(&str, &[&str]); 5] = [("lince-spaces", &lince_spaces::FIELDS), ("lince-boards", &lince_boards::FIELDS), ("lince-life", &lince_life::FIELDS), ("lince-records", &lince_records::FIELDS), ("lince-insight", &lince_insight::FIELDS)];
 
     #[test]
     fn ids_and_names_agree() {

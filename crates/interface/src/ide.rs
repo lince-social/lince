@@ -1,4 +1,4 @@
-//! The IDE (`lince-tools-ide`) in the program, on the tool seam (P-69, `store::TOOLS`): added
+//! The IDE (`lince-ide`) in the program, on the tool seam (P-69, `store::TOOLS`): added
 //! from the store, and saved with its project folders, its tabs and which one shows, autosave,
 //! whether ignored files are listed, and each language's commands.
 //!
@@ -25,8 +25,8 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Pid, SceneOp, Text, Value};
-use lince_tools_ide::runs::place;
-use lince_tools_ide::{Ide, IdeDef, LangTools, MAX_ROOTS, MAX_TABS, Root, Tab};
+use lince_ide::runs::place;
+use lince_ide::{Ide, IdeDef, LangTools, MAX_ROOTS, MAX_TABS, Root, Tab};
 
 use crate::saving::Settings;
 
@@ -96,10 +96,10 @@ fn installed(w: &mut World) -> Option<Rc<Installed>> {
     w.set_ext(i.clone());
     // A file or a folder moved or renamed in the file explorer (`carry`, "source-moved"): the
     // tabs that show it follow, with their unsaved edits.
-    let (root, moved, ide) = (w.rt.root(), w.rt.event_name(lince_tool_hosts::SOURCE_MOVED), i.ide.clone());
+    let (root, moved, ide) = (w.rt.root(), w.rt.event_name(lince_component_hosts::SOURCE_MOVED), i.ide.clone());
     w.within(root, |w| {
         w.listen(moved, move |w, msg| {
-            if let Some(m) = msg.payload.downcast_ref::<lince_tool_hosts::SourceMoved>() {
+            if let Some(m) = msg.payload.downcast_ref::<lince_component_hosts::SourceMoved>() {
                 ide.moved(w, &m.from, &m.to);
             }
         });

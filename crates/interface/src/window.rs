@@ -773,6 +773,8 @@ struct StageSetup {
     chords: Vec<(u32, u32, Option<u32>)>,
     /// The Program's commands a held chord sends again (stage DS-118).
     repeating: Vec<u32>,
+    /// The commands whose chord runs whatever element holds the keyboard (`commands::global`).
+    global: Vec<u32>,
     /// The interface settings the Stage keeps: the focus policy, the size step, the keyboard
     /// (stage DS-111, DS-113).
     input: crate::input_settings::InputSettings,
@@ -880,6 +882,8 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     }
     // The commands a held chord sends again: brightness and volume (P-88, stage DS-118).
     stage.set_repeating_commands(&s.repeating);
+    // `Ctrl+K` opens the Operation palette from a field, as the old shortcuts ran.
+    stage.set_global_commands(&s.global);
     // The focus policy, the size step and the keyboard of the interface settings.
     crate::input_settings::apply(&mut stage, &s.input);
     // The theme's arrow, for a host that draws the cursor on a plane of its own (P-42).
@@ -1256,6 +1260,7 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         groups: crate::adding::saved_groups(&scene, workspace),
         chords: stage_chords,
         repeating: crate::commands::repeating(&feed.table, opts.session),
+        global: crate::commands::global(&feed.table, opts.session),
         // The interface document's, then a copied `park.json`'s keyboard and devices where the
         // document names none (P-88).
         input: crate::desktop::with_park_input(crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)), &config.data_dir),

@@ -333,6 +333,21 @@ pub fn repeating(table: &[CommandDef], session: bool) -> Vec<u32> {
         .collect()
 }
 
+/// The commands whose chord with Ctrl or Alt runs whatever element holds the keyboard (stage
+/// `set_global_commands`; with the logo key a chord is the desktop's already), as the old
+/// interface's configured shortcuts did:
+/// Open Operation (`Ctrl+K`) and Toggle edit mode from a field, and the desktop's. Not the 3D
+/// camera's held keys, not Delete selected (the old kept it out of text), and not Undo and Redo
+/// (a focused element with its own undo keeps them, stage DS-84).
+pub fn global(table: &[CommandDef], session: bool) -> Vec<u32> {
+    table
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.scope != Scope::Canvas3d && !matches!(&*c.id, "selection.delete" | "edit.undo" | "edit.redo"))
+        .filter_map(|(index, c)| stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)))
+        .collect()
+}
+
 /// Whether a command is a held key the Stage reads while it is down (the 3D camera's, DS-68).
 pub fn held(id: &str) -> bool {
     stage_command(id).is_some_and(|c| lince_wire::screen::command::camera_bit(c).is_some())
@@ -747,6 +762,22 @@ mod tests {
         let unknown = String::from_utf8(std::fs::read(&path).expect("read")).expect("text").replace("view.overview", "view.nothing");
         assert!(decode(&t, unknown.as_bytes()).is_err(), "an unknown command refuses the file");
         assert!(decode(&t, b"not lingua at all {").is_err());
+    }
+
+    /// The commands that run whatever element holds the keyboard are the old's configured
+    /// shortcuts: Open Operation, Toggle edit mode, the desktop's; not Delete selected, Undo,
+    /// Redo or the 3D camera's keys.
+    #[test]
+    fn open_operation_and_toggle_edit_mode_run_whatever_element_holds_the_keyboard() {
+        use lince_wire::screen::command;
+        let t = table();
+        let g = global(&t, false);
+        let own = |id: &str| t.iter().position(|c| &*c.id == id).and_then(|i| program_command(i, id, t[i].scope, false));
+        assert!(g.contains(&command::OPEN_OPERATION) && g.contains(&own("edit.toggle-native").expect("the Program runs it")));
+        assert!(g.contains(&command::OPEN_OVERVIEW) && g.contains(&command::SWITCH_RECENT));
+        for not in [command::DELETE_SELECTION, command::UNDO, command::REDO, command::CAMERA_FORWARD] {
+            assert!(!g.contains(&not), "{not:#x}");
+        }
     }
 
     /// The Stage binds the commands it carries out, with every keysym its keymap may deliver and

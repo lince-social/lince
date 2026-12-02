@@ -88,6 +88,9 @@ pub struct Bindings {
     repeating: Vec<u32>,
     /// The command of the chord held now, when it repeats, and when it is sent next.
     held: Option<(u32, crate::time::Ns)>,
+    /// The commands whose chord runs while an element holds the keyboard ([`Bindings::global`]),
+    /// sorted: the Program marks them.
+    global: Vec<u32>,
 }
 
 impl Default for Bindings {
@@ -109,11 +112,27 @@ impl Default for Bindings {
         // The pointer chords (DS-110): the logo key with a left drag moves, with a right drag resizes.
         map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::LEFT)), command::POINTER_MOVE);
         map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::RIGHT)), command::POINTER_RESIZE);
-        Bindings { map, repeating: Vec::new(), held: None }
+        Bindings { map, repeating: Vec::new(), held: None, global: Vec::new() }
     }
 }
 
 impl Bindings {
+    /// Marks the commands whose chord runs whatever element holds the keyboard, as the old
+    /// interface's configured shortcuts did (`Ctrl+K` opens the Operation palette from a field).
+    pub fn set_global(&mut self, commands: &[u32]) {
+        self.global = commands.to_vec();
+        self.global.sort_unstable();
+        self.global.dedup();
+    }
+
+    /// Whether a key with `mods` runs its bound command while an element holds the keyboard: the
+    /// command is marked ([`Bindings::set_global`]) and the chord has Ctrl or Alt — a chord
+    /// without them stays with the element, as the old kept such a shortcut out of text; one with
+    /// the logo key keeps [`desktop_chord`]'s rule (DS-56).
+    pub fn global(&self, mods: Mods, keysym: Keysym) -> bool {
+        mods.0 & Mods::SUPER == 0 && mods.0 & (Mods::CTRL | Mods::ALT) != 0 && !self.global.is_empty() && self.command(mods, keysym).is_some_and(|c| self.global.binary_search(&c).is_ok())
+    }
+
     /// Marks the commands a held chord sends again, at the keyboard's repeat delay and rate
     /// (DS-118): the Program's brightness and volume keys. Only commands the Stage does not run
     /// itself repeat (they go to Content as `UiEvent::Command`).
@@ -220,6 +239,21 @@ mod tests {
         assert_eq!(fold_letter(0x41), 0x61);
         assert_eq!(fold_letter(0x31), 0x31);
         assert_eq!(fold_letter(keysym::DELETE), keysym::DELETE);
+    }
+
+    #[test]
+    fn a_marked_commands_chord_with_ctrl_or_alt_is_global() {
+        let mut b = Bindings::default();
+        b.bind(Chord::new(Mods(Mods::CTRL), 0x6b), Some(command::OPEN_OPERATION));
+        b.bind(Chord::new(Mods(0), 0xffbe), Some(command::OPEN_OPERATION));
+        assert!(!b.global(Mods(Mods::CTRL), 0x6b), "nothing marked");
+        b.set_global(&[command::OPEN_OPERATION, command::OPEN_OVERVIEW]);
+        assert!(b.global(Mods(Mods::CTRL), 0x6b) && b.global(Mods(Mods::CTRL | Mods::CAPS_LOCK), 0x4b));
+        assert!(!b.global(Mods(0), 0xffbe), "F1 alone stays with the element");
+        b.bind(Chord::new(Mods(Mods::SUPER), 0x61), Some(command::OPEN_OPERATION));
+        assert!(!b.global(Mods(Mods::SUPER), 0x61), "a chord with the logo key keeps the desktop's rule");
+        assert!(!b.global(Mods(Mods::CTRL), keysym::Z), "undo is not marked");
+        assert!(!b.global(Mods(Mods::CTRL), 0x6a), "unbound");
     }
 
     #[test]

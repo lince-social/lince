@@ -497,6 +497,13 @@ impl<H: Host> Stage<H> {
         self.seat.bindings.set_repeating(commands);
     }
 
+    /// Marks the commands whose chord with Ctrl or Alt runs while an element holds the keyboard
+    /// (a program window keeps its keys), as the old interface's configured
+    /// shortcuts did: `Ctrl+K` opens the Operation palette from a field.
+    pub fn set_global_commands(&mut self, commands: &[u32]) {
+        self.seat.bindings.set_global(commands);
+    }
+
     /// Step 4 of the key order (`05d` §6): whether the Stage's own bindings take the key. Never
     /// during a capture, a modal or a program's drag; with keyboard focus, only a chord with the
     /// logo key that text editing does not keep (DS-56): a field types its own `Delete` and
@@ -527,9 +534,10 @@ impl<H: Host> Stage<H> {
         // With keyboard focus, only a chord with the logo key is the table's, and not one text
         // editing keeps (DS-56): a field types its own `Delete`, `Escape` and `Ctrl+…`. A held
         // camera command passes too while the focus is an element with no text field focused
-        // (DS-75): after `Tab` docks the camera at a card in 3D, `W` flies.
+        // (DS-75): after `Tab` docks the camera at a card in 3D, `W` flies. A command the Program
+        // marks global passes while an element has the keyboard (`Ctrl+K` from a field, as the old).
         let focus = self.seat.router.focus();
-        if focus != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) && !self.camera_key_passes(focus, mods, keysym) && !self.editing_chord_passes(focus, mods) {
+        if focus != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) && !self.camera_key_passes(focus, mods, keysym) && !self.editing_chord_passes(focus, mods) && !(matches!(focus, Target::Native(_)) && self.seat.bindings.global(mods, keysym)) {
             return false;
         }
         if keysym == KEY_ESCAPE && mods.0 & CHORD_MODS == 0 {

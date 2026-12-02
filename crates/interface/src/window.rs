@@ -2695,13 +2695,13 @@ fn latency_record(traced: &lince_stage::input::latency::Traced, period_ns: u64) 
 
 /// Each thread of this process: its name, CPU time and the times it went to sleep and woke
 /// (voluntary context switches), from `/proc`.
-struct ProcSample {
+pub(crate) struct ProcSample {
     at: Instant,
     threads: Vec<(i32, String, u64, u64)>,
 }
 
 impl ProcSample {
-    fn take() -> ProcSample {
+    pub(crate) fn take() -> ProcSample {
         let mut threads = Vec::new();
         if let Ok(dir) = std::fs::read_dir("/proc/self/task") {
             for entry in dir.flatten() {
@@ -2720,7 +2720,7 @@ impl ProcSample {
     /// CPU milliseconds and wakeups per second since `before`, in all and by thread name (threads
     /// that existed at both samples). The program's own rest watch (it wakes only when the
     /// layout wakes or rests, P-34) is reported apart and left out of the totals.
-    fn since(&self, before: &ProcSample) -> serde_json::Value {
+    pub(crate) fn since(&self, before: &ProcSample) -> serde_json::Value {
         let secs = self.at.duration_since(before.at).as_secs_f64().max(1e-9);
         let mut by: std::collections::BTreeMap<String, (f64, f64)> = std::collections::BTreeMap::new();
         for (tid, name, cpu, wake) in &self.threads {

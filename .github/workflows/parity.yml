@@ -437,6 +437,89 @@ jobs:
           VERDICT: ${{ steps.summary.outputs.verdict }}
         run: test "$VERDICT" = pass
 
+  # Every Sand and Castle opened headless on lavapipe (crates/interface/cases/speed, one case per
+  # store kind): frames, CPU and wakeups at rest, opening and panning, and resident memory. An
+  # optimised (`fast`) build; no compiled inputs are cached for it, so that the parity runs keep
+  # their two cache entries and the release caches of build.yml stay.
+  speed:
+    name: speed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+
+      - uses: ./.github/actions/linux-build
+
+      - name: Software Vulkan
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools
+          icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n1)
+          test -n "$icd"
+          echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
+          echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+          VK_DRIVER_FILES=$icd vulkaninfo --summary 2>&1 | head -n 40 || true
+          nproc
+          free -m
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          mkdir -p target/speed
+          cargo build --locked --profile fast -p lince-interface --bin lince-interface 2>&1 | tee target/speed/build.log
+
+      - name: Run the speed cases
+        id: run
+        timeout-minutes: 90
+        run: |
+          set +e -uo pipefail
+          .github/speed/run.sh target/fast/lince-interface target/speed/report.json crates/interface/cases/speed/*.case \
+            2>&1 | tee target/speed/run.log
+          echo "drive exit status: ${PIPESTATUS[0]}"
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          test -s target/speed/report.json
+          python3 -B .github/speed/summary.py target/speed/report.json | tee target/speed/summary.txt
+          {
+            echo "## Speed (lavapipe, $(nproc) cores)"
+            echo
+            echo '```'
+            cat target/speed/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: speed-report
+          path: |
+            target/speed/report.json
+            target/speed/summary.txt
+            target/speed/run.log
+            target/speed/build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   summary:
     name: summary
     needs: group

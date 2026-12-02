@@ -585,9 +585,12 @@ impl Run<'_> {
             Step::Gone(t) => self.expect(t, &State::Absent),
             Step::Rest => self.rest(),
             Step::Settle(seconds) => self.settle(*seconds),
+            // A sleep of a second or more says what the process did meanwhile: CPU and wakeups
+            // by thread, and resident memory (a component's cost at rest).
             Step::Sleep(seconds) => {
+                let before = (*seconds >= 1.0).then(crate::window::ProcSample::take);
                 thread::sleep(Duration::from_secs_f64(*seconds));
-                Ok(None)
+                Ok(before.map(|b| json!({ "process": crate::window::ProcSample::take().since(&b), "rss_kib": crate::memory::rss_kib() })))
             }
             Step::Place(name) => self.place(name),
             Step::Emit(event, payload) => self.emit(event, payload),
@@ -625,9 +628,20 @@ impl Run<'_> {
     }
 }
 
+/// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
+/// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
+fn cpu_ms() -> f64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    // The fields after the command's closing parenthesis start at the third (state); utime and
+    // stime are the 14th and 15th.
+    let fields: Vec<&str> = stat.rsplit_once(')').map_or(Vec::new(), |(_, rest)| rest.split_whitespace().collect());
+    let ticks = |i: usize| fields.get(i).and_then(|f| f.parse::<f64>().ok()).unwrap_or(0.0);
+    (ticks(11) + ticks(12)) * 10.0
+}
+
 /// Carries out a case's steps in order, stopping at the first that fails; the record names each
-/// step with its line, how long it took and the frames the Stage drew meanwhile, and the failure
-/// with its file, line and reason.
+/// step with its line, how long it took, the frames the Stage drew and the process's CPU time
+/// meanwhile, and the failure with its file, line and reason.
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     let mut run = Run { r: reach, timeout: Duration::from_secs_f64(case.timeout), usable: None };
     let mut steps = Vec::new();
@@ -644,9 +658,9 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
             steps.push(json!({ "line": line.line, "step": line.text, "skipped": "an earlier step failed" }));
             continue;
         }
-        let (t, frames) = (Instant::now(), run.frames());
+        let (t, frames, cpu) = (Instant::now(), run.frames(), cpu_ms());
         let told = run.step(&line.step);
-        let mut record = json!({ "line": line.line, "step": line.text, "ms": t.elapsed().as_secs_f64() * 1e3, "frames": run.frames().saturating_sub(frames) });
+        let mut record = json!({ "line": line.line, "step": line.text, "ms": t.elapsed().as_secs_f64() * 1e3, "frames": run.frames().saturating_sub(frames), "cpu_ms": cpu_ms() - cpu });
         match told {
             Ok(detail) => {
                 if let Some(detail) = detail {

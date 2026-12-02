@@ -61,6 +61,12 @@ pub trait Query: Send + Sync + 'static {
     fn reads_notices(&self) -> bool {
         false
     }
+
+    /// Whether its rows come from another Organ, so follow no change of this Cell: Content's
+    /// `Resync` of it reads them again (the remote cards ask so when that Organ's Record changed).
+    fn remote(&self) -> bool {
+        false
+    }
 }
 
 /// A computed subscription.
@@ -183,7 +189,11 @@ impl super::Adapter {
     pub(super) fn computed_resync(&mut self, sub: SubId) -> bool {
         let Some(c) = self.computed.get_mut(&sub) else { return false };
         c.feed.resync();
+        let again = c.query.remote();
         self.computed_offer(sub);
+        if again {
+            self.computed_compute(sub);
+        }
         true
     }
 

@@ -819,6 +819,11 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
     let record = if let Some(source) = w.cell_source(item).cloned().or_else(|| organ_source(settings)) {
         text(settings, UID).map(|uid| (i.uids.lock().unwrap_or_else(PoisonError::into_inner).scoped_id(&source, uid), Some(uid.clone())))
     } else { record_of(&i.uids, settings) };
+    // Another Organ's Record: the remote cards' route answers for it from the start (a Record
+    // view from the boards' feeds; an Extension Editor followed in that Organ).
+    if organ_source(settings).is_some() {
+        crate::canvas_host::kanban::remote_watch(w);
+    }
     let kind = match kind {
         RECORD_VIEW => {
             let Some((record, _)) = record else { return false };

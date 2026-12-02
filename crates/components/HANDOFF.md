@@ -37,5 +37,25 @@ A board whose source Area reads another Organ shows that Organ's Records as the 
   `records::tests::another_organs_record_comes_back_by_its_organ_never_as_a_practice_cell`,
   `remote_cards::tests::a_restored_effect_editor_reads_its_organs_record_before_any_board_publishes_it`.
 
-Left: the remote editors follow the Organ's later changes only when they read again (after a save,
-or opened anew), not live.
+- **1 December: the remote editors follow the Organ live, as the old ones did.** The old effect
+  editor subscribed to the Record in its Organ (`shader_effects/feeds.rs` at `51684cbe`), the old
+  Record view was a Protein Area on that Organ's Record (`full_record::open`), the old Extension
+  Editor read the Record's extensions again every 3 s (`record_extensions/feeds.rs`). Now
+  (`remote_cards.rs`): a Record view of a published Record (its `record {id}` query, also the
+  edit panel's "Record properties") is answered from the board's own feed, never this Cell — its
+  cells already follow each publication, a withdrawn Record shows as unavailable, a view restored
+  before any board reads that Organ waits for one (`remote_cards::watch`, from `records::declare`).
+  The feed carries only the board's fields, and the Organ republishes only when they change, so
+  what the feed cannot show is followed per open editor, as the old: the effect editor follows the
+  Record's `lince.wgsl` extension and quantity (`FollowProtein`, the read it made once before, kept
+  open; ended with the editor), the Extension Editor follows the Record's extension values
+  (`lince.extension-values`) and each change has the Program read the schemas again (`Resync` of
+  `Computed::RemoteExtensions`, `Query::remote`). Subscriptions the Organ answers on change only;
+  nothing polls. Also fixed: the effect read asked for the extension without listing it among the
+  fields, so the Organ's row never carried it (every remote effect read as absent). Tests:
+  `remote_cards::tests::a_remote_records_view_and_extension_editor_follow_its_organ`,
+  `a_remote_card_offers_its_organs_effect_and_extensions`,
+  `a_restored_effect_editor_reads_its_organs_record_before_any_board_publishes_it`. Left: a Record
+  view shows the fields the board's feed carries (the old view read the whole Record); schema
+  definitions changed in the Organ show when the values change or the editor reopens (the old poll
+  caught them within 3 s).

@@ -6,8 +6,16 @@
 //! property's text goes back to the Organ (`EditBoardField`, with the row's baseline) once the
 //! typing pauses, and the Organ's answer is its receipt; what the Organ cannot do for a published
 //! Record is refused.
+//!
+//! The editors of a published Record follow that Organ live, as the old ones did (the old effect
+//! editor and Record view each subscribed to the Record in its Organ; the old Extension Editor read
+//! it again every 3 s): a Record view (`record {id}`) is answered from the board's own feed, which
+//! already keeps the Record's cells; the effect editor and the Extension Editor read what the feed
+//! does not carry (the Record's `lince.wgsl` extension, its extension values), so each follows
+//! that one Record in its Organ while it is open (`FollowProtein`, a subscription the Organ answers
+//! only when the Record changes; never polled).
 use lince_content::{
-    bus::{Body,CellRoute,Envelope,FieldId,MutationId,MutationOk,Patch,Receipt,RecordId,RemoteOp,Request,Value},
+    bus::{Body,CellRoute,Envelope,FieldId,MutationId,MutationOk,Patch,Receipt,RecordId,RemoteOp,Request,Row,Snapshot,SubId,Value},
     jobs::Poster,
     place::{SpawnMode,SpawnRow},
     reactive::RtExt,
@@ -35,7 +43,9 @@ const NOT_HERE:&str="Not available for a Record of another Organ";
 
 /// A published Record: the board item whose feed published it, its Organ, publication and uid,
 /// and its row as published.
-struct Remote{owner:ItemId,host:String,lease:String,uid:String,row:Json}
+struct Remote{owner:ItemId,host:String,lease:String,uid:String,row:Json,
+    /// In the newest publication of its board (false once the Organ withdrew it).
+    shown:bool}
 /// A property's text on its way to the Organ: the pause's timer, the newest operation seen, the
 /// newest one the Organ has (or is being sent), and whether its new publication is awaited.
 #[derive(Default)]
@@ -51,11 +61,22 @@ struct Mirror{
     /// The route installed in front of the Program's, while it is the World's.
     route:RefCell<Option<Rc<CellRoute>>>,
     /// What the Organ holds of a published Record's shader effect, for the effect editor ("WGSL
-    /// effect…" on its card): read when an editor first asks, again after each save.
+    /// effect…" on its card): followed live while an editor reads it.
     effects:RefCell<HashMap<RecordId,lince_content::reactive::Signal<crate::effects::Held>>>,
     /// Who asks the Organ about a Record no board published (an effect editor restored before a
     /// board read that Organ): that editor's item.
     askers:RefCell<HashMap<RecordId,ItemId>>,
+    /// The live reads of a Record's effect in its Organ: one per (Record, item that reads it),
+    /// ended with that item.
+    follows:RefCell<HashMap<(RecordId,ItemId),MutationId>>,
+    /// Record views of another Organ's Records (`record {id}` subscriptions), answered from the
+    /// boards' feeds: the Record, the fields asked, and whether the last answer held it.
+    views:RefCell<HashMap<SubId,(RecordId,Arc<[FieldId]>,Option<bool>)>>,
+    /// Extension Editors of another Organ's Records: each subscription's live read of the Record's
+    /// extension values in its Organ, on whose changes the Program reads its schemas again.
+    extensions:RefCell<HashMap<SubId,Option<MutationId>>>,
+    /// The adapter's map of Records, to tell another Organ's Record from this Cell's.
+    ids:RefCell<Option<Rc<crate::canvas_host::balloon::LocalIds>>>,
 }
 
 /// Whether Content's action is the effect editor's save of one program ("save-effect"): the
@@ -65,11 +86,12 @@ fn saves_effect(action:&str)->bool{
 }
 
 /// What Organ `host` holds of published Record `record`'s shader effect (its `lince.wgsl`
-/// extension) for the effect editor, tracked; `None` for a Record of this Cell. Read through the
-/// Organ connection when first asked: waiting until the Organ answers; an answer that does not
-/// read leaves an effect that does not read (the editor says so and edits nothing). Another
-/// Organ's Record no board published yet (an editor saved with its Organ, opened again in a
-/// later run) is asked about by `asker`, the editor's item.
+/// extension) for the effect editor, tracked; `None` for a Record of this Cell. Followed live
+/// through the Organ connection for `asker` (the editor's item; else the board that published
+/// it) while that item exists: waiting until the Organ answers, then each change it publishes; a
+/// read that fails before any answer leaves an effect that does not read (the editor says so and
+/// edits nothing). Another Organ's Record no board published yet (an editor saved with its Organ,
+/// opened again in a later run) is asked about by `asker`.
 pub(crate) fn effect(w:&mut World,record:RecordId,asker:Option<ItemId>)->Option<crate::effects::Held>{
     let published=w.ext::<Mirror>().is_some_and(|m|m.records.borrow().contains_key(&record));
     let m=if published{w.ext::<Mirror>()?}else{
@@ -87,16 +109,24 @@ pub(crate) fn effect(w:&mut World,record:RecordId,asker:Option<ItemId>)->Option<
             let scope=w.new_scope_in(root);
             let s=w.within(scope,|w|w.signal(crate::effects::Held::Waiting));
             m.effects.borrow_mut().insert(record,s);
-            w.untrack(|w|read_effect(w,&m,record));
             s
         }
     };
+    // Asked by no editor (a look at what is held): the board reads it, unless someone does.
+    let reader=asker.or_else(||{
+        let read=m.follows.borrow().keys().any(|(r,_)|*r==record);
+        if read{None}else{m.records.borrow().get(&record).map(|r|r.owner)}
+    });
+    if let Some(reader)=reader{w.untrack(|w|follow_effect(w,&m,record,reader));}
     Some(w.get(held))
 }
 
-/// The effect of published Record `record` was saved in its Organ: read it again.
+/// The effect of published Record `record` was saved in its Organ: its live reads bring the
+/// change; one that had ended (the Organ connection lost) starts again.
 pub(crate) fn effect_saved(w:&mut World,record:RecordId){
-    if let Some(m)=w.ext::<Mirror>()&&m.effects.borrow().contains_key(&record){read_effect(w,&m,record);}
+    let Some(m)=w.ext::<Mirror>()else{return};
+    let readers:Vec<ItemId>=m.follows.borrow().keys().filter(|(r,_)|*r==record).map(|(_,i)|*i).collect();
+    for reader in readers{if w.items.contains_key(&reader){follow_effect(w,&m,record,reader);}}
 }
 
 /// Another Organ's Record as the adapter's map names it: its Organ and uid.
@@ -107,34 +137,58 @@ fn organ_record(w:&World,record:RecordId)->Option<(String,String)>{
     Some((host,ids.uid(record)?.to_string()))
 }
 
-/// Asks the Organ for published Record `record`'s `lince.wgsl` extension and quantity: through
-/// the board that published it, else through the editor that asked.
-fn read_effect(w:&mut World,m:&Rc<Mirror>,record:RecordId){
-    let published=m.records.borrow().get(&record).map(|r|(r.owner,r.host.clone(),r.uid.clone()));
-    let asker=m.askers.borrow().get(&record).copied();
-    let asked=published.or_else(||asker.and_then(|a|organ_record(w,record).map(|(host,uid)|(a,host,uid))));
-    let (Some((owner,host,uid)),Some(signal))=(asked,m.effects.borrow().get(&record).copied())else{return};
-    let query=serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","quantity"],"include":{"extension":{"namespace":nucleus::shader_effect::NAMESPACE}},"limit":1});
-    let unreadable=crate::effects::Held::Effect{extension:Arc::from(""),quantity:None};
-    let Some(host_ext)=w.ext::<ui::Host>()else{return w.set(signal,unreadable)};
-    let id=match (host_ext.0)(w,owner,ui::Request::Workspace(Command::Protein{host,query})){Ok(id)=>id,Err(_)=>return w.set(signal,unreadable)};
-    w.on_run_end(id,move|w,state|{
-        let held=state.reply().and_then(|r|r.get::<ui::ResultData>()).map_or_else(||unreadable.clone(),|reply|{
-            let row=reply.value.as_array().and_then(|rows|rows.first()).cloned().unwrap_or_default();
-            let quantity=match &row["quantity"]{Json::Null=>None,Json::String(s)=>Some(Arc::from(s.as_str())),q=>Some(Arc::from(q.to_string()))};
-            match &row["extension"]{
-                Json::Null=>crate::effects::Held::Absent,
-                Json::String(text)=>crate::effects::Held::Effect{extension:Arc::from(text.as_str()),quantity},
-                ext=>crate::effects::Held::Effect{extension:Arc::from(ext.to_string()),quantity},
-            }
+/// Another Organ's Record `record` as published rows hold it, or as the adapter's map names it:
+/// its Organ and uid.
+fn organ_of(w:&World,m:&Mirror,record:RecordId)->Option<(String,String)>{
+    let published=m.records.borrow().get(&record).map(|r|(r.host.clone(),r.uid.clone()));
+    published.or_else(||organ_record(w,record))
+}
+
+/// What a read of one Record's effect holds: its `lince.wgsl` extension and quantity.
+fn held_of(rows:&Json)->crate::effects::Held{
+    let row=rows.as_array().and_then(|rows|rows.first()).cloned().unwrap_or_default();
+    let quantity=match &row["quantity"]{Json::Null=>None,Json::String(s)=>Some(Arc::from(s.as_str())),q=>Some(Arc::from(q.to_string()))};
+    match &row["extension"]{
+        Json::Null=>crate::effects::Held::Absent,
+        Json::String(text)=>crate::effects::Held::Effect{extension:Arc::from(text.as_str()),quantity},
+        ext=>crate::effects::Held::Effect{extension:Arc::from(ext.to_string()),quantity},
+    }
+}
+
+/// Follows Record `record`'s `lince.wgsl` extension and quantity in its Organ for item `reader`
+/// (the old effect editor's own subscription of the Record), unless that read is under way: one
+/// subscription the Organ answers when the Record changes, ended with `reader`.
+fn follow_effect(w:&mut World,m:&Rc<Mirror>,record:RecordId,reader:ItemId){
+    let following=m.follows.borrow().get(&(record,reader)).copied();
+    if following.is_some_and(|id|w.run_state(id).is_some_and(|s|s.running())){return}
+    let (Some((host,uid)),Some(signal))=(organ_of(w,m,record),m.effects.borrow().get(&record).copied())else{return};
+    // The extension is a field of the row only when asked for among the fields.
+    let query=serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","quantity","extension"],"include":{"extension":{"namespace":nucleus::shader_effect::NAMESPACE}},"limit":1});
+    // Nothing read yet, and nothing will be: an effect that does not read.
+    let unreadable=move|w:&mut World|if w.rt.signal_alive(signal.id)&&w.peek(signal)==Some(crate::effects::Held::Waiting){
+        w.set(signal,crate::effects::Held::Effect{extension:Arc::from(""),quantity:None});
+    };
+    let Some(host_ext)=w.ext::<ui::Host>()else{return unreadable(w)};
+    let scope=w.kept_scope(reader);
+    let id=match w.within(scope,|w|(host_ext.0)(w,reader,ui::Request::Workspace(Command::FollowProtein{host,query}))){Ok(id)=>id,Err(_)=>return unreadable(w)};
+    m.follows.borrow_mut().insert((record,reader),id);
+    w.within(scope,|w|{
+        w.on_cleanup(move|w|w.forget_run(id));
+        w.effect(move|w|{
+            let Some(state)=w.run_state(id)else{return};
+            let held=match &state{
+                RunState::Running(p)=>match p.partial.as_ref().and_then(|r|r.get::<ui::Data>()){Some(d)=>held_of(&d.0),None=>return},
+                // Ended (the connection lost, the read refused): what was read stays.
+                _=>return w.untrack(|w|unreadable(w)),
+            };
+            w.untrack(|w|if w.rt.signal_alive(signal.id)&&w.peek(signal).as_ref()!=Some(&held){w.set(signal,held);});
         });
-        w.forget_run(id);
-        if w.rt.signal_alive(signal.id){w.set(signal,held);}
     });
 }
 
 fn mirror(w:&mut World)->Rc<Mirror>{
     let m=w.ext::<Mirror>().unwrap_or_else(||{let m=Rc::new(Mirror::default());w.set_ext(m.clone());m});
+    if m.ids.borrow().is_none(){*m.ids.borrow_mut()=w.ext::<crate::canvas_host::balloon::LocalIds>();}
     let current=w.ext::<CellRoute>();
     let ours=m.route.borrow().as_ref().is_some_and(|r|current.as_ref().is_some_and(|c|Rc::ptr_eq(r,c)));
     if !ours{
@@ -149,6 +203,11 @@ fn mirror(w:&mut World)->Rc<Mirror>{
     }
     m
 }
+
+/// Puts the remote cards' route in front of the Program's: a Record view or an Extension Editor
+/// of another Organ's Record, saved and declared again in a later run, is answered here before
+/// any board reads that Organ.
+pub(crate) fn watch(w:&mut World){let _=mirror(w);}
 
 fn apply(w:&mut World,body:Body){w.apply_envelope(&Envelope{stamp:0,body});}
 
@@ -178,7 +237,7 @@ pub(super) fn publish(w:&mut World,owner:ItemId,host:&str,lease:&str,rows:&[Json
         let Some(uid)=row["uid"].as_str().filter(|uid|nucleus::valid_uid(uid,"r"))else{out.push(0);continue};
         let record=ids.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).scoped_id(&source,uid);
         out.push(record);
-        m.records.borrow_mut().insert(record,Remote{owner,host:host.into(),lease:lease.into(),uid:uid.into(),row:row.clone()});
+        m.records.borrow_mut().insert(record,Remote{owner,host:host.into(),lease:lease.into(),uid:uid.into(),row:row.clone(),shown:true});
         for (name,v) in row.as_object().into_iter().flatten(){
             if LINKS.contains(&name.as_str()){continue}
             let Some(field)=w.schema.id(name)else{continue};
@@ -195,12 +254,18 @@ pub(super) fn publish(w:&mut World,owner:ItemId,host:&str,lease:&str,rows:&[Json
         let waiting:Vec<FieldId>=m.edits.borrow_mut().iter_mut().filter(|((r,_),e)|*r==record&&e.awaiting).map(|((_,f),e)|{e.awaiting=false;*f}).collect();
         for field in waiting{m.commit(w,record,field);}
     }
+    // What this board's Organ withdrew; the Record views whose answer changed.
+    let present:std::collections::HashSet<RecordId>=out.iter().copied().collect();
+    for (record,r) in m.records.borrow_mut().iter_mut(){if r.owner==owner&&!present.contains(record){r.shown=false;}}
+    let views:Vec<SubId>=m.views.borrow().keys().copied().collect();
+    for sub in views{m.answer_view(w,sub,false);}
     out
 }
 
 impl Mirror{
     /// Takes a request for a published Record off Content's way out (`None`), or passes it on.
     fn claim(&self,r:Request,poster:&Poster)->Option<Request>{
+        let r=match self.subscriptions(r,poster){Some(r)=>r,None=>return None};
         let r={
             let records=self.records.borrow();
             let ours=|id:&RecordId|records.contains_key(id);
@@ -225,6 +290,86 @@ impl Mirror{
         };
         self.take(r,poster);
         None
+    }
+
+    /// Whether `record` is another Organ's: published by a board, or so named in the adapter's map.
+    fn remote(&self,record:RecordId)->bool{
+        self.records.borrow().contains_key(&record)||self.ids.borrow().as_ref().is_some_and(|ids|{
+            ids.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).source(record).is_some_and(|s|s.starts_with("organ/"))
+        })
+    }
+
+    /// A Record view's subscription of another Organ's Record is answered here, from the boards'
+    /// feeds (`None`); an Extension Editor's goes on to the Program, which reads the schemas in
+    /// that Organ, and is also followed here.
+    fn subscriptions(&self,r:Request,poster:&Poster)->Option<Request>{
+        use lince_tools_records::queries::{parse,RecordQuery};
+        match &r{
+            Request::Subscribe{sub,query,demand} if query.starts_with("record ")||query.starts_with("extensions of record ")=>match parse(query){
+                Some(RecordQuery::Record{record}) if self.remote(record)=>{
+                    self.views.borrow_mut().insert(*sub,(record,demand.fields.clone(),None));
+                    self.take(Request::Resync{sub:*sub},poster);
+                    None
+                }
+                Some(RecordQuery::Extensions{record:Some(record)}) if self.remote(record)=>{
+                    self.extensions.borrow_mut().insert(*sub,None);
+                    self.take(r.clone(),poster);
+                    Some(r)
+                }
+                _=>Some(r),
+            },
+            Request::SetDemand{sub,..}|Request::Resync{sub}|Request::Unsubscribe{sub} if self.views.borrow().contains_key(sub)=>{self.take(r,poster);None}
+            Request::Unsubscribe{sub} if self.extensions.borrow().contains_key(sub)=>{self.take(r.clone(),poster);Some(r)}
+            _=>Some(r),
+        }
+    }
+
+    /// Answers Record view `sub` from the boards' feeds: its Record with the fields it asks for, or
+    /// none once the Organ withdrew it; nothing before any board published it (loading). With
+    /// `always` false, only when that changed since the last answer (the cells themselves follow
+    /// each publication).
+    fn answer_view(&self,w:&mut World,sub:SubId,always:bool){
+        let Some((record,fields,last))=self.views.borrow().get(&sub).cloned()else{return};
+        let row=match self.records.borrow().get(&record){Some(r)=>r.shown.then(||r.row.clone()),None=>return};
+        let shown=row.is_some();
+        if !always&&last==Some(shown){return}
+        if let Some(v)=self.views.borrow_mut().get_mut(&sub){v.2=Some(shown);}
+        let rev=self.rev.get().max(1);
+        let rows:Vec<Row>=row.iter().map(|row|Row{key:record,record,rev,values:fields.iter().filter_map(|&f|{
+            let name=w.schema.name(f)?;
+            if LINKS.contains(&name){return None}
+            row.get(name).map(|v|(f,value(v)))
+        }).collect()}).collect();
+        let keys:Vec<u64>=rows.iter().map(|r|r.key).collect();
+        let total=keys.len() as u32;
+        apply(w,Body::Snapshot(Box::new(Snapshot{sub,rev,total,keys:keys.into(),window:0..total,rows:rows.into()})));
+    }
+
+    /// Follows the extension values of Record `record` in its Organ for Extension Editor
+    /// subscription `sub` (the old editor read them again every 3 s): one subscription the Organ
+    /// answers when they change, each change after the first asking the Program to read the
+    /// schemas again (`Resync`, `adapter::records::Computed::RemoteExtensions`); ended with the
+    /// subscription's item.
+    fn follow_values(self:&Rc<Self>,w:&mut World,sub:SubId,record:RecordId){
+        if !self.extensions.borrow().contains_key(&sub){return}
+        let (Some(owner),Some((host,uid)),Some(host_ext))=(w.store.subs.get(&sub).and_then(|s|s.owner),organ_of(w,self,record),w.ext::<ui::Host>())else{return};
+        let query=serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","extension"],"include":{"extension":{"namespace":nucleus::record_extension::VALUES_NAMESPACE}},"limit":1});
+        let scope=w.kept_scope(owner);
+        let Ok(id)=w.within(scope,|w|(host_ext.0)(w,owner,ui::Request::Workspace(Command::FollowProtein{host,query})))else{return};
+        self.extensions.borrow_mut().insert(sub,Some(id));
+        let last:RefCell<Option<Arc<Json>>>=RefCell::new(None);
+        w.within(scope,|w|{
+            w.on_cleanup(move|w|w.forget_run(id));
+            w.effect(move|w|{
+                let Some(RunState::Running(p))=w.run_state(id)else{return};
+                let Some(d)=p.partial.as_ref().and_then(|r|r.get::<ui::Data>())else{return};
+                let mut last=last.borrow_mut();
+                // The first answer is what the Program read; a later different one, a change.
+                let changed=last.as_ref().is_some_and(|l|**l!=*d.0);
+                *last=Some(d.0.clone());
+                if changed{w.store.out.push(Request::Resync{sub});}
+            });
+        });
     }
 
     fn take(&self,r:Request,poster:&Poster){
@@ -259,6 +404,17 @@ impl Mirror{
                     if let Some(title)=title{apply(w,Body::Summary{record,title,rev:self.rev.get()});}
                 },
                 Request::Change{id,..}|Request::Delete{id,..}|Request::Action{id,..}|Request::Run{id,..}=>receipt(w,id,Err(NOT_HERE.into())),
+                // A Record view, answered from the feeds; an Extension Editor, followed.
+                Request::Resync{sub}=>self.answer_view(w,sub,true),
+                Request::SetDemand{sub,demand}=>{
+                    if let Some(v)=self.views.borrow_mut().get_mut(&sub){v.1=demand.fields.clone();}
+                    self.answer_view(w,sub,true);
+                }
+                Request::Subscribe{sub,query,..}=>if let Some(lince_tools_records::queries::RecordQuery::Extensions{record:Some(record)})=lince_tools_records::queries::parse(&query){self.follow_values(w,sub,record);},
+                Request::Unsubscribe{sub}=>{
+                    self.views.borrow_mut().remove(&sub);
+                    if let Some(Some(id))=self.extensions.borrow_mut().remove(&sub){w.forget_run(id);}
+                }
                 _=>{}
             }
         }
@@ -363,7 +519,7 @@ pub(super) fn place(w:&mut World,owner:ItemId,width:f32,mode:impl Fn(&mut World)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lince_content::{bus::{FieldCatalogue,Reply},harness::{StageDouble,headless_content},rows::Role,vocab::Lod};
+    use lince_content::{bus::{FieldCatalogue,Reply,SubDemand},harness::{StageDouble,headless_content},rows::Role,vocab::Lod};
     use serde_json::json;
 
     const UID:&str="r_01JQ7Z8X9Y0ABCDEFGHJKMNPQR";
@@ -387,7 +543,7 @@ mod tests {
             let id=w.run(Some(item),None,"organ");
             match request{
                 ui::Request::Workspace(Command::EditBoardField{host,lease,uid,field,baseline,value})=>log.borrow_mut().push((id,host,lease,uid,field,baseline,value)),
-                ui::Request::Workspace(Command::Protein{host,query})=>reads.borrow_mut().push((id,host,query)),
+                ui::Request::Workspace(Command::Protein{host,query}|Command::FollowProtein{host,query})=>reads.borrow_mut().push((id,host,query)),
                 _=>{}
             }
             Ok(id)
@@ -395,9 +551,10 @@ mod tests {
         (d,asked,read)
     }
 
-    /// The Organ's answer to run `id`.
-    fn answer(d:&mut StageDouble,id:MutationId,value:Json){
-        d.c.bus.push_back(Envelope{stamp:1,body:Body::Receipt(Receipt::Done{id,result:Ok(Some(Reply::new(ui::ResultData{value,message:"Done".into()})))})});
+    /// The Organ's publication `value` on followed read `id` (`FollowProtein`).
+    fn publish_on(d:&mut StageDouble,id:MutationId,value:Json){
+        let progress=lince_content::bus::Progress{partial:Some(Reply::new(ui::Data(Arc::new(value)))),..Default::default()};
+        d.c.bus.push_back(Envelope{stamp:1,body:Body::Progress{id,progress}});
         d.pump();
     }
 
@@ -421,18 +578,21 @@ mod tests {
         assert!(d.find(Role::Button,"Extensions…").is_some(),"the extensions, as the old remote card");
         assert!(d.find(Role::Button,"Simulate").is_none(),"a local Record's only");
 
-        // The effect editor asks: read in the Organ, waiting until it answers.
+        // The effect editor asks: followed in the Organ (the extension asked among the fields, or
+        // the row leaves it out), waiting until it answers.
         assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Waiting));
         let (run,host,query)=read.borrow().first().cloned().expect("the effect read in the Organ");
         assert_eq!((host.as_str(),query["where"][0]["uid_eq"].as_str(),query["include"]["extension"]["namespace"].as_str()),("organ-b",Some(UID),Some(nucleus::shader_effect::NAMESPACE)));
-        answer(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":{"revision":1}}]));
+        assert!(query["fields"].as_array().unwrap().iter().any(|f|f=="extension"));
+        publish_on(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":{"revision":1}}]));
         assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Effect{extension:Arc::from(r#"{"revision":1}"#),quantity:Some(Arc::from("2"))}));
-        assert_eq!(read.borrow().len(),1,"read once");
-        // Saved: read again.
-        effect_saved(d.w(),record);
-        let (run,..)=read.borrow().last().cloned().expect("read again");
-        answer(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":null}]));
+        assert_eq!(read.borrow().len(),1,"one live read");
+        // Changed in the Organ (by anyone, a save from here included): the editor's effect follows,
+        // with no read of its own.
+        publish_on(&mut d,run,json!([{"uid":UID,"quantity":2,"extension":null}]));
         assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Absent));
+        effect_saved(d.w(),record);
+        assert_eq!(read.borrow().len(),1,"followed: never read again");
         assert_eq!(effect(d.w(),0,None),None,"not another Organ's Record");
 
         // The editor's save passes on to the Program; another action stays refused here.
@@ -460,11 +620,81 @@ mod tests {
         assert_eq!(effect(d.w(),record,Some(editor)),Some(crate::effects::Held::Waiting));
         let (run,host,query)=read.borrow().first().cloned().expect("the effect read in the Organ");
         assert_eq!((host.as_str(),query["where"][0]["uid_eq"].as_str()),("organ-b",Some(UID)));
-        answer(&mut d,run,json!([{"uid":UID,"quantity":3,"extension":{"revision":2}}]));
+        publish_on(&mut d,run,json!([{"uid":UID,"quantity":3,"extension":{"revision":2}}]));
         assert_eq!(effect(d.w(),record,None),Some(crate::effects::Held::Effect{extension:Arc::from(r#"{"revision":2}"#),quantity:Some(Arc::from("3"))}));
         effect_saved(d.w(),record);
-        assert_eq!(read.borrow().len(),2,"read again after a save, through the editor");
+        assert_eq!(read.borrow().len(),1,"followed: not read again after a save");
         assert_eq!(effect(d.w(),local,Some(editor)),None,"a Record of this Cell is not another Organ's");
+        // The editor closed: its read ends (stopped in the Organ); another editor reads anew.
+        let _=send_out(&mut d);
+        d.w().remove_item(editor);
+        d.pump();
+        assert!(send_out(&mut d).iter().any(|r|matches!(r,Request::Stop{id} if *id==run)),"the read stopped with its editor");
+        let next=6;
+        d.w().add_item(next,"Effect",Rc::new(|_:&mut World,_,_|{}));
+        let _=effect(d.w(),record,Some(next));
+        assert_eq!(read.borrow().len(),2,"the next editor follows it again");
+    }
+
+    /// The old Record view and Extension Editor of another Organ's Record followed it live: a
+    /// Record view here is answered from the board's feed (never this Cell) and follows each
+    /// publication, withdrawal included; an Extension Editor's subscription goes on to the Program
+    /// (which reads the schemas in the Organ) and its Record's extension values are followed in
+    /// the Organ, a change there having the Program read the schemas again; both end with their
+    /// item.
+    #[test]
+    fn a_remote_records_view_and_extension_editor_follow_its_organ(){
+        let (mut d,_,read)=double();
+        d.attach();
+        let column=1;
+        d.w().add_item(column,"WIP",Rc::new(|_:&mut World,_,_|{}));
+        let rows=[json!({"uid":UID,"head":"Water the plants","quantity":2,"kind":"task"})];
+        let record=publish(d.w(),column,"organ-b","lease-1",&rows)[0];
+        let head=d.w().schema.id("head").expect("head");
+
+        // The Record view's one live query: answered from the feed.
+        let view=7;
+        d.w().add_item(view,"Record",Rc::new(|_:&mut World,_,_|{}));
+        let sub=d.w().own_sub();
+        d.w().hold_query(view,sub,format!("record {record}").into(),SubDemand{live:true,window:0..1,fields:Arc::from([head]),keys_only:false});
+        assert!(!send_out(&mut d).iter().any(|r|matches!(r,Request::Subscribe{sub:s,..} if *s==sub)),"never this Cell's");
+        d.pump();
+        assert_eq!(d.w().sub_keys(sub),vec![record]);
+        assert!(d.w().store.subs.get(&sub).is_some_and(|s|s.rev>0),"answered");
+        // Changed in the Organ: the board's next publication is what the view shows.
+        let rows=[json!({"uid":UID,"head":"Water the plants today","quantity":2,"kind":"task"})];
+        publish(d.w(),column,"organ-b","lease-1",&rows);
+        d.pump();
+        assert_eq!(d.w().store.peek(record,head),Value::Text("Water the plants today".into()));
+        // Withdrawn by the Organ: the view has no Record; published again, it has.
+        publish(d.w(),column,"organ-b","lease-1",&[]);
+        d.pump();
+        assert!(d.w().sub_keys(sub).is_empty(),"withdrawn");
+        publish(d.w(),column,"organ-b","lease-1",&rows);
+        d.pump();
+        assert_eq!(d.w().sub_keys(sub),vec![record]);
+        d.w().remove_item(view);
+        d.pump();
+        assert!(!send_out(&mut d).iter().any(|r|matches!(r,Request::Unsubscribe{sub:s} if *s==sub)),"its end stays here too");
+
+        // The Extension Editor's query: on to the Program, and its values followed in the Organ.
+        let editor=8;
+        d.w().add_item(editor,"Extension Editor",Rc::new(|_:&mut World,_,_|{}));
+        let ext=d.w().own_sub();
+        d.w().hold_query(editor,ext,format!("extensions of record {record}").into(),SubDemand{live:true,window:0..30,fields:Arc::from([]),keys_only:false});
+        assert!(send_out(&mut d).iter().any(|r|matches!(r,Request::Subscribe{sub:s,..} if *s==ext)),"the Program reads the schemas in the Organ");
+        d.pump();
+        let (run,host,query)=read.borrow().last().cloned().expect("the values followed in the Organ");
+        assert_eq!((host.as_str(),query["where"][0]["uid_eq"].as_str(),query["include"]["extension"]["namespace"].as_str()),("organ-b",Some(UID),Some(nucleus::record_extension::VALUES_NAMESPACE)));
+        assert!(query["fields"].as_array().unwrap().iter().any(|f|f=="extension"));
+        let resynced=|d:&mut StageDouble|send_out(d).iter().any(|r|matches!(r,Request::Resync{sub:s} if *s==ext));
+        publish_on(&mut d,run,json!([{"uid":UID,"extension":{"schema-a":{"size":"M"}}}]));
+        assert!(!resynced(&mut d),"the first answer is what the Program read");
+        publish_on(&mut d,run,json!([{"uid":UID,"extension":{"schema-a":{"size":"L"}}}]));
+        assert!(resynced(&mut d),"changed in the Organ: the schemas read again");
+        d.w().remove_item(editor);
+        d.pump();
+        assert!(send_out(&mut d).iter().any(|r|matches!(r,Request::Stop{id} if *id==run)),"the read stopped with its editor");
     }
 
     /// Content's way out, as its loop sends it: through the route; what passes reaches this Cell.

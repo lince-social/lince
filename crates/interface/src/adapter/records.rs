@@ -89,6 +89,12 @@ impl Query for Computed {
         !matches!(self, Computed::Empty | Computed::RemoteExtensions { .. }) && event.data()
     }
 
+    /// Another Organ's schemas are read again on a `Resync`: the remote cards ask so when that
+    /// Organ's Record's extension values changed (`canvas_host::kanban::remote_cards`).
+    fn remote(&self) -> bool {
+        matches!(self, Computed::RemoteExtensions { .. })
+    }
+
     fn rows<'a>(&'a self, engine: &'a engine::Engine) -> Rows<'a> {
         Box::pin(async move {
             match self {

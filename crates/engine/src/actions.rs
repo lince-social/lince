@@ -2277,7 +2277,19 @@ impl Engine {
                 | Action::InspectKarmaSchedules { .. }
                 | Action::PreviewKarmaScheduleDates { .. }
                 | Action::PreviewKarmaHabit { .. }
-        ) || matches!(&action,Action::Identity {request} if !request.is_mutation())
+        )
+            // Reads that invalidated every query: a view that reads them again when the data
+            // changes (the Organ's package catalogue, the Sync Castle's workspaces) read them in a
+            // loop, a core and a half at rest. The hosted workspace requests that read; drafts are
+            // written, so they invalidate.
+            || matches!(&action, Action::SandPackage { request: nucleus::sand_package::Command::List { .. } | nucleus::sand_package::Command::Inspect { .. } })
+            || matches!(&action, Action::Workspace { request } if matches!(request.command,
+                crate::workspace_sync::Command::List | crate::workspace_sync::Command::Capabilities
+                | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. }
+                | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
+                | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
+                | crate::workspace_sync::Command::PreviewPolicy { .. }))
+            || matches!(&action,Action::Identity {request} if !request.is_mutation())
             || matches!(&action,Action::TrustAnalysis {request,..} if !request.is_mutation())
             || matches!(&action,Action::Vocabulary {request} if !request.is_mutation());
         let _rule_guard = if matches!(

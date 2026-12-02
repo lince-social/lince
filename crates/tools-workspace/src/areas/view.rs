@@ -15,6 +15,7 @@ use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, Stroke, World};
+use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -273,28 +274,66 @@ pub fn readable_filter(filter: &str) -> String {
 /// — hole, force, Record changes, sorting, immunity, size — each cut to 35 characters, or "No
 /// behaviors".
 pub fn behaviours(spec: &Spec) -> Vec<String> {
+    behaviour_rows(spec).into_iter().map(|r| r.1).collect()
+}
+
+/// What a behaviour row stands for: what its remove button takes away (the old `Remove`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Behaviour {
+    Hole,
+    Force,
+    Entry,
+    Exit,
+    Sorting,
+    Immunity,
+    Scale,
+}
+
+impl Behaviour {
+    /// Takes the behaviour off `s`, as the old remove button did.
+    pub fn remove(self, s: &mut Spec) {
+        match self {
+            Behaviour::Hole => s.hole = false,
+            Behaviour::Force => s.pull = None,
+            Behaviour::Entry => s.changes.enter = Default::default(),
+            Behaviour::Exit => s.changes.leave = Default::default(),
+            Behaviour::Sorting => s.sort = None,
+            Behaviour::Immunity => s.immunity = lince_content::vocab::Immunity::None,
+            Behaviour::Scale => s.scale = 1.0,
+        }
+    }
+}
+
+/// [`behaviours`] with what each row stands for; "No behaviors" stands for none.
+pub fn behaviour_rows(spec: &Spec) -> Vec<(Option<Behaviour>, String)> {
     let mut rows = Vec::new();
     if spec.hole {
-        rows.push("Hole · workspace below".to_string());
+        rows.push((Some(Behaviour::Hole), "Hole · workspace below".to_string()));
     }
     let filter = if spec.filter.trim().is_empty() { "general".to_string() } else { readable_filter(&spec.filter) };
     if let Some(p) = spec.pull.filter(|p| p.strength > 0.0) {
-        rows.push(format!("{} · {}", if p.repel { "Repels" } else { "Attracts" }, if spec.filter.trim().is_empty() { "choose properties" } else { &filter }));
+        rows.push((Some(Behaviour::Force), format!("{} · {}", if p.repel { "Repels" } else { "Attracts" }, if spec.filter.trim().is_empty() { "choose properties" } else { &filter })));
     }
-    rows.extend(super::changes::summary(spec));
+    if spec.changes_on {
+        for (enter, b) in [(true, Behaviour::Entry), (false, Behaviour::Exit)] {
+            if let Some(line) = super::changes::crossing_summary(spec, enter) {
+                rows.push((Some(b), line));
+            }
+        }
+    }
     if let Some(s) = spec.sort {
-        rows.push(format!("Sorts · {} · {}", if s.vertical { "vertical" } else { "horizontal" }, if s.reversed { "reverse" } else { "forward" }));
+        rows.push((Some(Behaviour::Sorting), format!("Sorts · {} · {}", if s.vertical { "vertical" } else { "horizontal" }, if s.reversed { "reverse" } else { "forward" })));
     }
     if spec.immunity != lince_content::vocab::Immunity::None {
-        rows.push(format!("Immunity · {}", super::immunity_name(spec.immunity)));
+        rows.push((Some(Behaviour::Immunity), format!("Immunity · {}", super::immunity_name(spec.immunity))));
     }
     if (spec.scale - 1.0).abs() > 1e-4 {
-        rows.push(format!("Size × {} · {filter}", super::number(spec.scale)));
+        rows.push((Some(Behaviour::Scale), format!("Size × {} · {filter}", super::number(spec.scale))));
     }
     if rows.is_empty() {
-        rows.push(NO_BEHAVIOURS.to_string());
+        rows.push((None, NO_BEHAVIOURS.to_string()));
     }
-    rows.into_iter().map(|r| compact(&r, ROW_CHARS)).collect()
+    rows.into_iter().map(|(b, r)| (b, compact(&r, ROW_CHARS))).collect()
 }
 
 /// `text` cut to `limit` characters, the last an ellipsis.
@@ -336,6 +375,40 @@ fn target_at(size: [f32; 2], fraction: [f32; 2]) -> [f32; 2] {
     [(fraction[0] - 0.5) * (size[0] - HANDLE).max(0.0), (fraction[1] - 0.5) * (size[1] - HANDLE).max(0.0)]
 }
 
+/// A behaviour row's remove button (the old `area_summary` row's): the Delete glyph, 16 in a box of
+/// 24 at the summary's scale `k`, at the row's right end; shown, and reachable, only while the
+/// pointer is over the row or the button. A press takes behaviour `b` off Area `item`.
+fn remove_button(w: &mut World, row: NodeIdx, areas: &Rc<Areas>, item: ItemId, b: Behaviour, k: f32) {
+    let button = w.node(row, NodeKind::Box, LayoutStyle::row().fixed(0.0, 0.0).align(Align::Centre, Align::Centre), Visual::NONE);
+    let glyph = icon::glyph(w, button, Icon::Delete, 0.0, 0);
+    let a = areas.clone();
+    look::make_button(w, button, Some(REMOVE_BEHAVIOUR.into()), move |w| {
+        if w.peek(a.edit).unwrap_or(false) {
+            a.edit(w, item, |s| b.remove(s));
+        }
+    });
+    let pointed = w.signal(0u32);
+    for n in [row, button] {
+        w.on_hover(n, move |w, _n, on| {
+            let p = w.peek(pointed).unwrap_or(0);
+            w.set(pointed, if on { p + 1 } else { p.saturating_sub(1) });
+        });
+    }
+    w.effect(move |w| {
+        let on = w.get(pointed) > 0;
+        let (side, inner) = if on { (24.0 * k, 16.0 * k) } else { (0.0, 0.0) };
+        w.untrack(|w| {
+            w.set_layout(button, LayoutStyle::row().fixed(side, side).align(Align::Centre, Align::Centre));
+            w.set_layout(glyph, LayoutStyle::default().fixed(inner, inner));
+            w.set_glyph_tint(glyph, if on { look::INK } else { 0 });
+            w.rows.handlers.entry(button).or_default().focusable = on;
+        });
+    });
+}
+
+/// The remove button's name (the old one's).
+pub const REMOVE_BEHAVIOUR: &str = "Remove behavior";
+
 /// The builder of an Area's element.
 pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
@@ -372,17 +445,21 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             if !w.get(a.edit) {
                 return;
             }
-            let rows = behaviours(&spec);
+            let rows = behaviour_rows(&spec);
             let k = summary_scale(size, rows.len());
             let (bw, rh, gap) = (ROW_W * k, ROW_H * k, ROW_GAP * k);
             let bh = (rows.len() as f32 * (rh + gap) - gap).max(0.0);
+            let areas = a.clone();
             w.untrack(|w| {
                 let band = w.node(frame, NodeKind::Box, LayoutStyle { free_pos: [(size[0] - bw) * 0.5, (size[1] - bh) * 0.5], gap: [0.0, gap], ..LayoutStyle::column().fixed(bw, bh) }, Visual::NONE);
                 w.semantics(band, Semantics { role: Role::Group, name: Some("Area behaviors".into()), ..Default::default() });
-                for r in rows {
+                for (behaviour, r) in rows {
                     let row = w.node(band, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(rh)), Visual { fill: look::PANEL, border: k, border_colour: look::ACCENT, radius: 0.0, shadow: None });
                     let tint = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0 * k, 0.0, 8.0 * k, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Start, Align::Centre).clip() }, Visual { fill: ROW_TINT, ..Visual::NONE });
-                    w.label(tint, LayoutStyle::default(), look::text(look::BODY * k, look::INK), &r);
+                    w.label(tint, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::BODY * k, look::INK), &r);
+                    if let Some(b) = behaviour {
+                        remove_button(w, tint, &areas, item, b, k);
+                    }
                 }
             });
         });
@@ -496,6 +573,14 @@ mod tests {
         s.pull = Some(Pull { repel: true, newtonian: false, strength: 10.0 });
         s.sort = Some(Sorting { vertical: true, reversed: false, strength: 1.0 });
         assert_eq!(behaviours(&s), vec!["Repels · choose properties".to_string(), "Sorts · vertical · forward".to_string()]);
+        // Each row's remove button takes its behaviour off, as the old one did.
+        let rows = behaviour_rows(&s);
+        assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [Some(Behaviour::Force), Some(Behaviour::Sorting)]);
+        let mut t = s.clone();
+        Behaviour::Force.remove(&mut t);
+        assert!(t.valid() && t.pull.is_none() && t.sort.is_some());
+        Behaviour::Sorting.remove(&mut t);
+        assert_eq!(behaviour_rows(&t), vec![(None, NO_BEHAVIOURS.to_string())]);
         // The old summary fits 90 % of a 320 px Area: 288 of its 304 px.
         assert!((summary_scale([320.0, 320.0], 1) * ROW_W - 288.0).abs() < 0.01);
     }

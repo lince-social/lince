@@ -347,13 +347,14 @@ pub fn summary(spec: &Spec) -> Vec<String> {
     if !spec.changes_on {
         return lines;
     }
-    for (enter, title) in [(true, ON_ENTRY), (false, ON_EXIT)] {
-        let c = spec.changes.crossing(enter);
-        if !c.is_empty() {
-            lines.push(format!("{title} · {}", c.describe()));
-        }
-    }
+    lines.extend([true, false].into_iter().filter_map(|enter| crossing_summary(spec, enter)));
     lines
+}
+
+/// The summary line of the Record changes on entry (`enter`) or on exit, `None` without any.
+pub fn crossing_summary(spec: &Spec, enter: bool) -> Option<String> {
+    let c = spec.changes.crossing(enter);
+    (!c.is_empty()).then(|| format!("{} · {}", if enter { ON_ENTRY } else { ON_EXIT }, c.describe()))
 }
 
 /// Follows the Record changes of the Area of `e`, in the current scope (the Program calls it

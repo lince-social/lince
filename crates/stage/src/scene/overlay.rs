@@ -54,6 +54,21 @@ pub struct Segment {
     pub b: [f64; 2],
     pub colour: u32,
     pub arrow: bool,
+    /// Drawn in [`FORCE_STYLE`] (an Area's force arrow, `stage::area_watch`), else one device px.
+    pub force: bool,
+}
+
+/// The style of the force arrows of the watched drawn Area (`stage::area_watch`): a line
+/// [`FORCE_PX`] logical px wide, as the old arrows were, whatever the zoom (its width in world
+/// units is written again when the zoom changes). Past the shadows', before the outlines'.
+pub const FORCE_STYLE: StyleId = StyleId(super::streams::OUTLINE_STYLE.0 - 1);
+const _: () = assert!(FORCE_STYLE.0 > SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX, "the force arrows' style lies between the shadows' and the outlines'");
+/// A force arrow's width, logical px of the view that shows it (the old arrows' 2 px).
+pub const FORCE_PX: f64 = 2.0;
+
+/// [`FORCE_STYLE`]'s record for a line `width` world units wide.
+pub fn force_style(width: f32) -> Style {
+    Style { params: [width, 0.0], ..Default::default() }
 }
 
 /// A label the overlay draws: where its point is now and what it shows.
@@ -293,7 +308,7 @@ fn outline(c: [[f64; 2]; 4], colour: u32, out: &mut Vec<Segment>) {
         if out.len() >= MAX_SEGMENTS {
             return;
         }
-        out.push(Segment { a: c[k], b: c[(k + 1) % 4], colour, arrow: false });
+        out.push(Segment { a: c[k], b: c[(k + 1) % 4], colour, arrow: false, force: false });
     }
 }
 
@@ -341,7 +356,7 @@ pub fn resolve(pl: &Placements, z_list: &[Row], sets: &[(ItemId, Vec<OverlayShap
                     let (Some(ra), Some(rb)) = (row_of(a.item), row_of(b.item)) else { continue };
                     let (pa, pb) = (point(pl, ra, a.at), point(pl, rb, b.at));
                     if finite(pa) && finite(pb) && segments.len() < MAX_SEGMENTS {
-                        segments.push(Segment { a: pa, b: pb, colour: *colour, arrow: *arrow });
+                        segments.push(Segment { a: pa, b: pb, colour: *colour, arrow: *arrow, force: false });
                     }
                 }
                 OverlayShape::Label { at, offset, text, colour } => {
@@ -451,7 +466,7 @@ pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     segments.len().hash(&mut h);
     for s in segments {
-        (s.a[0].to_bits(), s.a[1].to_bits(), s.b[0].to_bits(), s.b[1].to_bits(), s.colour, s.arrow).hash(&mut h);
+        (s.a[0].to_bits(), s.a[1].to_bits(), s.b[0].to_bits(), s.b[1].to_bits(), s.colour, s.arrow, s.force).hash(&mut h);
     }
     labels.len().hash(&mut h);
     for l in labels {
@@ -471,7 +486,7 @@ pub fn overlay_root(x: f64, y: f64) -> RootGpu {
     RootGpu { cell: [cx, cy, 0], flags: 0, off: [fx, fy, 0.0], opacity: 1.0, m0: [1.0, 0.0, 0.0, 0.0], m1: [0.0, 1.0, 0.0, 1.0], m2: [0.0, 0.0, 1.0, 0.0] }
 }
 
-/// The lines as `Line` prims of style 0 (one device px wide) on `root`, whose origin is `origin`:
+/// The lines as `Line` prims of style 0 (one device px wide), a force arrow's of [`FORCE_STYLE`], on `root`, whose origin is `origin`:
 /// appended to `out`, at most up to [`MAX_STREAM_PRIMS`] prims in it.
 pub fn encode_segments(segments: &[Segment], origin: [f64; 2], root: u32, out: &mut Vec<Prim>) {
     for s in segments {
@@ -484,7 +499,7 @@ pub fn encode_segments(segments: &[Segment], origin: [f64; 2], root: u32, out: &
             continue;
         }
         let flags = prim_flags::ROOT_DIRECT | if s.arrow { prim_flags::ARROW_B } else { 0 };
-        out.push(Prim::line(a, b, s.colour, flags, StyleId(0), root, 0));
+        out.push(Prim::line(a, b, s.colour, flags, if s.force { FORCE_STYLE } else { StyleId(0) }, root, 0));
     }
 }
 

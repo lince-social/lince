@@ -19,7 +19,7 @@
 
 use super::Stage;
 use crate::host::Host;
-use crate::scene::overlay::Segment;
+use crate::scene::overlay::{self, Segment};
 use crate::shell::placements::{NO_ROW, Row};
 use lince_wire::{AreaId, DynCmd, ItemId};
 
@@ -34,11 +34,14 @@ pub(crate) struct AreaWatch {
     /// The arrows' colour: the theme's accent, as the selection's outlines
     /// (`Stage::set_outline_colour`).
     pub colour: u32,
+    /// The arrows' width in world units last written to their style (`overlay::FORCE_STYLE`):
+    /// written again only when the zoom of the view that shows them changes.
+    pub width: f32,
 }
 
 impl Default for AreaWatch {
     fn default() -> Self {
-        AreaWatch { watched: None, colour: crate::shell::select::OUTLINE_COLOUR }
+        AreaWatch { watched: None, colour: crate::shell::select::OUTLINE_COLOUR, width: 0.0 }
     }
 }
 
@@ -95,14 +98,19 @@ impl<H: Host> Stage<H> {
 
     /// The arrows of workspace `wsi` as lines in world units, pushed onto `out`: from each body's
     /// centre, [`ARROW_PX`] logical px of the first view that shows the workspace along its
-    /// force, with a head at the end. Nothing for a row that is no live placement of it.
-    pub(super) fn area_watch_lines(&self, wsi: usize, out: &mut Vec<Segment>) {
+    /// force, with a head at the end, [`overlay::FORCE_PX`] logical px wide (their style is written
+    /// again when that view's zoom changed). Nothing for a row that is no live placement of it.
+    pub(super) fn area_watch_lines(&mut self, wsi: usize, out: &mut Vec<Segment>) {
         let Some(ws) = self.shell.workspaces.get(wsi) else { return };
         if ws.overlay.forces.is_empty() {
             return;
         }
         let Some(view) = ws.shown_by.first().and_then(|&v| self.shell.views.get(v as usize)) else { return };
         let length = ARROW_PX / view.camera.zoom.max(1e-9);
+        let width = (overlay::FORCE_PX / view.camera.zoom.max(1e-9)) as f32;
+        if width != self.cards.watch.width && self.styles.write(overlay::FORCE_STYLE.0, &overlay::force_style(width)).is_ok() {
+            self.cards.watch.width = width;
+        }
         let pl = &self.shell.placements;
         let colour = self.cards.watch.colour;
         for &(row, f) in &ws.overlay.forces {
@@ -117,7 +125,7 @@ impl<H: Host> Stage<H> {
             let p = pl.resolved[i].pos;
             let a = [p[0], p[1]];
             let b = [a[0] + f64::from(f[0]) / n * length, a[1] + f64::from(f[1]) / n * length];
-            out.push(Segment { a, b, colour, arrow: true });
+            out.push(Segment { a, b, colour, arrow: true, force: true });
         }
     }
 }

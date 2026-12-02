@@ -1363,7 +1363,19 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
             }
         }
     })?;
-    let started = started_rx.recv_timeout(Duration::from_secs(60)).map_err(|_| io::Error::other("the Stage did not start: is a Wayland compositor running?"))?;
+    let started = match started_rx.recv_timeout(Duration::from_secs(60)) {
+        Ok(started) => started,
+        // The Stage ended before it started: its own reason (a device, a host), not a guess.
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            let why = match stage_join.join() {
+                Ok(Err(e)) => e,
+                Ok(Ok(_)) => "it ended".into(),
+                Err(_) => "its thread panicked".into(),
+            };
+            return Err(io::Error::other(format!("the Stage did not start: {why}")));
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => return Err(io::Error::other("the Stage did not start: is a Wayland compositor running?")),
+    };
     let stage_started_ms = since();
     // The window's decision on the Stage thread hears what ends this run and whether it keeps a
     // tray icon; then the icon's thread starts and the second launches' listener reaches the

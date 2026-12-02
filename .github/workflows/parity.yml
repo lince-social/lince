@@ -474,7 +474,7 @@ jobs:
           echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
           echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
           echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
-          VK_DRIVER_FILES=$icd vulkaninfo --summary 2>&1 | head -n 40 || true
+          VK_DRIVER_FILES=$icd vulkaninfo --summary 2>&1 | sed -n '/^Devices:/,$p' || true
           nproc
           free -m
 
@@ -519,6 +519,10 @@ jobs:
             target/speed/build.log
           if-no-files-found: ignore
           retention-days: 7
+
+      # A case that did not run to its end fails the job, after its report is uploaded.
+      - name: Every case ran
+        run: "! grep -q INCOMPLETE target/speed/summary.txt"
 
   summary:
     name: summary

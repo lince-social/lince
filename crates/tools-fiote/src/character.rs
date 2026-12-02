@@ -302,18 +302,21 @@ pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
         Character::avatar(w, holder, editing, local);
     }
     tail::draw(w, row);
-    let panel = w.node(
+    // The bubble, its line covered where the tail joins it; its contents 16 inside the line.
+    let bubble = w.node(
         row,
         lince_content::rows::NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)).pad(16.),
+        LayoutStyle { padding: tail::BUBBLE_PAD, ..LayoutStyle::row().w(Sizing::Fill(1.)).align(lince_content::style::Align::Start, lince_content::style::Align::End) },
         Visual {
             fill: look::SURFACE,
             border_colour: look::ACCENT,
-            border: 1.,
+            border: tail::LINE,
             radius: 18.,
             ..Visual::NONE
         },
     );
+    tail::cover(w, bubble);
+    let panel = w.node(bubble, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).pad(16.), Visual::NONE);
     if let (Some(c), Some(local)) = (w.ext::<Character>(), local) {
         w.effect(move |w| {
             if w.get(editing) {

@@ -33,9 +33,7 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: android-${{ inputs.rust_version && format('rust-validation-{0}', inputs.rust_version) || github.ref }}
-  cancel-in-progress: true
+# Builds never cancel one another: each run builds to the end.
 
 jobs:
   android:

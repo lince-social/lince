@@ -34,9 +34,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: lince-build-release-deploy-${{ inputs.rust_version && format('rust-validation-{0}', inputs.rust_version) || github.ref }}
-  cancel-in-progress: true
+# Builds never cancel one another: each push's run builds to the end, side by side. Only the
+# jobs that publish or deploy wait their turn (one at a time per ref, never cancelled while
+# running; a newer run's waiting publish replaces an older one still waiting).
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -273,6 +273,9 @@ jobs:
   publish-rolling:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
     needs: [binary, tooling]
+    concurrency:
+      group: lince-publish-rolling-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -359,6 +362,9 @@ jobs:
   publish-main:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
     needs: [binary, tooling]
+    concurrency:
+      group: lince-publish-main-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -439,6 +445,9 @@ jobs:
   publish-tag:
     if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
     needs: [binary, tooling]
+    concurrency:
+      group: lince-publish-tag-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -521,6 +530,9 @@ jobs:
   deploy-nixos:
     needs: [binary, publish-main, publish-rolling]
     if: ${{ always() && needs.binary.result == 'success' && ((github.ref == 'refs/heads/main' && needs.publish-main.result == 'success') || github.ref == 'refs/heads/dev') }}
+    concurrency:
+      group: lince-deploy-nixos-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true

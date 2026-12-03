@@ -31,6 +31,101 @@ use crate::pid::Pid;
 /// other value is refused.
 pub const MATERIAL_KEY: &str = "3d.material";
 
+/// The setting by which a light placement's intensity follows the task state of the element it
+/// is attached to (its group's other member: the old "Next light driver"), as a
+/// [`crate::Value::Text`] naming a [`LightDrive`] other than the constant one; absent: constant.
+/// Any other value is refused.
+pub const LIGHT_DRIVE_KEY: &str = "3d.light-drive";
+
+/// What drives an attached light's intensity (the old `LightDrive`): its own intensity always, or
+/// its intensity times the element's Record's task reading, through the element's shader task
+/// and progress mapping.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LightDrive {
+    #[default]
+    Constant,
+    /// Lit while the task is pending.
+    Pending,
+    /// Lit once the task is completed.
+    Completed,
+    /// As bright as the task's progress (0–1).
+    Progress,
+}
+
+/// A Record's task as a light driver reads it (the shader effect's resolved task and progress).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TaskReading {
+    pub pending: bool,
+    pub completed: bool,
+    /// 0–1, when the mapping has one.
+    pub progress: Option<f32>,
+}
+
+impl LightDrive {
+    /// The old names, as the old status showed them.
+    pub fn name(self) -> &'static str {
+        match self {
+            LightDrive::Constant => "Constant",
+            LightDrive::Pending => "Pending",
+            LightDrive::Completed => "Completed",
+            LightDrive::Progress => "Progress",
+        }
+    }
+
+    /// The old order: Constant, Pending, Completed, Progress, and round again.
+    pub fn next(self) -> LightDrive {
+        match self {
+            LightDrive::Constant => LightDrive::Pending,
+            LightDrive::Pending => LightDrive::Completed,
+            LightDrive::Completed => LightDrive::Progress,
+            LightDrive::Progress => LightDrive::Constant,
+        }
+    }
+
+    /// The [`LIGHT_DRIVE_KEY`] setting's value: none for the constant driver.
+    pub fn value(self) -> Option<crate::Value> {
+        let word = match self {
+            LightDrive::Constant => return None,
+            LightDrive::Pending => "pending",
+            LightDrive::Completed => "completed",
+            LightDrive::Progress => "progress",
+        };
+        Some(crate::Value::Text(word.into()))
+    }
+
+    /// The driver a [`LIGHT_DRIVE_KEY`] setting names (`None`, or a value it does not name:
+    /// constant).
+    pub fn of(value: Option<&crate::Value>) -> LightDrive {
+        match value {
+            Some(crate::Value::Text(t)) => match &**t {
+                "pending" => LightDrive::Pending,
+                "completed" => LightDrive::Completed,
+                "progress" => LightDrive::Progress,
+                _ => LightDrive::Constant,
+            },
+            _ => LightDrive::Constant,
+        }
+    }
+
+    /// The factor of the light's intensity (the old `strength`): 1 for the constant driver;
+    /// otherwise from the element's task reading, and 0 while it has none (an element without a
+    /// Record or a shader effect, or one whose effect is off).
+    pub fn strength(self, reading: Option<TaskReading>) -> f32 {
+        if self == LightDrive::Constant {
+            return 1.0;
+        }
+        let Some(r) = reading else {
+            return 0.0;
+        };
+        match self {
+            LightDrive::Constant => 1.0,
+            LightDrive::Pending => f32::from(u8::from(r.pending)),
+            LightDrive::Completed => f32::from(u8::from(r.completed)),
+            LightDrive::Progress => r.progress.filter(|p| p.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0),
+        }
+    }
+}
+
 /// The most materials a workspace keeps.
 pub const MAX_MATERIALS: usize = 64;
 /// The most materials of a workspace with an asset texture (each at most 1,024 px).
@@ -539,5 +634,29 @@ mod tests {
         assert!(s.apply(&SceneOp::SetMaterial(Box::new(textured))).is_err(), "a 17th texture from an asset");
         assert!(s.apply(&SceneOp::RemoveMaterial(m.pid)).is_ok());
         s.check().expect("consistent");
+    }
+
+    /// The old drivers in the old order, and the old strengths: none without a reading.
+    #[test]
+    fn a_light_driver_steps_in_the_old_order_and_reads_the_task() {
+        let mut d = LightDrive::Constant;
+        let mut names = Vec::new();
+        for _ in 0..4 {
+            names.push(d.name());
+            d = d.next();
+        }
+        assert_eq!(names, ["Constant", "Pending", "Completed", "Progress"]);
+        assert_eq!(d, LightDrive::Constant);
+        let pending = TaskReading { pending: true, completed: false, progress: Some(0.25) };
+        assert_eq!(LightDrive::Constant.strength(None), 1.0);
+        assert_eq!(LightDrive::Pending.strength(None), 0.0, "no Record or effect: dark");
+        assert_eq!(LightDrive::Pending.strength(Some(pending)), 1.0);
+        assert_eq!(LightDrive::Completed.strength(Some(pending)), 0.0);
+        assert_eq!(LightDrive::Progress.strength(Some(pending)), 0.25);
+        assert_eq!(LightDrive::Progress.strength(Some(TaskReading { progress: Some(3.0), ..pending })), 1.0);
+        assert_eq!(LightDrive::Progress.strength(Some(TaskReading { progress: None, ..pending })), 0.0);
+        for d in [LightDrive::Constant, LightDrive::Pending, LightDrive::Completed, LightDrive::Progress] {
+            assert_eq!(LightDrive::of(d.value().as_ref()), d);
+        }
     }
 }

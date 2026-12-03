@@ -42,7 +42,10 @@ use std::{
     collections::HashMap,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 use tokio::sync::{Mutex, watch};
 use transport::fiote::Service;
@@ -117,6 +120,33 @@ pub struct Host {
     /// Wakes the assignment and activation worker for work that announces no change in the data
     /// (an assignment retried or stopped, a connection configured).
     assignment_wake: Arc<tokio::sync::Notify>,
+    /// The requests that changed something, counted as each one ends: part of
+    /// [`Host::live_digest`], so a view at rest sees what another surface changed.
+    revision: Arc<AtomicU64>,
+}
+
+/// Counts a change in [`Host::revision`] when dropped: at the end of the request that made it,
+/// whichever way it returns.
+struct Changed<'a>(&'a AtomicU64);
+
+impl Drop for Changed<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::Release);
+    }
+}
+
+/// The requests that only read: a view asks them again and again, so they count no change.
+fn reads(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::Directory
+            | Request::AssistantDirectory { .. }
+            | Request::AssistantInspect { .. }
+            | Request::InspectThread { .. }
+            | Request::Inspect { .. }
+            | Request::InspectDashboard { .. }
+            | Request::InspectToolHistory { .. }
+    )
 }
 
 impl Host {
@@ -127,6 +157,43 @@ impl Host {
 
     pub(crate) fn shared_credentials(&self) -> Arc<credentials::Store> {
         self.credentials.clone()
+    }
+
+    /// A digest of what changes in Fiote `record`'s status with no change in the data: its runs,
+    /// its sign-in, its agent's connection, activity and questions, its tool connections, its task
+    /// sessions and the requests that changed something. Read from memory, with no query: a view
+    /// at rest compares it instead of reading the whole status again.
+    pub async fn live_digest(&self, record: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.revision.load(Ordering::Acquire).hash(&mut hasher);
+        let mut running: Vec<String> = self
+            .running
+            .lock()
+            .await
+            .iter()
+            .filter(|(_, run)| run.record == record)
+            .map(|(thread, _)| thread.clone())
+            .collect();
+        running.sort();
+        running.hash(&mut hasher);
+        let login = self
+            .login
+            .lock()
+            .await
+            .as_ref()
+            .filter(|login| login.record == record)
+            .map(|login| login.url.clone());
+        login.hash(&mut hasher);
+        let live = (
+            self.agents.info(record).await,
+            self.agents.activity(record).await,
+            self.agents.questions(record).await,
+            self.tool_connections(record).await,
+            self.task_entries(record).await,
+        );
+        serde_json::to_string(&live).unwrap_or_default().hash(&mut hasher);
+        hasher.finish()
     }
 
     async fn cancel_login(&self) {
@@ -150,6 +217,7 @@ impl Host {
             catalog: Arc::new(fiote::adapters::Catalog::load(&directory).await?),
             connections: Default::default(),
             assignment_wake: Default::default(),
+            revision: Default::default(),
             engine,
             directory,
             running: Default::default(),
@@ -567,6 +635,7 @@ impl Service for Host {
         source: fiote::assistant::Source,
         request: fiote::assistant::Delegate,
     ) -> Result<fiote::assistant::Handoff, String> {
+        let _changed = Changed(&self.revision);
         self.delegate_request(source, request).await
     }
 
@@ -578,9 +647,11 @@ impl Service for Host {
         &self,
         request: fiote::acp::terminal::TerminalRequest,
     ) -> Result<fiote::acp::terminal::TerminalFrame, String> {
+        let _changed = Changed(&self.revision);
         self.login_terminal(request).await
     }
     async fn handle(&self, request: Request) -> Result<Status, String> {
+        let _changed = (!reads(&request)).then(|| Changed(&self.revision));
         if let Request::AssistantSend { request } = request {
             let receipt = self.assistant_send(request).await?;
             let mut status = self.status(&receipt.target).await?;

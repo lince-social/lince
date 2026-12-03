@@ -125,7 +125,7 @@ lince-editor = { path = "../editor" }
 lince-document = { path = "../document" }
 # Media references as the backend holds them: read for a source's preview (`adapter/insight.rs`).
 lince-resources = { workspace = true }
-image = { workspace = true }
+image = { workspace = true, features = ["webp"] }
 # The tray icon (`tray`): a StatusNotifierItem on the session bus.
 ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.

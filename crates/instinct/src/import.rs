@@ -7,6 +7,12 @@
 //! says so. The preview's Records are a virtual list (I34 changed). The Cell's refusals are shown
 //! as plain reasons (I40 changed) in a polite status line (I42 changed). The status belongs to its
 //! reader and outlives its rows (I41).
+//!
+//! While a preview shows it takes the reader's body (the owner's choice): the reader hides the
+//! chapter list and the page ([`previewing`]) and gives the import the body's height
+//! ([`column_layout`]); the preview's list takes what is left, at most 180 high, and scrolls, so
+//! every control stays reachable at the reader's 720 × 520. Cancelling, or closing the status
+//! after the import, brings the chapter list and the page back as they were.
 
 use crate::runs::{ImportPreview, Imported, InstinctRun};
 use crate::{OPEN_RECORD, OP_CANCEL_PREVIEW, OP_IMPORT, OP_PREVIEW_CLEAN, OP_PREVIEW_CONFLICT};
@@ -29,7 +35,7 @@ pub const NO_PREVIEW: &str = "No import preview returned.";
 pub const NO_RESULT: &str = "No import result returned.";
 /// I38: closing the status of an import that was sent.
 pub const SUBMITTED: &str = "The import was submitted to the Cell. Closing this status does not cancel the atomic import. Preview again to inspect the result.";
-/// The preview list's height (I34).
+/// The preview list's height at most (I34).
 const LIST_HEIGHT: f32 = 180.0;
 /// Between the reader body's parts (the old body's 12), and between the preview's parts (the old
 /// pane's 10).
@@ -148,11 +154,31 @@ fn cancel(w: &mut World, item: ItemId, k: &Rc<Kept>) {
     w.set(k.message, Arc::from(""));
 }
 
-/// The import's controls under a reader's page (I31, I5).
-pub(crate) fn controls(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
+/// Whether a preview shows (tracked): it takes the reader's body until it is cancelled or its
+/// status closed.
+pub(crate) fn previewing(w: &mut World, k: &Kept) -> bool {
+    w.get(k.preview).is_some()
+}
+
+/// The import's column: under the page, as tall as its parts; while a preview takes the body
+/// (`taken`), the body's height left by the other parts.
+pub(crate) fn column_layout(taken: bool) -> LayoutStyle {
+    let l = look::column_layout().gap(BODY_GAP);
+    if taken { l.h(Sizing::Fill(1.0)) } else { l }
+}
+
+/// The preview's list: what the column leaves it, at most [`LIST_HEIGHT`]; its rows scroll.
+fn list_layout() -> LayoutStyle {
+    let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    l.max[1] = LIST_HEIGHT;
+    l
+}
+
+/// The import's controls under a reader's page (I31, I5); returns their column.
+pub(crate) fn controls(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) -> NodeIdx {
     // The old controls sat in the reader's body, one under another, 12 apart, each button as wide
     // as the body.
-    let col = look::column(w, parent, BODY_GAP);
+    let col = w.node(parent, NodeKind::Box, column_layout(false), Visual::NONE);
     let k1 = k.clone();
     look::button(w, col, PREVIEW, move |w| request(w, item, &k1, false));
     // The status and what follows it exist only while the status is shown (nothing empty takes a
@@ -165,6 +191,7 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, item: ItemId, scope: Scop
         let k = k2.clone();
         w.untrack(|w| status(w, col, item, scope, k));
     });
+    col
 }
 
 fn status(w: &mut World, col: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
@@ -221,7 +248,8 @@ fn row_of(p: &ImportPreview, i: usize) -> Row {
 /// follows it.
 fn preview(w: &mut World, col: NodeIdx, scope: ScopeId, k: Rc<Kept>, p: Rc<ImportPreview>) -> NodeIdx {
     look::label(w, col, look::BODY, look::INK, &format!("{} new · {} reusable · {} conflicts", p.created, p.reused, p.conflicts.len()));
-    let group = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    // The list and "Import these Records" under it take what the column leaves.
+    let group = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
     let line = (look::SMALL * look::LINE_HEIGHT).ceil();
     let count = p.conflicts.len() + p.records.len() + 1;
     let p2 = p.clone();
@@ -269,8 +297,8 @@ fn preview(w: &mut World, col: NodeIdx, scope: ScopeId, k: Rc<Kept>, p: Rc<Impor
         });
         row
     });
-    // The old pane: no frame of its own, at most 180 high.
-    let list = w.list(group, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LIST_HEIGHT)), Visual::NONE, ListDef { count: count as u32, row_h: line * 3.0 + look::BUTTON_MIN_H + 2.0 * PANE_GAP, estimate: Some(&estimate) }, build);
+    // The old pane: no frame of its own, at most 180 high; less when the body is short.
+    let list = w.list(group, list_layout(), Visual::NONE, ListDef { count: count as u32, row_h: line * 3.0 + look::BUTTON_MIN_H + 2.0 * PANE_GAP, estimate: Some(&estimate) }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("Handbook import Records".into()), ..Default::default() });
     group
 }
@@ -284,6 +312,17 @@ mod tests {
         assert_eq!(plain("forbidden: Handbook import requires the local owner session."), "Handbook import requires the local owner session.");
         assert_eq!(plain("consequence: The local Organ is unavailable."), "The local Organ is unavailable.");
         assert_eq!(plain("The Cell is disconnected."), "The Cell is disconnected.");
+    }
+
+    #[test]
+    fn a_preview_takes_the_body_and_its_list_gives_way() {
+        // Under the page the column is as tall as its parts; while a preview shows it takes the
+        // body's height, and the list takes what is left of it, never more than 180.
+        assert_eq!(column_layout(false).size[1], Sizing::Fit);
+        assert_eq!(column_layout(true).size[1], Sizing::Fill(1.0));
+        assert_eq!(column_layout(true).gap, column_layout(false).gap);
+        let list = list_layout();
+        assert_eq!((list.size[1], list.max[1], list.min[1]), (Sizing::Fill(1.0), LIST_HEIGHT, 0.0));
     }
 
     #[test]

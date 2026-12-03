@@ -2,7 +2,7 @@
 //! headless Stage with the gate open: a gradient, an appearance fade, the shadows, the overlay
 //! streams, an item over its effect, a volume effect, an embedded preview, an effect taking its
 //! numeric readings, an effect read back, a mesh effect's body, a placement cut by its Sand, the
-//! backdrop blur, and a clip cut by the scroll viewport around it. (`window-unmap` needs the nested host's window: not here.)
+//! backdrop blur, a clip cut by the scroll viewport around it, and a material's local texture. (`window-unmap` needs the nested host's window: not here.)
 //!
 //! Each test opens the gate for its process (`LINCE_UNVALIDATED_GPU=1`) before anything reads it.
 //! Needs a Vulkan device; without one each test reports that and passes. Lavapipe with validation
@@ -518,5 +518,52 @@ fn a_translucent_screen_item_shows_the_canvas_blurred() {
     println!("blur: under the panel on the box {red_under:?}, past its edge {past_edge:?}, away {off_red:?}");
     assert!(red_under[0] > 150 && red_under[0] > red_under[1] + 60, "the red box under the panel: {red_under:?}");
     assert!(off_red[0] < off_red[1] + 40, "no red away from the box: {off_red:?}");
+    stop(stage);
+}
+
+/// `material-texture`: a card whose material names a local picture (solid green) beside the same
+/// card in a plain white material, each on its own output: the textured face is green once the
+/// picture lands (decoded and written whole on the imports worker, named by a world texture slot).
+#[test]
+fn a_materials_local_texture_colours_a_cards_face() {
+    const PICTURE: &str = "0123456789abcdef0123456789abcdef";
+    let dir = std::env::temp_dir().join(format!("lince-gated-gpu-texture-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(PICTURE)).unwrap();
+    image::RgbaImage::from_pixel(64, 64, image::Rgba([0, 200, 0, 255])).save(dir.join(PICTURE).join("source.png")).unwrap();
+    let assets = dir.clone();
+    let Some((mut stage, _content, ())) = start(&["plain", "textured"], move |s| {
+        let camera = Camera::from_yaw_pitch(DVec3::new(0.0, -360.0, 320.0), std::f32::consts::PI, -0.7, 1.0, 0.5, W as f32 / H as f32);
+        for output in 0..2 {
+            let ws = s.add_workspace();
+            let view = s.add_view(output, ws);
+            let card = s.add_item(ws, Pose { pos: [0.0, 0.0, 40.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, [120.0, 80.0, 40.0], WHITE, Authority::Authored).unwrap();
+            s.set_item_pid(card, Pid(1));
+            let mut m = lince_scene::MaterialSpec::new(Pid(10), Pid(2));
+            m.colour = [1.0; 4];
+            if output == 1 {
+                m.texture = lince_scene::Texture::Asset(PICTURE.into());
+            }
+            let records = WorkspaceRecords { lighting: Lighting::default(), materials: vec![m], records: vec![], slab_materials: vec![(Pid(1), Pid(10))], assets: assets.clone() };
+            let world = s.world_install(ws, records);
+            s.set_spatial(view, world, camera);
+        }
+    }) else {
+        return;
+    };
+    let green = |img: &[u8]| img.as_chunks::<4>().0.iter().filter(|p| p[1] > p[2].saturating_add(60) && p[1] > p[0].saturating_add(60)).count();
+    let mut found = (0, 0);
+    for _ in 0..40 {
+        assert!(stage.settle(Duration::from_millis(250), PATIENCE), "comes to rest");
+        let (plain, textured) = (stage.snapshot(0).unwrap(), stage.snapshot(1).unwrap());
+        found = (green(&plain), green(&textured));
+        if found.1 > 100 {
+            dump("texture_plain", &plain);
+            dump("texture_green", &textured);
+            break;
+        }
+    }
+    println!("material-texture: green pixels plain {}, textured {}", found.0, found.1);
+    assert!(found.1 > 100 && found.0 < 10, "the textured face is green, the plain one is not: {found:?}");
+    let _ = std::fs::remove_dir_all(&dir);
     stop(stage);
 }

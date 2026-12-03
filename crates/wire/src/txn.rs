@@ -343,6 +343,9 @@ pub enum ShellRequest {
     /// shows it: keep the ids of closed popups for the next ones rather than taking fresh ones.
     /// An id that was never granted is ignored.
     Declare { item: ItemId, workspace: u8, pose: crate::dynamics::Pose, size: [f32; 2], layer: u8 },
+    /// [`ShellRequest::Declare`] in the workspace element `beside` is in (a question over the
+    /// output that shows the element it is about); `workspace` when `beside` has no placement.
+    DeclareBeside { item: ItemId, beside: ItemId, workspace: u8, pose: crate::dynamics::Pose, size: [f32; 2], layer: u8 },
     /// Pins an element to the screen (`Some`: drawn in the screen layer of the output that shows
     /// its workspace, placed by the pin, not scaled by the canvas) or lets it go back to the canvas
     /// (`None`: at the world point under where it shows). Applied, not saved: the element's UI

@@ -85,6 +85,13 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// `ShellRequest::DeclareBeside`: [`Stage::declare_item`] in the workspace element `beside` is
+    /// in, else in `workspace`.
+    pub fn declare_item_beside(&mut self, item: ItemId, beside: ItemId, workspace: u8, pose: Pose, size: [f32; 2], layer: u8) {
+        let ws = self.item_row(beside).and_then(|r| self.shell.placements.workspace.get(r as usize).copied()).unwrap_or(workspace);
+        self.declare_item(item, ws, pose, size, layer);
+    }
+
     /// An element declared before, declared again: moved, resized, restacked and shown.
     fn redeclare(&mut self, item: ItemId, workspace: u8, pose: Pose, size: [f32; 2], layer: u8) {
         let Some(row) = self.item_row(item) else {

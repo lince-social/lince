@@ -27,6 +27,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The fill of the mode shown: a light accent, as the chosen button of a set is marked elsewhere
+/// (the Space Castles' `parts::visual`), a theme reference.
+pub const CHOSEN: u32 = lince_controls::look::faded(kit::ACCENT, 72);
+
 /// The longest body the editor holds, in characters (DE12).
 pub const BODY_MAX: usize = 65_536;
 /// A body of at most this many blocks is rendered as a column in its host; a longer one as a
@@ -34,6 +38,11 @@ pub const BODY_MAX: usize = 65_536;
 pub const SHORT_BLOCKS: usize = 64;
 /// The rendered height of a long body.
 pub const LONG_HEIGHT: f32 = 480.0;
+
+/// A mode button's look: the buttons' frame, filled with [`CHOSEN`] while its mode shows.
+pub fn mode_visual(on: bool) -> Visual {
+    kit::button_visual(if on { CHOSEN } else { 0 })
+}
 
 /// The three modes (DE5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,8 +195,9 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
     }
     // The modes: one group, the current one selected (DE5, DE10 changed).
     // The old controls: a wrapping row, 6 px apart; each a button in the buttons' frame, 7 × 5 px
-    // inside, at least 30 px tall, its 14 px label in the card's text colour. The mode shown is
-    // told to assistive technology; the old look marks none.
+    // inside, at least 30 px tall, its 14 px label in the card's text colour. The mode shown takes
+    // a light accent fill ([`CHOSEN`]), as chosen buttons do now, and is told to assistive
+    // technology.
     let tabs = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0), Visual::NONE);
     w.semantics(tabs, Semantics { role: Role::TabList, name: Some("Description mode".into()), ..Default::default() });
     for m in Mode::ALL {
@@ -198,6 +208,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         kit::tip(w, b, m.label());
         w.effect(move |w| {
             let on = w.get(mode) == m;
+            w.set_visual(b, mode_visual(on));
             w.semantics(b, Semantics { role: Role::Tab, name: Some(m.label().into()), selected: Some(on), ..Default::default() });
         });
     }
@@ -282,6 +293,14 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mode_shown_takes_a_light_accent_fill() {
+        // As the other chosen buttons: the accent, faded, a theme reference; the frame unchanged.
+        assert_eq!(mode_visual(true).fill, lince_controls::look::faded(lince_controls::look::ACCENT, 72));
+        assert_eq!(mode_visual(false).fill, 0);
+        assert_eq!(Visual { fill: 0, ..mode_visual(true) }, mode_visual(false));
+    }
 
     #[test]
     fn changed_bytes_is_what_lies_between_the_common_start_and_end() {

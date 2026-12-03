@@ -98,6 +98,7 @@ mod insight;
 mod instinct;
 mod item_properties;
 mod life;
+mod local_time;
 mod memory;
 mod mirror;
 mod notice;

@@ -9,7 +9,14 @@
 //! - it builds each card's slab from its row ([`WorldSync::slab`]);
 //! - it imports the assets this asks for on a worker ([`WorldSync::take_wanted`]) and hands each
 //!   model back ([`WorldSync::model_ready`]); a splat cloud's frame object is made here
-//!   ([`WorldSync::cloud_frame`]) and its cloud given to the Stage's splat pass by the Stage.
+//!   ([`WorldSync::cloud_frame`]) and its cloud given to the Stage's splat pass by the Stage;
+//! - a material's texture from an asset (`<assets>/<id>/source.{png,jpg,webp}`) is asked for the
+//!   same way once the Stage allows it ([`WorldSync::enable_textures`], the gated path
+//!   `material-texture`): the Stage decodes it on its worker, names it by one of the World's
+//!   texture slots and hands the slot back ([`WorldSync::texture_ready`]); a texture no material
+//!   names any more gives its slot back ([`WorldSync::take_freed_textures`]);
+//! - an attached light's driver (`3d.light-drive`, [`RecordChange::LightDrive`]) scales its
+//!   intensity by the task reading the Program gives for it ([`WorldSync::set_light_reading`]).
 
 use crate::camera::Camera;
 use crate::collide::Colliders;
@@ -19,8 +26,9 @@ use crate::mesh::{MeshId, Meshes};
 use crate::model::{Entered, ModelAsset};
 use crate::terrain::{Effect, Field, Preset};
 use crate::world::{Exposure, Light, LightKind, Material, Object, ObjectId, ObjectKind, Pattern, Pose, World};
+use lince_scene::spatial::{LightDrive, TaskReading};
 use lince_scene::{Content, InstanceSpec, LightSpec, Lighting, MaterialSpec, Pid, Spatial, SpatialCamera, TerrainEffectSpec, TerrainPreset, Texture, WorldPos};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -55,6 +63,8 @@ pub enum RecordChange {
     Content { placement: Pid, content: Content },
     /// A card's `3d.material` setting changed (`None`: removed).
     SlabMaterial { placement: Pid, material: Option<Pid> },
+    /// A light placement's `3d.light-drive` setting (`LightDrive::Constant`: removed).
+    LightDrive { placement: Pid, drive: LightDrive },
 }
 
 /// Where a placement stands, as the Stage resolves it from its row.
@@ -66,11 +76,13 @@ pub struct Placed {
     pub area_scale: f32,
 }
 
-/// What kind of asset an instance shows.
+/// What kind of asset an instance shows, or a material's texture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AssetKind {
     Model,
     Splats,
+    /// A material's picture (`Texture::Asset`), decoded at most 1,024 px a side.
+    Texture,
 }
 
 /// An asset to import, for the Stage's worker: the folder `<assets>/<id>`, which holds
@@ -87,14 +99,16 @@ pub fn asset_source(dir: &Path, kind: AssetKind) -> Option<PathBuf> {
     let names: &[&str] = match kind {
         AssetKind::Model => &["source.glb", "source.gltf"],
         AssetKind::Splats => &["source.gcloud", "source.ply"],
+        AssetKind::Texture => &["source.png", "source.jpg", "source.jpeg", "source.webp"],
     };
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
 // ── conversions ─────────────────────────────────────────────────────────────────────────────
 
-/// A material record as the World's material (W-11). Asset textures are not decoded yet (W-50's
-/// interim): the colour stands in.
+/// A material record as the World's material (W-11). An asset texture is not sampled here: the
+/// colour stands in until [`WorldSync`] names the texture's slot (the Stage's gated path
+/// `material-texture`; without it, W-50's interim).
 pub fn material(s: &MaterialSpec) -> Material {
     let pattern = match &s.texture {
         Texture::Plain | Texture::Asset(_) => Pattern::None,
@@ -257,6 +271,19 @@ pub struct WorldSync {
     wanted: Vec<AssetWanted>,
     /// Asked for and not back yet.
     asked: HashMap<String, AssetKind>,
+    /// Light placements' drivers (`3d.light-drive`, the constant one absent) and the task readings
+    /// the Program gave for them.
+    drives: HashMap<Pid, LightDrive>,
+    readings: HashMap<Pid, TaskReading>,
+    /// Asset textures: whether the Stage decodes them (its gate `material-texture`), the asset each
+    /// material names, the World's texture slot of each that landed, those asked for, those that
+    /// failed (with why), and the slots of those no material names any more, for the Stage to free.
+    textures_on: bool,
+    material_assets: HashMap<Pid, String>,
+    textures: HashMap<String, u32>,
+    textures_asked: HashSet<String>,
+    textures_failed: HashMap<String, String>,
+    textures_freed: Vec<(String, u32)>,
 }
 
 impl WorldSync {
@@ -290,6 +317,7 @@ impl WorldSync {
                 Synced::default()
             }
             RecordChange::MaterialRemoved(pid) => {
+                self.name_texture(*pid, None);
                 if let Some(slot) = self.materials.remove(pid) {
                     // Whatever showed it falls back to the default; the slot is reused.
                     world.set_material(slot, Material::default());
@@ -327,6 +355,142 @@ impl WorldSync {
                 self.retint_slabs(world, meshes);
                 Synced::default()
             }
+            RecordChange::LightDrive { placement, drive } => {
+                match drive {
+                    LightDrive::Constant => self.drives.remove(placement),
+                    d => self.drives.insert(*placement, *d),
+                };
+                self.relight(*placement, world);
+                Synced::default()
+            }
+        }
+    }
+
+    /// The task reading of the element light placement `placement` is attached to (`None`: it has
+    /// none, a driven light is dark), from the Program: a driven light's intensity follows it.
+    /// Whether a light in the World changed.
+    pub fn set_light_reading(&mut self, placement: Pid, reading: Option<TaskReading>, world: &mut World) -> bool {
+        let before = self.readings.get(&placement).copied();
+        if before == reading {
+            return false;
+        }
+        match reading {
+            Some(r) => self.readings.insert(placement, r),
+            None => self.readings.remove(&placement),
+        };
+        let drive = self.light_drive(placement);
+        // A driven light's strength moved, or it was not driven: nothing to write.
+        drive != LightDrive::Constant && drive.strength(before) != drive.strength(reading) && self.relight(placement, world)
+    }
+
+    /// The driver of light placement `placement`.
+    pub fn light_drive(&self, placement: Pid) -> LightDrive {
+        self.drives.get(&placement).copied().unwrap_or_default()
+    }
+
+    /// Light record `spec` of `placement` at `pos` as the World's light, its intensity times its
+    /// driver's strength.
+    fn shine(&self, placement: Pid, spec: &LightSpec, pos: DVec3) -> Light {
+        let mut l = light(spec, pos);
+        l.intensity *= self.light_drive(placement).strength(self.readings.get(&placement).copied());
+        l
+    }
+
+    /// Light placement `placement` written again (its driver or reading changed); whether it is in
+    /// the World.
+    fn relight(&self, placement: Pid, world: &mut World) -> bool {
+        if let Some(Held { record: Spatial::Light(spec), made: Made::Light { slot }, at, .. }) = self.held.get(&placement) {
+            world.set_light(*slot, Some(self.shine(placement, spec, at.pos)));
+            return true;
+        }
+        false
+    }
+
+    // ── asset textures (the Stage's gated path `material-texture`) ──
+
+    /// The Stage decodes asset textures (its gate allows them): every material that names one asks
+    /// for it now, and later ones as they come.
+    pub fn enable_textures(&mut self) {
+        if self.textures_on {
+            return;
+        }
+        self.textures_on = true;
+        let ids: Vec<String> = self.material_assets.values().cloned().collect();
+        for id in ids {
+            self.want_texture(&id);
+        }
+    }
+
+    /// Whether texture `id` is asked for and not landed (or failed).
+    pub fn waits_for_texture(&self, id: &str) -> bool {
+        self.textures_asked.contains(id)
+    }
+
+    /// Texture `id` landed in the World's texture slot `slot`: every material that names it
+    /// samples it. `false` when no material names it any more (the Stage frees the slot again).
+    pub fn texture_ready(&mut self, id: &str, slot: u32, world: &mut World) -> bool {
+        self.textures_asked.remove(id);
+        if !self.material_assets.values().any(|a| a == id) {
+            return false;
+        }
+        self.textures.insert(id.to_string(), slot);
+        for (m, a) in &self.material_assets {
+            if a == id
+                && let Some(&s) = self.materials.get(m)
+            {
+                world.set_material_texture(s, Some(slot));
+            }
+        }
+        true
+    }
+
+    /// Texture `id` could not be decoded or placed: its materials keep their colour, until the
+    /// material is written again (the old "Retry missing texture").
+    pub fn texture_failed(&mut self, id: &str, why: &str) {
+        self.textures_asked.remove(id);
+        self.textures_failed.insert(id.to_string(), why.to_string());
+    }
+
+    /// Why texture `id` failed, if it did.
+    pub fn texture_failure(&self, id: &str) -> Option<&str> {
+        self.textures_failed.get(id).map(String::as_str)
+    }
+
+    /// The World's texture slot of texture `id`, once it landed.
+    pub fn texture_slot(&self, id: &str) -> Option<u32> {
+        self.textures.get(id).copied()
+    }
+
+    /// The textures no material names any more, with their slots, taken once: the Stage names
+    /// nothing by those slots again and lets their images go.
+    pub fn take_freed_textures(&mut self) -> Vec<(String, u32)> {
+        std::mem::take(&mut self.textures_freed)
+    }
+
+    fn want_texture(&mut self, id: &str) {
+        if !self.textures_on || self.textures.contains_key(id) || self.textures_asked.contains(id) || self.textures_failed.contains_key(id) || !lince_scene::spatial::is_asset_id(id) {
+            return;
+        }
+        self.textures_asked.insert(id.to_string());
+        self.wanted.push(AssetWanted { dir: self.assets.join(id), id: id.to_string(), kind: AssetKind::Texture });
+    }
+
+    /// Material `pid` names asset texture `id` now (or none): the texture asked for, and one no
+    /// material names any more freed.
+    fn name_texture(&mut self, pid: Pid, id: Option<&str>) {
+        let old = match id {
+            Some(id) => self.material_assets.insert(pid, id.to_string()),
+            None => self.material_assets.remove(&pid),
+        };
+        if let Some(id) = id {
+            self.want_texture(id);
+        }
+        if let Some(old) = old.filter(|o| Some(o.as_str()) != id && !self.material_assets.values().any(|a| a == o)) {
+            self.textures_asked.remove(&old);
+            self.textures_failed.remove(&old);
+            if let Some(slot) = self.textures.remove(&old) {
+                self.textures_freed.push((old, slot));
+            }
         }
     }
 
@@ -342,7 +506,7 @@ impl WorldSync {
         match (&record, &h.made) {
             (Spatial::Light(spec), Made::Light { slot }) => {
                 let slot = *slot;
-                world.set_light(slot, Some(light(spec, at.pos)));
+                world.set_light(slot, Some(self.shine(placement, spec, at.pos)));
                 if let Some(h) = self.held.get_mut(&placement) {
                     h.at = at;
                 }
@@ -405,7 +569,7 @@ impl WorldSync {
         Field { effects: effects.into_values().filter(|e| e.enabled && e.amplitude != 0.0).collect() }
     }
 
-    /// Imports to run, taken once each.
+    /// Imports to run, taken once each: models, clouds and (once enabled) textures.
     pub fn take_wanted(&mut self) -> Vec<AssetWanted> {
         std::mem::take(&mut self.wanted)
     }
@@ -566,7 +730,19 @@ impl WorldSync {
     // ── internals ──
 
     fn set_material(&mut self, m: &MaterialSpec, world: &mut World) {
-        let mat = material(m);
+        let asset = match &m.texture {
+            Texture::Asset(id) => Some(id.to_string()),
+            _ => None,
+        };
+        // Written again, a material whose texture failed tries it again (the old "Retry").
+        if let Some(id) = &asset
+            && self.textures_failed.remove(id).is_some()
+        {
+            self.textures_asked.remove(id);
+        }
+        self.name_texture(m.pid, asset.as_deref());
+        let mut mat = material(m);
+        mat.texture = asset.as_deref().and_then(|id| self.textures.get(id)).copied();
         match self.materials.get(&m.pid) {
             Some(&slot) => world.set_material(slot, mat),
             None => {
@@ -623,7 +799,7 @@ impl WorldSync {
         let made = match &record {
             Spatial::Light(spec) => match self.lights.iter().position(Option::is_none) {
                 Some(slot) => {
-                    world.set_light(slot, Some(light(spec, at.pos)));
+                    world.set_light(slot, Some(self.shine(pid, spec, at.pos)));
                     self.lights[slot] = Some(pid);
                     Made::Light { slot }
                 }
@@ -687,12 +863,14 @@ impl WorldSync {
                 self.lights[slot] = None;
                 // A light waiting for a slot takes this one.
                 if let Some(next) = self.held.iter().find(|(_, h)| matches!(h.record, Spatial::Light(_)) && matches!(h.made, Made::Waiting)).map(|(p, _)| *p)
-                    && let Some(h) = self.held.get_mut(&next)
-                    && let Spatial::Light(spec) = &h.record
+                    && let Some(Held { record: Spatial::Light(spec), at, .. }) = self.held.get(&next)
                 {
-                    world.set_light(slot, Some(light(spec, h.at.pos)));
+                    let l = self.shine(next, spec, at.pos);
+                    world.set_light(slot, Some(l));
                     self.lights[slot] = Some(next);
-                    h.made = Made::Light { slot };
+                    if let Some(h) = self.held.get_mut(&next) {
+                        h.made = Made::Light { slot };
+                    }
                 }
                 Synced::default()
             }
@@ -989,6 +1167,71 @@ mod tests {
         // A light moves with its placement.
         sync.moved(pid(20), at(5.0, 5.0, 250.0), &mut world, &mut meshes, 0);
         assert_eq!(world.lights()[lamp_slot].map(|l| l.pos), Some(DVec3::new(5.0, 5.0, 250.0)));
+    }
+
+    #[test]
+    fn a_driven_light_follows_its_task_reading_and_is_dark_without_one() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        let lamp = world.lights().iter().position(|l| l.is_some_and(|l| l.kind == LightKind::Point)).expect("lamp");
+        let intensity = |w: &World| w.lights()[lamp].map(|l| l.intensity);
+        assert_eq!(intensity(&world), Some(8_000.0), "constant: its own intensity");
+        sync.apply(&RecordChange::LightDrive { placement: pid(20), drive: LightDrive::Progress }, &mut world, &mut meshes, 0, resolve);
+        assert_eq!(intensity(&world), Some(0.0), "no reading yet: dark, as the old");
+        sync.set_light_reading(pid(20), Some(TaskReading { pending: true, completed: false, progress: Some(0.5) }), &mut world);
+        assert_eq!(intensity(&world), Some(4_000.0));
+        // It keeps its strength when it moves or its record changes.
+        sync.moved(pid(20), at(5.0, 5.0, 250.0), &mut world, &mut meshes, 0);
+        assert_eq!(intensity(&world), Some(4_000.0));
+        let brighter = LightSpec { intensity: 16_000.0, ..LightSpec::default() };
+        sync.apply(&RecordChange::Spatial { placement: pid(20), content: Content::Light, record: Some(Spatial::Light(brighter)) }, &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.lights().iter().flatten().filter(|l| l.kind == LightKind::Point).map(|l| l.intensity).next(), Some(8_000.0));
+        sync.apply(&RecordChange::LightDrive { placement: pid(20), drive: LightDrive::Completed }, &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.lights().iter().flatten().filter(|l| l.kind == LightKind::Point).map(|l| l.intensity).next(), Some(0.0), "pending, not completed");
+        sync.apply(&RecordChange::LightDrive { placement: pid(20), drive: LightDrive::Constant }, &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.lights().iter().flatten().filter(|l| l.kind == LightKind::Point).map(|l| l.intensity).next(), Some(16_000.0));
+        assert_eq!(sync.light_drive(pid(20)), LightDrive::Constant);
+    }
+
+    #[test]
+    fn an_asset_texture_is_asked_for_once_enabled_named_when_it_lands_and_freed_when_unnamed() {
+        const PICTURE: &str = "fedcba9876543210fedcba9876543210";
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let mut recs = records();
+        let mut wood = MaterialSpec::new(pid(12), pid(1));
+        wood.texture = Texture::Asset(PICTURE.into());
+        recs.materials.push(wood.clone());
+        let (mut sync, _) = WorldSync::install(&recs, &mut world, &mut meshes, resolve);
+        let slot = sync.material_slot(pid(12)).expect("its slot");
+        assert!(sync.take_wanted().iter().all(|w| w.kind != AssetKind::Texture), "the gate closed: the colour stands in");
+        assert_eq!(world.material(slot).and_then(|m| m.texture), None);
+        sync.enable_textures();
+        let wanted: Vec<AssetWanted> = sync.take_wanted().into_iter().filter(|w| w.kind == AssetKind::Texture).collect();
+        assert_eq!(wanted, vec![AssetWanted { id: PICTURE.into(), kind: AssetKind::Texture, dir: PathBuf::from("/assets").join(PICTURE) }]);
+        assert!(sync.waits_for_texture(PICTURE));
+        assert!(sync.texture_ready(PICTURE, 3, &mut world));
+        assert_eq!(world.material(slot).and_then(|m| m.texture), Some(3));
+        // Written again (a field changed), it keeps sampling its texture.
+        sync.apply(&RecordChange::Material(MaterialSpec { roughness: 0.3, ..wood.clone() }), &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.material(slot).and_then(|m| m.texture), Some(3));
+        assert!(sync.take_wanted().is_empty(), "not asked for again");
+        // Back to a preset: no material names the texture, its slot goes back.
+        sync.apply(&RecordChange::Material(MaterialSpec { texture: Texture::Grain, ..wood.clone() }), &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.material(slot).and_then(|m| m.texture), None);
+        assert_eq!(sync.take_freed_textures(), vec![(PICTURE.to_string(), 3)]);
+        // A failure keeps the colour until the material is written again (the old "Retry").
+        sync.apply(&RecordChange::Material(wood.clone()), &mut world, &mut meshes, 0, resolve);
+        assert_eq!(sync.take_wanted().len(), 1);
+        sync.texture_failed(PICTURE, "not a picture");
+        assert_eq!(sync.texture_failure(PICTURE), Some("not a picture"));
+        sync.apply(&RecordChange::Material(wood.clone()), &mut world, &mut meshes, 0, resolve);
+        assert_eq!(sync.take_wanted().len(), 1, "retried");
+        assert_eq!(sync.texture_failure(PICTURE), None);
+        // A texture that lands after its material went is not named (the Stage frees it).
+        sync.apply(&RecordChange::MaterialRemoved(pid(12)), &mut world, &mut meshes, 0, resolve);
+        assert!(!sync.texture_ready(PICTURE, 4, &mut world));
     }
 
     #[test]

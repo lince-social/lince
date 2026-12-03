@@ -166,6 +166,9 @@ fn deleting_a_thread_or_a_message_is_shown_at_once() {
     // T32, T33 changed: the question, then the tab leaves at once.
     d.click(Role::Button, "Delete Planning").unwrap();
     question(&mut d);
+    // Over the output that shows the threads: declared in the workspace of their element (1).
+    let q = d.c.w.rows.item[d.find(Role::Dialog, "Delete this thread?").unwrap() as usize];
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::DeclareBeside { item, beside: 1, .. } if *item == q)), "declared beside the threads' element");
     d.wait(Wait::Focused(Role::Button, "Cancel".into()), 3).unwrap();
     d.click(Role::Button, "Delete thread").unwrap();
     assert!(d.find(Role::Tab, "Planning").is_none(), "its tab left at once");

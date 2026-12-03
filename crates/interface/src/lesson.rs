@@ -572,7 +572,13 @@ pub fn install(w: &mut World, components: &Workspace, adder: Adder, source: Sour
         }
         done.extend(screen);
         let canvas = ls.canvas.get();
+        let pausing = ls.running.borrow().as_ref().and_then(|run| run.runner.current()).and_then(|s| s.operation) == Some(Operation::PauseRule);
         let concerned = ls.running.borrow_mut().as_mut().and_then(|run| run.reported(canvas, &done));
+        // The step "pause a rule", done in a Karma Castle, opens that rule's history there (the old
+        // lesson paused the sample rule, then opened its history: `practice/automation.rs`).
+        if pausing && concerned.is_some() {
+            open_paused_histories(w, &done);
+        }
         if let Some(step_done) = concerned {
             if step_done {
                 save_progress(&ls);
@@ -595,6 +601,16 @@ pub fn install(w: &mut World, components: &Workspace, adder: Adder, source: Sour
             end(w, &ls, true);
         }
     }));
+}
+
+/// The Karma Castles that reported pausing a rule among `done` open its history.
+fn open_paused_histories(w: &mut World, done: &[(ItemId, Arc<str>)]) {
+    let Some(life) = w.ext::<crate::life::Installed>() else { return };
+    for (item, name) in done {
+        if performs(name) == Some(Operation::PauseRule) {
+            life.life.karma_open_paused_history(w, *item);
+        }
+    }
 }
 
 /// The worker's handbook and progress, on the Content thread: the pages a lesson starts from are

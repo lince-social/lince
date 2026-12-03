@@ -8,6 +8,10 @@
 //!   it: a dense per-row record of what the slab was made from, so an unchanged row costs a compare;
 //! - model and cloud imports run on an `imports` worker, never on the Stage thread, once per asset
 //!   whatever the worlds that want it, and land through the Stage's mail;
+//! - so do a material's textures from local pictures, behind the gated path `material-texture`:
+//!   decoded (at most 8 MiB, at most 1,024 px a side) and written whole into an image of their own
+//!   on the worker, then named by the lowest free of the World's 64 texture slots (the albedo
+//!   effects take the highest, DW-31) and given back when no material names them;
 //! - terrain tiles are built on demand on the splat worker and enter when they land;
 //! - the colliders are rebuilt at most once a frame after static geometry changed, and Dynamics
 //!   gets their difference (DR-43).
@@ -192,6 +196,9 @@ pub(crate) struct FromRecords {
     colliders_ns_max: u64,
     statics_ns_max: u64,
     landing_ns_max: u64,
+    /// The textures of its materials (gated, `material-texture`): each its World's texture slot
+    /// and the image that slot names, kept here until no material names it.
+    textures: HashMap<String, (u32, Arc<crate::gpu::ImageTexture>)>,
 }
 
 impl FromRecords {
@@ -260,7 +267,15 @@ impl FromRecords {
 pub(crate) enum Imported {
     Model(Arc<ModelAsset>),
     Cloud(Arc<SplatCloud>),
+    /// A material's texture, written whole (gated, `material-texture`).
+    Texture(crate::gpu::ImageTexture),
 }
+
+/// The largest picture file a material's texture is decoded from (the old limit).
+pub const TEXTURE_FILE_BYTES: u64 = 8 * 1024 * 1024;
+/// The longest side of a material's texture (the old `MAX_TEXTURE_SIDE`): a larger picture is
+/// made smaller to fit.
+pub const TEXTURE_SIDE: u32 = 1024;
 
 /// What the imports worker made of an asset.
 pub(crate) struct ImportDone {
@@ -290,6 +305,8 @@ impl Drop for ImportWorker {
 pub(crate) struct Assets {
     models: HashMap<String, Arc<ModelAsset>>,
     clouds: HashMap<String, Arc<SplatCloud>>,
+    /// Materials' textures (gated, `material-texture`), shared by the worlds that name them.
+    textures: HashMap<String, Arc<crate::gpu::ImageTexture>>,
     importing: HashSet<String>,
     worker: Option<ImportWorker>,
     /// The longest import so far, ns (measurements).
@@ -304,10 +321,12 @@ impl Assets {
     /// Imported clouds and models nothing holds any more — no world's cloud, no world's model, no
     /// job — are dropped (DW-13): one asked for again is imported again. How many went.
     pub(crate) fn release_unused(&mut self) -> usize {
-        let before = self.models.len() + self.clouds.len();
+        let before = self.models.len() + self.clouds.len() + self.textures.len();
         self.models.retain(|_, m| Arc::strong_count(m) > 1);
         self.clouds.retain(|_, c| Arc::strong_count(c) > 1);
-        before - self.models.len() - self.clouds.len()
+        // A texture's image goes with the last world (or retired world) that names it.
+        self.textures.retain(|_, t| Arc::strong_count(t) > 1);
+        before - self.models.len() - self.clouds.len() - self.textures.len()
     }
 
     /// Imported assets held, and the bytes of their data (a cloud's file, a model's meshes).
@@ -318,10 +337,10 @@ impl Assets {
     }
 }
 
-fn import_worker(rx: mpsc::Receiver<AssetWanted>, mut tx: Sender<ImportDone>) {
+fn import_worker(gpu: Option<crate::gpu::Gpu>, rx: mpsc::Receiver<AssetWanted>, mut tx: Sender<ImportDone>) {
     while let Ok(w) = rx.recv() {
         let t0 = now_ns();
-        let result = import(&w);
+        let result = import(&w, gpu.as_ref());
         tx.send(ImportDone { id: w.id, result, elapsed_ns: now_ns().saturating_sub(t0) });
         tx.flush();
         while tx.spilled() > 0 {
@@ -332,10 +351,24 @@ fn import_worker(rx: mpsc::Receiver<AssetWanted>, mut tx: Sender<ImportDone>) {
 }
 
 /// Reads and builds one asset: a glTF or GLB model with its detail chain and BVH, or a PLY or
-/// `.gcloud` cloud with its octree (W-40, W-43, W-50).
-fn import(w: &AssetWanted) -> Result<Imported, String> {
+/// `.gcloud` cloud with its octree (W-40, W-43, W-50), or a material's texture (gated).
+fn import(w: &AssetWanted, gpu: Option<&crate::gpu::Gpu>) -> Result<Imported, String> {
     let path = asset_source(&w.dir, w.kind).ok_or_else(|| format!("no source file in {}", w.dir.display()))?;
     match w.kind {
+        AssetKind::Texture => {
+            let (pixels, width, height) = decode_texture(&path)?;
+            let gpu = gpu.ok_or("no GPU to hold the texture")?;
+            // Written whole from here (render's DR-81): no upload buffer and no copy in any frame,
+            // and the image is shader-readable before any set names it (DW-31).
+            if !gpu.info().host_image_copy {
+                return Err("this GPU does not write textures from the host".into());
+            }
+            let levels = crate::gpu::textures::full_levels(width, height);
+            let mut data = vec![0u8; crate::gpu::textures::image_bytes(width, height, levels) as usize];
+            crate::stage::images::build_levels(&pixels, width, height, levels, &mut data);
+            let tex = crate::gpu::ImageTexture::written(gpu, width, height, levels, &data).map_err(|e| e.to_string())?;
+            Ok(Imported::Texture(tex))
+        }
         AssetKind::Model => lince_world::model::import_file(&path).map(|m| Imported::Model(Arc::new(m))).map_err(|e| e.0),
         AssetKind::Splats => {
             let gaussians = lince_world::splat::import::read_file(&path).map_err(|e| e.0)?;
@@ -343,6 +376,40 @@ fn import(w: &AssetWanted) -> Result<Imported, String> {
             SplatCloud::from_bytes(&bytes).map(|c| Imported::Cloud(Arc::new(c))).map_err(|e| e.to_string())
         }
     }
+}
+
+/// A material's picture file as sRGB RGBA8 pixels at most [`TEXTURE_SIDE`] a side: a PNG, JPEG
+/// or WebP of at most [`TEXTURE_FILE_BYTES`] (the old `textures::decode`).
+pub fn decode_texture(path: &std::path::Path) -> Result<(Vec<u8>, u32, u32), String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err("a texture is a file".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(TEXTURE_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > TEXTURE_FILE_BYTES {
+        return Err("Texture files are limited to 8 MiB.".into());
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    if !matches!(reader.format(), Some(image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP)) {
+        return Err("Choose a PNG, JPEG or WebP texture.".into());
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let mut decoded = reader.decode().map_err(|e| e.to_string())?;
+    if decoded.width() > TEXTURE_SIDE || decoded.height() > TEXTURE_SIDE {
+        decoded = decoded.thumbnail(TEXTURE_SIDE, TEXTURE_SIDE);
+    }
+    let pixels = decoded.into_rgba8();
+    let (width, height) = (pixels.width().max(1), pixels.height().max(1));
+    if pixels.as_raw().len() != width as usize * height as usize * 4 {
+        return Err("an empty picture".into());
+    }
+    Ok((pixels.into_raw(), width, height))
 }
 
 /// Where a row's placement stands.
@@ -404,7 +471,13 @@ impl<H: Host> Stage<H> {
             colliders_ns_max: 0,
             statics_ns_max: 0,
             landing_ns_max: 0,
+            textures: HashMap::new(),
         };
+        // Materials' textures from local pictures only where the gate allows them: else their
+        // colour stands in, as before the path existed.
+        if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MATERIAL_TEXTURE) {
+            rec.sync.enable_textures();
+        }
         rec.note(Synced { terrain: false, statics: synced.statics });
         let k = match self.records_world(workspace) {
             Some(k) => {
@@ -469,10 +542,71 @@ impl<H: Host> Stage<H> {
             rec.seen[r as usize].pose = Pose { scale: f32::NAN, ..Pose::flat(0.0, 0.0) };
         }
         self.request_imports(k);
+        self.free_textures(k);
         self.damage_world(k);
         // A cloud or a model the change took away gives its memory back now (DW-13).
         self.release_gone_clouds(k);
         self.spatial.assets.release_unused();
+    }
+
+    /// The task reading of the element light placement `placement` of spatial workspace
+    /// `workspace` is attached to (`None`: none), from the Program: a light whose driver is not
+    /// the constant one shines its intensity times its driver's strength (the old "Next light
+    /// driver"). Only a light's intensity changes, as any light change does.
+    pub fn world_light_reading(&mut self, workspace: u8, placement: Pid, reading: Option<lince_scene::spatial::TaskReading>) {
+        let Some(k) = self.records_world(workspace) else {
+            return;
+        };
+        let Some(WorldScene { world, records: Some(rec), .. }) = self.spatial.worlds.get_mut(k) else {
+            return;
+        };
+        if rec.sync.set_light_reading(placement, reading, world) {
+            self.damage_world(k);
+        }
+    }
+
+    /// Textures no material of world `k` names any more: their slots name nothing, their images
+    /// go past the frames that may sample them.
+    fn free_textures(&mut self, k: usize) {
+        let serial = self.serial;
+        let freed = match self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+            Some(rec) => rec.sync.take_freed_textures(),
+            None => return,
+        };
+        for (id, slot) in freed {
+            self.set_world_textures(k, &[], [slot, u32::MAX]);
+            if let Some((_, tex)) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()).and_then(|r| r.textures.remove(&id)) {
+                self.spatial.retired.push((serial, Box::new(tex)));
+            }
+        }
+    }
+
+    /// Texture `id` landed: named by the lowest free texture slot of world `k` and sampled by every
+    /// material that names it, if one still does (gated, `material-texture`).
+    fn land_texture(&mut self, k: usize, id: &str, tex: Arc<crate::gpu::ImageTexture>) {
+        let waits = self.spatial.worlds.get(k).and_then(|w| w.records.as_ref()).is_some_and(|r| r.sync.waits_for_texture(id));
+        if !waits || !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MATERIAL_TEXTURE) {
+            return;
+        }
+        let free = self.spatial.worlds.get(k).and_then(|w| (0..w.textures.len() as u32).find(|&s| w.textures[s as usize] == ash::vk::ImageView::null()));
+        let Some(slot) = free else {
+            if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+                rec.sync.texture_failed(id, "every texture slot of this workspace is taken");
+            }
+            return;
+        };
+        self.set_world_textures(k, &[(slot, tex.view())], [u32::MAX; 2]);
+        let Some(WorldScene { world, records: Some(rec), .. }) = self.spatial.worlds.get_mut(k) else {
+            return;
+        };
+        if rec.sync.texture_ready(id, slot, world) {
+            rec.textures.insert(id.to_string(), (slot, tex));
+            self.damage_world(k);
+        } else {
+            // No material names it any more: the slot names nothing again.
+            self.set_world_textures(k, &[], [slot, u32::MAX]);
+            self.spatial.retired.push((self.serial, Box::new(tex)));
+        }
     }
 
     /// A mesh effect's geometry as the body of `placement`'s card in the World of spatial
@@ -996,17 +1130,24 @@ impl<H: Host> Stage<H> {
         for w in wanted {
             let cached_model = self.spatial.assets.models.get(&w.id).cloned();
             let cached_cloud = self.spatial.assets.clouds.get(&w.id).cloned();
+            if w.kind == AssetKind::Texture
+                && let Some(t) = self.spatial.assets.textures.get(&w.id).cloned()
+            {
+                self.land_texture(k, &w.id, t);
+                continue;
+            }
             match (w.kind, cached_model, cached_cloud) {
                 (AssetKind::Model, Some(m), _) => self.land_model(k, &w.id, m),
                 (AssetKind::Splats, _, Some(c)) => self.land_cloud(k, &w.id, c),
                 _ => {
                     if self.spatial.assets.importing.insert(w.id.clone()) {
                         let wake = self.links.wake.clone();
+                        let gpu = self.gfx.gpu().cloned();
                         let assets = &mut self.spatial.assets;
                         if assets.worker.is_none() {
                             let (job_tx, job_rx) = mpsc::channel::<AssetWanted>();
                             let (done_tx, done_rx) = mailbox::<ImportDone>(16, Some(wake));
-                            if let Ok(join) = std::thread::Builder::new().name("imports".into()).spawn(move || import_worker(job_rx, done_tx)) {
+                            if let Ok(join) = std::thread::Builder::new().name("imports".into()).spawn(move || import_worker(gpu, job_rx, done_tx)) {
                                 assets.worker = Some(ImportWorker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
                             }
                         }
@@ -1100,10 +1241,23 @@ impl<H: Host> Stage<H> {
                         self.land_cloud(k, &d.id, c.clone());
                     }
                 }
+                Ok(Imported::Texture(t)) => {
+                    let t = Arc::new(t);
+                    self.spatial.assets.textures.insert(d.id.clone(), t.clone());
+                    for k in worlds {
+                        self.land_texture(k, &d.id, t.clone());
+                    }
+                    // Landed where no material names it any more: its image goes now.
+                    self.spatial.assets.release_unused();
+                }
                 Err(e) => {
                     eprintln!("lince-stage: asset {} not imported: {e}", d.id);
                     for w in self.spatial.worlds.iter_mut() {
                         if let Some(rec) = w.records.as_mut() {
+                            // A texture's failure is shown by Item controls; its colour stands in.
+                            if rec.sync.waits_for_texture(&d.id) {
+                                rec.sync.texture_failed(&d.id, &e);
+                            }
                             rec.sync.import_failed(&d.id);
                         }
                     }
@@ -1111,5 +1265,38 @@ impl<H: Host> Stage<H> {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scratch folder of this test's own under the system's temporary folder.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("lince-stage-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a scratch folder");
+        dir
+    }
+
+    /// The old texture rules: a large picture made 1,024 px at most, its colour kept; a file that
+    /// is not a picture, a folder and a file over 8 MiB refused.
+    #[test]
+    fn a_texture_is_decoded_at_most_1024_px_and_other_files_are_refused() {
+        let dir = scratch("texture");
+        let png = dir.join("source.png");
+        image::RgbaImage::from_pixel(2048, 512, image::Rgba([120, 180, 220, 255])).save(&png).expect("a PNG");
+        let (pixels, w, h) = decode_texture(&png).expect("decoded");
+        assert_eq!((w, h), (1024, 256));
+        assert_eq!(&pixels[..4], &[120, 180, 220, 255]);
+        assert_eq!(asset_source(&dir, AssetKind::Texture), Some(png.clone()));
+        std::fs::write(&png, b"untrusted non-image bytes").expect("written");
+        assert!(decode_texture(&png).is_err());
+        assert!(decode_texture(&dir).is_err(), "a folder");
+        let big = dir.join("big.png");
+        std::fs::File::create(&big).and_then(|f| f.set_len(TEXTURE_FILE_BYTES + 1)).expect("a large file");
+        assert!(decode_texture(&big).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

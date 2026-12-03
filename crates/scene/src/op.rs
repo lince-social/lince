@@ -973,6 +973,7 @@ fn validate(op: &SceneOp) -> Result<(), ApplyError> {
         SceneOp::SetRoom(room) => validate_room(room),
         SceneOp::SetOutput { output, .. } => check(output.as_ref().is_none_or(|o| o.history.len() <= 16), "an output history holds at most 16"),
         SceneOp::Setting { key, value, .. } if &**key == crate::spatial::MATERIAL_KEY => check(value.as_ref().is_none_or(|v| matches!(v, Value::Pid(_))), "a 3D material is named by its id"),
+        SceneOp::Setting { key, value, .. } if &**key == crate::spatial::LIGHT_DRIVE_KEY => check(value.as_ref().is_none_or(|v| crate::spatial::LightDrive::of(Some(v)).value().as_ref() == Some(v)), "a light driver is pending, completed or progress"),
         SceneOp::Setting { value, .. } => check(value.as_ref().is_none_or(Value::is_finite), "a setting is not finite"),
         SceneOp::RemoveWorkspace(_)
         | SceneOp::RemovePlacement(_)
@@ -1308,5 +1309,22 @@ mod tests {
         assert_eq!(s.apply(&set(Some(Value::Text("red".into())))), Err(ApplyError::Invalid("a 3D material is named by its id")));
         assert!(s.apply(&set(None)).is_ok(), "cleared");
         assert!(s.apply(&SceneOp::Setting { pid: p, key: "other".into(), value: Some(Value::Text("red".into())) }).is_ok(), "another setting takes any value");
+    }
+
+    /// A light's driver is one of the old three beside the constant one (which is no setting).
+    #[test]
+    fn a_light_driver_is_one_of_the_old_names() {
+        use crate::spatial::{LIGHT_DRIVE_KEY, LightDrive};
+        let mut s = Scene::new();
+        let p = Pid::generate();
+        let set = |value: Option<Value>| SceneOp::Setting { pid: p, key: LIGHT_DRIVE_KEY.into(), value };
+        for d in [LightDrive::Pending, LightDrive::Completed, LightDrive::Progress] {
+            assert!(s.apply(&set(d.value())).is_ok(), "{d:?}");
+            assert_eq!(LightDrive::of(s.settings.get(&(p, Text::from(LIGHT_DRIVE_KEY)))), d);
+        }
+        assert_eq!(s.apply(&set(Some(Value::Text("constant".into())))), Err(ApplyError::Invalid("a light driver is pending, completed or progress")));
+        assert_eq!(s.apply(&set(Some(Value::Int(1)))), Err(ApplyError::Invalid("a light driver is pending, completed or progress")));
+        assert!(s.apply(&set(LightDrive::Constant.value())).is_ok(), "constant clears it");
+        assert_eq!(LightDrive::of(s.settings.get(&(p, Text::from(LIGHT_DRIVE_KEY)))), LightDrive::Constant);
     }
 }

@@ -1462,6 +1462,8 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         // What the Stage thread tells Content of its own accord (Overview after a move, DS-81).
         adder.content(c.w.poster());
         c.w.mono_face = MONO_FACE;
+        // The device's time zone, for the clock times components show (the Command Castle's runs).
+        crate::local_time::install(&mut c.w);
         // The Ithkuil script's face: labels take it when that language is chosen.
         c.w.set_script_face(Some(SCRIPT_FACE));
         // The CJK face (Han, Kana, Hangul): read the first time a text needs it (`cjk.rs`).
@@ -1533,6 +1535,12 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         }
         let floating=adder.clone();
         c.w.set_ext(std::rc::Rc::new(crate::effects::floating::ToStage(std::rc::Rc::new(move|changes|{floating.floating(changes);}))));
+        // The task reading of each item's effect, for the lights attached to it (the old light
+        // drivers): before the effects, which send it.
+        let readings = adder.clone();
+        c.w.set_ext(std::rc::Rc::new(crate::effects::LightReadings(std::rc::Rc::new(move |r| {
+            readings.light_readings(r);
+        }))));
         // F5: the items that show a Record with an effect show it (P-73).
         let effects = adder.clone();
         crate::effects::install(&mut c.w, std::rc::Rc::new(move |changes| {

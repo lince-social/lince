@@ -757,6 +757,33 @@ async fn fixture(block: bool) -> (Arc<Host>, Arc<Script>, tempfile::TempDir, Str
     (host, script, root, record, thread)
 }
 
+/// A view at rest compares the digest instead of reading the status: reading leaves it as it
+/// was, a request that changes something or a run moves it.
+#[tokio::test]
+async fn the_live_digest_moves_with_changes_and_not_with_reads() {
+    let (host, _script, _root, record, thread) = fixture(false).await;
+    let rest = host.live_digest(&record).await;
+    for request in [
+        Request::Inspect { record: record.clone() },
+        Request::InspectDashboard { record: record.clone() },
+        Request::InspectThread { thread: thread.clone() },
+        Request::Directory,
+    ] {
+        host.handle(request).await.unwrap();
+    }
+    assert_eq!(host.live_digest(&record).await, rest, "a read changed the digest");
+    host.handle(Request::Behavior { record: record.clone(), prompt_parent: None, run_assigned: false })
+        .await
+        .unwrap();
+    let changed = host.live_digest(&record).await;
+    assert_ne!(changed, rest, "a request that changes something leaves the digest");
+    let (stop, _) = watch::channel(false);
+    host.running.lock().await.insert(thread.clone(), Running { record: record.clone(), stop });
+    assert_ne!(host.live_digest(&record).await, changed, "a run leaves the digest");
+    host.running.lock().await.remove(&thread);
+    assert_eq!(host.live_digest(&record).await, changed);
+}
+
 async fn wait(host: &Host) {
     tokio::time::timeout(std::time::Duration::from_secs(15), async {
         while !host.running.lock().await.is_empty() {

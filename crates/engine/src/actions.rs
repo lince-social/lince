@@ -2289,6 +2289,9 @@ impl Engine {
                 | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
                 | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
                 | crate::workspace_sync::Command::PreviewPolicy { .. }))
+            // A Map's saved locations, read again whenever the data changes: as a change they
+            // set off their own next read.
+            || matches!(&action, Action::SavedLocation { request: nucleus::vocabulary::SavedLocationCommand::Page { .. } | nucleus::vocabulary::SavedLocationCommand::Inspect { .. } })
             || matches!(&action,Action::Identity {request} if !request.is_mutation())
             || matches!(&action,Action::TrustAnalysis {request,..} if !request.is_mutation())
             || matches!(&action,Action::Vocabulary {request} if !request.is_mutation());

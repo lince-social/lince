@@ -307,10 +307,21 @@ pub fn relation_area() -> NewItem {
 #[derive(Default)]
 struct Selectors(RefCell<HashMap<Pid, protein::Accept>>);
 
+/// Where a Protein Castle opened on a component's selector stands from the centre of the element
+/// that asked (the old Access Control's `open_selector`: its position plus 80 × 40).
+const SELECTOR_OFFSET: [f64; 2] = [80.0, 40.0];
+
+/// The offset of a selector's Protein Castle from where it is placed: [`SELECTOR_OFFSET`] from the
+/// element that asked, none from the view's centre.
+fn selector_offset(near: Option<ItemId>) -> [f64; 2] {
+    if near.is_some() { SELECTOR_OFFSET } else { [0.0, 0.0] }
+}
+
 /// Opens a Protein Castle named `name` on `query` with the control `label` under it, handing
 /// `chosen` the castle's draft compiled as a Record query (the old Access Control's "Edit selector
-/// with Protein" and "Use this selector in the policy").
-fn open_selector(w: &mut World, name: &str, query: &serde_json::Value, label: &str, chosen: Rc<lince_component_hosts::SelectorChosen>) {
+/// with Protein" and "Use this selector in the policy"). Asked from element `near`, it stands
+/// [`SELECTOR_OFFSET`] from that element's centre, as the old; else at the view's centre.
+fn open_selector(w: &mut World, near: Option<ItemId>, name: &str, query: &serde_json::Value, label: &str, chosen: Rc<lince_component_hosts::SelectorChosen>) {
     let selectors = match w.ext::<Selectors>() {
         Some(s) => s,
         None => {
@@ -319,10 +330,15 @@ fn open_selector(w: &mut World, name: &str, query: &serde_json::Value, label: &s
             s
         }
     };
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(PROTEIN) }, [0.0, 0.0], protein::SIZE, "Protein Castle");
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(PROTEIN) }, selector_offset(near), protein::SIZE, "Protein Castle");
     let settings = vec![(Text::from(PROTEIN_NAME), Value::Text(Text::from(name))), (Text::from(PROTEIN_QUERY), Value::Text(Text::from(query.to_string().as_str())))];
     selectors.0.borrow_mut().insert(placement.pid, protein::Accept { label: Arc::from(label), apply: chosen });
-    if !crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
+    let items = vec![NewItem { placement, area: None, settings }];
+    let added = match near {
+        Some(near) => crate::store::add_near(w, items, near),
+        None => crate::store::add(w, items),
+    };
+    if !added {
         selectors.0.borrow_mut().clear();
     }
 }
@@ -961,6 +977,15 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_selector_castle_stands_80_by_40_from_the_castle_that_asked() {
+        // The old Access Control's `open_selector`: the asking castle's position plus 80 × 40.
+        let placement = crate::adding::new_placement(Content::Native { kind: Text::from(PROTEIN) }, selector_offset(Some(3)), protein::SIZE, "Protein Castle");
+        let at = placement.pos.to_units();
+        assert_eq!([at[0], at[1]], [80.0, 40.0]);
+        assert_eq!(selector_offset(None), [0.0, 0.0], "asked from nowhere: the view's centre");
+    }
 
     #[test]
     fn another_organs_record_comes_back_by_its_organ_never_as_a_practice_cell() {

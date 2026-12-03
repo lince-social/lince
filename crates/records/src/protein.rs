@@ -687,6 +687,8 @@ impl<'a> Press<'a> {
 fn icon_of(name: &str) -> Option<lince_controls::icon::Icon> {
     use lince_controls::icon::Icon;
     Some(match name {
+        // The lists run down the form: earlier is up, later is down. `Forward` is the up arrow
+        // (an arrow up off a bar, the canvas bar's "Bring forward"), `Backward` the down arrow.
         "Move earlier" => Icon::Forward,
         "Move later" => Icon::Backward,
         "Remove" | "Remove this property from the results" => Icon::Close,
@@ -1469,6 +1471,15 @@ mod tests {
         assert!(shown(Some(&reply), 2).is_none() && shown(None, 0).is_none());
         // Its position, then each of its three properties' title and value, 4 px apart.
         assert_eq!(row_height(Some(&reply), 0), LINE * 7.0 + 4.0 * 6.0);
+    }
+
+    #[test]
+    fn earlier_points_up_and_later_points_down() {
+        // The lists run down the form: "Move earlier" draws the arrow pointing up, "Move later"
+        // the one pointing down (`icon_art`: `forward` is "M12 19V5m-5 5 5-5 5 5", an arrow up).
+        use lince_controls::icon::Icon;
+        assert_eq!(icon_of("Move earlier"), Some(Icon::Forward));
+        assert_eq!(icon_of("Move later"), Some(Icon::Backward));
     }
 
     #[test]

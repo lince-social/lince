@@ -880,3 +880,34 @@ async fn organ_place_reads_require_both_address_record_and_coordinate_visibility
             .is_null()
     );
 }
+
+/// A Map reads its saved locations again whenever the data changes: reading them changes
+/// nothing, so it invalidates no query (else each read set off the next).
+#[tokio::test]
+async fn reading_saved_locations_invalidates_no_query() {
+    let engine = Engine::open_memory().await.unwrap();
+    let home = record(&engine, "home").await;
+    coordinates(&engine, &home, -23.55, -46.63).await;
+    let mut changes = engine.watch_query_changes();
+    changes.borrow_and_update();
+    location(&engine, &home).await;
+    let page = engine
+        .act(
+            Action::SavedLocation {
+                request: SavedLocationCommand::Page {
+                    query: None,
+                    records: vec![home.clone()],
+                    after: None,
+                    generation: "g".into(),
+                    bounds: [-180.0, -90.0, 180.0, 90.0],
+                },
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(page["generation"], "g");
+    assert!(!changes.has_changed().unwrap(), "a read invalidated the queries");
+}

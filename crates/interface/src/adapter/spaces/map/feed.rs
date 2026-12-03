@@ -80,7 +80,9 @@ pub(super) async fn watch(engine:Arc<engine::Engine>,scope:Scope,ctx:RunCtx)->Ou
         post(&ctx,&page);
         let mut records=Vec::new();let mut seen=HashSet::new();
         for uid in scope.records.iter().chain(page.names.iter().map(|(u,_)|u)){if seen.insert(uid){records.push(uid.as_str());}}
-        if scope.live || scope.authority.is_some()&&scope.saved&&invitation.is_none(){
+        // Live locations and an authority's saved ones come from other Cells, with no push.
+        let observed=scope.live || scope.authority.is_some()&&scope.saved&&invitation.is_none();
+        if observed{
             let mut observations=stream::iter(records).map(|uid|{
                 let (scope,engine,inv)=(&scope,&*engine,invitation.as_ref());
                 async move{
@@ -100,6 +102,8 @@ pub(super) async fn watch(engine:Arc<engine::Engine>,scope:Scope,ctx:RunCtx)->Ou
                 if last.elapsed()>=Duration::from_millis(100){post(&ctx,&page);last=Instant::now();}
             }
         }
-        post(&ctx,&page);tokio::select!{_=ctx.changed()=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}
+        // Read again every 5 s while it observes other Cells; else when the data changes.
+        post(&ctx,&page);
+        if observed{tokio::select!{_=ctx.changed()=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}}else{ctx.changed().await;}
     }
 }

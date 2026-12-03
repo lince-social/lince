@@ -447,6 +447,10 @@ pub struct World {
     pub input_seq: lince_wire::InputSeq,
     /// The tooltip setting (`World::tooltip_setting`), made on first use.
     tooltip_sig: Option<crate::reactive::Signal<bool>>,
+    /// The local time zone, from the Program ([`World::set_local_time`]; `None`: UTC), and the
+    /// signal that moves when it is given again ([`World::local_offset_s`] reads it).
+    local_offsets: Option<LocalOffsets>,
+    local_sig: Option<crate::reactive::Signal<u32>>,
     /// Terminal views, by their node.
     pub terms: FxHashMap<NodeIdx, crate::term::TermView>,
     /// Terminal row nodes: the view and what each draws (a ring row, a history line).
@@ -493,6 +497,11 @@ pub struct World {
     /// (content y, change).
     pub(crate) scroll_adjusts: FxHashMap<NodeIdx, Vec<(f32, f32)>>,
 }
+
+/// The local time zone, from the Program ([`World::set_local_time`]): an instant's offset from UTC
+/// (ms since 1970 → seconds east of UTC), daylight saving time included. Content has no time-zone
+/// database of its own.
+pub type LocalOffsets = Rc<dyn Fn(i64) -> i32>;
 
 /// What the Program runs at the end of a turn in which component code ran ([`World::on_turn_end`]).
 pub type TurnEndHook = std::rc::Rc<dyn Fn(&mut World)>;
@@ -808,6 +817,8 @@ impl World {
             jobs: Default::default(),
             input_seq: 0,
             tooltip_sig: None,
+            local_offsets: None,
+            local_sig: None,
             terms: FxHashMap::default(),
             term_rows: FxHashMap::default(),
             term_screens: FxHashMap::default(),
@@ -2021,6 +2032,21 @@ impl World {
     /// take the next key). Declaring an id again places the same element anew.
     pub fn declare(&mut self, item: ItemId, title: &str, builder: Builder, at: DeclareAt) {
         let DeclareAt { workspace, pose, size, layer } = at;
+        self.declared(item, title, builder, size);
+        self.shell.push(ShellRequest::Declare { item, workspace, pose, size, layer });
+    }
+
+    /// [`World::declare`] in the workspace element `beside` is in, so an element filling the output
+    /// shows over the output that shows `beside` (a question about it); in `at.workspace` when the
+    /// Stage has no placement for `beside`. Content need not know where `beside` is.
+    pub fn declare_beside(&mut self, item: ItemId, title: &str, builder: Builder, beside: ItemId, at: DeclareAt) {
+        let DeclareAt { workspace, pose, size, layer } = at;
+        self.declared(item, title, builder, size);
+        self.shell.push(ShellRequest::DeclareBeside { item, beside, workspace, pose, size, layer });
+    }
+
+    /// Content's side of a declared element: an item laid out for `size`, built on request.
+    fn declared(&mut self, item: ItemId, title: &str, builder: Builder, size: [f32; 2]) {
         self.immediate.insert(item);
         if !self.items.contains_key(&item) {
             self.add_item(item, title, builder);
@@ -2037,7 +2063,6 @@ impl World {
             it.serial_dirty = true;
         }
         self.items_dirty.insert(item);
-        self.shell.push(ShellRequest::Declare { item, workspace, pose, size, layer });
     }
 
     /// Pins an element to the screen (`Some`: drawn in the screen layer of the output that shows
@@ -2128,6 +2153,40 @@ impl World {
     pub fn set_tooltip_setting(&mut self, on: bool) {
         let s = self.tooltip_sig();
         self.set(s, on);
+    }
+
+    /// The local time zone's offset from UTC at instant `ms` (ms since 1970), in seconds east of
+    /// UTC: what a clock time is shown in. Tracked: a computation that reads it runs again when
+    /// the Program gives the zone again ([`World::set_local_time`]). 0 (UTC) until it gives one.
+    pub fn local_offset_s(&mut self, ms: i64) -> i32 {
+        let s = self.local_sig();
+        let _ = self.get(s);
+        self.local_offsets.as_ref().map_or(0, |f| f(ms))
+    }
+
+    /// Instant `ms` (ms since 1970) moved by the local offset at it: its UTC fields (day, hour,
+    /// minute) are the local wall clock's. Tracked, as [`World::local_offset_s`].
+    pub fn local_ms(&mut self, ms: i64) -> i64 {
+        ms.saturating_add(i64::from(self.local_offset_s(ms)) * 1000)
+    }
+
+    /// The Program's local time zone: at start, and again whenever it may have changed (the
+    /// device's zone set anew, a daylight saving change), so what shows a clock time follows.
+    pub fn set_local_time(&mut self, offsets: LocalOffsets) {
+        self.local_offsets = Some(offsets);
+        let s = self.local_sig();
+        let v = self.peek(s).unwrap_or(0);
+        self.set(s, v.wrapping_add(1));
+    }
+
+    fn local_sig(&mut self) -> crate::reactive::Signal<u32> {
+        if let Some(s) = self.local_sig {
+            return s;
+        }
+        let root = self.rt.root();
+        let s = self.within(root, |w| w.signal(0u32));
+        self.local_sig = Some(s);
+        s
     }
 
     fn tooltip_sig(&mut self) -> crate::reactive::Signal<bool> {
@@ -2488,5 +2547,21 @@ pub(crate) mod tests {
         let _ = (FontInstGpu::default(), GlyphInfo::default());
         let styles = Styles::new(st, TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 20, 20, 255) });
         World::new(text, styles, Encoder::headless().0)
+    }
+
+    #[test]
+    fn the_local_offset_is_the_programs_and_what_reads_it_follows_a_new_zone() {
+        let mut w = world();
+        assert_eq!(w.local_offset_s(0), 0, "UTC until the Program gives a zone");
+        let seen = Rc::new(std::cell::Cell::new(0i64));
+        let s = seen.clone();
+        w.effect(move |w| s.set(w.local_ms(3_600_000)));
+        w.flush();
+        assert_eq!(seen.get(), 3_600_000);
+        // A zone three hours west, an hour less before 1970 (the offset is the instant's).
+        w.set_local_time(Rc::new(|ms| if ms >= 0 { -10_800 } else { -7_200 }));
+        w.flush();
+        assert_eq!(seen.get(), 3_600_000 - 10_800_000, "the computation ran again with the new zone");
+        assert_eq!(w.local_offset_s(-1), -7_200);
     }
 }

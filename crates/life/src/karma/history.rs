@@ -1,5 +1,6 @@
-//! A rule's history (K68–K69, K68 changed): each rule's row opens the applications of that rule,
-//! newest first, below the rules. It is a question that follows the Cell's data ([`HISTORY`]): a
+//! A rule's history (K68–K69, K68 changed): the applications of a rule, newest first, below the
+//! rules, opened by a lesson's "pause a rule" step (as the old) or a double press on the rule's
+//! line. It is a question that follows the Cell's data ([`HISTORY`]): a
 //! new application shows by itself while the panel is open, and nothing is asked once it closes.
 
 use super::{Kept as Castle, Panels, plain};
@@ -60,14 +61,22 @@ pub fn lines(asked: Asked<'_>) -> Vec<String> {
     }
 }
 
-/// Opens the panel on `rule`; asked again for the rule it shows, it closes. The old castle's
-/// lines had no "History" (only a lesson opened it), and the lines are the old ones again: whether
-/// a line should open it is for the owner to say (the parity plan's review list).
-#[allow(dead_code, reason = "no line opens a rule's history until the owner decides where it goes")]
+/// Opens the panel on `rule`; asked again for the rule it shows, it closes. A double press on the
+/// rule's line does this: the old castle's lines drew no "History" and still draw none.
 pub(super) fn open(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
     let shown = w.peek(k.history.rule).flatten();
     k.history.ask.clear(w);
     w.set(k.history.rule, if shown == Some(rule) { None } else { Some(rule) });
+}
+
+/// Opens the panel on `rule`, and leaves it open if it shows that rule already: a lesson's "pause
+/// a rule" step opens the paused rule's history (the old lesson's, the only way the old castle
+/// opened it).
+pub(super) fn show(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
+    if w.peek(k.history.rule).flatten() != Some(rule) {
+        k.history.ask.clear(w);
+        w.set(k.history.rule, Some(rule));
+    }
 }
 
 /// The panel, built while a rule's history is open.

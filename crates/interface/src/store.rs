@@ -530,8 +530,20 @@ pub fn add_at(w: &mut World, items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool 
     add_grouped(w, items, Vec::new(), at)
 }
 
+/// [`add`], with the items' offsets starting from the centre of item `near` (a Castle a component
+/// opens from its own) instead of the view's centre; from the view's centre when the Stage shows
+/// no such item.
+pub fn add_near(w: &mut World, items: Vec<NewItem>, near: ItemId) -> bool {
+    hand_over(w, items, Vec::new(), move |adder, request| adder.send_near(near, request))
+}
+
 /// [`add_at`], with the groups the items name added in the same step.
-pub fn add_grouped(w: &mut World, mut items: Vec<NewItem>, groups: Vec<lince_scene::Group>, at: Option<[f64; 2]>) -> bool {
+pub fn add_grouped(w: &mut World, items: Vec<NewItem>, groups: Vec<lince_scene::Group>, at: Option<[f64; 2]>) -> bool {
+    hand_over(w, items, groups, move |adder, request| adder.send_at(at, request))
+}
+
+/// Hands the items and groups to the Stage thread through `how`; each item added is declared.
+fn hand_over(w: &mut World, mut items: Vec<NewItem>, groups: Vec<lince_scene::Group>, how: impl FnOnce(&adding::Adder, Request) -> bool) -> bool {
     let Some(p) = w.ext::<Placing>() else { return false };
     let Some(adder) = p.adder.clone() else { return false };
     if let Some(source) = crate::workspace::active(w).and_then(|pid| crate::practice::source(w, pid)) {
@@ -542,7 +554,7 @@ pub fn add_grouped(w: &mut World, mut items: Vec<NewItem>, groups: Vec<lince_sce
         }
     }
     let kept = items.clone();
-    adder.send_at(at, Request {
+    how(&adder, Request {
         items,
         groups,
         world: Default::default(),

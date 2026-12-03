@@ -117,6 +117,13 @@ impl ImageTexture {
     pub fn levels(&self) -> u32 {
         self.image.levels
     }
+
+    /// The view of every level, for a picture sampled outside the texture array (a world
+    /// material's texture slot, the gated path `material-texture`): only of one written whole,
+    /// which is shader-readable from the start.
+    pub(crate) fn view(&self) -> vk::ImageView {
+        self.image.view
+    }
 }
 
 /// The Vulkan format a DRM fourcc is sampled as, and whether its alpha channel is ignored (the

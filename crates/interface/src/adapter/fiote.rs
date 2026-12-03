@@ -88,10 +88,18 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         }
     };
     let mut previous = None;
+    // The Fiote the status is about (a Directory request names none until it answers).
+    let mut record = match &request {
+        cell::FioteRequest::Inspect { record } | cell::FioteRequest::InspectDashboard { record } => record.clone(),
+        _ => String::new(),
+    };
     loop {
+        // Taken before the status, so a change while it is read is seen at the next look.
+        let seen = (!record.is_empty()).then_some(host.live_digest(&record).await);
         let status = transport::fiote::Service::handle(host, request.clone()).await?;
         let pending =
             status.login_pending || !status.questions.is_empty() || !status.running.is_empty();
+        let answered = status.record.clone();
         let next = snapshot(status)?;
         if previous.as_ref() != Some(&next) {
             ctx.progress(crate::bus::Progress {
@@ -100,9 +108,24 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
             });
             previous = Some(next);
         }
-        // Private agent tasks do not all emit Record changes. Observe them while this view is open.
-        let delay = Duration::from_secs(if pending { 1 } else { 2 });
-        tokio::select! { _=ctx.changed()=>(), _=tokio::time::sleep(delay)=>() }
+        // Private agent tasks do not all emit Record changes. While one works (a run, a question,
+        // a sign-in) the status is read again each second; at rest, a change in the data, or in
+        // what the Fiote holds in memory (its digest, looked at every 2 s with no query), reads it
+        // again, so a view at rest wakes no other thread.
+        if pending || answered != record || seen.is_none() {
+            record = answered;
+            let delay = Duration::from_secs(if pending { 1 } else { 2 });
+            tokio::select! { _=ctx.changed()=>(), _=tokio::time::sleep(delay)=>() }
+        } else if let Some(seen) = seen {
+            let changed = ctx.changed();
+            tokio::pin!(changed);
+            loop {
+                tokio::select! {
+                    _ = &mut changed => break,
+                    _ = tokio::time::sleep(Duration::from_secs(2)) => if host.live_digest(&record).await != seen { break },
+                }
+            }
+        }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }

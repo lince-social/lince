@@ -178,7 +178,8 @@ const VF_SCALING: u32 = 8u;
 const VF_MOVING: u32 = 16u;
 const VF_NO_SHADOW: u32 = 32u;
 // A store miniature (a preview that builds its part): every border at least `PREVIEW_MIN_LINE`
-// device px, as the old store's scaled copy drew them. `PREVIEW_LINES` is set where the source is
+// device px, as the old store's scaled copy drew them; a box with a border colour and no border
+// width too (the Square's frame at "Sand border thickness" 0). `PREVIEW_LINES` is set where the source is
 // translated, off while its gate is closed (render's DR-89).
 const VF_PREVIEW_LINES: u32 = 64u;
 const PREVIEW_MIN_LINE: f32 = 0.6;
@@ -1095,7 +1096,11 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         } else {
             out.border = style.border * smin;
             if PREVIEW_LINES && (view.flags & VF_PREVIEW_LINES) != 0u {
-                out.border = select(out.border, max(out.border, vec4<f32>(PREVIEW_MIN_LINE)), style.border > vec4<f32>(0.0));
+                // A box with no border width but a border colour (a Square at "Sand border
+                // thickness" 0) gets the minimum on its four sides, in that colour, as the old copy
+                // drew its frame; a box with no border colour keeps its edge.
+                let bare = kind == KIND_RECT && all(style.border == vec4<f32>(0.0)) && (style.colour2 >> 24u) != 0u;
+                out.border = select(out.border, max(out.border, vec4<f32>(PREVIEW_MIN_LINE)), style.border > vec4<f32>(0.0) | vec4<bool>(bare));
             }
         }
         var l = (corner * 2.0 - vec2<f32>(1.0, 1.0)) * (half + grow);

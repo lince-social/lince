@@ -598,9 +598,9 @@ fn receipts(w: &mut World, st: &Rc<St>) {
 /// The deletion question of a thread (T32, T33 changed; a transcript's thread too, T75): "Delete
 /// thread" removes it at once.
 fn dialog(w: &mut World, _col: NodeIdx, st: &Rc<St>) {
-    // The product's question, over the whole output with the screen behind dimmed (modal): on
-    // the panel background, 16 px padding, 12 px between its title (22 px), its text (14 px),
-    // "Cancel" and "Delete thread".
+    // The product's question, over the whole output that shows the threads with the screen behind
+    // dimmed (modal): on the panel background, 16 px padding, 12 px between its title (22 px), its
+    // text (14 px), "Cancel" and "Delete thread".
     let open: Rc<std::cell::Cell<Option<lince_content::vocab::ItemId>>> = Rc::new(std::cell::Cell::new(None));
     let s = st.clone();
     let shown = open.clone();
@@ -612,7 +612,9 @@ fn dialog(w: &mut World, _col: NodeIdx, st: &Rc<St>) {
             }
             let Some(t) = asked else { return };
             let s = s.clone();
-            shown.set(kit::dialog(w, "Delete this thread?", move |w, b| question(w, b, &s, t)));
+            // Over the output that shows these threads (the old one's root of their output).
+            let about = s.item;
+            shown.set(kit::dialog(w, "Delete this thread?", about, move |w, b| question(w, b, &s, t)));
         });
     });
     // The question goes with the threads.

@@ -272,6 +272,9 @@ struct Kept {
     firmware: firmware::Kept,
     /// The rule to open for editing once it arrives (K132).
     focus_rule: std::cell::Cell<Option<RecordId>>,
+    /// The rule last paused here, once the Cell confirmed it: a lesson's "pause a rule" step opens
+    /// its history ([`Store::open_paused_history`]).
+    last_paused: std::cell::Cell<Option<RecordId>>,
     /// What each line of the table needs, by column, and the columns' widths: the widest need.
     lines: RefCell<Vec<(LineKey, [f32; 5])>>,
     widths: Signal<[f32; 5]>,
@@ -328,6 +331,7 @@ impl Store {
             ailuros: ailuros::Kept::new(w),
             firmware: firmware::Kept::new(w),
             focus_rule: std::cell::Cell::new(def.focus_rule),
+            last_paused: std::cell::Cell::new(None),
             lines: RefCell::new(Vec::new()),
             widths: w.signal([0.0; 5]),
             hover: w.signal(None),
@@ -346,6 +350,16 @@ impl Store {
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.kept.forget(w, item);
+    }
+
+    /// Opens, below the rules of castle `item`, the history of the rule last paused there (the old
+    /// lesson's "pause a rule" step paused the sample rule, then opened its history); false when
+    /// none was paused there.
+    pub fn open_paused_history(&self, w: &mut World, item: ItemId) -> bool {
+        let Some(k) = self.kept.get(w, item) else { return false };
+        let Some(rule) = k.last_paused.get() else { return false };
+        history::show(w, &k, rule);
+        true
     }
 }
 
@@ -974,7 +988,10 @@ fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
                 return;
             }
             match result {
-                Ok(()) if pausing => w.report_operation(k2.item.get(), OP_PAUSE_RULE),
+                Ok(()) if pausing => {
+                    k2.last_paused.set(Some(rid));
+                    w.report_operation(k2.item.get(), OP_PAUSE_RULE);
+                }
                 Ok(()) => {}
                 Err(reason) => {
                     let mut h = (*w.peek(k2.hidden).unwrap_or_default()).clone();
@@ -1050,7 +1067,9 @@ fn track(w: &mut World, k: &Rc<Kept>, n: NodeIdx, id: RecordId) {
 
 /// One rule's line (K16, K19, K31–K33): its selection, its five cells — each a button that opens
 /// the cell's editor — and, while the pointer or the keyboard is on the line, "Pause rule" (or
-/// "Resume rule") in the left margin and "Delete" in the right one.
+/// "Resume rule") in the left margin and "Delete" in the right one. A double press on the line
+/// outside its controls (its margins) opens the rule's history, or closes it (K68): the line
+/// draws nothing more for it.
 fn rule_line(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: RecordId, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>, focused: lince_content::reactive::Memo<Option<RecordId>>) -> NodeIdx {
     let l = line(w, parent, true);
     w.semantics(l.line, Semantics { role: Role::ListItem, ..Default::default() });
@@ -1059,6 +1078,12 @@ fn rule_line(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: RecordId, all: li
     w.on_cleanup(move |_| k0.line_nodes.borrow_mut().retain(|(n, _)| *n != node));
     for n in [l.line, l.left, l.right] {
         track(w, k, n, id);
+        let k9 = k.clone();
+        w.rows.handlers.entry(n).or_default().press = Some(Rc::new(move |w: &mut World, _: NodeIdx, _: [f32; 2], clicks: u8, _: lince_content::vocab::Mods| {
+            if clicks == 2 {
+                history::open(w, &k9, id);
+            }
+        }));
     }
     let key = LineKey::Rule(id);
     fit(w, k, key, l.inner);

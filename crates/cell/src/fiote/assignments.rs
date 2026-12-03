@@ -386,6 +386,14 @@ impl Host {
         Ok(())
     }
 
+    /// Fiote `record`'s task sessions as the queue holds them, with no query (for
+    /// [`Host::live_digest`]).
+    pub(super) async fn task_entries(&self, record: &str) -> String {
+        let queue = self.assignments.lock().await;
+        let entries: Vec<&Entry> = queue.entries.iter().filter(|entry| entry.fiote == record).collect();
+        serde_json::to_string(&entries).unwrap_or_default()
+    }
+
     pub(super) async fn task_sessions(&self, record: &str) -> Result<Vec<TaskSession>, String> {
         let entries = self.assignments.lock().await.entries.clone();
         let mut result = Vec::new();

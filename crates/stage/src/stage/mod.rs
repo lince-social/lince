@@ -2046,6 +2046,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Modal { item, on } => self.screen.modal = if on { Some(item) } else { self.screen.modal.filter(|&m| m != item) },
                 ShellRequest::CaptureKeys { item, on } => self.screen.capture = if on { Some(item) } else { self.screen.capture.filter(|&m| m != item) },
                 ShellRequest::Declare { item, workspace, pose, size, layer } => self.declare_item(item, workspace, pose, size, layer),
+                ShellRequest::DeclareBeside { item, beside, workspace, pose, size, layer } => self.declare_item_beside(item, beside, workspace, pose, size, layer),
                 ShellRequest::Reveal { item, trigger, hide_ms } => self.set_reveal(item, trigger, hide_ms),
                 ShellRequest::Pin { item, pin } => self.set_item_pin(item, pin),
                 ShellRequest::Fill { item, fill } => self.set_item_fill(item, fill),

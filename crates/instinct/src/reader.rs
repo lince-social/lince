@@ -6,7 +6,8 @@
 //! apart from its rows, per item (I22, I41, I48 changed): nothing the user sees is lost while the
 //! reader is not built. Only what changed is built again (I24 changed): opening an entry swaps
 //! the page (shown from its top) and moves the mark; the filter rebuilds the chapter list; the
-//! import's status leaves the page alone.
+//! import's status leaves the page alone (a preview hides the chapter list and the page while it
+//! shows, without building them again).
 
 use crate::book::{self, Book, Target};
 use crate::{OPEN_RECORD, OPEN_REFERENCE, ReaderDef, START_LESSON, Shared, StartLesson, habit, import};
@@ -175,7 +176,7 @@ fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<
     let index = w.memo(move |w| b.open(w.get(page).as_deref()));
     let c = Ctx { item, scope, shared, k, book, index };
     // I4: the chapter list at the left, the page at the right.
-    let main = w.node(body, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(16.0), Visual::NONE);
+    let main = w.node(body, NodeKind::Box, main_layout(false), Visual::NONE);
     chapter_list(w, main, &c);
     let holder = w.node(main, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(0.72)).h(Sizing::Fill(1.0)), Visual::NONE);
     let c2 = c.clone();
@@ -185,7 +186,24 @@ fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<
         w.untrack(|w| page_pane(w, holder, &c, i));
     });
     footer(w, body, &c);
-    import::controls(w, body, item, scope, c.k.import.clone());
+    let import_col = import::controls(w, body, item, scope, c.k.import.clone());
+    // While an import preview shows it takes the body: the chapter list and the page are hidden,
+    // their rows kept, and come back as they were when it closes.
+    let kept = c.k.import.clone();
+    w.effect(move |w| {
+        let taken = import::previewing(w, &kept);
+        w.untrack(|w| {
+            w.set_layout(main, main_layout(taken));
+            w.set_layout(import_col, import::column_layout(taken));
+        });
+    });
+}
+
+/// The chapter list and the page's row: the body's height left by the other parts; none, and
+/// nothing of it drawn, while an import preview takes the body (`taken`).
+fn main_layout(taken: bool) -> LayoutStyle {
+    let l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(16.0);
+    if taken { l.h(Sizing::Fixed(0.0)).clip() } else { l.h(Sizing::Fill(1.0)) }
 }
 
 /// I3, I13, I14 (changed: one line, Enter runs "Find").
@@ -475,4 +493,19 @@ fn footer(w: &mut World, body: NodeIdx, c: &Ctx) {
     look::value_label(w, row, LayoutStyle::default(), look::BODY, look::INK, "Position", move |w| Arc::from(format!("{} / {total}", w.read(index) + 1)));
     w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
     step(w, row, "›", "Next chapter", true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_import_preview_hides_the_chapter_list_and_the_page() {
+        let open = main_layout(false);
+        assert_eq!(open.size[1], Sizing::Fill(1.0));
+        let taken = main_layout(true);
+        assert_eq!(taken.size[1], Sizing::Fixed(0.0), "no height while a preview takes the body");
+        assert_eq!(taken.overflow, [lince_content::style::Overflow::Clip; 2], "nothing of it drawn");
+        assert_eq!((taken.dir, taken.gap), (open.dir, open.gap), "it comes back as it was");
+    }
 }

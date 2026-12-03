@@ -87,6 +87,12 @@ pub mod path {
     /// `crates/stage/src/gpu/world/effect/mesh.rs`, `crates/stage/src/stage/spatial/motion.rs`,
     /// render's DR-117).
     pub const MESH_MOTION: &str = "mesh-motion";
+    /// A material's texture from a local picture (`Texture::Asset`): decoded on the imports
+    /// worker, written whole into an image of its own through the driver's host image copy, and
+    /// named by one of its World's texture slots (`land_texture` in
+    /// `crates/stage/src/stage/spatial/install.rs`, `WorldSync::texture_ready` in
+    /// `crates/world/src/records.rs`).
+    pub const MATERIAL_TEXTURE: &str = "material-texture";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -108,6 +114,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::GLYPH_WEIGHT, "prim.wgsl's glyph fragment paths (atlas and curve) with their coverage passed through an sRGB decode and encode (two pow calls per fragment): other SPIR-V for every flat and spatial pipeline"),
     (path::PREVIEW_TEXT, "prim.wgsl's glyph vertex path drawing glyphs of 1 to 3.5 device px per em (the curve path, or a ladder raster scaled down) in views flagged as store miniatures, where it culled them: other SPIR-V for every flat and spatial pipeline"),
     (path::CLIP_CHAIN, "prim.wgsl's vertex paths walking a prim's clip records outward (at most eight, `ClipGpu::parent`) into a third clip of the fragment stage: other SPIR-V for every flat and spatial pipeline"),
+    (path::MATERIAL_TEXTURE, "a picture of at most 1,024 px a side with its mips written from the host into an sRGB image (vkTransitionImageLayoutEXT, vkCopyMemoryToImageEXT) on the imports worker, named by a World's texture slot (binding 7 of the world set, made again over the same buffers) and sampled by the world pass as a material's base colour"),
     (path::MESH_MOTION, "a mesh effect's stages (no loop, a bounded cost) as one program with the time its only immediate: a pipeline drawing its triangles with a depth image into an effect image (a picture on a flat canvas), and a compute pipeline writing its vertices into a buffer copied into the World's arena before each 3D frame that shows it"),
 ];
 
@@ -149,15 +156,16 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT, path::CLIP_CHAIN, path::MESH_MOTION] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK, path::GLYPH_WEIGHT, path::PREVIEW_LINES, path::PREVIEW_TEXT, path::CLIP_CHAIN, path::MESH_MOTION, path::MATERIAL_TEXTURE] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 18);
+        assert_eq!(PATHS.len(), 19);
         for name in VALIDATED {
             assert_eq!(PATHS.iter().filter(|(p, _)| p == name).count(), 1, "{name}");
             assert!(allows(name), "{name} runs without the gate");
         }
         assert_eq!(VALIDATED.len(), 16);
         assert_eq!(allows(path::WINDOW_UNMAP), on(), "window-unmap waits for the gate");
+        assert_eq!(allows(path::MATERIAL_TEXTURE), on(), "material-texture waits for the gate");
     }
 }

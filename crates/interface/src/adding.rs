@@ -122,6 +122,9 @@ enum Job {
     /// A request, and where its items' offsets start from when not the centre of its view (a
     /// drop's point in the canvas's world).
     Add(Request, Option<[f64; 2]>),
+    /// A request whose items' offsets start from the centre of an item (the centre of its view
+    /// when no placement shows that item).
+    AddNear(Request, ItemId),
     /// The store's gallery (`gallery`): its items placed in a new Stage workspace no canvas
     /// shows, never saved; `done` runs on Content's thread with the workspace and the items.
     Gallery { items: Vec<NewItem>, poster: Poster, done: crate::gallery::Done },
@@ -194,6 +197,9 @@ enum Job {
     /// Effects shown on items or taken away (F5, P-73), on every canvas view; a mesh effect on
     /// the material its item's placement names (P-85).
     Effects(Vec<crate::effects::Change>),
+    /// Items' task readings (`None`: none any more), for the lights attached to their placements
+    /// (the old light drivers, `effects::LightReadings`).
+    LightReadings(Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>),
     Floating(crate::effects::floating::Update),
     /// Mesh effects' geometry for their items' bodies in 3D views, or `None` for the box again
     /// (`effects::mesh`, stage DR-104; gated).
@@ -286,6 +292,13 @@ impl Adder {
     /// something was dropped) instead of the centre of the request's view.
     pub fn send_at(&self, at: Option<[f64; 2]>, request: Request) -> bool {
         self.job(Job::Add(request, at))
+    }
+
+    /// [`Adder::send`], with the items' offsets starting from the centre of item `near` (a
+    /// component's Castle opening another beside it) instead of the centre of the request's view;
+    /// from the view's centre when no placement shows `near`.
+    pub fn send_near(&self, near: ItemId, request: Request) -> bool {
+        self.job(Job::AddNear(request, near))
     }
 
     /// Where another program's drag was just dropped on the bare canvas, for the Content side to
@@ -476,6 +489,11 @@ impl Adder {
 
     pub fn effects(&self, changes: Vec<crate::effects::Change>) -> bool {
         !changes.is_empty() && self.job(Job::Effects(changes))
+    }
+
+    /// Items' task readings changed: the lights attached to their placements follow them.
+    pub fn light_readings(&self, readings: Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>) -> bool {
+        !readings.is_empty() && self.job(Job::LightReadings(readings))
     }
 
     /// Gives items the geometry of their mesh effects for a body in 3D views, or the box again
@@ -853,6 +871,13 @@ impl Ext {
                         .collect());
                 }
                 Job::Add(request, at) => self.carry_out(stage, request, at),
+                Job::AddNear(request, near) => {
+                    let at = stage.item_row(near).map(|row| {
+                        let pose = stage.shell().placements.resolved[row as usize];
+                        [pose.pos[0], pose.pos[1]]
+                    });
+                    self.carry_out(stage, request, at);
+                }
                 Job::Gallery { items, poster, done } => {
                     let (ws, ids) = crate::gallery::place(stage, &items);
                     poster.post(move |w: &mut World| done(w, ws, ids));
@@ -1070,6 +1095,10 @@ impl Ext {
                     if mesh_moved {
                         self.match_mesh_effects(stage);
                     }
+                }
+                Job::LightReadings(readings) => {
+                    let by_placement: Vec<_> = readings.into_iter().filter_map(|(item, r)| Some((stage.item_pid(item)?, r))).collect();
+                    self.spaces.light_readings(stage, &by_placement);
                 }
                 Job::Floating(changes)=>{
                     self.floating.update(changes);

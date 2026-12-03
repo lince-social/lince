@@ -9,7 +9,14 @@
 //!   (the Stage's `WORLD_PIN_TOGGLE`), "Reset depth", "Width −" … "Height +" (the Stage's size
 //!   steps), "Depth −" / "+", "X −" … "Z +" (the old Y is the height, Z the canvas's y), "Rotate
 //!   X", "Rotate Y" (about the vertical), "Rotate Z".
-//! - **"Material and attached light"**: its status, the old buttons and fields.
+//! - **"Material and attached light"**: its status (the light's driver, a local texture's state),
+//!   the old buttons ("Next light driver" last) and fields, then the old local texture rows:
+//!   "Browse texture…" (the interface's picker, for the edit panel: no path is typed or shown,
+//!   the chosen file's name stands where the old path field was), "Import texture", "Retry
+//!   missing texture", the library's credits, and the limits.
+//! - **"Room and local placement"**: for a Room, its name, its anchors ("Add floor proxy" …),
+//!   "Reset room placement" and its ambient light; for a Room's member, its anchor role, its place
+//!   in the Room's frame and "Detach from room"; for any other element, "Make this Sand a room".
 //!
 //! The flags come from the Stage (`ItemControls::placement`); depth, position, orientation, material
 //! and light are the saved scene's, read and changed through the Program's
@@ -21,10 +28,10 @@ use crate::areas::Areas;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{command, ItemId};
-use lince_content::world::World;
+use lince_content::vocab::{command, FileMode, FileScope, ItemId};
+use lince_content::world::{ShellEvent, World};
 use lince_controls::look::{self, INK, SMALL};
-use lince_component_hosts::{AppearanceFields, ItemFacts, ItemPlacement, LightFacts, MaterialFacts, PlacementEdit};
+use lince_component_hosts::{AppearanceFields, ItemFacts, ItemPlacement, LightFacts, MaterialFacts, PlacementEdit, RoomAnchor, RoomFacts};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -43,11 +50,19 @@ const FIELD_H: f32 = 32.0;
 const FIELD_CHARS: usize = 160;
 
 pub const MATERIAL: &str = "Material and attached light";
+pub const ROOM: &str = "Room and local placement";
 /// The old Area binding's buttons (a drawn Area's, in place of "Follow slope").
 pub const BIND: &str = "Bind Area to camera";
 pub const DETACH: &str = "Detach Area binding";
 pub const EDIT_BINDING: &str = "Edit Area binding";
-pub const LIMITS: &str = "Limits: 64 material surfaces, 8 lights, 2 shadow lights; shadow maps share the highest active quality. Text stays unlit.";
+pub const LIMITS: &str = "Limits: 64 material surfaces, 8 lights, 2 shadow lights; shadow maps share the highest active quality. Drivers use this Sand's shader task/progress mapping. Text stays unlit.";
+/// The old local texture rows.
+pub const TEXTURE: &str = "Local texture (PNG / JPEG / WebP, ≤8 MiB)";
+pub const BROWSE: &str = "Browse texture…";
+pub const IMPORT: &str = "Import texture";
+pub const RETRY: &str = "Retry missing texture";
+/// The library the local texture rows credit, as the old did (Bevy, the old engine, is not used).
+pub const CREDITS: &[(&str, &str, &str)] = &[("Image", "The image-rs developers", include_str!("../../licenses/image-MIT.txt"))];
 
 /// An old Item controls button: the panel background in the control border, 6 px inside, a
 /// 13 px label.
@@ -110,7 +125,8 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId)
         });
     });
     steps(w, col, Some(&host), item);
-    appearance(w, col, &host, item);
+    appearance(w, col, &host, item, t.panel.item.get());
+    rooms(w, col, &host, item);
 }
 
 /// The old wrapping row of steps.
@@ -168,18 +184,26 @@ fn status(f: Option<&ItemFacts>) -> String {
         Some(512) => "Medium",
         Some(_) => "High",
     });
-    format!(
-        "Material: {}\nTexture: {}; cast: {}; receive: {}\nLight: {}; shadows: {shadows}",
+    let mut text = format!(
+        "Material: {}\nTexture: {}; cast: {}; receive: {}\nLight: {}; shadows: {shadows}; driver: {}",
         m.map_or("disabled", |m| if m.lit { "lit" } else { "unlit" }),
         m.map_or("None", |m| m.texture.as_ref()),
         m.is_some_and(|m| m.cast_shadows),
         m.is_some_and(|m| m.receive_shadows),
         if l.is_some_and(|l| l.enabled) { "enabled" } else { "disabled" },
-    )
+        l.map_or("None", |l| l.drive.as_ref()),
+    );
+    // The old texture status on a line of its own.
+    if let Some(why) = m.and_then(|m| m.texture_status.as_deref()) {
+        text.push('\n');
+        text.push_str(why);
+    }
+    text
 }
 
-/// "Material and attached light": the status, the old buttons, the fields and "Apply".
-fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
+/// "Material and attached light": the status, the old buttons, the fields and "Apply", the local
+/// texture rows (the picker asked for `requester`, the edit panel) and the limits.
+fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, requester: ItemId) {
     look::label(w, col, HEADING, INK, MATERIAL);
     let facts = host.facts;
     let mine = move |w: &mut World| w.get(facts).filter(|f| f.item == item);
@@ -204,6 +228,7 @@ fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
         ("Disable attached light", PlacementEdit::DisableLight),
         ("Reset attached light", PlacementEdit::ResetLight),
         ("Next shadow quality", PlacementEdit::NextShadow),
+        ("Next light driver", PlacementEdit::NextLightDrive),
     ] {
         let f = host.edit.clone();
         look::button(w, col, name, move |w| f(w, item, e.clone()));
@@ -217,7 +242,89 @@ fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
         let h = h.clone();
         w.untrack(|w| fields_of(w, fields, &h, item, m, l));
     });
+    texture(w, col, host, item, requester);
     look::paragraph(w, col, NOTE, INK, LIMITS);
+}
+
+/// The old local texture rows: the picture is chosen through the interface's picker (a grant,
+/// never a path), its name shown where the old path field was; "Import texture" makes it the
+/// element's material's texture, "Retry missing texture" loads it again; the credits.
+fn texture(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, requester: ItemId) {
+    look::label(w, col, SMALL, INK, TEXTURE);
+    // The chosen picture: its grant's source and its name.
+    let chosen = w.signal(None::<(Arc<str>, Arc<str>)>);
+    look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FIELD_H), SMALL, INK, "Local material texture", move |w| w.get(chosen).map_or_else(|| Arc::from("No texture chosen"), |(_, name)| name));
+    // Only the answer to this panel's own request is taken.
+    let asked = w.signal(false);
+    let refused = host.status;
+    w.on_shell(Rc::new(move |w, ev| match ev {
+        ShellEvent::FileGranted { item: i, grants } if *i == requester && w.peek(asked) == Some(true) => {
+            w.set(asked, false);
+            if let Some(g) = grants.first() {
+                w.set(chosen, Some((Arc::from(g.source.as_ref()), Arc::from(g.name.as_ref()))));
+            }
+        }
+        ShellEvent::FileRefused { item: i, reason } if *i == requester && w.peek(asked) == Some(true) => {
+            w.set(asked, false);
+            w.set(refused, Arc::from(reason.as_ref()));
+        }
+        _ => {}
+    }));
+    look::button(w, col, BROWSE, move |w| {
+        if w.peek(asked) != Some(true) {
+            w.set(asked, true);
+            w.pick_file(requester, FileMode::Read, FileScope::File, false);
+        }
+    });
+    let f = host.edit.clone();
+    look::button(w, col, IMPORT, move |w| match w.peek(chosen).flatten() {
+        Some((source, name)) => f(w, item, PlacementEdit::ImportTexture { source, name }),
+        None => w.set(refused, Arc::from("Choose a texture with Browse texture… first.")),
+    });
+    let f = host.edit.clone();
+    look::button(w, col, RETRY, move |w| f(w, item, PlacementEdit::RetryTexture));
+    credits(w, col, CREDITS);
+}
+
+/// The old "Licenses" of a panel (`sand_panel::credits`): a button that shows one card per
+/// library, 240 high (its name and "+"; pressed, its authors and licence).
+fn credits(w: &mut World, col: NodeIdx, entries: &'static [(&'static str, &'static str, &'static str)]) {
+    const NAME: f32 = 16.0;
+    const TEXT: f32 = 14.0;
+    const HEIGHT: f32 = 240.0;
+    let open = w.signal(false);
+    let shown = |on: bool| LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(if on { HEIGHT } else { 0.0 })).scroll_y().gap(look::PANEL_GAP);
+    let area = w.node(col, NodeKind::Scroll, shown(false), Visual::NONE);
+    look::button(w, col, look::tr(look::Tr::Licenses), move |w| {
+        let next = !w.peek(open).unwrap_or(false);
+        w.set(open, next);
+    });
+    w.effect(move |w| {
+        let on = w.get(open);
+        w.untrack(|w| w.set_layout(area, shown(on)));
+        if !on {
+            return;
+        }
+        w.untrack(|w| {
+            for &(name, author, licence) in entries {
+                let section = w.node(area, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(look::PANEL_GAP), Visual::NONE);
+                let card = w.node(section, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(look::PANEL_PAD).gap(look::PANEL_GAP).align(Align::Start, Align::Centre), Visual { fill: look::PANEL, ..look::button_visual() });
+                w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(NAME, INK), name);
+                let expanded = w.signal(false);
+                w.bound_label(card, LayoutStyle::default(), look::text(NAME, INK), move |w| if w.get(expanded) { "−".into() } else { "+".into() });
+                look::make_button(w, card, Some(name.into()), move |w| {
+                    let next = !w.peek(expanded).unwrap_or(false);
+                    w.set(expanded, next);
+                });
+                let body = w.node(section, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad_xy(look::BUTTON_PAD[0], 4.0), Visual::NONE);
+                w.effect(move |w| {
+                    if w.get(expanded) {
+                        w.untrack(|w| look::paragraph(w, body, TEXT, INK, &format!("{author}\n\n{licence}")));
+                    }
+                });
+            }
+        });
+    });
 }
 
 fn fields_of(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, m: Option<MaterialFacts>, l: Option<LightFacts>) {
@@ -266,4 +373,94 @@ fn fields_of(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, m:
             Err(e) => w.set(h.status, e),
         }
     });
+}
+
+/// A number as the old fields showed it, to a thousandth (no "-0").
+fn shown(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0 + 0.0
+}
+
+/// "Room and local placement": the rows of the element as a Room, as a Room's member, or made a
+/// Room, built again when the scene's Room changes (the old `rooms::controls`).
+fn rooms(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
+    look::label(w, col, SMALL, INK, ROOM);
+    let facts = host.facts;
+    // `None` until the scene answered.
+    let room = w.memo(move |w| w.get(facts).filter(|f| f.item == item).map(|f| f.room.clone()));
+    let rows = look::column(w, col, GAP);
+    let h = host.clone();
+    w.effect(move |w| {
+        let Some(room) = w.read(room) else { return };
+        let h = h.clone();
+        w.untrack(|w| room_rows(w, rows, &h, item, room));
+    });
+}
+
+fn room_rows(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, room: Option<RoomFacts>) {
+    let edit = |w: &mut World, name: &str, e: PlacementEdit| {
+        let f = host.edit.clone();
+        look::button(w, col, name, move |w| f(w, item, e.clone()));
+    };
+    let field = |w: &mut World, caption: &str, value: &str| {
+        look::label(w, col, SMALL, INK, caption);
+        look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FIELD_H), caption, value, FIELD_CHARS)
+    };
+    match room {
+        Some(RoomFacts::Room { name, ambient }) => {
+            let input = field(w, "Room name", &*name);
+            let f = host.edit.clone();
+            look::button(w, col, "Apply room name", move |w| f(w, item, PlacementEdit::RoomName(look::field_text(w, input).into())));
+            look::label(w, col, SMALL, INK, "Room appearance");
+            for (caption, anchor) in [("Add floor proxy", RoomAnchor::Floor), ("Add wall proxy", RoomAnchor::Wall), ("Add desk anchor", RoomAnchor::Desk), ("Add computer anchor", RoomAnchor::Computer)] {
+                edit(w, caption, PlacementEdit::RoomAnchor(anchor));
+            }
+            edit(w, "Reset room placement", PlacementEdit::ResetRoom);
+            edit(w, if ambient { "Disable room ambient effects" } else { "Enable room ambient effects" }, PlacementEdit::ToggleAmbient);
+        }
+        Some(RoomFacts::Member { role, local, turn, .. }) => {
+            look::label(w, col, SMALL, INK, &format!("Anchor role: {role}"));
+            edit(w, "Next room anchor role", PlacementEdit::NextRoomRole);
+            // The old XYZ: Y is the height (and the turn about the vertical).
+            let at = field(w, "Local position XYZ", &list(&[local[0], local[2], local[1]].map(shown)));
+            let angles = field(w, "Local rotation XYZ degrees", &list(&[turn[0], turn[2], turn[1]].map(shown)));
+            let h = host.clone();
+            look::button(w, col, "Apply placement", move |w| {
+                let read = (|| -> Result<PlacementEdit, Arc<str>> {
+                    let p = numbers(&look::field_text(w, at), 3)?;
+                    let r = numbers(&look::field_text(w, angles), 3)?;
+                    Ok(PlacementEdit::RoomLocal { local: [p[0], p[2], p[1]], turn: [r[0], r[2], r[1]] })
+                })();
+                match read {
+                    Ok(e) => (h.edit)(w, item, e),
+                    Err(e) => w.set(h.status, e),
+                }
+            });
+            let read = host.read.clone();
+            look::button(w, col, "Refresh placement fields", move |w| read(w, item));
+            edit(w, "Reset local placement", PlacementEdit::ResetLocal);
+            edit(w, "Detach from room", PlacementEdit::DetachRoom);
+        }
+        None => edit(w, "Make this Sand a room", PlacementEdit::MakeRoom),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_fields_show_numbers_to_a_thousandth_and_read_three_back() {
+        assert_eq!(list(&[9.999_999_999, -0.000_000_1, 90.000_000_4].map(shown)), "10, 0, 90");
+        assert_eq!(numbers("10, 0 5", 3).ok(), Some(vec![10.0, 0.0, 5.0]));
+        assert!(numbers("10, 0", 3).is_err(), "three numbers");
+    }
+
+    #[test]
+    fn the_status_shows_the_lights_driver_and_a_textures_state() {
+        let m = MaterialFacts { lit: true, texture: "Asset".into(), texture_status: Some("Texture unavailable".into()), colour: [1.0; 4], repeat: 1.0, roughness: 0.65, metallic: 0.0, emissive: 0.0, cast_shadows: true, receive_shadows: false };
+        let l = LightFacts { enabled: true, offset: [0.0; 3], colour: [1.0; 3], intensity: 8000.0, range: 1000.0, shadow: Some(512), drive: "Progress".into() };
+        let f = ItemFacts { item: 1, depth: 10.0, material: Some(m), light: Some(l), room: None };
+        assert_eq!(status(Some(&f)), "Material: lit\nTexture: Asset; cast: true; receive: false\nLight: enabled; shadows: Medium; driver: Progress\nTexture unavailable");
+        assert_eq!(status(None), "Material: disabled\nTexture: None; cast: false; receive: false\nLight: disabled; shadows: None; driver: None");
+    }
 }

@@ -212,9 +212,11 @@ pub const DIALOG_WIDTH: f32 = 400.0;
 /// The product's dialog over the whole output (the threads' deletion question): the screen
 /// behind at the old scrim (black at 50 %), the card in its middle — 400 px wide or 95 % of the
 /// output, the panel background, square, 16 px of padding, 12 px between its rows — filled by
-/// `build`; modal, so it takes the keyboard and the Stage remembers where it was. It shows on the
-/// first output's workspace. Returns the element, for [`close_dialog`].
-pub fn dialog(w: &mut World, title: &str, build: impl Fn(&mut World, NodeIdx) + 'static) -> Option<lince_content::vocab::ItemId> {
+/// `build`; modal, so it takes the keyboard and the Stage remembers where it was. It shows over the
+/// output that shows element `about` (the old one opened on the root of the output its thread was
+/// on); over the first output's workspace when the Stage does not place `about`. Returns the
+/// element, for [`close_dialog`].
+pub fn dialog(w: &mut World, title: &str, about: lince_content::vocab::ItemId, build: impl Fn(&mut World, NodeIdx) + 'static) -> Option<lince_content::vocab::ItemId> {
     use lince_content::vocab::{layer, CoverRect, Pose, Visible};
     let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
     let workspace = SHOWN.with(|s| s.borrow().iter().min_by_key(|(o, _)| *o).map_or(0, |(_, ws)| *ws));
@@ -227,7 +229,7 @@ pub fn dialog(w: &mut World, title: &str, build: impl Fn(&mut World, NodeIdx) + 
         look::block_input(w, card);
         build(w, card);
     });
-    w.declare(item, title, builder, lince_content::world::DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [DIALOG_WIDTH, 240.0], layer: layer::TUTORIAL });
+    w.declare_beside(item, title, builder, about, lince_content::world::DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [DIALOG_WIDTH, 240.0], layer: layer::TUTORIAL });
     w.fill(item, Some(CoverRect::Output));
     w.set_visible(item, Visible::Shown(true));
     w.modal(item, true);

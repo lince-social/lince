@@ -8,11 +8,14 @@
 //! of `<data>/assets/<id>/source.*` off its thread, terrain tiles, colliders. A J-24 operation the
 //! Program saves afterwards reaches the World as one change (`Stage::world_change`), worked out
 //! from what the Program keeps of each spatial workspace (`Index`). A card shows one of its
-//! workspace's materials through its setting `3d.material`.
+//! workspace's materials through its setting `3d.material`; an attached light (a light placement
+//! in an element's group) follows the element's task through its setting `3d.light-drive`, the
+//! element's task reading given to it by the Program (`Spaces::light_readings`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use lince_scene::spatial::LightDrive;
 use lince_scene::{Content, Dim, Pid, Placement, PlacementValue, Scene, SceneOp, Text, Value};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -36,6 +39,11 @@ fn material_of(scene: &Scene, pid: Pid) -> Option<Pid> {
         Some(Value::Pid(m)) => Some(*m),
         _ => None,
     }
+}
+
+/// The driver light placement `pid` names with its setting `3d.light-drive`.
+fn drive_of(scene: &Scene, pid: Pid) -> LightDrive {
+    LightDrive::of(scene.settings.get(&(pid, Text::from(lince_scene::spatial::LIGHT_DRIVE_KEY))))
 }
 
 /// What the Stage needs of a spatial workspace beside its ordinary items: the placements that
@@ -67,6 +75,8 @@ pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
         carriers: records.records.iter().map(|(pid, ..)| *pid).collect(),
         materials: records.materials.iter().map(|m| m.pid).collect(),
         slabs: records.slab_materials.iter().copied().collect(),
+        groups: placements.iter().filter_map(|p| p.group.map(|g| (p.pid, g))).collect(),
+        drives: placements.iter().filter(|p| p.content == Content::Light).filter_map(|p| Some((p.pid, Some(drive_of(scene, p.pid)).filter(|d| *d != LightDrive::Constant)?))).collect(),
     };
     Some(SpatialLoad { carriers, records, index })
 }
@@ -105,9 +115,29 @@ pub struct Index {
     carriers: HashSet<Pid>,
     materials: HashSet<Pid>,
     slabs: HashMap<Pid, Pid>,
+    /// Each grouped placement's group, and the light placements' drivers other than the constant
+    /// one (`3d.light-drive`).
+    groups: HashMap<Pid, Pid>,
+    drives: HashMap<Pid, LightDrive>,
 }
 
 impl Index {
+    /// The light placements attached to placement `placement`: the lights in its group, but itself.
+    pub fn attached_lights(&self, placement: Pid) -> Vec<Pid> {
+        let Some(g) = self.groups.get(&placement) else { return Vec::new() };
+        self.groups.iter().filter(|(p, q)| *q == g && **p != placement && self.contents.get(p) == Some(&Content::Light)).map(|(p, _)| *p).collect()
+    }
+
+    /// Whether placement `placement` is in this workspace.
+    pub fn holds(&self, placement: Pid) -> bool {
+        self.contents.contains_key(&placement)
+    }
+
+    /// The World's changes that give it the lights' drivers (after its install).
+    pub fn drive_changes(&self) -> Vec<RecordChange> {
+        self.drives.iter().map(|(p, d)| RecordChange::LightDrive { placement: *p, drive: *d }).collect()
+    }
+
     /// The material placement `placement`'s slab shows, when it names one (F5's albedo rule,
     /// P-85: where the placement's mesh effect goes).
     pub fn slab_material(&self, placement: Pid) -> Option<Pid> {
@@ -134,6 +164,23 @@ impl Index {
                 Some(RecordChange::Spatial { placement: *pid, content, record: spatial.as_deref().cloned() })
             }
             // A carrier's content (a model's source): the World follows; another's is no record.
+            SceneOp::SetPlacement { pid, value: PlacementValue::Group(g) } => {
+                if self.contents.contains_key(pid) {
+                    match g {
+                        Some(g) => self.groups.insert(*pid, *g),
+                        None => self.groups.remove(pid),
+                    };
+                }
+                None
+            }
+            SceneOp::Setting { pid, key, value } if &**key == lince_scene::spatial::LIGHT_DRIVE_KEY && self.contents.contains_key(pid) => {
+                let drive = LightDrive::of(value.as_ref());
+                match drive {
+                    LightDrive::Constant => self.drives.remove(pid),
+                    d => self.drives.insert(*pid, d),
+                };
+                Some(RecordChange::LightDrive { placement: *pid, drive })
+            }
             SceneOp::SetPlacement { pid, value: PlacementValue::Content(c) } => {
                 let was = self.contents.get_mut(pid)?;
                 *was = c.clone();
@@ -154,6 +201,14 @@ impl Index {
             // is its slab's from the start, not only after a restart.
             SceneOp::AddPlacement(np) if np.placement.workspace == ws => {
                 self.contents.insert(np.placement.pid, np.placement.content.clone());
+                if let Some(g) = np.placement.group {
+                    self.groups.insert(np.placement.pid, g);
+                }
+                // A light that comes back with its driver (an undone removal) follows it again.
+                if let Some(d) = np.settings.iter().find_map(|(key, value)| (&**key == lince_scene::spatial::LIGHT_DRIVE_KEY).then(|| LightDrive::of(Some(value)))).filter(|d| *d != LightDrive::Constant) {
+                    self.drives.insert(np.placement.pid, d);
+                    return Some(RecordChange::LightDrive { placement: np.placement.pid, drive: d });
+                }
                 let material = np.settings.iter().find_map(|(key, value)| match value {
                     Value::Pid(m) if &**key == lince_scene::spatial::MATERIAL_KEY => Some(*m),
                     _ => None,
@@ -165,6 +220,8 @@ impl Index {
                 self.contents.remove(pid);
                 self.carriers.remove(pid);
                 self.slabs.remove(pid);
+                self.groups.remove(pid);
+                self.drives.remove(pid);
                 None
             }
             _ => None,
@@ -223,6 +280,30 @@ mod tests {
         let m = l.records.materials[0].pid;
         assert!(matches!(l.index.change(room, &SceneOp::RemoveMaterial(m)), Some(RecordChange::MaterialRemoved(x)) if x == m));
         assert!(l.index.change(room, &SceneOp::RemoveMaterial(m)).is_none(), "not the room's any more");
+    }
+
+    /// A light grouped with a card is attached to it, and its driver setting is the World's change.
+    #[test]
+    fn an_attached_lights_driver_is_the_worlds_change() {
+        use lince_scene::spatial::{LIGHT_DRIVE_KEY, LightDrive};
+        let (s, _, room, lamp) = room_scene();
+        let mut l = load(&s, room, Path::new("/a")).expect("the room is spatial");
+        assert!(l.index.drive_changes().is_empty(), "every light constant");
+        let card = l.records.slab_materials[0].0;
+        assert!(l.index.attached_lights(card).is_empty(), "not grouped yet");
+        let g = Pid::generate();
+        for p in [card, lamp] {
+            assert!(l.index.change(room, &SceneOp::SetPlacement { pid: p, value: PlacementValue::Group(Some(g)) }).is_none());
+        }
+        assert_eq!(l.index.attached_lights(card), vec![lamp]);
+        assert!(l.index.attached_lights(lamp).is_empty(), "a light is not attached to itself");
+        let set = |v: Option<Value>| SceneOp::Setting { pid: lamp, key: LIGHT_DRIVE_KEY.into(), value: v };
+        assert!(matches!(l.index.change(room, &set(LightDrive::Progress.value())), Some(RecordChange::LightDrive { placement, drive: LightDrive::Progress }) if placement == lamp));
+        assert_eq!(l.index.drive_changes().len(), 1);
+        assert!(matches!(l.index.change(room, &set(None)), Some(RecordChange::LightDrive { drive: LightDrive::Constant, .. })));
+        assert!(l.index.drive_changes().is_empty());
+        assert!(l.index.change(room, &SceneOp::SetPlacement { pid: lamp, value: PlacementValue::Group(None) }).is_none());
+        assert!(l.index.attached_lights(card).is_empty(), "ungrouped");
     }
 
     /// F5's albedo rule on the null Stage (P-85), with the room placed as at start. A mesh effect

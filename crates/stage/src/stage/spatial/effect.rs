@@ -883,7 +883,7 @@ impl<H: Host> Stage<H> {
 
     /// World `k`'s texture slots `free` name nothing and `claim` (slot, view) name those views; its
     /// sets are made again if its buffers exist (the old ones retired past their frames, DW-31).
-    fn set_world_textures(&mut self, k: usize, claim: &[(u32, ash::vk::ImageView)], free: [u32; 2]) {
+    pub(super) fn set_world_textures(&mut self, k: usize, claim: &[(u32, ash::vk::ImageView)], free: [u32; 2]) {
         let serial = self.serial;
         let Stage { gfx, spatial, .. } = self;
         let Some(scene) = spatial.worlds.get_mut(k) else {

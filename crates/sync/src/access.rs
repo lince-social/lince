@@ -398,8 +398,10 @@ fn grants(p: &Rc<Panel>, w: &mut W, parent: Node, policy: Node) {
     });
     // "Edit … selector with Protein" (the old `open_selector`): a Protein Castle on the read
     // selector or a grant's, whose "Use this selector in the policy" puts its conditions back into
-    // the draft (the old `AcceptSelector`) while this policy form exists.
+    // the draft (the old `AcceptSelector`) while this policy form exists. It opens 80 × 40 from
+    // this castle (the old `open_selector`'s position).
     let alive = w.signal(());
+    let owner = p.item;
     let selector = Rc::new(move |w: &mut W, grant: Option<usize>| {
         let Some(host) = w.ext::<lince_component_hosts::ProteinSelector>() else { return };
         let Some(doc) = serde_json::from_str::<Value>(&value(w, policy)).ok().filter(|v| v["grants"].is_array()) else {
@@ -428,7 +430,7 @@ fn grants(p: &Rc<Panel>, w: &mut W, parent: Node, policy: Node) {
             w.set_field_text(policy, &pretty(&doc));
             w.set(status, "Selector updated. Save the policy to apply it.".into());
         });
-        (host.0)(w, "Authority selector", &json!({ "source": "record", "where": [current] }), "Use this selector in the policy", chosen);
+        (host.0)(w, Some(owner), "Authority selector", &json!({ "source": "record", "where": [current] }), "Use this selector in the policy", chosen);
     });
     w.effect(move |w| {
         let Some(doc) = w.read(parsed) else { return };
@@ -599,14 +601,17 @@ mod tests {
     /// Program; its "Use this selector in the policy" puts the castle's conditions in the draft.
     #[test]
     fn a_selector_is_edited_with_protein() {
-        type Opened = Option<(String, Value, String, Rc<lince_component_hosts::SelectorChosen>)>;
+        type Opened = Option<(Option<ItemId>, String, Value, String, Rc<lince_component_hosts::SelectorChosen>)>;
         let opened: Rc<RefCell<Opened>> = Rc::default();
         let (kept, o) = (Rc::new(Cell::new(None::<(Signal<Rc<Vec<Value>>>, Signal<bool>)>)), opened.clone());
         let k = kept.clone();
+        let castle = Rc::new(Cell::new(None::<ItemId>));
+        let c = castle.clone();
         let mut d = double(move |w, item, root| {
+            c.set(Some(item));
             w.set_ext(Rc::new(Host(Rc::new(|_, _, _| Err("offline".into())))));
             let o = o.clone();
-            w.set_ext(Rc::new(lince_component_hosts::ProteinSelector(Rc::new(move |_, name, query, label, chosen| *o.borrow_mut() = Some((name.into(), query.clone(), label.into(), chosen))))));
+            w.set_ext(Rc::new(lince_component_hosts::ProteinSelector(Rc::new(move |_, near, name, query, label, chosen| *o.borrow_mut() = Some((near, name.into(), query.clone(), label.into(), chosen))))));
             let p = Panel::new(w, item, Page::Access);
             let (catalog, ready, generation) = (w.signal(Rc::new(Vec::new())), w.signal(false), w.signal(0u32));
             build(&p, w, root, catalog, ready, generation);
@@ -621,8 +626,10 @@ mod tests {
         d.click(Role::Button, "Owner").expect("the Role");
         d.pump();
         d.click(Role::Button, "Edit read selector with Protein").expect("the old button");
-        let (name, query, label, chosen) = opened.borrow_mut().take().expect("a Protein Castle asked for");
+        let (near, name, query, label, chosen) = opened.borrow_mut().take().expect("a Protein Castle asked for");
         assert_eq!((name.as_str(), label.as_str()), ("Authority selector", "Use this selector in the policy"));
+        assert_eq!(near, castle.get(), "placed from this castle, as the old");
+        assert!(near.is_some());
         assert_eq!(query, json!({"source":"record","where":[{"kind_eq":"plain"}]}));
         chosen(d.w(), &json!({"source":"record","where":[{"all":[{"kind_eq":"task"}]}]}));
         d.pump();

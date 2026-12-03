@@ -183,14 +183,17 @@ fn bump(w: &mut World, s: Signal<u32>) {
     w.set(s, v.wrapping_add(1));
 }
 
-/// An instant (ms since 1970) as `YYYY-MM-DD HH:MM:SS` in UTC.
-pub fn time_text(ms: u64) -> String {
-    let secs = (ms / 1000) % 86_400;
-    format!("{} {:02}:{:02}:{:02}", crate::explorer::date_text(ms.min(i64::MAX as u64) as i64), secs / 3600, (secs / 60) % 60, secs % 60)
+/// An instant (ms since 1970) as `YYYY-MM-DD HH:MM:SS` at `offset_s` seconds east of UTC (the
+/// local time, `World::local_offset_s`, as the old history showed it).
+pub fn time_text(ms: u64, offset_s: i32) -> String {
+    let local = (ms.min(i64::MAX as u64) as i64).saturating_add(i64::from(offset_s) * 1000);
+    let secs = local.div_euclid(1000).rem_euclid(86_400);
+    format!("{} {:02}:{:02}:{:02}", crate::explorer::date_text(local), secs / 3600, (secs / 60) % 60, secs % 60)
 }
 
-/// A run's line in the history (CC31): when it started, how it stands, and how long it took.
-pub fn caption(run: &CommandRunInfo) -> String {
+/// A run's line in the history (CC31): when it started in local time (`offset_s` seconds east of
+/// UTC at that instant), how it stands, and how long it took.
+pub fn caption(run: &CommandRunInfo, offset_s: i32) -> String {
     let status = match (&run.finished_ms, &run.error) {
         (None, _) => "Running".to_string(),
         (Some(_), Some(error)) => error.to_string(),
@@ -198,7 +201,7 @@ pub fn caption(run: &CommandRunInfo) -> String {
     };
     let interrupted = run.error.as_ref().is_some_and(|e| e.starts_with("Interrupted"));
     let duration = run.finished_ms.filter(|_| !interrupted).map(|f| format!(" · {:.1}s", f.saturating_sub(run.started_ms) as f64 / 1000.0)).unwrap_or_default();
-    format!("{} UTC · {status}{duration}", time_text(run.started_ms))
+    format!("{} · {status}{duration}", time_text(run.started_ms, offset_s))
 }
 
 /// Every Command Record the query has: (Record, title, slug), by title.
@@ -819,7 +822,14 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
     let info = w.memo(move |w| w.get(k1.runs).iter().find(|r| r.id == id1).cloned());
     let (k3, id3) = (k.clone(), id.clone());
     // The run's line is a button taking the row's width: a press opens or closes its output.
-    let line = look::bound_button(w, head, "Show or hide this run's output", move |w| w.read(info).as_ref().map(caption).unwrap_or_default().into(), move |w| {
+    let line = look::bound_button(w, head, "Show or hide this run's output", move |w| {
+        // Local time, as the old history (tracked: a new zone writes the line again).
+        let run = w.read(info);
+        run.map(|r| {
+            let offset = w.local_offset_s(r.started_ms.min(i64::MAX as u64) as i64);
+            caption(&r, offset)
+        }).unwrap_or_default().into()
+    }, move |w| {
         let open = w.peek(k3.open).is_some_and(|o| o.contains(&id3));
         set_open(w, &k3, &id3, !open);
     });
@@ -951,11 +961,19 @@ mod tests {
 
     #[test]
     fn a_runs_line_says_when_how_and_how_long() {
-        assert_eq!(caption(&run(None, None, None)), "2026-11-28 00:00:00 UTC · Running");
-        assert_eq!(caption(&run(Some(1_795_824_001_500), Some(0), None)), "2026-11-28 00:00:00 UTC · Exit 0 · 1.5s");
-        assert_eq!(caption(&run(Some(1_795_824_001_500), None, None)), "2026-11-28 00:00:00 UTC · Exit unknown · 1.5s");
-        assert_eq!(caption(&run(Some(1_795_824_002_000), None, Some("Stopped"))), "2026-11-28 00:00:00 UTC · Stopped · 2.0s");
-        assert_eq!(caption(&run(Some(1_795_824_002_000), None, Some("Interrupted when Lince closed"))), "2026-11-28 00:00:00 UTC · Interrupted when Lince closed", "no duration for an interrupted run");
-        assert_eq!(time_text(1_795_824_000_000 + 3_723_000), "2026-11-28 01:02:03");
+        assert_eq!(caption(&run(None, None, None), 0), "2026-11-28 00:00:00 · Running");
+        assert_eq!(caption(&run(Some(1_795_824_001_500), Some(0), None), 0), "2026-11-28 00:00:00 · Exit 0 · 1.5s");
+        assert_eq!(caption(&run(Some(1_795_824_001_500), None, None), 0), "2026-11-28 00:00:00 · Exit unknown · 1.5s");
+        assert_eq!(caption(&run(Some(1_795_824_002_000), None, Some("Stopped")), 0), "2026-11-28 00:00:00 · Stopped · 2.0s");
+        assert_eq!(caption(&run(Some(1_795_824_002_000), None, Some("Interrupted when Lince closed")), 0), "2026-11-28 00:00:00 · Interrupted when Lince closed", "no duration for an interrupted run");
+        assert_eq!(time_text(1_795_824_000_000 + 3_723_000, 0), "2026-11-28 01:02:03");
+    }
+
+    #[test]
+    fn a_runs_time_is_local() {
+        // Three hours west of UTC (São Paulo): midnight UTC is 21:00 the day before.
+        assert_eq!(caption(&run(None, None, None), -10_800), "2026-11-27 21:00:00 · Running");
+        // Five and a half hours east (India): past midnight the day after.
+        assert_eq!(time_text(1_795_824_000_000 + 20 * 3_600_000, 19_800), "2026-11-29 01:30:00");
     }
 }

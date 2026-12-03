@@ -435,13 +435,14 @@ impl std::fmt::Debug for ProteinControls {
 /// query.
 pub type SelectorChosen = dyn Fn(&mut World, &serde_json::Value);
 
-/// The call of [`ProteinSelector`]: `(world, name, query, label, chosen)`.
-pub type ForProteinSelector = dyn Fn(&mut World, &str, &serde_json::Value, &str, Rc<SelectorChosen>);
+/// The call of [`ProteinSelector`]: `(world, near, name, query, label, chosen)`.
+pub type ForProteinSelector = dyn Fn(&mut World, Option<lince_content::vocab::ItemId>, &str, &serde_json::Value, &str, Rc<SelectorChosen>);
 
 /// A Protein Castle named `name` opened on `query` (a Record Protein as JSON), with the control
 /// `label` under its form giving `chosen` the castle's compiled Record query (the old Access
-/// Control's "Edit selector with Protein" and "Use this selector in the policy"). With none
-/// installed the host offers no such button.
+/// Control's "Edit selector with Protein" and "Use this selector in the policy"). `near`: the
+/// element that asks, whose centre the castle's is placed 80 × 40 from (the old Access Control's
+/// rule); none: at the view's centre. With none installed the host offers no such button.
 pub struct ProteinSelector(pub Rc<ForProteinSelector>);
 
 impl std::fmt::Debug for AreaControls {
@@ -636,6 +637,31 @@ pub struct ItemFacts {
     pub material: Option<MaterialFacts>,
     /// The light that follows the element (a light placement in its group), if any.
     pub light: Option<LightFacts>,
+    /// The element's Room: the Room it is, or the Room it is a member of; `None`: neither.
+    pub room: Option<RoomFacts>,
+}
+
+/// An element's Room, as the old "Room and local placement" rows showed it (the scene's `Room`
+/// and `RoomMember`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoomFacts {
+    /// The element is a Room: its name, and whether its ambient light is on.
+    Room { name: Arc<str>, ambient: bool },
+    /// The element is a member of Room `name` with its anchor `role` ("Content", "Floor", "Wall",
+    /// "Desk" or "Computer"), at `local` from the Room's home in the Room's frame (x, y and
+    /// height, in units), turned from the Room's home orientation by `turn` (degrees about x, y
+    /// and the vertical).
+    Member { name: Arc<str>, role: Arc<str>, local: [f64; 3], turn: [f64; 3] },
+}
+
+/// The anchors a Room makes in front of its home (the old "Add floor proxy", "Add wall proxy",
+/// "Add desk anchor", "Add computer anchor").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomAnchor {
+    Floor,
+    Wall,
+    Desk,
+    Computer,
 }
 
 /// A material's values (the scene's `MaterialSpec`).
@@ -644,6 +670,9 @@ pub struct MaterialFacts {
     pub lit: bool,
     /// "Plain", "Grain", "Tiles", "Brushed" or "Asset".
     pub texture: Arc<str>,
+    /// A local texture's state where it is not drawn (the old texture status: its file missing
+    /// from the asset store), else `None`.
+    pub texture_status: Option<Arc<str>>,
     pub colour: [f32; 4],
     pub repeat: f32,
     pub roughness: f32,
@@ -664,6 +693,9 @@ pub struct LightFacts {
     pub range: f32,
     /// Its shadow map's side, if it casts one.
     pub shadow: Option<u32>,
+    /// What drives its intensity (the old light driver): "Constant", "Pending", "Completed" or
+    /// "Progress".
+    pub drive: Arc<str>,
 }
 
 /// The fields of the old "Apply material and light fields": each applied to what the element has
@@ -705,7 +737,38 @@ pub enum PlacementEdit {
     DisableLight,
     ResetLight,
     NextShadow,
+    /// The attached light's next driver (the old "Next light driver"): Constant, Pending,
+    /// Completed, Progress.
+    NextLightDrive,
+    /// The picture granted as `source` (a picker's grant, never a path; `name` its file name)
+    /// made the element's material's texture (the old "Import texture"): checked, kept in the
+    /// asset store at most 1,024 px a side, then [`PlacementEdit::Texture`].
+    ImportTexture { source: Arc<str>, name: Arc<str> },
+    /// The element's material shows asset texture `id` (32 hex digits), a material made when it
+    /// has none.
+    Texture(Arc<str>),
+    /// The element's material's texture loaded again (the old "Retry missing texture").
+    RetryTexture,
     Fields(Box<AppearanceFields>),
+    /// The element becomes a Room, its home where it stands (the old "Make this Sand a room").
+    MakeRoom,
+    /// The element's Room renamed (the old "Apply room name").
+    RoomName(Arc<str>),
+    /// The element's Room adds an anchor in front of its home.
+    RoomAnchor(RoomAnchor),
+    /// The element's Room back at its home position and orientation.
+    ResetRoom,
+    /// The element's Room's ambient light on or off.
+    ToggleAmbient,
+    /// The element's anchor role in its Room, the next one: Content, Floor, Wall, Desk, Computer.
+    NextRoomRole,
+    /// The element (and its group) at `local` from its Room's home, turned by `turn` degrees,
+    /// in the Room's frame, as [`RoomFacts::Member`] has them (the old "Apply placement").
+    RoomLocal { local: [f64; 3], turn: [f64; 3] },
+    /// The element (and its group) at its Room's home (the old "Reset local placement").
+    ResetLocal,
+    /// The element leaves its Room (the old "Detach from room").
+    DetachRoom,
 }
 
 /// Reads and changes an element's placement in 3D and its look there in the saved scene, hosted by

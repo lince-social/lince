@@ -610,6 +610,24 @@ fn presentation(w: &mut World, card: NodeIdx, def: &ViewDef, p: &present::Presen
     let editors: Rc<RefCell<FxHashMap<Prop, NodeIdx>>> = Rc::default();
     let picking = w.signal(false);
     for f in &p.fields {
+        // A field with a local value that the Record has no value of (or that this view cannot
+        // show) shows that value, read only, under its caption (the old added field: the
+        // Record's value once it has one, else the local value).
+        if let Some(fill) = p.fills.get(f).cloned()
+            && (!shows_field(w, f) || present::value(w, record, f).is_empty())
+        {
+            let col = w.node(host, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+            if labels {
+                w.label(col, LayoutStyle::default().pad(4.0), kit::text(13.0, kit::SAND_INK), present::title(f));
+            }
+            let key: &'static str = *f;
+            let n = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::text(16.0, kit::SAND_INK), move |w| {
+                let v = present::value(w, record, key);
+                if v.is_empty() { fill.clone() } else { v.into() }
+            });
+            w.semantics(n, Semantics { role: Role::Label, name: Some(present::title(f).into()), ..Default::default() });
+            continue;
+        }
         if !shows_field(w, f) {
             continue;
         }

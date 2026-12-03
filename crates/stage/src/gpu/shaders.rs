@@ -358,6 +358,20 @@ mod tests {
     }
 
     #[test]
+    fn store_miniatures_raise_a_coloured_zero_width_border_to_the_minimum() {
+        // The Square at "Sand border thickness" 0 (Lince Dark): its fill is the row's colour, so
+        // its frame shows in the store's miniature only if a border with a colour and no width
+        // is drawn at the minimum too, as the old copy drew it; never on the canvas (the view flag).
+        let src = prim_source_for(false, prim_class::ALL);
+        assert!(src.contains("const PREVIEW_LINES: bool = true;"), "preview-lines is validated");
+        let rule = src.find("if PREVIEW_LINES && (view.flags & VF_PREVIEW_LINES) != 0u {").expect("the miniature's rule");
+        let body = &src[rule..];
+        let body = &body[..body.find("\n            }\n").expect("the rule's end")];
+        assert!(body.contains("all(style.border == vec4<f32>(0.0)) && (style.colour2 >> 24u) != 0u"), "a zero-width border with a colour");
+        assert!(body.contains("style.border > vec4<f32>(0.0) | vec4<bool>(bare)"), "and every border with a width, as before");
+    }
+
+    #[test]
     fn shader_constants_match_rust() {
         // The WGSL constants are textual; keep them honest against the Rust side.
         let src = PRIM_WGSL;

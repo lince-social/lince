@@ -188,6 +188,31 @@ fn pausing_and_deleting_ask_first_and_deletions_show_at_once() {
 }
 
 #[test]
+fn a_lesson_opens_the_history_of_the_rule_paused() {
+    // K68: the old lesson's "pause a rule" step paused the rule, then opened its history.
+    let (mut d, life) = castle();
+    assert!(!life.karma_open_paused_history(d.w(), 1), "nothing paused here yet");
+    point(&mut d, "Select Weekly pay");
+    d.click(Role::Button, "Pause rule").unwrap();
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Pause").unwrap();
+    d.pump();
+    let pause = actions(&d).into_iter().find(|a| matches!(a.1, LifeAction::PauseRule { paused: true, .. })).expect("the pause");
+    assert!(!life.karma_open_paused_history(d.w(), 1), "not before the Cell confirms it");
+    receipt(&mut d, 2, pause.2, None);
+    d.pump();
+    assert!(life.karma_open_paused_history(d.w(), 1));
+    d.pump();
+    assert!(has(&mut d, Role::Group, "Rule history"), "the history shows below the rules");
+    assert!(has(&mut d, Role::Button, "Close history"));
+    // Asked again, it stays open.
+    assert!(life.karma_open_paused_history(d.w(), 1));
+    d.pump();
+    assert!(has(&mut d, Role::Group, "Rule history"));
+}
+
+#[test]
 fn tokens_are_accented_and_typing_re_makes_no_cell() {
     let (mut d, _life) = castle();
     // K18: each "@name" token of a field is in the accent colour, as spans of the cell's one label.

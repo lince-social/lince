@@ -125,6 +125,11 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
     let world = load.spatial.as_ref().map(|s| {
         crate::world3d::place_carriers(stage, ws, &s.carriers);
         let world = stage.world_install(ws, s.records.clone());
+        // Its lights' drivers (`3d.light-drive`): each scales its light by the task reading the
+        // Program gives it.
+        for change in s.index.drive_changes() {
+            stage.world_change(ws, change);
+        }
         // The Stage shows it in 3D through its saved camera whenever a canvas shows it, whoever
         // switched (DS-63).
         let a = aspect(stage);
@@ -169,12 +174,15 @@ pub struct Spaces {
     /// Moves whenever a World's records, a workspace's World or its mode (3D or flat) changed:
     /// what is matched to the Worlds is matched again (F5's mesh effects, P-85).
     world_rev: u64,
+    /// Each placement's task reading, as its Record's shader effect maps it (the old light
+    /// drivers'): given to the lights attached to it.
+    readings: HashMap<Pid, lince_scene::spatial::TaskReading>,
 }
 
 impl Spaces {
     /// One placed workspace: the canvas the Program starts with.
     pub fn one(pid: Pid, stage: u8) -> Spaces {
-        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None }], world_rev: 0 }
+        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None }], world_rev: 0, readings: HashMap::new() }
     }
 
     /// Saved workspace `pid` is Stage workspace `stage`, seen with `cameras` when saved.
@@ -284,6 +292,41 @@ impl Spaces {
                 if let Some(change) = index.change(s.pid, op) {
                     stage.world_change(ws, change);
                     self.world_rev += 1;
+                }
+            }
+        }
+        // A light attached or driven since: it takes its element's reading.
+        self.give_readings(stage);
+    }
+
+    /// The task readings of placements (`None`: it has none any more), from the shader effects of
+    /// the Records their items show: each given to the lights attached to it (the old light
+    /// drivers, `3d.light-drive`).
+    pub fn light_readings<H: Host>(&mut self, stage: &mut Stage<H>, readings: &[(Pid, Option<lince_scene::spatial::TaskReading>)]) {
+        for &(placement, reading) in readings {
+            match reading {
+                Some(r) => self.readings.insert(placement, r),
+                None => self.readings.remove(&placement),
+            };
+            for s in &self.spaces {
+                let (Some(ws), Some((_, index))) = (s.stage, s.world.as_ref()) else { continue };
+                if index.holds(placement) {
+                    for light in index.attached_lights(placement) {
+                        stage.world_light_reading(ws, light, reading);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every known reading given to the lights attached to its placement (the World keeps only
+    /// what changed).
+    fn give_readings<H: Host>(&self, stage: &mut Stage<H>) {
+        for s in &self.spaces {
+            let (Some(ws), Some((_, index))) = (s.stage, s.world.as_ref()) else { continue };
+            for (placement, reading) in &self.readings {
+                for light in index.attached_lights(*placement) {
+                    stage.world_light_reading(ws, light, Some(*reading));
                 }
             }
         }

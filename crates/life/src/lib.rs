@@ -185,6 +185,12 @@ impl Life {
         self.shared.karmas.settings(w, item)
     }
 
+    /// Opens a Karma Castle's history of the rule last paused in it (a lesson's "pause a rule"
+    /// step, K68); false when none was paused there.
+    pub fn karma_open_paused_history(&self, w: &mut World, item: ItemId) -> bool {
+        self.shared.karmas.open_paused_history(w, item)
+    }
+
     /// A Frequency Castle's settings to save with the workspace (F56).
     pub fn frequency_settings(&self, w: &World, item: ItemId) -> Option<frequency::FrequencyDef> {
         self.shared.frequencies.settings(w, item)

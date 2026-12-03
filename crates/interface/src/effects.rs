@@ -28,6 +28,9 @@
 //!   program ([`Installed::preview`]); each edit goes to the Stage as the effect's candidate
 //!   source (shown once it is ready, R33), so the findings follow the typing. A Record with no
 //!   effect yet shows the one being written.
+//! - **Light drivers** (the old "Next light driver"): the task reading each item's effect maps from
+//!   its Record ([`nucleus::shader_effect::ResolvedInputs`]) goes to the Stage thread when it
+//!   changes ([`LightReadings`]), where the lights attached to the item's placement follow it.
 
 use std::cell::RefCell;
 mod feeds;
@@ -43,6 +46,17 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use nucleus::shader_effect::spatial::Mode;
+
+/// Where the items' task readings go when they change (`None`: the item has none any more): the
+/// Program's extension on the Stage thread (`Adder::light_readings`). Installed before
+/// [`install`]; without it no reading is sent.
+pub struct LightReadings(pub Rc<dyn Fn(Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>)>);
+
+/// A shader effect's resolved task as a light driver reads it (the old `strength`'s inputs).
+pub fn task_reading(r: nucleus::shader_effect::ResolvedInputs) -> lince_scene::spatial::TaskReading {
+    use nucleus::shader_effect::TaskState;
+    lince_scene::spatial::TaskReading { pending: r.task == TaskState::Pending, completed: r.task == TaskState::Completed, progress: r.progress }
+}
 
 /// Where an effect is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,6 +309,10 @@ pub struct Installed {
     bodies: mesh::Bodies,
     floating: floating::Floating,
     send: Rc<dyn Fn(Vec<Change>)>,
+    /// Each item's task reading as last sent, the one the newest match found, and where they go.
+    readings: RefCell<HashMap<ItemId, nucleus::shader_effect::ResolvedInputs>>,
+    next_readings: RefCell<HashMap<ItemId, nucleus::shader_effect::ResolvedInputs>>,
+    send_readings: Option<Rc<dyn Fn(Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>)>>,
 }
 
 impl Installed {
@@ -361,12 +379,25 @@ impl Installed {
         shown
     }
 
-    /// Tells the Stage what takes it from what it shows to `wanted`.
+    /// Tells the Stage what takes it from what it shows to `wanted`, and the task readings that
+    /// changed.
     fn show(&self, wanted: HashMap<ItemId, Want>) {
         let changes = changes(&self.shown.borrow(), &wanted);
         if !changes.is_empty() {
             *self.shown.borrow_mut() = wanted;
             (self.send)(changes);
+        }
+        if let Some(send) = &self.send_readings {
+            let next = self.next_readings.borrow();
+            let mut sent = self.readings.borrow_mut();
+            let mut out: Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)> = next.iter().filter(|(item, r)| sent.get(*item) != Some(*r)).map(|(item, r)| (*item, Some(task_reading(*r)))).collect();
+            out.extend(sent.keys().filter(|item| !next.contains_key(*item)).map(|item| (*item, None)));
+            if !out.is_empty() {
+                out.sort_by_key(|(item, _)| *item);
+                sent.clone_from(&next);
+                drop((next, sent));
+                send(out);
+            }
         }
     }
 }
@@ -417,7 +448,8 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
     let fields: Arc<[FieldId]> = [extension, quantity].into_iter().flatten().collect();
     w.subscribe(sub, Arc::from(crate::adapter::effects::query()), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
-    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), bodies: mesh::Bodies::default(), floating:floating::Floating::new(w), send });
+    let send_readings = w.ext::<LightReadings>().map(|r| r.0.clone());
+    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), bodies: mesh::Bodies::default(), floating:floating::Floating::new(w), send, readings: RefCell::default(), next_readings: RefCell::default(), send_readings });
     w.set_ext(installed.clone());
     if w.ext::<floating::ToStage>().is_some(){
         let effects=installed.clone();
@@ -436,6 +468,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
 /// effect rows, their cells, the Stage's placements).
 fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<ItemId, Want>,bool) {
     e.bodies.begin();
+    e.next_readings.borrow_mut().clear();
     let mut shown=false;
     let _ = w.placed_signal();
     let keys = w.sub_keys(e.sub);
@@ -539,6 +572,8 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let readings=if demand!=lince_wire::Lod::Hidden{feeds.readings(w,item,record,reference,effect)}else{Default::default()};
         let Ok(numbers)=crate::adapter::spaces::shader::numeric_values(effect,&readings)else{continue};
         let inputs = Inputs { mapped:effect.inputs.resolve(qty), still:frozen, ..inputs.with_numeric(&numbers) };
+        // The task its Record's mapping reads, for the lights attached to it (the old drivers).
+        e.next_readings.borrow_mut().insert(item, inputs.mapped);
         let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
         let mesh=chosen.placing==Placing::Material;
         let (text,program)=if let Some(edit)=edit.filter(|ed| ed.name == chosen.name && chosen_id == ext.default_effect.as_str()){

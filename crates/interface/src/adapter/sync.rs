@@ -15,10 +15,17 @@ use serde_json::{json,Value};
 use std::{path::PathBuf,sync::Arc,time::Duration};
 use tokio::sync::Mutex;
 #[derive(Clone,Default)]
-pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>,Option<PathBuf>,Arc<Mutex<engine::file_sync::FileSyncState>>);
+pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>,Option<PathBuf>,Arc<Mutex<engine::file_sync::FileSyncState>>,Done);
 pub(crate) use workspace::RemoteRows;
+/// The sharing requests that ended, counted: a page at rest reads again after one (a copy
+/// offered, a plugin command), as some change things with no change in the data.
+#[derive(Clone)]
+struct Done(Arc<tokio::sync::watch::Sender<u64>>);
+impl Default for Done {
+    fn default()->Self{Self(Arc::new(tokio::sync::watch::channel(0).0))}
+}
 impl Sessions {
-    pub(super) fn new(sample_directory:Option<PathBuf>)->Self {Self(Default::default(),sample_directory,Default::default())}
+    pub(super) fn new(sample_directory:Option<PathBuf>)->Self {Self(Default::default(),sample_directory,Default::default(),Default::default())}
 
     /// Publishes through the session authenticated for this Organ in this Cell.
     pub(in crate::adapter) async fn publish_shader(&self, organ:&str, uid:String, catalog:nucleus::shader_effect::Extension)->Result<u64,String>{
@@ -46,7 +53,13 @@ impl Adapter {
         let source=super::lock(&self.interner).cell_namespace().cloned();
         let Some(request)=crate::sync::take(spec,id,source.as_ref())else{return false};
         let cell=self.runtime.clone();let sessions=self.sharing.clone();let practice=source.is_some();
-        self.runs.start(id,false,move|ctx|Box::pin(async move{execute(cell,sessions,practice,request?,ctx).await}));true
+        // A request's end (not a page's watch, which ends only when stopped) reads the pages again.
+        let done=(!matches!(request,Ok(Request::Watch(_)))).then(||self.sharing.3.clone());
+        self.runs.start(id,false,move|ctx|Box::pin(async move{
+            let outcome=execute(cell,sessions,practice,request?,ctx).await;
+            if let Some(done)=done{done.0.send_modify(|n|*n=n.wrapping_add(1));}
+            outcome
+        }));true
     }
 }
 pub(super) fn start_location(handle:&tokio::runtime::Handle,cell:CellRuntime,physical:bool)->Option<tokio::task::JoinHandle<()>>{
@@ -100,15 +113,62 @@ async fn snapshot(cell:&CellRuntime,page:Page,practice:bool)->Result<Value,Strin
         Page::Workspace=>workspace::list(cell).await?,
     })
 }
+/// How a page at rest learns of what changes with no change in the data.
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum Poll{
+    /// Nothing does: it reads again on a change in the data, a notification or a request's end.
+    Never,
+    /// Only the peers nearby, which come and go with no change in the data: they are looked at
+    /// in memory every 5 s, and the page read again when they changed.
+    Nearby,
+    /// The page is read again every 5 s (the old interval), while what it shows changes on its
+    /// own: a folder sync's conflicts, a copy's progress, plugin processes, contacts' state,
+    /// Transfers' deadlines.
+    Read,
+}
+/// What `data`, a `page`'s newest answer, needs to stay current at rest.
+fn poll(page:Page,data:&Value)->Poll{
+    let any=|v:&Value|v.as_array().is_some_and(|a|!a.is_empty());
+    match page{
+        // Users, Roles and permissions, and the hosted workspaces, are the data's.
+        Page::Access|Page::Workspace=>Poll::Never,
+        // Offers arrive as data or notifications; refusals and offers in progress are read again.
+        Page::Offers=>if ["pending","moves","refusals","transfers","replicas"].iter().any(|k|any(&data[k])){Poll::Read}else{Poll::Never},
+        Page::Directory=>if data["config"]["enabled"]==true||data["directories"].as_array().is_some_and(|d|d.iter().any(|d|d["settings"]["enabled"]==true)){Poll::Read}else{Poll::Never},
+        Page::Files=>if data["transfers"].as_array().is_some_and(|t|t.iter().any(|t|matches!(t["state"].as_str(),Some("offered"|"accepted")))){Poll::Read}else{Poll::Nearby},
+        Page::Plugins=>if ["packages","bindings","deliveries"].iter().any(|k|any(&data[k])){Poll::Read}else{Poll::Never},
+        Page::Transfers=>if any(&data["transfers"]){Poll::Read}else{Poll::Never},
+        Page::Organs=>if data["organs"].as_array().is_some_and(|o|o.iter().any(|o|o["contact"].is_object())){Poll::Read}else{Poll::Nearby},
+        Page::Location=>Poll::Read,
+    }
+}
+/// Waits until `page` should be read again: a change in the data (`changed`), a notification, a
+/// sharing request's end, or what [`poll`] asks for.
+async fn rest(cell:&CellRuntime,poll:Poll,nearby:&[nucleus::nearby::NearbyPeer],changed:impl std::future::Future<Output=()>,mut notices:tokio::sync::watch::Receiver<u64>,mut done:tokio::sync::watch::Receiver<u64>){
+    tokio::pin!(changed);
+    loop{
+        tokio::select!{
+            _=&mut changed=>return,
+            Ok(())=notices.changed()=>return,
+            Ok(())=done.changed()=>return,
+            _=tokio::time::sleep(Duration::from_secs(5)),if poll!=Poll::Never=>if poll==Poll::Read||cell.engine.nearby_peers()!=nearby{return},
+        }
+    }
+}
 async fn execute(cell:CellRuntime,sessions:Sessions,practice:bool,request:Request,ctx:RunCtx)->Outcome{
     let v=match request{
         Request::Watch(page)=>{
             let mut previous=None;
             loop{
+                // Each taken before the page is read, so what changes while it is read is seen.
                 let changed=ctx.changed();
+                let mut notices=cell.engine.watch_notifications();notices.borrow_and_update();
+                let mut done=sessions.3.0.subscribe();done.borrow_and_update();
+                let nearby=cell.engine.nearby_peers();
                 let data=snapshot(&cell,page,practice).await?;
+                let poll=poll(page,&data);
                 if previous.as_ref()!=Some(&data){let data=Arc::new(data);previous=Some((*data).clone());ctx.progress(Progress{partial:Some(Reply::new(ui::Data(data))),..Default::default()});}
-                tokio::select!{_=changed=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}
+                rest(&cell,poll,&nearby,changed,notices,done).await;
                 if ctx.stopped(){return Ok(None);}
             }
         }
@@ -181,5 +241,30 @@ async fn blobs(cell:&CellRuntime,cmd:ui::blobs::Command)->Result<Value,String>{
             Ok(json!({"id":wire.send_blob_copy(&recipient,paths).await.map_err(strerr)?}))}
         Accept{id,directory}=>{let path=granted(cell,&directory,Mode::ReadWrite,Some(Scope::Folder))?;cell.engine.accept_blob_copy(&id,&path).await.map_err(strerr)?;Ok(Value::Null)}
         Stop(id)=>{cell.engine.stop_blob_copy(&id).await.map_err(strerr)?;Ok(Value::Null)}
+    }
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    /// At rest a page reads again on its own only while what it shows changes with no change in
+    /// the data; a new Cell's pages (nothing synced, copied, installed or transferred) never do.
+    #[test]
+    fn a_page_at_rest_reads_again_only_while_it_changes_on_its_own(){
+        let at=|page,data:Value|poll(page,&data);
+        assert!(at(Page::Access,json!([{"username":"owner"}]))==Poll::Never);
+        assert!(at(Page::Workspace,json!({"workspaces":[{"uid":"w"}]}))==Poll::Never);
+        assert!(at(Page::Offers,json!({"pending":[],"moves":[],"refusals":[],"transfers":[],"replicas":[]}))==Poll::Never);
+        assert!(at(Page::Offers,json!({"pending":[{"kind":"move"}]}))==Poll::Read);
+        assert!(at(Page::Directory,json!({"config":{"enabled":false},"directories":[{"settings":{"enabled":false}}]}))==Poll::Never);
+        assert!(at(Page::Directory,json!({"config":{},"directories":[{"settings":{"enabled":true}}]}))==Poll::Read);
+        assert!(at(Page::Directory,json!({"config":{"enabled":true},"directories":[]}))==Poll::Read);
+        assert!(at(Page::Files,json!({"targets":[],"transfers":[{"state":"completed"}]}))==Poll::Nearby);
+        assert!(at(Page::Files,json!({"targets":[],"transfers":[{"state":"accepted"}]}))==Poll::Read);
+        assert!(at(Page::Plugins,json!({"packages":[],"bindings":[],"deliveries":[],"diagnostics":["x"]}))==Poll::Never);
+        assert!(at(Page::Plugins,json!({"packages":[{"id":"p"}]}))==Poll::Read);
+        assert!(at(Page::Transfers,json!({"context":{},"transfers":[]}))==Poll::Never);
+        assert!(at(Page::Transfers,json!({"context":{},"transfers":[{"uid":"t"}]}))==Poll::Read);
+        assert!(at(Page::Organs,json!({"organs":[{"slug":"local-organ","contact":null}]}))==Poll::Nearby);
+        assert!(at(Page::Organs,json!({"organs":[{"slug":"local-organ"},{"contact":{"trust":"known"}}]}))==Poll::Read);
     }
 }

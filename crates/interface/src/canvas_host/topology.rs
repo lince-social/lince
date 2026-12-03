@@ -44,7 +44,7 @@ struct Data {
     selected:BTreeSet<Pid>, terrain:Vec<(Pid,TerrainEffectSpec)>,
     materials:Vec<(Pid,MaterialSpec)>, lights:Vec<(Pid,LightSpec)>,
 }
-enum Op {
+pub(super) enum Op {
     Read,
     View(f64,f64),
     Room { id:Option<Pid>, name:String, at:[f64;3], rotation:[f32;4], ambient:[f32;4] },
@@ -88,7 +88,8 @@ pub(super) fn handle(host:&mut Host,req:Request){
     });
 }
 
-fn edit(s:&Scene,ws:Pid,op:Op)->Result<Vec<SceneOp>,String>{
+/// The ops of `op` in workspace `ws` (Item controls' room anchors use [`Op::Proxy`] too).
+pub(super) fn edit(s:&Scene,ws:Pid,op:Op)->Result<Vec<SceneOp>,String>{
     let space=s.workspaces.get(&ws).ok_or("Unknown workspace.")?;
     let room=|id:Pid| s.rooms.get(&id).filter(|r|r.workspace==ws).ok_or("Choose a room in this workspace.");
     let item=|id:Pid| s.placements.get(&id).filter(|p|p.workspace==ws && setting(s,p.pid,crate::practice::KEY).is_none()).ok_or("Choose a placement in this workspace.");

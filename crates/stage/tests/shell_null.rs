@@ -330,6 +330,24 @@ fn content_declares_an_element_with_a_granted_id_and_its_content_lands_with_it()
 }
 
 #[test]
+fn an_element_declared_beside_another_is_made_in_that_ones_workspace() {
+    let (mut stage, mut content, _window, [card, ..]) = start();
+    let mut seen = Vec::new();
+    let (first, _) = item_block(&mut content, &mut seen);
+    // Workspace 9 does not exist: declared there it would be ignored, so a placement means the
+    // card's workspace was taken. Beside an element with no placement, `workspace` is used.
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::DeclareBeside { item: first, beside: card, workspace: 9, pose: Pose::flat(40.0, 30.0), size: [80.0, 60.0], layer: layer::TUTORIAL });
+        t.shell.push(ShellRequest::DeclareBeside { item: first + 1, beside: 100_000, workspace: 9, pose: Pose::flat(10.0, 10.0), size: [4.0, 4.0], layer: 0 });
+        t.shell.push(ShellRequest::DeclareBeside { item: first + 2, beside: 100_000, workspace: 1, pose: Pose::flat(10.0, 10.0), size: [4.0, 4.0], layer: 0 });
+    });
+    wait("placed beside the card", || try_item_box(&mut stage, first) == Some(([40.0, 30.0], [80.0, 60.0])));
+    wait("placed in the fallback workspace", || try_item_box(&mut stage, first + 2) == Some(([10.0, 10.0], [4.0, 4.0])));
+    assert_eq!(try_item_box(&mut stage, first + 1), None, "no placement beside, no workspace: ignored");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canvas() {
     use lince_wire::screen::CameraOp;
     let (mut stage, mut content, window, [card, panel, ..]) = start();

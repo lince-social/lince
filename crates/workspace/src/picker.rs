@@ -134,12 +134,13 @@ pub fn size_text(bytes: u64) -> String {
     if v < 9.95 { format!("{v:.1} {}", UNITS[u]) } else { format!("{v:.0} {}", UNITS[u]) }
 }
 
-/// A modification time as the list shows it: its date, UTC.
-pub fn date_text(secs: i64) -> String {
+/// A modification time (seconds since 1970) as the list shows it: its local date, at `offset_s`
+/// seconds east of UTC (`World::local_offset_s`).
+pub fn date_text(secs: i64, offset_s: i32) -> String {
     if secs <= 0 {
         return String::new();
     }
-    let (y, m, d) = lince_controls::schedule::civil_from_days(secs.div_euclid(86_400));
+    let (y, m, d) = lince_controls::schedule::civil_from_days(secs.saturating_add(i64::from(offset_s)).div_euclid(86_400));
     format!("{y:04}-{m:02}-{d:02}")
 }
 
@@ -874,9 +875,11 @@ fn entry_row(w: &mut World, list: NodeIdx, index: Signal<u32>, st: &Rc<PickerSta
         let i = w.get(index);
         w.untrack(|w| {
             let e = s.entry(i);
+            // The local date (the picker is open briefly: read once per entry shown).
+            let local = |w: &mut World, secs: i64| date_text(secs, w.local_offset_s(secs.saturating_mul(1000)));
             let (n, sz, d) = match &e {
-                Some(e) if e.folder => (format!("{}/", cut(&e.name, 64)), "Folder".to_string(), date_text(e.modified)),
-                Some(e) => (cut(&e.name, 64), size_text(e.size), date_text(e.modified)),
+                Some(e) if e.folder => (format!("{}/", cut(&e.name, 64)), "Folder".to_string(), local(w, e.modified)),
+                Some(e) => (cut(&e.name, 64), size_text(e.size), local(w, e.modified)),
                 None => (String::new(), String::new(), String::new()),
             };
             w.set_text(name, n.into());
@@ -968,8 +971,10 @@ mod tests {
         assert_eq!(size_text(4_200), "4.2 KB");
         assert_eq!(size_text(13_000_000), "13 MB");
         assert_eq!(size_text(999_999), "1.0 MB");
-        assert_eq!(date_text(0), "");
-        assert_eq!(date_text(1_764_115_200), "2025-11-26");
+        assert_eq!(date_text(0, 0), "");
+        assert_eq!(date_text(1_764_115_200, 0), "2025-11-26");
+        // The local date: three hours west of UTC, midnight UTC is the day before.
+        assert_eq!(date_text(1_764_115_200, -10_800), "2025-11-25");
         assert_eq!(cut_left("/home/someone/a/very/long/path", 12), "…y/long/path");
     }
 }

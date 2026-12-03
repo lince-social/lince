@@ -141,11 +141,21 @@ pub(crate) async fn read_rows<'e>(
     if matches!(selection, RecordSelection::Uids([])) {
         return Ok(Vec::new());
     }
-    let mut query = QueryBuilder::<Sqlite>::new("SELECT ");
+    let mut query = QueryBuilder::<Sqlite>::new("");
+    if let RecordSelection::Uids(uids) = selection {
+        query.push("WITH requested(uid) AS (SELECT DISTINCT value FROM json_each(")
+            .push_bind(selected_uids(uids)?).push(")) ");
+    }
+    query.push("SELECT ");
     query.push(if with_body { "r.*" } else { METADATA_COLUMNS });
     query.push(
-        ", (SELECT predicate_uid FROM record_assertion a WHERE a.subject_uid = r.uid AND a.role = 'identity' AND a.retracted_at IS NULL) AS identity_predicate_uid FROM record r WHERE r.deleted_at IS NULL",
+        ", (SELECT predicate_uid FROM record_assertion a WHERE a.subject_uid = r.uid AND a.role = 'identity' AND a.retracted_at IS NULL) AS identity_predicate_uid ",
     );
+    if matches!(selection, RecordSelection::Uids(_)) {
+        query.push("FROM requested CROSS JOIN record r ON r.uid=requested.uid WHERE r.deleted_at IS NULL");
+    } else {
+        query.push("FROM record r WHERE r.deleted_at IS NULL");
+    }
     match selection {
         RecordSelection::All => {
             query.push(" ORDER BY r.created_at, r.uid");
@@ -161,11 +171,8 @@ pub(crate) async fn read_rows<'e>(
                 .push_bind(token)
                 .push(") LIMIT 1");
         }
-        RecordSelection::Uids(uids) => {
-            query
-                .push(" AND r.uid IN (SELECT value FROM json_each(")
-                .push_bind(selected_uids(uids)?)
-                .push(")) ORDER BY r.created_at, r.uid");
+        RecordSelection::Uids(_) => {
+            query.push(" ORDER BY r.created_at, r.uid");
         }
         RecordSelection::FileOrigin(origin) => {
             query.push(" AND r.file_origin IS ").push_bind(origin);
@@ -307,8 +314,8 @@ pub async fn live_slugs_for(
     }
     let ids = to_string(uids).map_err(|error| protocol(error.to_string()))?;
     Ok(sqlx::query_as::<_, (String, String)>(
-        "SELECT uid, slug FROM record WHERE deleted_at IS NULL AND slug IS NOT NULL
-         AND uid IN (SELECT value FROM json_each(?))",
+        "SELECT r.uid,r.slug FROM json_each(?) requested CROSS JOIN record r ON r.uid=requested.value
+          WHERE r.deleted_at IS NULL AND r.slug IS NOT NULL",
     )
     .bind(ids)
     .fetch_all(pool)
@@ -432,21 +439,7 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<RecordRow>, StoreError> {
 
 /// Reads up to 10,000 live Records by UID in creation order, breaking ties by UID.
 pub async fn get_many(pool: &SqlitePool, uids: &[&str]) -> Result<Vec<RecordRow>, StoreError> {
-    let ids = selected_uids(uids)?;
-    map_rows(
-        sqlx::query(
-            "SELECT r.*,
-                    (SELECT predicate_uid FROM record_assertion a
-                      WHERE a.subject_uid=r.uid AND a.role='identity'
-                        AND a.retracted_at IS NULL) AS identity_predicate_uid
-               FROM record r WHERE r.deleted_at IS NULL
-                AND r.uid IN (SELECT value FROM json_each(?))
-              ORDER BY r.created_at,r.uid",
-        )
-        .bind(ids)
-        .fetch_all(pool)
-        .await?,
-    )
+    read(pool, RecordSelection::Uids(uids), true).await
 }
 
 /// Lists live plain Records with negative quantities in creation order.
@@ -488,7 +481,7 @@ pub async fn live_heads_for(
     selected_heads(
         pool,
         uids,
-        "SELECT uid, head FROM record WHERE deleted_at IS NULL AND uid IN (SELECT value FROM json_each(?))",
+        "SELECT r.uid,r.head FROM json_each(?) requested CROSS JOIN record r ON r.uid=requested.value WHERE r.deleted_at IS NULL",
     )
     .await
 }

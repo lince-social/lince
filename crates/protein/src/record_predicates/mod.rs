@@ -38,7 +38,8 @@ impl Context<'_> {
     }
 }
 
-pub(super) fn validate(predicates: &[Predicate]) -> Result<(), ProteinError> {
+/// Checks whether all predicates can be evaluated on Records without executing a query.
+pub fn validate(predicates: &[Predicate]) -> Result<(), ProteinError> {
     if predicates.iter().all(supported) {
         Ok(())
     } else {

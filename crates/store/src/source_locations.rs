@@ -52,7 +52,7 @@ pub async fn remember_on(
             "A Record has more than 64 accepted source locations".into(),
         ));
     }
-    sqlx::query("INSERT INTO record_source_location(record_uid,source_uid,uri,hash) VALUES(?,?,?,?) ON CONFLICT(record_uid,uri) DO UPDATE SET hash=excluded.hash")
+    sqlx::query("INSERT INTO record_source_location(record_uid,source_uid,uri,hash) VALUES(?,?,?,?) ON CONFLICT(record_uid,uri) DO UPDATE SET hash=excluded.hash WHERE hash<>excluded.hash")
         .bind(record).bind(source).bind(uri).bind(hash).execute(&mut **tx).await?;
     Ok(())
 }

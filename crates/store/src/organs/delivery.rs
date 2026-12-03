@@ -187,12 +187,12 @@ pub async fn set_catchup_interval(
     Ok(())
 }
 
-/// Returns the shortest active incoming catch-up interval.
+/// Returns the shortest interval of an enabled peer feed.
 pub async fn minimum_catchup_interval(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     query_scalar(
         "SELECT MIN(c.catchup_interval_secs) FROM organ_contact c
          JOIN record r ON r.uid = c.record_uid
-         WHERE c.sync_in <> 0 AND c.catchup_interval_secs > 0 AND c.trust <> 'blocked'",
+         WHERE (c.sync_in <> 0 OR c.sync_out <> 0) AND c.catchup_interval_secs > 0 AND c.trust <> 'blocked'",
     )
     .fetch_one(pool)
     .await

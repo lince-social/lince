@@ -207,10 +207,19 @@ pub fn build(w: &mut World, root: NodeIdx, st: &St) {
     let n = w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(CAPTION, INK), move |w| w.get(notice));
     w.semantics(n, Semantics { role: Role::Label, name: Some("Trust status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
     header(w, body, st);
-    for section in 0..SECTIONS.len() {
-        let place = look::column(w, body, 8.0);
-        crate::sections::build(w, place, st, section);
-    }
+    // Every section, or the one the castle was opened focused on (the old Organ owner identity
+    // and evidence sharing views); each section's rows start from the state, so a change of
+    // focus builds them again without losing what was typed.
+    let (s, s2) = (st.clone(), st.clone());
+    part(w, body, move |w| Some(w.get(s.focus)), move |w, p, focus| match focus {
+        Some(section) => crate::sections::build(w, p, &s2, section),
+        None => {
+            for section in 0..SECTIONS.len() {
+                let place = look::column(w, p, 8.0);
+                crate::sections::build(w, place, &s2, section);
+            }
+        }
+    });
     crate::results::build(w, body, st);
     st.bootstrap(w);
 }

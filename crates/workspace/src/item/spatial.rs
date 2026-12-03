@@ -25,13 +25,13 @@
 use super::ItemControls;
 use super::Subject;
 use crate::areas::Areas;
-use lince_content::reactive::RtExt;
+use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{command, FileMode, FileScope, ItemId};
 use lince_content::world::{ShellEvent, World};
 use lince_controls::look::{self, INK, SMALL};
-use lince_component_hosts::{AppearanceFields, ItemFacts, ItemPlacement, LightFacts, MaterialFacts, PlacementEdit, RoomAnchor, RoomFacts};
+use lince_component_hosts::{AppearanceFields, ItemFacts, ItemPlacement, LightFacts, MaterialFacts, PlacementEdit, RoomAnchor, RoomChoice, RoomFacts};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -93,6 +93,14 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId)
         }
         let tab = t.panel.tab;
         small(w, col, EDIT_BINDING, move |w| w.set(tab, crate::edit::Tab::Areas));
+    }
+    // A texture the Stage could not draw: the controls read the element again to show why.
+    if let Some(h) = host.clone() {
+        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
+            if matches!(ev, ShellEvent::TextureFailed { .. }) {
+                (h.read)(w, item);
+            }
+        }));
     }
     // The readout: the size the Stage holds, the depth the scene holds.
     let facts = host.as_ref().map(|h| h.facts);
@@ -386,15 +394,45 @@ fn rooms(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
     look::label(w, col, SMALL, INK, ROOM);
     let facts = host.facts;
     // `None` until the scene answered.
-    let room = w.memo(move |w| w.get(facts).filter(|f| f.item == item).map(|f| f.room.clone()));
+    let room = w.memo(move |w| w.get(facts).filter(|f| f.item == item).map(|f| (f.room.clone(), f.room_choices.clone())));
     let rows = look::column(w, col, GAP);
     let h = host.clone();
+    // The page of room parents shown, 8 a page (the old "More room parents").
+    let page = w.signal(0usize);
     w.effect(move |w| {
-        let Some(room) = w.read(room) else { return };
+        let Some((room, choices)) = w.read(room) else { return };
+        let at = w.get(page);
         let h = h.clone();
-        w.untrack(|w| room_rows(w, rows, &h, item, room));
+        w.untrack(|w| {
+            room_rows(w, rows, &h, item, room);
+            room_parents(w, rows, &h, item, &choices, at, page);
+        });
     });
 }
+
+/// The old room parents: "Parent to" a Room of the workspace, "Align with" one of its anchors.
+fn room_parents(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, choices: &[RoomChoice], at: usize, page: Signal<usize>) {
+    if choices.is_empty() {
+        return;
+    }
+    look::label(w, col, SMALL, INK, "Parent keeps the current position. Align moves this Sand and its group onto the anchor. Adjust local XYZ and rotation afterwards.");
+    let pages = choices.len().div_ceil(PARENTS_PAGE).max(1);
+    for c in choices.iter().skip((at % pages) * PARENTS_PAGE).take(PARENTS_PAGE) {
+        let f = host.edit.clone();
+        let e = match c.anchor {
+            None => PlacementEdit::JoinRoom { room: c.room },
+            Some(anchor) => PlacementEdit::AlignWith { room: c.room, anchor },
+        };
+        let caption = format!("{} {}", if c.anchor.is_some() { "Align with" } else { "Parent to" }, c.caption);
+        look::button(w, col, &caption, move |w| f(w, item, e.clone()));
+    }
+    if pages > 1 {
+        look::button(w, col, "More room parents", move |w| { let n = w.get(page); w.set(page, n + 1) });
+    }
+}
+
+/// Room parents a page.
+const PARENTS_PAGE: usize = 8;
 
 fn room_rows(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, room: Option<RoomFacts>) {
     let edit = |w: &mut World, name: &str, e: PlacementEdit| {
@@ -459,7 +497,7 @@ mod tests {
     fn the_status_shows_the_lights_driver_and_a_textures_state() {
         let m = MaterialFacts { lit: true, texture: "Asset".into(), texture_status: Some("Texture unavailable".into()), colour: [1.0; 4], repeat: 1.0, roughness: 0.65, metallic: 0.0, emissive: 0.0, cast_shadows: true, receive_shadows: false };
         let l = LightFacts { enabled: true, offset: [0.0; 3], colour: [1.0; 3], intensity: 8000.0, range: 1000.0, shadow: Some(512), drive: "Progress".into() };
-        let f = ItemFacts { item: 1, depth: 10.0, material: Some(m), light: Some(l), room: None };
+        let f = ItemFacts { item: 1, depth: 10.0, material: Some(m), light: Some(l), room: None, room_choices: Vec::new() };
         assert_eq!(status(Some(&f)), "Material: lit\nTexture: Asset; cast: true; receive: false\nLight: enabled; shadows: Medium; driver: Progress\nTexture unavailable");
         assert_eq!(status(None), "Material: disabled\nTexture: None; cast: false; receive: false\nLight: disabled; shadows: None; driver: None");
     }

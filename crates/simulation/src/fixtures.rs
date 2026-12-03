@@ -256,6 +256,7 @@ pub fn network(two_organs: bool) -> Scenario {
                         id: format!("share-with-{peer}"),
                         actor: None,
                         action: Action::SetSyncPolicy {
+                            interval_secs: None,
                             target: format!("$cell:{peer}:organ"),
                             sync_out: true,
                             sync_in: false,
@@ -272,6 +273,7 @@ pub fn network(two_organs: bool) -> Scenario {
                     id: format!("accept-from-a-{peer}"),
                     actor: None,
                     action: Action::SetSyncPolicy {
+                        interval_secs: None,
                         target: "$cell:a:organ".into(),
                         sync_out: false,
                         sync_in: true,

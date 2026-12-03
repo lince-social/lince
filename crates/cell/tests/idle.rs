@@ -12,6 +12,7 @@
 //! `LINCE_IDLE_DATA` names a Cell directory (a development one, never the owner's) whose files are
 //! copied to a temporary directory first; without it a new Cell is made. `LINCE_IDLE_SETTLE` (s,
 //! default 20) is the wait after the open; `LINCE_IDLE_SECS` (default 20) the measured window.
+//! Set `LINCE_IDLE_FOLDER=1` to measure an explicitly configured folder at its default interval.
 //! The runtime is the one lince-interface gives the Cell: four workers named `backend`.
 //!
 //! To tell the peer endpoint's share from the rest (its timers run on the same workers):
@@ -28,6 +29,28 @@ use std::time::{Duration, Instant};
 
 /// Statements run, by their text (shortened), while counting.
 static STATEMENTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+
+// Optional per-query attribution for an already identified high-read fixture.
+// SQLite runs statements sequentially on each worker. Sample the kernel's
+// per-thread counter when SQLx completes one, subtracting this probe's own reads.
+static QUERY_READS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+thread_local! {
+    static PREVIOUS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+fn attribute_reads(statement: &str) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ENABLED.get_or_init(|| knob("LINCE_IDLE_ATTRIBUTION", 0) == 1) { return; }
+    let Ok(io) = std::fs::read_to_string("/proc/thread-self/io") else { return };
+    let Some(count) = io.lines().find_map(|line| line.strip_prefix("syscr: "))
+        .and_then(|value| value.trim().parse::<u64>().ok()) else { return };
+    if let Some(before) = PREVIOUS.with(|previous| previous.replace(Some(count))) {
+        let reads = count.saturating_sub(before).saturating_sub(2);
+        if reads > 0 && let Ok(mut totals) = QUERY_READS.lock() {
+            *totals.entry(statement.into()).or_default() += reads;
+        }
+    }
+}
 
 /// Counts the statements sqlx reports (`sqlx::query`, debug); everything else is off.
 struct Statements;
@@ -61,12 +84,29 @@ impl tracing::Subscriber for Statements {
         event.record(&mut text);
         let Some(text) = text.0 else { return };
         let short: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(140).collect();
+        attribute_reads(&short);
         if let Ok(mut counts) = STATEMENTS.lock() {
             *counts.entry(short).or_default() += 1;
         }
     }
     fn enter(&self, _: &tracing::span::Id) {}
     fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// Logical read syscalls from SQLite's worker threads, including page-cache hits.
+fn sqlite_reads() -> BTreeMap<String, u64> {
+    let mut reads = BTreeMap::new();
+    for entry in std::fs::read_dir("/proc/self/task").unwrap().flatten() {
+        let path = entry.path();
+        if std::fs::read_to_string(path.join("comm")).unwrap_or_default().starts_with("sqlx-sqlite") {
+            if let Ok(io) = std::fs::read_to_string(path.join("io"))
+                && let Some(count) = io.lines().find_map(|line| line.strip_prefix("syscr: "))
+                && let Ok(count) = count.trim().parse() {
+                reads.insert(entry.file_name().to_string_lossy().into_owned(), count);
+            }
+        }
+    }
+    reads
 }
 
 /// Every thread of this process: (tid, name, CPU ns, voluntary + involuntary switches).
@@ -138,6 +178,42 @@ fn the_cell_at_rest() {
         }
         wire.map(|wire| serde_json::json!({ "reach": format!("{:?}", wire.reach()), "local_discovery": wire.local_discovery() }))
     });
+    let mut sample = None;
+    if knob("LINCE_IDLE_FOLDER", 0) == 1 {
+        let folder = directory.path().join("notes");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("Notes.lingua");
+        let mut original = String::new();
+        let mut first = String::new();
+        let size = knob("LINCE_IDLE_RECORDS", 32).max(1);
+        for i in 0..size {
+            let uid = nucleus::new_uid("r");
+            if i == 0 { first = uid.clone(); }
+            original.push_str(&format!("Note {i} (@note-{i}: 0) {{ {uid}\nOriginal body {i}.\n}} {uid}\n\n"));
+        }
+        std::fs::write(&path, &original).unwrap();
+        let engine = cell.runtime().engine.clone();
+        runtime.block_on(async {
+            engine.act(engine::actions::Action::DirectorySync {
+                request: engine::file_sync::Request::Save {
+                    settings: serde_json::from_value(serde_json::json!({
+                        "uid": "notes", "name": "Notes", "path": folder, "protein": null,
+                        "format": "lingua", "enabled": true
+                    })).unwrap(),
+                    create: true,
+                },
+            }, None).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(120), async {
+                loop {
+                    let rows: i64 = store::sqlx::query_scalar("SELECT count(*) FROM record WHERE file_origin='notes' AND deleted_at IS NULL")
+                        .fetch_one(&engine.store.pool).await.unwrap();
+                    if rows as u64 == size && engine.sync_service.active().is_empty() { break; }
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+            }).await.expect("the fixture directory was imported");
+        });
+        sample = Some((first, path, original));
+    }
     std::thread::sleep(Duration::from_secs(knob("LINCE_IDLE_SETTLE", 20)));
     let secs = knob("LINCE_IDLE_SECS", 20);
     // The signals every loop that waits on changes wakes for: data changes and committed facts.
@@ -159,9 +235,25 @@ fn the_cell_at_rest() {
         });
     }
     STATEMENTS.lock().unwrap().clear();
+    QUERY_READS.lock().unwrap().clear();
     let before = threads();
     let started = Instant::now();
-    std::thread::sleep(Duration::from_secs(secs));
+    let mut previous_reads = sqlite_reads();
+    let mut sqlite_read_calls = Vec::new();
+    for second in 0..secs {
+        if second == 3 && knob("LINCE_IDLE_EDIT", 0) == 1 {
+            let (_, path, original) = sample.as_ref().expect("configured folder");
+            for edit in 1..=4 {
+                std::fs::write(path, original.replace("Original body 0.", &format!("Edited body {edit}."))).unwrap();
+            }
+        }
+        std::thread::sleep(Duration::from_secs(1));
+        let next = sqlite_reads();
+        sqlite_read_calls.push(next.iter().map(|(tid, count)|
+            count.saturating_sub(previous_reads.get(tid).copied().unwrap_or(0))).sum::<u64>());
+        previous_reads = next;
+    }
+
     let after = threads();
     let window = started.elapsed().as_secs_f64();
     counting.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -175,6 +267,8 @@ fn the_cell_at_rest() {
             e.2 += switches.saturating_sub(*switches0) as f64 / window;
         }
     }
+    let mut query_reads: Vec<_> = std::mem::take(&mut *QUERY_READS.lock().unwrap()).into_iter().collect();
+    query_reads.sort_by(|a, b| b.1.cmp(&a.1));
     let total: f64 = statements.values().sum::<u64>() as f64 / window;
     let mut ranked: Vec<(&String, &u64)> = statements.iter().collect();
     ranked.sort_by(|a, b| b.1.cmp(a.1));
@@ -182,6 +276,9 @@ fn the_cell_at_rest() {
         "{:#}",
         serde_json::json!({
             "open_ms": open_ms,
+            "sqlite_workers": previous_reads.len(),
+            "sqlite_read_calls_per_second": sqlite_read_calls,
+            "peak_sqlite_read_calls_per_second": sqlite_read_calls.iter().max(),
             "wire": wire,
             "window_s": window,
             "cpu_ms_per_s": by.values().map(|v| v.1).sum::<f64>(),
@@ -190,8 +287,30 @@ fn the_cell_at_rest() {
             "query_changes_per_s": changes.load(std::sync::atomic::Ordering::Relaxed) as f64 / window,
             "facts_per_s": facts.load(std::sync::atomic::Ordering::Relaxed) as f64 / window,
             "statements_per_s": total,
+            "probe_reads_by_query": query_reads.iter().take(16).collect::<Vec<_>>(),
             "statements": ranked.iter().take(40).map(|(s, n)| serde_json::json!({ "per_s": **n as f64 / window, "sql": s })).collect::<Vec<_>>(),
         })
     );
+    // A small offline Cell can be measured on a loaded laptop. Count logical
+    // reads and the actual interval probes, independent of filesystem cache and CPU speed.
+    if std::env::var_os("LINCE_IDLE_DATA").is_none()
+        && knob("LINCE_IDLE_WIRE", 1) == 0
+        && knob("LINCE_IDLE_RECORDS", 32) <= 32
+        && cfg!(target_os = "linux")
+    {
+        assert!(!previous_reads.is_empty(), "the probe found no SQLite worker threads");
+        assert!(sqlite_read_calls.iter().all(|reads| *reads < 10_000),
+            "excessive SQLite reads in one second on the small sync fixture: {sqlite_read_calls:?}");
+        let folder_checks: u64 = statements.iter()
+            .filter(|(sql, _)| sql.contains("FROM projection_file_sync_revision"))
+            .map(|(_, count)| *count).sum();
+        let maximum = if sample.is_some() { (window / 5.0).ceil() as u64 + 1 } else { 0 };
+        assert!(folder_checks <= maximum, "observed {folder_checks} folder checks in {window} seconds");
+    }
+    if knob("LINCE_IDLE_EDIT", 0) == 1 {
+        let (uid, _, _) = sample.unwrap();
+        let row = runtime.block_on(store::records::get(&cell.runtime().engine.store.pool, &uid)).unwrap().unwrap();
+        assert_eq!(row.body.trim(), "Edited body 4.");
+    }
     runtime.block_on(cell.shutdown());
 }

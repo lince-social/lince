@@ -50,6 +50,9 @@ async fn a_materialise_of_an_op_the_log_has_already_superseded_is_refused() {
     store::organs::add_contact(&engine.store.pool, them, None, "Them", "", 0)
         .await
         .expect("contact");
+    store::organs::set_sync_policy(&engine.store.pool, them, false, true)
+        .await
+        .expect("accept this feed");
 
     let uid = "rec_guarded";
     let loser = op(uid, "head", "older", 10, them, "cell_them");
@@ -96,6 +99,9 @@ async fn the_winner_still_applies_when_nothing_supersedes_it() {
     store::organs::add_contact(&engine.store.pool, them, None, "Them", "", 0)
         .await
         .expect("contact");
+    store::organs::set_sync_policy(&engine.store.pool, them, false, true)
+        .await
+        .expect("accept this feed");
 
     let uid = "rec_plain";
     engine

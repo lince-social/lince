@@ -57,6 +57,7 @@ impl Engine {
                     path,
                     format,
                     enabled,
+                    interval_secs,
                 } => {
                     if actor.is_some() {
                         return Err(EngineError::Forbidden(
@@ -68,7 +69,7 @@ impl Engine {
                         .ok_or_else(|| {
                             EngineError::Consequence("Local Organ is unavailable".into())
                         })?;
-                    let config = if enabled {
+                    let mut config = if enabled {
                         let path = path.trim();
                         if !std::path::Path::new(path).is_absolute() {
                             return Err(EngineError::Consequence(
@@ -102,6 +103,13 @@ impl Engine {
                         config["enabled"] = false.into();
                         config
                     };
+                    if let Some(seconds) = interval_secs {
+                        config["interval_secs"] = seconds.into();
+                    } else if enabled && let Some(previous) = store::records::get_extension(
+                        &self.store.pool, &organ.uid, "lince.file_sync",
+                    ).await?.and_then(|cfg| cfg.get("interval_secs").cloned()) {
+                        config["interval_secs"] = previous;
+                    }
                     self.check_legacy_sync_path(&config).await?;
                     store::records::set_extension(
                         &self.store.pool,

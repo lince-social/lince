@@ -295,7 +295,8 @@ impl Wire {
             live_connections: Arc::new(Mutex::new(HashMap::new())),
             transfer: Arc::new(Mutex::new(None)),
             private,
-            sync_lock: Arc::new(tokio::sync::Mutex::new(())),
+            sync_lock: Default::default(),
+            outbox_lock: Default::default(),
             blob_slots: Arc::new(tokio::sync::Semaphore::new(8)),
             ailuros_auth_slots: Arc::new(tokio::sync::Semaphore::new(8)),
             connection_slots: Arc::new(tokio::sync::Semaphore::new(

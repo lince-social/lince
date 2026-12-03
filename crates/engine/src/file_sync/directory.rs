@@ -19,7 +19,7 @@
 // - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
 //   15, 16, 17, 18, 19, 20, 21, 26, 27, 28, 29, 30, 32, 33, 34, 36, 37, 42, 51, 52, 53, 54, 258.
 
-use super::{DEFAULT_INTERVAL, Engine, EngineError, FileConflict, FileFormat, FileSyncReport, FileSyncState};
+use super::{Engine, EngineError, FileConflict, FileFormat};
 use nucleus::sync::{PERSONAL_FILE_ORIGIN, valid_file_origin};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -40,6 +40,8 @@ pub struct DirectorySync {
     pub protein: Option<String>,
     pub format: FileFormat,
     pub enabled: bool,
+    #[serde(default = "super::default_interval_secs")]
+    pub interval_secs: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -141,6 +143,9 @@ impl Engine {
         let Some(path) = config["path"].as_str().filter(|path| !path.is_empty()) else {
             return Ok(());
         };
+        if config.get("interval_secs").is_some_and(|value| !value.as_u64().is_some_and(|s| (1..=86400).contains(&s))) {
+            return Err(invalid("Choose a file sync interval between 1 and 86400 seconds"));
+        }
         if config["enabled"] != true {
             return Ok(());
         }
@@ -167,6 +172,9 @@ impl Engine {
             return Err(invalid(
                 "Choose an origin such as institute using lowercase letters, numbers and hyphens. Personal is reserved.",
             ));
+        }
+        if !(1..=86400).contains(&settings.interval_secs) {
+            return Err(invalid("Choose a file sync interval between 1 and 86400 seconds"));
         }
         settings.name = settings.name.trim().to_owned();
         if settings.name.is_empty() || settings.name.len() > 128 {
@@ -346,27 +354,11 @@ pub(super) async fn reconcile(
         let engine = engine.clone();
         let config = settings.clone();
         let organ = organ.uid.clone();
-        let (stop, mut stopped) = oneshot::channel();
-        let task = tokio::spawn(async move {
-            let mut state = FileSyncState::new();
-            let mut ticker = tokio::time::interval(DEFAULT_INTERVAL);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = &mut stopped => break,
-                    _ = ticker.tick() => {
-                        // Boxed as a `Send` future here, so the spawned task is `Send` without the
-                        // higher-ranked assumptions the workspace's compiler wrapper turns on
-                        // (rust-lang/rust#110338): a build without the wrapper (`cargo clippy`, a
-                        // plain `cargo check`) compiles this crate too.
-                        let tick: std::pin::Pin<Box<dyn std::future::Future<Output = Result<FileSyncReport, EngineError>> + Send + '_>> =
-                            Box::pin(engine.file_sync_tick_with(Path::new(&config.path), &organ, &mut state, Some(&config)));
-                        let _ = tick.await;
-                    }
-                }
-            }
-        });
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(super::watch::run(
+            engine, PathBuf::from(&config.path), organ,
+            std::time::Duration::from_secs(config.interval_secs.clamp(1, 86400)), Some(config), stopped,
+        ));
         workers.insert(
             uid,
             Worker {

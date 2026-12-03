@@ -16,7 +16,7 @@ pub use occurrences::{
     Occurrence, OccurrenceState, Occurrences, applied, occurrence_request_id, occurrences, skip,
     unskip,
 };
-pub use rules::{Recurrence, all, for_record, get, replayed};
+pub use rules::{Recurrence, all, for_record, for_sync_selection, get, replayed};
 
 /// Stored state of an active recurring rule.
 pub const STATE_ACTIVE: &str = "active";

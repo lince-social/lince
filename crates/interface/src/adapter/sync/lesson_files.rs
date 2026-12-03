@@ -36,7 +36,7 @@ pub(super) async fn apply(cell:&CellRuntime,sessions:&Sessions,edit:bool)->Resul
         None=>return Err("Export the practice Record first".into())
     };
     if !edit{
-        act(cell,Action::ConfigureFileSync{protein,path:dir.to_str().ok_or("Choose a UTF-8 sample folder")?.into(),format:engine::file_sync::FileFormat::Markdown,enabled:true}).await?;
+        act(cell,Action::ConfigureFileSync{interval_secs: None,protein,path:dir.to_str().ok_or("Choose a UTF-8 sample folder")?.into(),format:engine::file_sync::FileFormat::Markdown,enabled:true}).await?;
     }else{
         let cfg=store::records::get_extension(&cell.store.pool,&organ.uid,"lince.file_sync").await.map_err(strerr)?.unwrap_or_default();
         if cfg["enabled"]!=true || cfg["protein"]!=protein || cfg["path"].as_str()!=dir.to_str(){return Err("Enable the selected practice export before editing".into());}

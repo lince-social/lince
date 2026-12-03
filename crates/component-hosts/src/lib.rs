@@ -639,6 +639,21 @@ pub struct ItemFacts {
     pub light: Option<LightFacts>,
     /// The element's Room: the Room it is, or the Room it is a member of; `None`: neither.
     pub room: Option<RoomFacts>,
+    /// The Rooms of its workspace it can join, and their anchors it can be aligned with, by
+    /// caption (the old room parents); none for a Room.
+    pub room_choices: Vec<RoomChoice>,
+}
+
+/// A Room the element can join where it stands (`anchor: None`, the old "Parent to"), or one of
+/// its anchors (a floor, wall, desk or computer) it can be placed onto (the old "Align with").
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomChoice {
+    /// "Room name · its id's last six digits", and for an anchor " / Role · its title".
+    pub caption: Arc<str>,
+    /// The Room's placement id.
+    pub room: u128,
+    /// The anchor's placement id.
+    pub anchor: Option<u128>,
 }
 
 /// An element's Room, as the old "Room and local placement" rows showed it (the scene's `Room`
@@ -769,6 +784,12 @@ pub enum PlacementEdit {
     ResetLocal,
     /// The element leaves its Room (the old "Detach from room").
     DetachRoom,
+    /// The element joins Room `room` where it stands (the old "Parent to").
+    JoinRoom { room: u128 },
+    /// The element (and its group) stands on anchor `anchor` of Room `room`, turned as it is, and
+    /// joins the Room (the old "Align with": 12 units off a floor or wall, 80 above a desk or
+    /// computer).
+    AlignWith { room: u128, anchor: u128 },
 }
 
 /// Reads and changes an element's placement in 3D and its look there in the saved scene, hosted by

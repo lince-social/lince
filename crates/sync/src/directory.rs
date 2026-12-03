@@ -6,8 +6,8 @@ use lince_controls::dropdown::{self,DropdownDef};
 pub enum Command{
     PracticeFile{edit:bool},
     Enable(bool),
-    Save{protein:String,folder:Option<String>,format:String},
-    Binding{uid:String,create:bool,name:String,folder:Option<String>,protein:Option<String>,format:String,enabled:bool},
+    Save{protein:String,folder:Option<String>,format:String,interval:String},
+    Binding{uid:String,create:bool,name:String,folder:Option<String>,protein:Option<String>,format:String,enabled:bool,interval:String},
     SetEnabled{uid:String,enabled:bool}, Remove(String),
 }
 /// The old Personal folder's buttons (`information::action_button`): "Panel background", a 1 px
@@ -111,11 +111,13 @@ fn personal(p:&Rc<Panel>,w:&mut W,body:Node,snap:Signal<Value>,generation:Signal
                     move|w,grant,name|w.set(folder,Some((grant.to_owned(),name.into()))));
                 w.bound_label(controls,LayoutStyle::default(),look::text(look::BODY,look::INK),move|w|format_name(&w.get(format)).into());
                 for (key,name) in [("lingua",".lingua"),("markdown","Markdown (.md)")]{action(w,controls,name,move|w|w.set(format,key.to_owned()));}
+                let seconds=data["config"]["interval_secs"].as_u64().unwrap_or(5).to_string();
+                let interval=field(w,controls,"Check interval (seconds)",&seconds,5);
                 let p=panel.clone();
                 action(w,controls,"Save directory",move|w|{
                     let (protein,folder,format)=(w.get(protein),w.get(folder).map(|(g,_)|g),w.get(format));
                     w.set(note,Some("Saving…".into()));
-                    p.call(w,Request::Directory(Command::Save{protein,folder,format}),move|w,_|w.set(note,Some("Saved".into())));
+                    p.call(w,Request::Directory(Command::Save{protein,folder,format,interval:value(w,interval)}),move|w,_|w.set(note,Some("Saved".into())));
                 });
             }
             action(w,view,"Reload settings",move|w|{w.set(loaded,false);w.set(note,None);let n=w.peek(generation).unwrap_or(0);w.set(generation,n.wrapping_add(1));});
@@ -196,10 +198,12 @@ fn folders(p:&Rc<Panel>,w:&mut W,body:Node,snap:Signal<Value>){
             let at=uids.clone();
             dropdown::dropdown(w,editor,DropdownDef{name:"Export Protein",placeholder:&all},move|_|options.clone(),move|w|{let now=w.get(protein);Some(at.iter().position(|u|*u==now).unwrap_or(0))},move|w,i|if let Some(u)=uids.get(i){w.set(protein,u.clone());});
             let controls=look::wrap_row(w,editor);
+            let seconds=s["interval_secs"].as_u64().unwrap_or(5).to_string();
+            let interval=field(w,editor,"Check interval (seconds)",&seconds,5);
             let enabled=s["enabled"]==true;let uid=string(&s,"uid").to_owned();
             button(w,controls,"Save",move|w|{
                 let uid=origin.map(|n|value(w,n)).unwrap_or_else(||uid.clone());
-                let op=Command::Binding{uid,create,name:value(w,name),folder:w.get(folder).map(|(g,_)|g),protein:w.get(protein),format:w.get(format),enabled};
+                let op=Command::Binding{uid,create,name:value(w,name),folder:w.get(folder).map(|(g,_)|g),protein:w.get(protein),format:w.get(format),enabled,interval:value(w,interval)};
                 panel.call(w,Request::Directory(op),move|w,_|{w.set(edit,None);w.set(note,"Saved".into());});
             });
             button(w,controls,look::tr(look::Tr::Cancel),move|w|w.set(edit,None));

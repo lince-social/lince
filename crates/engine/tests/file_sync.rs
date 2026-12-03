@@ -414,6 +414,7 @@ async fn configured_protein_syncs_one_format_and_tracks_saved_query_changes() {
         let dir = tmp_dir();
         e.act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: protein.clone(),
                 path: dir.to_string_lossy().into(),
                 format,
@@ -463,6 +464,7 @@ async fn configured_protein_syncs_one_format_and_tracks_saved_query_changes() {
         );
         e.act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: String::new(),
                 format,
@@ -494,6 +496,7 @@ async fn invalid_directory_or_protein_leaves_sync_configuration_unchanged() {
         assert!(
             e.act(
                 Action::ConfigureFileSync {
+                    interval_secs: None,
                     protein,
                     path,
                     format: engine::file_sync::FileFormat::Lingua,
@@ -513,6 +516,7 @@ async fn invalid_directory_or_protein_leaves_sync_configuration_unchanged() {
     }
     e.act(
         Action::ConfigureFileSync {
+            interval_secs: None,
             protein: protein.clone(),
             path: dir.to_string_lossy().into(),
             format: engine::file_sync::FileFormat::Lingua,
@@ -578,6 +582,7 @@ async fn remote_admin_cannot_configure_computer_directory_sync() {
     let result = e
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: "anything".into(),
                 path: "/tmp/directory-sync-forbidden".into(),
                 format: engine::file_sync::FileFormat::Lingua,
@@ -635,6 +640,7 @@ async fn legacy_extension_cannot_enable_sync_over_a_named_directory() {
             Action::DirectorySync {
                 request: Request::Save {
                     settings: DirectorySync {
+                        interval_secs: 5,
                         uid: "notes".into(),
                         name: "Notes".into(),
                         path: path.into(),
@@ -683,6 +689,7 @@ async fn protein_directory_sync_honors_order_and_limit() {
     let dir = tmp_dir();
     e.act(
         Action::ConfigureFileSync {
+            interval_secs: None,
             protein,
             path: dir.to_string_lossy().into(),
             format: engine::file_sync::FileFormat::Markdown,

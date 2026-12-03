@@ -57,9 +57,10 @@ pub async fn touched_since(
     seen: i64,
 ) -> Result<(HashSet<String>, i64), EngineError> {
     let pool = &engine.store.pool;
+    let through = store::sync_ops::max_seq(pool).await?;
     let mut touched = HashSet::new();
     let mut mark = seen;
-    loop {
+    while mark < through {
         let ops = store::sync_ops::after(pool, local_organ, mark, TOUCHED_PER_PASS).await?;
         if ops.is_empty() {
             break;
@@ -78,7 +79,7 @@ pub async fn touched_since(
         }
     }
     if mark == seen {
-        mark = store::sync_ops::max_seq(pool).await?.max(seen);
+        mark = through.max(seen);
     }
     Ok((touched, mark))
 }
@@ -111,6 +112,9 @@ pub async fn reconcile_contact(
         return Ok(ShareChange::default());
     };
     let pool = &engine.store.pool;
+    if let Some(seen) = contact.share_seen_seq && store::sync_ops::max_seq(pool).await? == seen {
+        return Ok(ShareChange::default());
+    }
     let picked = store::contact_share::picked(pool, &contact.record_uid).await?;
 
     let (wanted, considered, mark) = match contact.share_seen_seq {
@@ -149,19 +153,15 @@ pub async fn reconcile_contact(
         .collect();
 
     let mut tx = store::write_tx(pool).await?;
-    for uid in entered.iter().chain(left.iter()) {
-        let picked_now = wanted.contains(uid);
-        store::contact_share::set_picked_tx(&mut tx, &contact.record_uid, uid, picked_now).await?;
-    }
-    tx.commit().await?;
-
     for uid in &entered {
-        store::sync_ops::enqueue_record_for_contact(pool, &contact.record_uid, uid).await?;
+        store::sync_ops::enqueue_record_for_contact_tx(&mut tx, &contact.record_uid, uid).await?;
+        store::contact_share::set_picked_tx(&mut tx, &contact.record_uid, uid, true).await?;
     }
-
-    let mut settle = store::write_tx(pool).await?;
-    store::contact_share::set_watermark_tx(&mut settle, &contact.record_uid, mark).await?;
-    settle.commit().await?;
+    for uid in &left {
+        store::contact_share::set_picked_tx(&mut tx, &contact.record_uid, uid, false).await?;
+    }
+    store::contact_share::set_watermark_tx(&mut tx, &contact.record_uid, mark).await?;
+    tx.commit().await?;
 
     let mut change = ShareChange { entered, left };
     change.entered.sort();
@@ -251,6 +251,14 @@ pub struct Feed {
 }
 
 impl Feed {
+    // A previously delivered copy can be erased after it was hidden. The marker
+    // contains only the identity the recipient already holds.
+    pub(crate) fn held_deletion(&self, table: &str, uid: &str, field: &str, kind: &str, value: Option<&str>) -> bool {
+        table == "record" && kind == "tombstone" && field.is_empty() && value.is_none()
+            && self.held.contains(uid) && !self.moving_to_them.contains(uid)
+            && !self.awaiting_moves.contains(uid)
+    }
+
     pub fn sends(&self, record: &str) -> bool {
         let picked = self
             .selection
@@ -284,7 +292,10 @@ pub async fn feed_carries(
     op: &store::sync_ops::OpRow,
 ) -> Result<Option<Vec<String>>, EngineError> {
     let records = store::visibility::records_of_op(&engine.store.pool, &op.tbl, &op.uid).await?;
-    if records.iter().any(|record| feed.hidden.contains(record)) { return Ok(None); }
+    if records.iter().any(|record| feed.hidden.contains(record))
+        && !feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref()) {
+        return Ok(None);
+    }
     if records.is_empty() {
         return Ok(Some(Vec::new()));
     }

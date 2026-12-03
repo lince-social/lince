@@ -539,3 +539,45 @@ async fn the_executor_designation_survives_the_wire() {
         "the designation must arrive under the namespace the reader queries"
     );
 }
+
+#[tokio::test]
+async fn a_large_peer_vector_skips_covered_operations_and_preserves_sequence_order() {
+    let (engine, _) = cell().await;
+    let pool = &engine.store.pool;
+    let organ = "vector-regression";
+    store::sqlx::query(
+        "WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<130)
+         INSERT INTO sync_op(tbl,uid,field,kind,hlc,actor_cell,organ_uid)
+         SELECT 'record',printf('uid-%d',n),'head','set',n,printf('actor-%d',n),? FROM ids"
+    ).bind(organ).execute(pool).await.unwrap();
+    let mut held = sync_ops::version_vector_for_organ(pool, organ).await.unwrap();
+    assert_eq!(held.len(), 130);
+    assert_eq!(sync_ops::count_missing_from_vector(pool, organ, &held).await.unwrap(), 0);
+    assert!(sync_ops::ops_missing_from_vector(pool, organ, &held, 1).await.unwrap().is_empty());
+    held.retain(|entry| entry.actor_cell != "actor-17" && entry.actor_cell != "actor-83");
+    let missing = sync_ops::ops_missing_from_vector(pool, organ, &held, 2).await.unwrap();
+    assert_eq!(missing.iter().map(|op| op.hlc).collect::<Vec<_>>(), [17, 83]);
+    assert_eq!(sync_ops::count_missing_from_vector(pool, organ, &held).await.unwrap(), 2);
+    assert_eq!(sync_ops::seq_covered_by_vector(pool, organ, &held).await.unwrap(), missing[0].seq - 1);
+}
+
+#[tokio::test]
+async fn background_delivery_pages_leave_room_for_other_contacts() {
+    let (engine, _) = cell().await;
+    let pool = &engine.store.pool;
+    store::sqlx::query(
+        "WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers WHERE n<70),
+         contacts(c) AS (VALUES('a'),('b'),('c'),('d'),('e'))
+         INSERT INTO sync_outbox(contact_organ,tbl,uid,field,kind,seq,queued_at)
+         SELECT c,'record',printf('r-%d',n),'head','set',n,'now' FROM contacts,numbers"
+    ).execute(pool).await.unwrap();
+    let first = sync_ops::outbox_window(pool, None).await.unwrap();
+    assert_eq!(first.len(), 4 * 64);
+    assert!(first.iter().all(|row| row.seq <= 64));
+    assert_eq!(first.last().unwrap().contact_organ, "d");
+    let next = sync_ops::outbox_window(pool, Some("d")).await.unwrap();
+    assert_eq!(next.len(), 64);
+    assert!(next.iter().all(|row| row.contact_organ == "e"));
+    let wrapped = sync_ops::outbox_window(pool, Some("e")).await.unwrap();
+    assert_eq!(wrapped.first().unwrap().contact_organ, "a");
+}

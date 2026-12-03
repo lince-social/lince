@@ -590,9 +590,11 @@ impl<H: Host> Stage<H> {
         }
         let free = self.spatial.worlds.get(k).and_then(|w| (0..w.textures.len() as u32).find(|&s| w.textures[s as usize] == ash::vk::ImageView::null()));
         let Some(slot) = free else {
+            const WHY: &str = "Texture unavailable: every texture slot of this workspace is taken. Using plain material.";
             if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
-                rec.sync.texture_failed(id, "every texture slot of this workspace is taken");
+                rec.sync.texture_failed(id, WHY);
             }
+            self.links.ui_tx.send(lince_wire::UiEvent::TextureFailed { id: id.into(), why: WHY.into() });
             return;
         };
         self.set_world_textures(k, &[(slot, tex.view())], [u32::MAX; 2]);
@@ -1252,14 +1254,20 @@ impl<H: Host> Stage<H> {
                 }
                 Err(e) => {
                     eprintln!("lince-stage: asset {} not imported: {e}", d.id);
+                    let mut texture = false;
                     for w in self.spatial.worlds.iter_mut() {
                         if let Some(rec) = w.records.as_mut() {
                             // A texture's failure is shown by Item controls; its colour stands in.
                             if rec.sync.waits_for_texture(&d.id) {
                                 rec.sync.texture_failed(&d.id, &e);
+                                texture = true;
                             }
                             rec.sync.import_failed(&d.id);
                         }
+                    }
+                    if texture {
+                        let why = format!("Texture unavailable: {}. Using plain material.", e.trim_end_matches('.'));
+                        self.links.ui_tx.send(lince_wire::UiEvent::TextureFailed { id: d.id.as_str().into(), why: why.into() });
                     }
                 }
             }

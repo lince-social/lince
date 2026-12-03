@@ -23,6 +23,29 @@ pub async fn outbox_due(pool: &SqlitePool) -> Result<Vec<OutboxRow>, StoreError>
         .await
 }
 
+/// Reads the oldest pending entries for up to four recipients after the cursor.
+/// Seek to the next recipient using the index so a disconnected peer with a
+/// large backlog cannot monopolize the pass.
+pub async fn outbox_window(pool: &SqlitePool, after: Option<&str>) -> Result<Vec<OutboxRow>, StoreError> {
+    let mut cursor = after.unwrap_or("").to_owned();
+    let mut rows = Vec::new();
+    for _ in 0..4 {
+        let mut next: Option<String> = sqlx::query_scalar(
+            "SELECT contact_organ FROM sync_outbox WHERE contact_organ > ? ORDER BY contact_organ LIMIT 1"
+        ).bind(&cursor).fetch_optional(pool).await?;
+        if next.is_none() && rows.is_empty() && after.is_some() {
+            next = sqlx::query_scalar("SELECT contact_organ FROM sync_outbox ORDER BY contact_organ LIMIT 1")
+                .fetch_optional(pool).await?;
+        }
+        let Some(contact) = next else { break; };
+        let page: Vec<OutboxRow> = query_as("SELECT * FROM sync_outbox WHERE contact_organ=? ORDER BY seq LIMIT 64")
+            .bind(&contact).fetch_all(pool).await?;
+        rows.extend(page);
+        cursor = contact;
+    }
+    Ok(rows)
+}
+
 /// Acknowledges this exact queued sequence. A newer replacement survives.
 pub async fn outbox_delete(pool: &SqlitePool, row: &OutboxRow) -> Result<(), StoreError> {
     query(
@@ -65,40 +88,47 @@ pub async fn outbox_clear_contact(
     Ok(())
 }
 
-/// Replays a Record's general-feed operations in sequence order. The return
-/// value counts scanned operations, even if the contact is ineligible.
+// Every related operation can be sought through the (table, uid, field) index.
+const RELATED: &str = "FROM (
+    SELECT 'record' AS tbl, ?1 AS uid
+    UNION ALL SELECT 'fact', uid FROM fact WHERE record_uid=?1
+    UNION ALL SELECT 'record_assertion', uid FROM record_assertion WHERE subject_uid=?1 OR object_uid=?1
+) related CROSS JOIN sync_op op ON op.tbl=related.tbl AND op.uid=related.uid
+WHERE op.replica_root IS NULL";
+
+/// Queues each general-feed operation tip for this Record and its related rows.
+/// The return value counts matching history even when the contact is ineligible.
 pub async fn enqueue_record_for_contact(
     pool: &SqlitePool,
     contact_organ: &str,
     record_uid: &str,
 ) -> Result<usize, StoreError> {
-    let rows = query(
-        "SELECT tbl, uid, field, kind, seq FROM sync_op
-          WHERE replica_root IS NULL
-            AND (
-              (tbl = 'record' AND uid = ?1)
-              OR (tbl = 'fact' AND uid IN (SELECT uid FROM fact WHERE record_uid = ?1))
-              OR (tbl = 'record_assertion' AND uid IN (
-                    SELECT uid FROM record_assertion
-                     WHERE subject_uid = ?1 OR object_uid = ?1))
-            )
-          -- Seq order, and it is load-bearing rather than tidy: the genesis
-          -- `quantity` op is an OPENING value and every later change adds to
-          -- it, so a replay that arrived out of order would still converge but
-          -- a truncated one would not.
-          ORDER BY seq",
-    )
-    .bind(record_uid)
-    .fetch_all(pool)
-    .await?;
-    let now = now().to_rfc3339();
-    let scanned = rows.len();
-    for row in rows {
-        Pending::from_row(&row)
-            .enqueue(pool, contact_organ, &now)
-            .await?;
-    }
-    Ok(scanned)
+    let mut tx = crate::write_tx(pool).await?;
+    let scanned: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {RELATED}")))
+        .bind(record_uid).fetch_one(&mut *tx).await?;
+    enqueue_record_for_contact_tx(&mut tx, contact_organ, record_uid).await?;
+    tx.commit().await?;
+    Ok(scanned as usize)
+}
+
+/// Enqueue and checkpoint a selection in the same transaction. Delivery reads
+/// these tips in sequence order, including the opening quantity before its deltas.
+pub async fn enqueue_record_for_contact_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    contact_organ: &str,
+    record_uid: &str,
+) -> Result<(), StoreError> {
+    query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO sync_outbox (contact_organ, tbl, uid, field, kind, seq, queued_at)
+         SELECT ?2, op.tbl, op.uid, op.field, op.kind, max(op.seq), ?3 {RELATED}
+           AND EXISTS (SELECT 1 FROM organ_contact WHERE record_uid=?2 AND sync_out=1 AND trust!='blocked')
+         GROUP BY op.tbl, op.uid, op.field, op.kind
+         ON CONFLICT(contact_organ, tbl, uid, field, kind)
+         DO UPDATE SET seq=excluded.seq, queued_at=excluded.queued_at WHERE excluded.seq > sync_outbox.seq"
+    )))
+    .bind(record_uid).bind(contact_organ).bind(now().to_rfc3339())
+    .execute(&mut **tx).await?;
+    Ok(())
 }
 
 /// Queues general-feed operation tips newly admitted by the widened scope.
@@ -163,7 +193,7 @@ impl<'a> Pending<'a> {
                FROM organ_contact
               WHERE record_uid = ? AND sync_out = 1 AND trust != 'blocked'
              ON CONFLICT(contact_organ, tbl, uid, field, kind)
-             DO UPDATE SET seq = excluded.seq, queued_at = excluded.queued_at",
+             DO UPDATE SET seq = excluded.seq, queued_at = excluded.queued_at WHERE excluded.seq > sync_outbox.seq",
         )
         .bind(contact)
         .bind(self.tbl)

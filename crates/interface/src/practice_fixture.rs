@@ -448,6 +448,7 @@ async fn share(
     act(
         sample,
         Action::SetSyncPolicy {
+            interval_secs: None,
             target: peer_uid.to_owned(),
             sync_out: true,
             sync_in: false,
@@ -472,6 +473,7 @@ async fn share(
     act(
         sample,
         Action::SetSyncPolicy {
+            interval_secs: None,
             target: peer_uid.to_owned(),
             sync_out: false,
             sync_in: false,
@@ -481,6 +483,7 @@ async fn share(
     act(
         peer,
         Action::SetSyncPolicy {
+            interval_secs: None,
             target: primary.to_owned(),
             sync_out: false,
             sync_in: true,

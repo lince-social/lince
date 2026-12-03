@@ -10,7 +10,7 @@ pub use contacts::{
     Contact, add_contact, contact, contact_by_node_id, contacts, forget_contact,
     pending_introductions, rename_contact, set_contact_accept_scope, set_contact_scope,
     set_contact_share_protein, set_node_id, set_pending_introduction, set_proximity,
-    set_sync_policy, set_trust,
+    set_sync_policy, set_sync_schedule, set_trust,
 };
 pub use delivery::{
     Delivery, advance_peer_acked_seq, awaiting_roster_longer_than, backdate_unreachable,

@@ -38,6 +38,7 @@
 
 mod lingua;
 mod directory;
+mod watch;
 pub use directory::{DirectorySync, Request, Status};
 pub(crate) use directory::require_origin;
 
@@ -77,7 +78,7 @@ impl FileFormat {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct KnownFile {
     uid: String,
     body: String,
@@ -90,6 +91,7 @@ pub struct FileSyncState {
     lingua: lingua::State,
     known: HashMap<PathBuf, KnownFile>,
     markdown_loaded: bool,
+    saved: HashMap<PathBuf, KnownFile>,
 }
 
 impl FileSyncState {
@@ -133,7 +135,7 @@ impl Engine {
                 "Directory sync needs a Record Protein without aggregation".into(),
             ));
         }
-        protein::matching_records(&self.store, &query, None).await?;
+        protein::validate_record_filters(&query.filter)?;
         Ok(query)
     }
 
@@ -227,10 +229,15 @@ impl Engine {
         {
             self.file_sync_protein(uid).await?;
         }
-        if let Some(item) = binding {
-            if !dir.exists() && !store::file_sync_baselines::load(
-                &self.store.pool, organ_uid, &item.baseline_key(),
-            ).await?.is_empty() {
+        if let Some(item) = binding && !dir.exists() {
+            let tracked: bool = store::sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM file_sync_baseline WHERE organ_uid=? AND directory=?)",
+            )
+            .bind(organ_uid)
+            .bind(item.baseline_key())
+            .fetch_one(&self.store.pool)
+            .await?;
+            if tracked {
                 return Err(EngineError::Consequence("The sync directory is missing".into()));
             }
         }
@@ -249,17 +256,13 @@ impl Engine {
                 for (path, raw) in store::file_sync_baselines::load(&self.store.pool, organ_uid, key).await? {
                     state.known.insert(path.into(), serde_json::from_str(&raw)?);
                 }
+                state.saved = state.known.clone();
                 state.markdown_loaded = true;
             }
         }
-        let before: HashSet<PathBuf> = if binding.is_some() {
-            state.known.keys().cloned().collect()
-        } else {
-            HashSet::new()
-        };
         let mut disk = HashMap::new();
         for format in &formats {
-            disk.extend(scan_disk(dir, format.extension(), false)?);
+            disk.extend(scan_disk(dir, format.extension(), false).await?);
         }
         let mut written_before: HashMap<PathBuf, DesiredFile> = HashMap::new();
         {
@@ -336,6 +339,7 @@ impl Engine {
         }
 
         for (uid, paths) in to_edit {
+            watch::pace(1).await;
             self.apply_file_edits(
                 &uid,
                 &paths,
@@ -348,6 +352,7 @@ impl Engine {
             .await?;
         }
         for (uid, paths) in to_delete {
+            watch::pace(1).await;
             self.act(
                 Action::DeleteRecord {
                     target: uid.clone(),
@@ -389,6 +394,7 @@ impl Engine {
         let mut stems: Vec<&String> = fresh.keys().collect();
         stems.sort();
         for stem in stems {
+            watch::pace(1).await;
             let mut paths = fresh[stem].clone();
             paths.sort_by_key(|path| format_rank(&formats, path));
             let Some(source) = paths.first().cloned() else {
@@ -565,20 +571,28 @@ impl Engine {
         }
 
         for (uid, projection, source) in pending {
+            watch::pace(1).await;
             self.apply_projection(&uid, &projection).await?;
             self.apply_level(&uid, &projection, &source, &mut report)
                 .await?;
         }
 
         let matched = self.selected_records(organ_uid, config.as_ref(), origin).await?;
-        let owned: HashSet<PathBuf> = {
-            let all = self.selected_records(organ_uid, None, origin).await?;
-            let mut paths = HashSet::new();
+        let mut owned = HashSet::new();
+        if binding.is_none() {
+            let all;
+            let ownership_rows = if configured_filter(config.as_ref()).is_some()
+                || config.as_ref().and_then(|v| v["protein"].as_str()).is_some()
+            {
+                all = self.selected_records(organ_uid, None, origin).await?;
+                &all
+            } else {
+                &matched
+            };
             for format in &formats {
-                paths.extend(desired_paths(dir, &all, format.extension()).into_keys());
+                owned.extend(desired_paths(dir, ownership_rows, format.extension()).into_keys());
             }
-            paths
-        };
+        }
         let mut desired = HashMap::new();
         for format in &formats {
             desired.extend(self.desired_files(dir, &matched, *format).await?);
@@ -610,24 +624,22 @@ impl Engine {
                 continue;
             }
             let configured = formats.iter().any(|f| ext == Some(f.extension()));
-            let keep = if let Some(origin) = origin {
-                match state.known.get(&path) {
-                    Some(known) => store::records::routing(&self.store.pool, &known.uid).await?
-                        .is_some_and(|row| row.file_origin.as_deref() == Some(origin)),
-                    None => false,
+            if configured && !desired.contains_key(&path) {
+                watch::pace(1).await;
+                let keep = match (origin, state.known.get(&path)) {
+                    (Some(origin), Some(known)) => store::records::routing(&self.store.pool, &known.uid)
+                        .await?.is_some_and(|row| row.file_origin.as_deref() == Some(origin)),
+                    _ => owned.contains(&path),
+                };
+                if keep {
+                    report.conflicts.push(FileConflict {
+                        path: path.display().to_string(),
+                        reason: "this Record is not selected by this folder's filter — kept rather \
+                                 than deleted".to_string(),
+                    });
+                } else {
+                    std::fs::remove_file(&path).map_err(EngineError::Io)?;
                 }
-            } else {
-                owned.contains(&path)
-            };
-            if configured && !desired.contains_key(&path) && keep {
-                report.conflicts.push(FileConflict {
-                    path: path.display().to_string(),
-                    reason: "this Record is not selected by this folder's filter — kept rather \
-                             than deleted"
-                        .to_string(),
-                });
-            } else if configured && !desired.contains_key(&path) {
-                std::fs::remove_file(&path).map_err(EngineError::Io)?;
             } else if !configured
                 && path.is_file()
                 && matches!(
@@ -649,6 +661,7 @@ impl Engine {
         });
 
         for (path, desired) in &desired {
+            watch::pace(1).await;
             if pending_delete.contains(path) {
                 continue;
             }
@@ -676,17 +689,20 @@ impl Engine {
             );
         }
 
-        if let Some(key) = &baseline_key {
+        if let Some(key) = &baseline_key && state.saved != state.known {
             let mut tx = store::write_tx(&self.store.pool).await?;
             for (path, known) in &state.known {
+                if state.saved.get(path) == Some(known) { continue; }
                 store::file_sync_baselines::save_on(
                     &mut tx, organ_uid, key, &path.to_string_lossy(), &serde_json::to_string(known)?,
                 ).await?;
             }
-            tx.commit().await?;
-            for path in before.difference(&state.known.keys().cloned().collect()) {
-                store::file_sync_baselines::remove(&self.store.pool, organ_uid, key, &path.to_string_lossy()).await?;
+            for path in state.saved.keys().filter(|path| !state.known.contains_key(*path)) {
+                store::sqlx::query("DELETE FROM file_sync_baseline WHERE organ_uid=? AND directory=? AND path=?")
+                    .bind(organ_uid).bind(key).bind(path.to_string_lossy().as_ref()).execute(&mut *tx).await?;
             }
+            tx.commit().await?;
+            state.saved.clone_from(&state.known);
         }
 
         self.file_sync_conflicts
@@ -1309,9 +1325,15 @@ fn configured_formats(config: Option<&serde_json::Value>) -> Vec<FileFormat> {
     out
 }
 
-fn scan_disk(dir: &Path, extension: &str, recursive: bool) -> Result<HashMap<PathBuf, String>, EngineError> {
+async fn scan_disk(dir: &Path, extension: &'static str, recursive: bool) -> Result<HashMap<PathBuf, String>, EngineError> {
+    let root = dir.to_owned();
+    tokio::task::spawn_blocking(move || read_directory(root, extension, recursive)).await
+        .map_err(|error| std::io::Error::other(error.to_string()))?
+}
+
+fn read_directory(root: PathBuf, extension: &str, recursive: bool) -> Result<HashMap<PathBuf, String>, EngineError> {
     let mut out = HashMap::new();
-    let mut pending = vec![dir.to_path_buf()];
+    let mut pending = vec![root];
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(directory)? {
             let entry = entry?;
@@ -1386,65 +1408,38 @@ pub fn spawn_watch(
     organ_uid: String,
     interval: std::time::Duration,
 ) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut state = FileSyncState::new();
-        let mut ticker = tokio::time::interval(interval);
-        loop {
-            ticker.tick().await;
-            let _ = engine.file_sync_tick(&dir, &organ_uid, &mut state).await;
-        }
-    })
+    tokio::spawn(watch::run(engine, dir, organ_uid, interval, None, std::future::pending::<()>()))
 }
 
-pub const DEFAULT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+pub const DEFAULT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+
+pub fn default_interval_secs() -> u64 { DEFAULT_INTERVAL.as_secs() }
+
+fn configured_interval(config: &serde_json::Value) -> std::time::Duration {
+    std::time::Duration::from_secs(config["interval_secs"].as_u64().unwrap_or_else(default_interval_secs).clamp(1, 86400))
+}
 
 pub async fn spawn_configured_watchers(
     engine: std::sync::Arc<Engine>,
 ) -> Result<Vec<tokio::task::JoinHandle<()>>, EngineError> {
-    let protein = protein::Protein {
-        source: protein::Source::Record,
-        filter: vec![protein::Predicate::KindEq("organ".to_string())],
-        fields: None,
-        include: Default::default(),
-        aggregate: None,
-        order: vec![],
-        limit: None,
-    };
-    let organs = protein::matching_records(&engine.store, &protein, None).await?;
+    let organs = configured_organs(&engine).await?;
     let mut handles = Vec::new();
-    for organ in organs {
-        let Some(config) =
-            store::records::get_extension(&engine.store.pool, &organ.uid, "lince.file_sync")
-                .await?
-        else {
-            continue;
-        };
-        let enabled = config
-            .get("enabled")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let path = config.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        if !enabled || path.trim().is_empty() {
-            continue;
+    for (organ, raw) in organs {
+        if let Some((path, interval)) = desired_watch(Some(serde_json::from_str(&raw)?)) {
+            handles.push(spawn_watch(engine.clone(), path, organ, interval));
         }
-        handles.push(spawn_watch(
-            engine.clone(),
-            PathBuf::from(path),
-            organ.uid.clone(),
-            DEFAULT_INTERVAL,
-        ));
     }
     Ok(handles)
 }
 
-fn desired_watch(config: Option<serde_json::Value>) -> Option<PathBuf> {
+fn desired_watch(config: Option<serde_json::Value>) -> Option<(PathBuf, std::time::Duration)> {
     let config = config?;
     let enabled = config
         .get("enabled")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     let path = config.get("path").and_then(|v| v.as_str()).unwrap_or("");
-    (enabled && !path.trim().is_empty()).then(|| PathBuf::from(path))
+    (enabled && !path.trim().is_empty()).then(|| (PathBuf::from(path), configured_interval(&config)))
 }
 
 fn configured_filter(config: Option<&serde_json::Value>) -> Option<protein::Predicate> {
@@ -1473,55 +1468,55 @@ pub fn unreadable_filter(config: Option<&serde_json::Value>) -> Option<String> {
     })
 }
 
+struct OrganWatch {
+    settings: (PathBuf, std::time::Duration),
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl OrganWatch {
+    async fn stop(self) {
+        let _ = self.stop.send(());
+        let _ = self.task.await;
+    }
+}
+
 async fn reconcile_one(
     engine: &std::sync::Arc<Engine>,
     organ_uid: &str,
-    running: &mut HashMap<String, (PathBuf, tokio::task::JoinHandle<()>)>,
+    running: &mut HashMap<String, OrganWatch>,
 ) -> Result<(), EngineError> {
-    let config =
-        store::records::get_extension(&engine.store.pool, organ_uid, "lince.file_sync").await?;
+    let config = store::records::get_extension(&engine.store.pool, organ_uid, "lince.file_sync").await?;
     let desired = desired_watch(config);
-    match (desired, running.get(organ_uid)) {
-        (Some(path), Some((current, _))) if *current == path => {}
-        (Some(path), existing) => {
-            if let Some((_, handle)) = existing {
-                handle.abort();
-            }
-            let handle = spawn_watch(
-                engine.clone(),
-                path.clone(),
-                organ_uid.to_string(),
-                DEFAULT_INTERVAL,
-            );
-            running.insert(organ_uid.to_string(), (path, handle));
-        }
-        (None, Some(_)) => {
-            if let Some((_, handle)) = running.remove(organ_uid) {
-                handle.abort();
-            }
-        }
-        (None, None) => {}
+    if running.get(organ_uid).is_some_and(|worker| Some(&worker.settings) == desired.as_ref() && !worker.task.is_finished()) {
+        return Ok(());
+    }
+    if let Some(worker) = running.remove(organ_uid) {
+        worker.stop().await;
+    }
+    if let Some(settings) = desired {
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(watch::run(engine.clone(), settings.0.clone(), organ_uid.to_owned(), settings.1, None, stopped));
+        running.insert(organ_uid.to_owned(), OrganWatch { settings, stop, task });
     }
     Ok(())
 }
 
+async fn configured_organs(engine: &Engine) -> Result<Vec<(String, String)>, EngineError> {
+    Ok(store::sqlx::query_as(
+        "SELECT e.record_uid, e.fds FROM record_extension e JOIN record r ON r.uid=e.record_uid
+         WHERE e.namespace='lince.file_sync' AND r.kind='organ' AND r.deleted_at IS NULL"
+    ).fetch_all(&engine.store.pool).await?)
+}
+
 async fn reconcile_all(
     engine: &std::sync::Arc<Engine>,
-    running: &mut HashMap<String, (PathBuf, tokio::task::JoinHandle<()>)>,
+    running: &mut HashMap<String, OrganWatch>,
 ) -> Result<(), EngineError> {
-    let protein = protein::Protein {
-        source: protein::Source::Record,
-        filter: vec![protein::Predicate::KindEq("organ".to_string())],
-        fields: None,
-        include: Default::default(),
-        aggregate: None,
-        order: vec![],
-        limit: None,
-    };
-    let organs = protein::matching_records(&engine.store, &protein, None).await?;
-    let seen: HashSet<String> = organs.iter().map(|o| o.uid.clone()).collect();
-    for organ in &organs {
-        reconcile_one(engine, &organ.uid, running).await?;
+    let organs = configured_organs(engine).await?;
+    let seen: HashSet<_> = organs.iter().map(|(uid, _)| uid.clone()).collect();
+    for (uid, _) in &organs {
+        reconcile_one(engine, uid, running).await?;
     }
     let vanished: Vec<String> = running
         .keys()
@@ -1529,8 +1524,8 @@ async fn reconcile_all(
         .cloned()
         .collect();
     for uid in vanished {
-        if let Some((_, handle)) = running.remove(&uid) {
-            handle.abort();
+        if let Some(worker) = running.remove(&uid) {
+            worker.stop().await;
         }
     }
     Ok(())
@@ -1544,7 +1539,7 @@ fn fact_may_touch_file_sync(fact: &nucleus::Fact) -> bool {
 
 pub fn spawn_supervisor(engine: std::sync::Arc<Engine>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut running: HashMap<String, (PathBuf, tokio::task::JoinHandle<()>)> = HashMap::new();
+        let mut running: HashMap<String, OrganWatch> = HashMap::new();
         let mut directories = HashMap::new();
         let mut bus = engine.subscribe();
         let _ = reconcile_all(&engine, &mut running).await;

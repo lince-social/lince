@@ -223,6 +223,9 @@ async fn a_late_creation_op_does_not_reset_a_folded_quantity() {
     let (b, _b_organ) = cell().await;
     let a_intro = a.introduction().await.expect("introduction");
     b.adopt_introduction(&a_intro, 1).await.expect("adopt");
+    store::organs::set_sync_policy(&b.store.pool, &a_organ, false, true)
+        .await
+        .expect("accept this feed");
     let (feed, _head) = a.ops_after(0, 10_000).await.expect("feed");
     let (quantity_ops, rest): (Vec<_>, Vec<_>) = feed
         .into_iter()
@@ -255,7 +258,9 @@ async fn concurrent_imports_leave_the_read_model_agreeing_with_the_log() {
     for (peer, intro_from) in [(&a, &a_organ), (&b, &b_organ)] {
         let intro = peer.introduction().await.expect("introduction");
         e.adopt_introduction(&intro, 1).await.expect("adopt");
-        let _ = intro_from;
+        store::organs::set_sync_policy(&e.store.pool, intro_from, false, true)
+            .await
+            .expect("accept this feed");
     }
 
     let uid = "r-contested";

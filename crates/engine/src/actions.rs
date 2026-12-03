@@ -513,6 +513,8 @@ pub enum Action {
         name: String,
     },
     SetSyncPolicy {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interval_secs: Option<i64>,
         target: String,
         sync_out: bool,
         sync_in: bool,
@@ -668,6 +670,8 @@ pub enum Action {
         path: String,
         format: crate::file_sync::FileFormat,
         enabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interval_secs: Option<u64>,
     },
     FileSyncStatus {
         organ: String,

@@ -181,7 +181,7 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     form(p, w, parent, "Rename locally", json!({"action":"rename-organ-contact","target":uid,"name":""}), vec![text("/name", "Local name", string(row, "head"))], None);
     form(p, w, parent, "Save trust", json!({"action":"set-contact-trust","target":uid,"trust":""}), vec![F("/trust", "Trust".into(), choices(&["unknown", "known", "blocked"]), c["trust"].clone())], None);
     form(p, w, parent, "Save proximity", json!({"action":"set-contact-proximity","target":uid,"proximity":0}), vec![F("/proximity", "Proximity".into(), Kind::Number, c["proximity"].clone())], None);
-    form(p, w, parent, "Save feed direction", json!({"action":"set-sync-policy","target":uid,"sync_out":false,"sync_in":false}), vec![F("/sync_out", "Send changes".into(), boolean(), c["sync_out"].clone()), F("/sync_in", "Receive changes".into(), boolean(), c["sync_in"].clone())], None);
+    form(p, w, parent, "Save feed settings", json!({"action":"set-sync-policy","target":uid,"sync_out":false,"sync_in":false,"interval_secs":5}), vec![F("/sync_out", "Send changes".into(), boolean(), c["sync_out"].clone()), F("/sync_in", "Receive changes".into(), boolean(), c["sync_in"].clone()), F("/interval_secs", "Check interval (5–300 seconds)".into(), Kind::Number, c["catchup_interval_secs"].clone())], None);
     line(w, parent, "Direct sends Record changes and conversations while a device is reachable. File copies, calls, moves and interactive invitations need a direct connection.");
     line(w, parent, "Mailbox carries sealed Record changes and conversation messages. It needs a current device list and pickup points; envelopes are limited to 1 MiB; carrier quota and expiry limits also apply. Files and calls cannot use it. Auto tries direct first, then mailbox after 10 minutes offline (conversations fall back immediately).");
     form(p, w, parent, "Save delivery choice", json!({"action":"set-contact-delivery","target":uid,"mode":"auto"}), vec![F("/mode", "Delivery route".into(), Kind::Choice(vec![("Direct", json!("direct")), ("Mailbox", json!("mailbox")), ("Automatic", json!("auto"))]), c["delivery"].clone())], None);
@@ -292,6 +292,7 @@ fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         F("/fds/enabled", "File Sync".into(), boolean(), json!(ext["enabled"] == true)),
         F("/fds/path", String::new(), Kind::Hidden(folder), json!("")),
         F("/fds/formats", "File formats".into(), Kind::Choice(vec![(".lingua", json!(["lingua"])), ("Markdown", json!(["markdown"])), ("Both", json!(["lingua", "markdown"]))]), formats),
+        F("/fds/interval_secs", "Check interval (seconds)".into(), Kind::Number, json!(ext["interval_secs"].as_u64().unwrap_or(5))),
         F("/fds/filter", "Protein filter (blank means all)".into(), Kind::Text, json!(filter)),
     ], None);
     request(p, w, parent, "Check File Sync conflicts", json!({"action":"file-sync-status","organ":uid}));

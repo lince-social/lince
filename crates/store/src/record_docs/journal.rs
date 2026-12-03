@@ -78,16 +78,32 @@ pub async fn records_needing_compaction(
     pool: &SqlitePool,
     min_ops: i64,
 ) -> Result<Vec<String>, StoreError> {
+    compaction_candidates(pool, 0, i64::MAX, min_ops).await
+}
+
+/// Check only documents with new edits in the given journal interval. Older
+/// uncompacted edits still count toward each changed document's threshold.
+pub async fn compaction_candidates(
+    pool: &SqlitePool,
+    after: i64,
+    through: i64,
+    min_ops: i64,
+) -> Result<Vec<String>, StoreError> {
     query_scalar(
-        "SELECT o.uid AS uid, COUNT(1) AS n
-           FROM sync_op o
-           LEFT JOIN record_doc d ON d.record_uid = o.uid
-          WHERE o.tbl = 'record' AND o.kind = 'crdt'
-            AND o.seq > COALESCE(d.through_seq, 0)
-          GROUP BY o.uid
-         HAVING n >= ?",
+        "SELECT changed.uid FROM (
+             SELECT DISTINCT uid FROM sync_op INDEXED BY sync_crdt_seq
+              WHERE tbl='record' AND kind='crdt' AND seq > ? AND seq <= ?
+         ) AS changed
+         WHERE EXISTS (
+             SELECT 1 FROM sync_op o WHERE o.tbl='record' AND o.kind='crdt'
+               AND o.uid = changed.uid
+               AND o.seq > COALESCE((SELECT through_seq FROM record_doc WHERE record_uid=changed.uid),0)
+             LIMIT 1 OFFSET ?
+         )",
     )
-    .bind(min_ops)
+    .bind(after)
+    .bind(through)
+    .bind(min_ops.saturating_sub(1).max(0))
     .fetch_all(pool)
     .await
 }

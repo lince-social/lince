@@ -144,3 +144,57 @@ async fn namespace_lookup_excludes_deleted_records_and_other_extensions() {
     assert_eq!(extensions.len(), 1);
     assert_eq!(extensions[&records[0]], serde_json::json!({"x": 1}));
 }
+
+#[tokio::test]
+async fn resolving_one_assertion_seeks_the_source_uri_and_both_record_ids() {
+    use store::sqlx::Row;
+
+    let store = Store::open_memory().await.unwrap();
+    let plan = store::sqlx::query(
+        "EXPLAIN QUERY PLAN SELECT target_uid FROM record_assertion_link WHERE uid=?",
+    )
+    .bind("one-assertion")
+    .fetch_all(&store.pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| row.get::<String, _>("detail"))
+    .collect::<Vec<_>>();
+    assert!(plan.iter().any(|step| step.contains("idx_record_source_location_uri") && step.contains("uri=?")), "{plan:?}");
+    for table in ["object", "subject"] {
+        assert!(plan.iter().any(|step| step.contains(&format!("SEARCH {table} ")) && step.contains("uid=?")), "{plan:?}");
+    }
+}
+
+#[tokio::test]
+async fn file_revisions_exist_only_while_a_folder_is_enabled() {
+    let store = Store::open_memory().await.unwrap();
+    let pool = &store.pool;
+    let organ = store::organs::ensure_local(pool, "http://test").await.unwrap();
+    let revisions = || store::sqlx::query_scalar::<_, i64>("SELECT count(*) FROM projection_file_sync_revision")
+        .fetch_one(pool);
+    assert_eq!(revisions().await.unwrap(), 0);
+
+    store::sqlx::query("INSERT INTO directory_sync(uid,settings) VALUES ('notes','{\"enabled\":true}')")
+        .execute(pool).await.unwrap();
+    store::sqlx::query("UPDATE record SET body='draft' WHERE uid=?")
+        .bind(&organ.uid).execute(pool).await.unwrap();
+    assert_eq!(revisions().await.unwrap(), 2);
+    let generation = || store::sqlx::query_scalar::<_, Vec<u8>>(
+        "SELECT generation FROM projection_file_sync_revision WHERE scope=''",
+    ).fetch_one(pool);
+    let first = generation().await.unwrap();
+    store::records::set_extension(pool, &organ.uid, "lince.file_sync",
+        &serde_json::json!({"enabled":true,"path":"/personal"})).await.unwrap();
+    store::sqlx::query("UPDATE directory_sync SET removed=1 WHERE uid='notes'")
+        .execute(pool).await.unwrap();
+    assert!(revisions().await.unwrap() > 0);
+    store::records::set_extension(pool, &organ.uid, "lince.file_sync",
+        &serde_json::json!({"enabled":false,"path":"/personal"})).await.unwrap();
+    store::sqlx::query("UPDATE record SET body='later' WHERE uid=?")
+        .bind(&organ.uid).execute(pool).await.unwrap();
+    assert_eq!(revisions().await.unwrap(), 0);
+    store::sqlx::query("UPDATE directory_sync SET removed=0 WHERE uid='notes'")
+        .execute(pool).await.unwrap();
+    assert_ne!(generation().await.unwrap(), first);
+}

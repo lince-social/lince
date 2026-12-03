@@ -164,6 +164,7 @@ fn share(w: &mut World, st: &St, record: &str, kind: usize, recipe: bool) {
     st.set_flag(w, F::ServingRecipe, usize::from(recipe));
     st.touch(w, true);
     w.set(st.section, section::SHARING);
+    w.set(st.focus, Some(section::SHARING));
 }
 
 fn identity_result(w: &mut World, p: NodeIdx, st: &St, value: &J, context: &J) {

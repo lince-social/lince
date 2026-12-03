@@ -13,6 +13,7 @@ instinct = []
 trust-test-hooks = []
 
 [dependencies]
+notify = "=8.2.2"
 lince-practice.workspace = true
 lince-resources = { workspace = true, features = ["publication"] }
 ailuros-protocol = { package = "lince-ailuros-protocol", path = "../ailuros/protocol" }

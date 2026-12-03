@@ -224,6 +224,11 @@ pub enum UiEvent {
     /// [`crate::gpu::slots::MAX_IMAGE_SIDE`]), malformed pixels, or no GPU memory or texture
     /// slot for it. The slot is left empty (its prims draw nothing); Content may retry smaller.
     ImageFailed { slot: u32 },
+    /// Local texture `id` (a `Texture::Asset` a material names) could not be drawn: its file did
+    /// not decode, the device cannot write it, or its World has no texture slot left. Its
+    /// materials keep their colour until written again (the old "Retry missing texture"); Item
+    /// controls show `why`.
+    TextureFailed { id: Box<str>, why: Box<str> },
     /// Area `key` of `item` (0: the item's own Area) is `area` of `world` in Dynamics, so that
     /// Content can send it rules (`DynCmd::SetRules`) and resume it.
     AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },

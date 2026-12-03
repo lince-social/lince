@@ -1,5 +1,8 @@
 use nucleus::social::CONVERSATION_VECTOR_PREFIX;
-use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, query, query_as, query_scalar};
+use sqlx::{
+    AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool, query, query_as,
+    query_scalar,
+};
 
 use super::{OpRow, VectorEntry};
 use crate::{StoreError, transfer_replication::VECTOR_PREFIX};
@@ -13,14 +16,8 @@ pub async fn version_vector_for_organ(
     pool: &SqlitePool,
     organ_uid: &str,
 ) -> Result<Vec<VectorEntry>, StoreError> {
-    let mut vector = query_as(
-        "SELECT actor_cell, MAX(hlc) AS max_hlc FROM sync_op
-          WHERE organ_uid = ? AND replica_root IS NULL
-          GROUP BY actor_cell ORDER BY actor_cell",
-    )
-    .bind(organ_uid)
-    .fetch_all(pool)
-    .await?;
+    let mut vector =
+        stream_heads(&mut *pool.acquire().await?, BatchScope::Organ, organ_uid).await?;
     let ours: bool =
         query_scalar("SELECT EXISTS(SELECT 1 FROM record WHERE slug = 'local-organ' AND uid = ?)")
             .bind(organ_uid)
@@ -79,6 +76,22 @@ fn filter_uncovered(query: &mut QueryBuilder<Sqlite>, theirs: &[VectorEntry]) {
     if theirs.is_empty() {
         return;
     }
+    if theirs.len() > 64 {
+        // A materialized lookup avoids SQLite's expression-depth limit for large vectors.
+        let held: std::collections::BTreeMap<_, _> =
+            theirs
+                .iter()
+                .fold(std::collections::BTreeMap::new(), |mut held, entry| {
+                    held.entry(&entry.actor_cell)
+                        .and_modify(|clock: &mut i64| *clock = (*clock).max(entry.max_hlc))
+                        .or_insert(entry.max_hlc);
+                    held
+                });
+        query.push(" AND NOT EXISTS (WITH held AS MATERIALIZED (SELECT key AS actor,value AS clock FROM json_each(")
+            .push_bind(serde_json::to_string(&held).expect("string and integer vector"))
+            .push(")) SELECT 1 FROM held WHERE actor=sync_op.actor_cell AND clock>=sync_op.hlc)");
+        return;
+    }
     query.push(" AND NOT (");
     let mut clauses = query.separated(" OR ");
     for entry in theirs {
@@ -92,10 +105,61 @@ fn filter_uncovered(query: &mut QueryBuilder<Sqlite>, theirs: &[VectorEntry]) {
     clauses.push_unseparated(")");
 }
 
+#[derive(Clone, Copy)]
 enum BatchScope {
     Organ,
     Siblings,
     Root,
+}
+
+/// Skip straight to the next actor and the end of that actor's clock range.
+/// An ordinary GROUP BY reads every old entry, even for two fully caught-up devices.
+async fn stream_heads(
+    db: &mut SqliteConnection,
+    scope: BatchScope,
+    identity: &str,
+) -> Result<Vec<VectorEntry>, StoreError> {
+    let filter = match scope {
+        BatchScope::Organ | BatchScope::Siblings => "organ_uid=?1 AND replica_root IS NULL",
+        BatchScope::Root => "replica_root=?1",
+    };
+    let sql = format!(
+        "WITH RECURSIVE actors(actor) AS (
+         SELECT MIN(actor_cell) FROM sync_op WHERE {filter}
+         UNION ALL SELECT (SELECT MIN(actor_cell) FROM sync_op
+             WHERE {filter} AND actor_cell > actors.actor) FROM actors WHERE actor IS NOT NULL
+     ) SELECT actor AS actor_cell, (SELECT MAX(hlc) FROM sync_op
+         WHERE {filter} AND actor_cell=actors.actor) AS max_hlc
+       FROM actors WHERE actor IS NOT NULL ORDER BY actor"
+    );
+    query_as(AssertSqlSafe(sql))
+        .bind(identity)
+        .fetch_all(db)
+        .await
+}
+
+async fn is_covered(
+    db: &mut SqliteConnection,
+    scope: BatchScope,
+    identity: &str,
+    theirs: &[VectorEntry],
+) -> Result<bool, StoreError> {
+    if theirs.is_empty() {
+        return Ok(false);
+    }
+    let mut held = std::collections::HashMap::<&str, i64>::new();
+    for entry in theirs {
+        held.entry(&entry.actor_cell)
+            .and_modify(|clock| *clock = (*clock).max(entry.max_hlc))
+            .or_insert(entry.max_hlc);
+    }
+    Ok(stream_heads(db, scope, identity)
+        .await?
+        .iter()
+        .all(|entry| {
+            held.get(entry.actor_cell.as_str())
+                .is_some_and(|clock| *clock >= entry.max_hlc)
+        }))
 }
 
 async fn batch_missing(
@@ -105,6 +169,11 @@ async fn batch_missing(
     theirs: &[VectorEntry],
     limit: i64,
 ) -> Result<Vec<OpRow>, StoreError> {
+    let mut tx = pool.begin().await?;
+    if is_covered(&mut tx, scope, identity, theirs).await? {
+        tx.commit().await?;
+        return Ok(Vec::new());
+    }
     let mut query = QueryBuilder::new("SELECT * FROM sync_op WHERE ");
     match scope {
         BatchScope::Organ | BatchScope::Siblings => {
@@ -124,12 +193,35 @@ async fn batch_missing(
                AND j.organ_uid = sync_op.organ_uid))");
     }
     filter_uncovered(&mut query, theirs);
-    query
+    let rows = query
         .push(" ORDER BY seq LIMIT ")
         .push_bind(limit.max(0))
         .build_query_as()
-        .fetch_all(pool)
-        .await
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(rows)
+}
+
+/// Counts missing general-feed operations without loading operation payloads.
+pub async fn count_missing_from_vector(
+    pool: &SqlitePool,
+    organ: &str,
+    theirs: &[VectorEntry],
+) -> Result<i64, StoreError> {
+    let mut tx = pool.begin().await?;
+    let count = if is_covered(&mut tx, BatchScope::Organ, organ, theirs).await? {
+        0
+    } else {
+        let mut query = QueryBuilder::new(
+            "SELECT count(*) FROM sync_op WHERE replica_root IS NULL AND organ_uid=",
+        );
+        query.push_bind(organ);
+        filter_uncovered(&mut query, theirs);
+        query.build_query_scalar().fetch_one(&mut *tx).await?
+    };
+    tx.commit().await?;
+    Ok(count)
 }
 
 /// Reads general-feed operations beyond the peer's vector, in sequence order.
@@ -167,14 +259,7 @@ pub async fn version_vector_for_root(
     pool: &SqlitePool,
     root: &str,
 ) -> Result<Vec<VectorEntry>, StoreError> {
-    query_as(
-        "SELECT actor_cell, MAX(hlc) AS max_hlc FROM sync_op
-          WHERE replica_root = ?
-          GROUP BY actor_cell ORDER BY actor_cell",
-    )
-    .bind(root)
-    .fetch_all(pool)
-    .await
+    stream_heads(&mut *pool.acquire().await?, BatchScope::Root, root).await
 }
 
 /// Finds the last sequence before the first general-feed operation the peer lacks.
@@ -183,21 +268,29 @@ pub async fn seq_covered_by_vector(
     organ_uid: &str,
     theirs: &[VectorEntry],
 ) -> Result<i64, StoreError> {
-    let mut query = QueryBuilder::new("SELECT MIN(seq) FROM sync_op WHERE organ_uid = ");
-    query.push_bind(organ_uid).push(" AND replica_root IS NULL");
-    filter_uncovered(&mut query, theirs);
-    match query
-        .build_query_scalar::<Option<i64>>()
-        .fetch_one(pool)
-        .await?
-    {
-        Some(first_missing) => Ok(first_missing - 1),
-        None => Ok(query_scalar::<_, Option<i64>>(
+    let mut tx = pool.begin().await?;
+    let covered = is_covered(&mut tx, BatchScope::Organ, organ_uid, theirs).await?;
+    let first_missing = if covered {
+        None
+    } else {
+        let mut query = QueryBuilder::new("SELECT MIN(seq) FROM sync_op WHERE organ_uid = ");
+        query.push_bind(organ_uid).push(" AND replica_root IS NULL");
+        filter_uncovered(&mut query, theirs);
+        query
+            .build_query_scalar::<Option<i64>>()
+            .fetch_one(&mut *tx)
+            .await?
+    };
+    let sequence = match first_missing {
+        Some(seq) => seq - 1,
+        None => query_scalar::<_, Option<i64>>(
             "SELECT MAX(seq) FROM sync_op WHERE organ_uid = ? AND replica_root IS NULL",
         )
         .bind(organ_uid)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await?
-        .unwrap_or(0)),
-    }
+        .unwrap_or(0),
+    };
+    tx.commit().await?;
+    Ok(sequence)
 }

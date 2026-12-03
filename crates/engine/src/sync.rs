@@ -1139,8 +1139,28 @@ pub enum Delivery {
     Failed(String),
 }
 
+#[derive(Default, Debug)]
+pub(crate) struct OutboxSchedule {
+    pub cursor: Option<String>,
+    last_push: std::collections::HashMap<String, tokio::time::Instant>,
+}
+
+pub(crate) enum OutboxScope<'a> {
+    All,
+    Scheduled(&'a mut OutboxSchedule),
+    Live { records: &'a [String], contacts: &'a [String] },
+}
+
 impl Engine {
-    pub async fn drain_outbox<F, Fut>(&self, mut send: F) -> Result<usize, EngineError>
+    pub async fn drain_outbox<F, Fut>(&self, send: F) -> Result<usize, EngineError>
+    where
+        F: FnMut(store::organs::Contact, Option<String>, OpBatch) -> Fut,
+        Fut: std::future::Future<Output = Delivery>,
+    {
+        self.drain_outbox_window(OutboxScope::All, send).await
+    }
+
+    pub(crate) async fn drain_outbox_window<F, Fut>(&self, scope: OutboxScope<'_>, mut send: F) -> Result<usize, EngineError>
     where
         F: FnMut(store::organs::Contact, Option<String>, OpBatch) -> Fut,
         Fut: std::future::Future<Output = Delivery>,
@@ -1149,8 +1169,28 @@ impl Engine {
         let Some(from_organ) = store::organs::local(pool).await?.map(|o| o.uid) else {
             return Ok(0);
         };
-        crate::share::reconcile_all(self).await?;
-        let due = sync_ops::outbox_due(pool).await?;
+        let live = matches!(&scope, OutboxScope::Live { .. });
+        if !live { crate::share::reconcile_all(self).await?; }
+        let mut schedule = None;
+        let due = match scope {
+            OutboxScope::All => sync_ops::outbox_due(pool).await?,
+            OutboxScope::Scheduled(state) => {
+                let rows = sync_ops::outbox_window(pool, state.cursor.as_deref()).await?;
+                state.cursor = rows.last().map(|row| row.contact_organ.clone());
+                state.last_push.retain(|_, last| last.elapsed().as_secs() < 300);
+                schedule = Some(state);
+                rows
+            }
+            OutboxScope::Live { records, contacts } => {
+                store::sqlx::query_as(
+                    "SELECT * FROM sync_outbox INDEXED BY sync_live_outbox WHERE tbl='record' AND kind='crdt'
+                     AND uid IN (SELECT value FROM json_each(?))
+                     AND contact_organ IN (SELECT value FROM json_each(?))
+                     ORDER BY contact_organ,seq LIMIT 64"
+                ).bind(serde_json::to_string(records)?).bind(serde_json::to_string(contacts)?)
+                    .fetch_all(pool).await?
+            }
+        };
         let mut sent = 0usize;
         let mut index = 0usize;
         while index < due.len() {
@@ -1168,14 +1208,33 @@ impl Engine {
                 sync_ops::outbox_clear_contact(pool, &contact_uid).await?;
                 continue;
             }
+            if let Some(state) = schedule.as_deref_mut() {
+                let interval = contact.catchup_interval_secs.clamp(5, 300) as u64;
+                if state.last_push.get(&contact_uid).is_some_and(|last| last.elapsed().as_secs() < interval) {
+                    continue;
+                }
+                state.last_push.insert(contact_uid.clone(), tokio::time::Instant::now());
+            }
+            if live {
+                if contact.delivery() == store::organs::Delivery::Mailbox { continue; }
+                crate::share::reconcile_contact(self, &contact).await?;
+            }
             let feed = crate::share::open_feed(self, &contact).await?;
             let mut holdings = crate::share::Holdings::default();
             let mut log_rows = Vec::new();
             let mut kept = Vec::new();
+            let sequences: Vec<_> = rows.iter().map(|row| row.seq).collect();
+            let mut operations = std::collections::HashMap::new();
+            for page in sequences.chunks(128) {
+                let ops: Vec<sync_ops::OpRow> = store::sqlx::query_as("SELECT * FROM sync_op WHERE seq IN (SELECT value FROM json_each(?))")
+                    .bind(serde_json::to_string(page)?).fetch_all(pool).await?;
+                operations.extend(ops.into_iter().map(|op| (op.seq, op)));
+            }
             for row in rows {
-                match sync_ops::get_by_seq(pool, row.seq).await? {
+                match operations.remove(&row.seq) {
                     Some(op)
-                        if store::visibility::op_hidden_from(
+                        if !feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref())
+                            && store::visibility::op_hidden_from(
                             pool,
                             &feed.hidden,
                             &op.tbl,
@@ -1310,8 +1369,8 @@ impl Engine {
                     };
                     let hidden = self.outgoing_hidden_from_organ(&contact_uid).await?;
                     for op in &batch.ops {
-                        if store::visibility::op_hidden_from(pool, &hidden, &op.tbl, &op.uid)
-                            .await?
+                        if !(op.fact.is_none() && feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref()))
+                            && store::visibility::op_hidden_from(pool, &hidden, &op.tbl, &op.uid).await?
                         {
                             outcome = Delivery::Failed(
                                 "Record permissions changed before delivery".into(),
@@ -1384,7 +1443,9 @@ impl Engine {
                             .bind(uid).bind(&contact_uid).bind(crate::collab::encode_version(&acknowledged)).execute(&mut *tx).await?;
                         tx.commit().await?;
                     }
-                    if let Some(high) = kept.iter().map(|row| row.seq).max() {
+                    // A live edit can pass an older queued delivery. General catch-up
+                    // advances the contiguous acknowledgement when that delivery lands.
+                    if !live && let Some(high) = kept.iter().map(|row| row.seq).max() {
                         store::organs::advance_peer_acked_seq(pool, &contact_uid, high).await?;
                     }
                     crate::share::note_delivery(self, &contact_uid, &holdings).await?;
@@ -1401,7 +1462,9 @@ impl Engine {
                     sent += 1;
                 }
                 Delivery::Failed(_) => {
-                    sync_ops::outbox_bump_attempts(pool, &contact_uid).await?;
+                    let attempted: Vec<_> = kept.iter().map(|row| row.seq).collect();
+                    store::sqlx::query("UPDATE sync_outbox SET attempts=attempts+1 WHERE contact_organ=? AND seq IN (SELECT value FROM json_each(?))")
+                        .bind(&contact_uid).bind(serde_json::to_string(&attempted)?).execute(pool).await?;
                 }
             }
         }

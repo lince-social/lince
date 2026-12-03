@@ -111,16 +111,30 @@ pub async fn all_by_hlc(pool: &SqlitePool) -> Result<Vec<OpRow>, StoreError> {
 /// Reads the latest set operation for each stored Record field.
 pub async fn record_field_tips(pool: &SqlitePool) -> Result<Vec<OpRow>, StoreError> {
     query_as(
-        "SELECT * FROM sync_op a
-          WHERE a.tbl = 'record' AND a.kind = 'set'
-            AND NOT EXISTS (SELECT 1 FROM sync_op b
-                             WHERE b.tbl = 'record' AND b.kind = 'set'
-                               AND b.uid = a.uid AND b.field = a.field
-                               AND (b.hlc > a.hlc
-                                    OR (b.hlc = a.hlc AND b.seq > a.seq)))",
+        "SELECT * FROM record_field_tip",
     )
     .fetch_all(pool)
     .await
+}
+
+/// Current user-visible fields and their winning scalar operations, from one
+/// consistent read. Registered slugs and collaborative text have other authorities.
+pub async fn auditable_record_fields(
+    pool: &SqlitePool,
+) -> Result<Vec<(String, String, Option<String>, String)>, StoreError> {
+    query_as(
+        "SELECT tip.uid, tip.field, tip.value,
+                CASE tip.field WHEN 'head' THEN r.head WHEN 'body' THEN r.body
+                    WHEN 'kind' THEN r.kind WHEN 'slug' THEN COALESCE(r.slug,'') END
+           FROM record_field_tip tip JOIN record r ON r.uid=tip.uid AND r.deleted_at IS NULL
+          WHERE tip.field IN ('head','body','kind','slug')
+            AND (tip.field <> 'slug' OR NOT EXISTS (
+                SELECT 1 FROM record_property WHERE record_uid=tip.uid AND property='slug'))
+            AND (tip.field NOT IN ('head','body') OR (
+                NOT EXISTS (SELECT 1 FROM record_doc WHERE record_uid=tip.uid)
+                AND NOT EXISTS (SELECT 1 FROM sync_op WHERE tbl='record'
+                    AND kind IN ('crdt','snapshot') AND uid=tip.uid)))",
+    ).fetch_all(pool).await
 }
 
 /// Looks up an operation by its local sequence.

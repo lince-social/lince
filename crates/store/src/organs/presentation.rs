@@ -28,6 +28,7 @@ pub struct Contact {
     pub peer_acked_seq: i64,
     pub sync_out: bool,
     pub sync_in: bool,
+    pub catchup_interval_secs: i64,
     pub scope_fields: Option<Vec<String>>,
     pub scope_version: i64,
     pub accept_fields: Option<Vec<String>>,
@@ -65,7 +66,7 @@ pub async fn for_records(
     let rows = query(
         "SELECT c.record_uid, c.trust, c.proximity, c.pending_introduction,
                 c.node_id, c.mode, c.awaiting_roster_since, c.mailed_at,
-                c.peer_acked_seq, c.sync_out, c.sync_in, c.scope_fields,
+                c.peer_acked_seq, c.sync_out, c.sync_in, c.catchup_interval_secs, c.scope_fields,
                 c.scope_version, c.accept_fields, c.accept_version
          FROM organ_contact c
          JOIN record r ON r.uid = c.record_uid
@@ -90,6 +91,7 @@ pub async fn for_records(
                 awaiting_roster_since: row.try_get("awaiting_roster_since")?,
                 mailed_at: row.try_get("mailed_at")?,
                 peer_acked_seq: row.try_get("peer_acked_seq")?,
+                catchup_interval_secs: row.try_get("catchup_interval_secs")?,
                 sync_out: row.try_get::<i64, _>("sync_out")? != 0,
                 sync_in: row.try_get::<i64, _>("sync_in")? != 0,
                 scope_fields,

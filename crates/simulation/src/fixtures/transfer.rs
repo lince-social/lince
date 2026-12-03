@@ -144,6 +144,7 @@ pub fn sale() -> Scenario {
             action(
                 &id,
                 Action::SetSyncPolicy {
+                    interval_secs: None,
                     target: format!("$cell:{peer}:organ"),
                     sync_out: true,
                     sync_in: true,

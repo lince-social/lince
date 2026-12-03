@@ -123,6 +123,22 @@ pub async fn for_record(
         .await
 }
 
+/// Reads the union of rules attached to the selected Records and explicitly named rules.
+///
+/// # Errors
+/// Returns an error if the selection or a stored rule cannot be decoded.
+pub async fn for_sync_selection(
+    pool: &SqlitePool,
+    records: &[&str],
+    rules: &[&str],
+) -> Result<Vec<Recurrence>, StoreError> {
+    let ids = |values: &[&str]| serde_json::to_string(values).map_err(|e| protocol(e.to_string()));
+    query("SELECT * FROM recurrence WHERE record_uid IN (SELECT value FROM json_each(?))
+           OR uid IN (SELECT value FROM json_each(?))")
+        .bind(ids(records)?).bind(ids(rules)?)
+        .try_map(map_recurrence).fetch_all(pool).await
+}
+
 /// Reads the current rule associated with a previously recorded mutation request.
 ///
 /// # Errors

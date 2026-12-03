@@ -9,12 +9,29 @@ use iroh::{EndpointAddr, EndpointId, endpoint::Connection};
 use super::{ALPN_THREAD, AuditAgreement, DIAL_TIMEOUT, Wire, WireRequest, WireResponse};
 use crate::{
     error::EngineError,
-    sync::{Delivery, OpBatch},
+    sync::{Delivery, OpBatch, OutboxScope},
 };
+
+#[derive(Default, Debug)]
+pub(super) struct SyncSchedule {
+    last_pull: HashMap<String, tokio::time::Instant>,
+    prune_cursor: i64,
+    outbox: crate::sync::OutboxSchedule,
+    last_prune: Option<tokio::time::Instant>,
+}
 
 impl Wire {
     pub async fn sync_once(&self) -> Result<usize, EngineError> {
-        let _sync = self.sync_lock.lock().await;
+        self.run_sync(true).await
+    }
+
+    /// Periodic catch-up honors each contact's interval; explicit sync can still force a pass.
+    pub async fn scheduled_sync(&self) -> Result<usize, EngineError> {
+        self.run_sync(false).await
+    }
+
+    async fn run_sync(&self, explicit: bool) -> Result<usize, EngineError> {
+        let mut schedule = self.sync_lock.lock().await;
         self.engine.sweep_calls().await?;
         if let Err(error) = self.sync_groups().await {
             tracing::debug!(%error, "group membership was not exchanged this pass");
@@ -23,8 +40,8 @@ impl Wire {
             tracing::debug!(%error, "pending introductions not reconciled this pass");
         }
         let moved = self.sync_record_moves().await?;
-        let pushed = self.push_outbox().await? + moved;
-        let mut pulled = self.pull_catch_up().await? + self.pull_siblings().await?;
+        let pushed = self.push_outbox_window(if explicit { OutboxScope::All } else { OutboxScope::Scheduled(&mut schedule.outbox) }).await? + moved;
+        let mut pulled = self.pull_catch_up(&mut schedule, explicit).await? + self.pull_siblings().await?;
         match self.collect_own_mail().await {
             Ok(count) => pulled += count,
             Err(error) => tracing::debug!(%error, "mail not collected this pass"),
@@ -38,20 +55,32 @@ impl Wire {
         if let Err(error) = self.engine.sweep_mailbox().await {
             tracing::debug!(%error, "the mailbox was not swept this pass");
         }
-        if let Err(error) = self.engine.compact_stale_docs().await {
+        if let Err(error) = self.engine.compact_changed_docs(!explicit).await {
             tracing::debug!(%error, "collab compaction skipped this pass");
         }
-        match self.engine.prune_op_log(false).await {
-            Ok(report) if report.removed > 0 => {
-                tracing::debug!(
-                    removed = report.removed,
-                    retained = report.retained,
-                    floor = report.floor,
-                    "pruned superseded ops"
-                );
+        if explicit || schedule.last_prune.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(300)) {
+            schedule.last_prune = Some(tokio::time::Instant::now());
+            let result = if explicit {
+                self.engine.prune_op_log(false).await
+            } else {
+                store::sync_ops::prune_batch(&self.engine.store.pool, schedule.prune_cursor)
+                    .await.map(|(report, cursor)| {
+                        schedule.prune_cursor = cursor;
+                        report
+                    }).map_err(EngineError::from)
+            };
+            match result {
+                Ok(report) if report.removed > 0 => {
+                    tracing::debug!(
+                        removed = report.removed,
+                        retained = report.retained,
+                        floor = report.floor,
+                        "pruned superseded ops"
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => tracing::debug!(%error, "prune skipped this pass"),
             }
-            Ok(_) => {}
-            Err(error) => tracing::debug!(%error, "prune skipped this pass"),
         }
         Ok(pushed + pulled)
     }
@@ -134,11 +163,29 @@ impl Wire {
     }
 
     pub async fn push_outbox(&self) -> Result<usize, EngineError> {
+        self.push_outbox_window(OutboxScope::All).await
+    }
+
+    /// Deliver active document edits only to connected recipients with queued sharing rights.
+    pub async fn push_live_edits(&self, records: &[String]) -> Result<usize, EngineError> {
+        if records.is_empty() { return Ok(0); }
+        let contacts: Vec<_> = {
+            let mut live = self.live_connections.lock().expect("live connections");
+            live.retain(|_, connection| connection.close_reason().is_none());
+            live.keys().cloned().collect()
+        };
+        if contacts.is_empty() { return Ok(0); }
+        self.push_outbox_window(OutboxScope::Live { records, contacts: &contacts }).await
+    }
+
+    async fn push_outbox_window(&self, scope: OutboxScope<'_>) -> Result<usize, EngineError> {
+        let _delivery = self.outbox_lock.lock().await;
+        let live_only = matches!(&scope, OutboxScope::Live { .. });
         let connections: std::sync::Arc<tokio::sync::Mutex<HashMap<String, Option<Connection>>>> =
             Default::default();
         let wire = self.clone();
         self.engine
-            .drain_outbox(move |contact, root, batch| {
+            .drain_outbox_window(scope, move |contact, root, batch| {
                 let wire = wire.clone();
                 let connections = connections.clone();
                 async move {
@@ -160,6 +207,16 @@ impl Wire {
                         .expect("live connections")
                         .get(&contact.record_uid)
                         .cloned();
+                    if live_only {
+                        let Some(connection) = live else {
+                            return Delivery::Failed("Live connection closed".into());
+                        };
+                        return match wire.exchange(&connection, &request).await {
+                            Ok(WireResponse::BatchSaved { complete: true, .. }) => Delivery::Sent,
+                            Ok(other) => Delivery::Failed(format!("{other:?}")),
+                            Err(error) => Delivery::Failed(error.to_string()),
+                        };
+                    }
                     let conversation = wire.is_conversation_delivery(root.as_deref()).await;
                     if conversation {
                         return match wire
@@ -253,10 +310,7 @@ impl Wire {
             }
         };
         let ours = store::sync_ops::version_vector_for_organ(pool, &local.uid).await?;
-        let they_lack =
-            store::sync_ops::ops_missing_from_vector(pool, &local.uid, &theirs, i64::MAX)
-                .await?
-                .len();
+        let they_lack = store::sync_ops::count_missing_from_vector(pool, &local.uid, &theirs).await? as usize;
         let unknown_cells = ours
             .iter()
             .filter(|entry| {
@@ -362,13 +416,19 @@ impl Wire {
         }
     }
 
-    async fn pull_catch_up(&self) -> Result<usize, EngineError> {
+    async fn pull_catch_up(&self, schedule: &mut SyncSchedule, explicit: bool) -> Result<usize, EngineError> {
         let pool = &self.engine.store.pool;
         let mut pulled = 0usize;
-        for contact in store::organs::contacts(pool).await? {
-            if contact.trust == "blocked" {
+        let contacts = store::organs::contacts(pool).await?;
+        let known: std::collections::HashSet<_> = contacts.iter().map(|c| c.record_uid.as_str()).collect();
+        schedule.last_pull.retain(|uid, _| known.contains(uid.as_str()));
+        for contact in contacts {
+            if contact.trust == "blocked" { continue; }
+            let interval = std::time::Duration::from_secs(contact.catchup_interval_secs.clamp(5, 300) as u64);
+            if !explicit && schedule.last_pull.get(&contact.record_uid).is_some_and(|at| at.elapsed() < interval) {
                 continue;
             }
+            schedule.last_pull.insert(contact.record_uid.clone(), tokio::time::Instant::now());
             let Some(connection) = self.dial(&contact).await else {
                 continue;
             };

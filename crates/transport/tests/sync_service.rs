@@ -182,6 +182,7 @@ async fn proteins_receive_user_file_and_karma_changes_with_history_disabled() {
     engine
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: directory.to_string_lossy().into(),
                 format: engine::file_sync::FileFormat::Lingua,

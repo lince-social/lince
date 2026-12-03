@@ -206,17 +206,18 @@ async fn directories(cell:&CellRuntime,cmd:ui::directory::Command)->Result<Value
     use engine::file_sync::{DirectorySync,FileFormat,Request};
     let format=|s:&str|match s{"markdown"=>Ok(FileFormat::Markdown),"lingua"=>Ok(FileFormat::Lingua),_=>Err("Choose Markdown or Lingua")};
     let path=|folder:String|granted(cell,&folder,Mode::ReadWrite,Some(Scope::Folder))?.into_os_string().into_string().map_err(|_|"Choose a UTF-8 directory".to_string());
+    let interval_secs=|text:&str|text.trim().parse::<u64>().ok().filter(|s|(1..=86400).contains(s)).ok_or("Choose a file sync interval between 1 and 86400 seconds");
     let request=match cmd{
         PracticeFile{..}=>return Err("Open the practice file controls".into()),
         Enable(enabled)=>return act(cell,Action::SetFileSyncEnabled{enabled}).await,
-        Save{protein,folder,format:f}=>{
+        Save{protein,folder,format:f,interval}=>{
             let cfg=config(cell).await?;
             let path=match folder{Some(g)=>path(g)?,None=>cfg["path"].as_str().ok_or("Choose a sync folder")?.to_owned()};
-            return act(cell,Action::ConfigureFileSync{protein,path,format:format(&f)?,enabled:true}).await;
+            return act(cell,Action::ConfigureFileSync{protein,path,format:format(&f)?,enabled:true,interval_secs:Some(interval_secs(&interval)?)}).await;
         }
-        Binding{uid,create,name,folder,protein,format:f,enabled}=>{
+        Binding{uid,create,name,folder,protein,format:f,enabled,interval}=>{
             let path=match folder{Some(g)=>path(g)?,None if !create=>cell.engine.directory_sync_statuses().await.map_err(strerr)?.into_iter().find(|s|s.settings.uid==uid).ok_or("Directory binding no longer exists")?.settings.path,None=>return Err("Choose a sync folder".into())};
-            Request::Save{settings:DirectorySync{uid:if create&&uid.is_empty(){nucleus::new_uid("r")}else{uid},name,path,protein,format:format(&f)?,enabled},create}
+            Request::Save{settings:DirectorySync{uid:if create&&uid.is_empty(){nucleus::new_uid("r")}else{uid},name,path,protein,format:format(&f)?,enabled,interval_secs:interval_secs(&interval)?},create}
         }
         Remove(uid)=>Request::Remove{uid},
         SetEnabled{uid,enabled}=>Request::SetEnabled{uid,enabled},

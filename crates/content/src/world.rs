@@ -568,6 +568,8 @@ pub enum ShellEvent {
     /// `lince_wire::source_revision` is `revision` (F5; stage DS-83): no findings, it passed; else
     /// each with its line and column. The code editor showing that text marks the lines.
     EffectChecked { effect: u64, revision: u64, diagnostics: Vec<lince_wire::EffectDiagnostic> },
+    /// Local texture `id` could not be drawn, for `why` (`lince_wire::UiEvent::TextureFailed`).
+    TextureFailed { id: Arc<str>, why: Arc<str> },
     /// A compact group of tiles on `workspace` has these members, `active` the one shown (an
     /// index of `members`); no members: the group ended. For the element that shows its tabs
     /// ([`World::tab_strip`]; stage DS-87).

@@ -167,8 +167,18 @@ fn analysis(w: &mut World, p: NodeIdx, st: &St) {
     ask_button(w, p, st, "My saved queries", What::ListQueries, J::Null);
 }
 
+/// "Open full trust analysis", under a section's title while the castle shows it alone.
+fn full_analysis(w: &mut World, p: NodeIdx, st: &St) {
+    let (s, s2) = (st.clone(), st.clone());
+    part(w, p, move |w| w.get(s.focus).map(|_| ()), move |w, p, ()| {
+        let s = s2.clone();
+        look::button(w, p, "Open full trust analysis", move |w| w.set(s.focus, None));
+    });
+}
+
 fn roots(w: &mut World, p: NodeIdx, st: &St) {
     look::label(w, p, crate::ui::CAPTION, look::INK, "Independently recognize an Organ owner key");
+    full_analysis(w, p, st);
     note(w, p, "Use retained public key-control evidence and compare the full fingerprint through an independent channel. The owner's key can remain offline. Accepting an owner identity permits verification of its future signed statements and roster updates; it does not establish reliability or delivery. The local review lasts five minutes.");
     st.texts.input(w, p, T::RootSubject, "Existing Organ Record UID");
     st.texts.input(w, p, T::RootDocument, "Public key-control proof");
@@ -185,6 +195,7 @@ const SERVING_KINDS: [&str; 3] = ["Evidence type: receipt", "Evidence type: cont
 
 fn serving(w: &mut World, p: NodeIdx, st: &St) {
     look::label(w, p, crate::ui::CAPTION, look::INK, "Share minimal signed evidence with queries");
+    full_analysis(w, p, st);
     note(w, p, "The approval stays private. Share one fixed signed document, or explicitly allow a recipe's changing outputs within its reviewed meaning, audience and permit term. No included Organ conditions means private. Device and contact Answer consent and a current accepted representative roster are required. This is sharing permission, not a retention promise or physical-delivery confirmation.");
     let (s, s2) = (st.clone(), st.clone());
     part(w, p, move |w| Some(s.flag(w, F::ServingRecipe) == 1), move |w, p, recipe| {

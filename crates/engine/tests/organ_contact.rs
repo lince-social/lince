@@ -304,8 +304,11 @@ async fn sync_policy_sets_each_direction_independently() {
     assert_eq!(row["contact"]["sync_out"], false);
     assert_eq!(row["contact"]["sync_in"], false);
 
+    assert_eq!(row["contact"]["catchup_interval_secs"], 5);
+
     e.act(
         Action::SetSyncPolicy {
+            interval_secs: Some(47),
             target: contact.clone(),
             sync_out: false,
             sync_in: true,
@@ -319,6 +322,17 @@ async fn sync_policy_sets_each_direction_independently() {
     let row = rows.iter().find(|r| r["uid"] == contact).unwrap();
     assert_eq!(row["contact"]["sync_out"], false, "outbound stays shut");
     assert_eq!(row["contact"]["sync_in"], true, "inbound alone is openable");
+    assert_eq!(row["contact"]["catchup_interval_secs"], 47);
+    e.act(Action::SetSyncPolicy {
+        target: contact.clone(), sync_out: true, sync_in: false, interval_secs: None,
+    }, None).await.unwrap();
+    let invalid = e.act(Action::SetSyncPolicy {
+        target: contact.clone(), sync_out: false, sync_in: true, interval_secs: Some(0),
+    }, None).await;
+    assert!(invalid.is_err());
+    let saved = store::organs::contact(&e.store.pool, &contact).await.unwrap().unwrap();
+    assert_eq!(saved.catchup_interval_secs, 47);
+    assert!(saved.sync_out && !saved.sync_in);
 }
 
 #[tokio::test]
@@ -564,6 +578,7 @@ async fn sync_policy_refuses_the_local_organ() {
     let err = e
         .act(
             Action::SetSyncPolicy {
+                interval_secs: None,
                 target: local,
                 sync_out: true,
                 sync_in: true,
@@ -623,6 +638,7 @@ async fn a_configured_contact_can_still_be_forgotten() {
             proximity: 2,
         },
         Action::SetSyncPolicy {
+            interval_secs: None,
             target: contact.clone(),
             sync_out: true,
             sync_in: true,

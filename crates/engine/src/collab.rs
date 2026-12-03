@@ -860,13 +860,33 @@ impl crate::Engine {
     }
 
     pub async fn compact_stale_docs(&self) -> Result<usize, EngineError> {
+        self.compact_changed_docs(false).await
+    }
+
+    pub(super) async fn compact_changed_docs(&self, bounded: bool) -> Result<usize, EngineError> {
         let _serial = self.import_lock.lock().await;
-        let stale =
-            store::record_docs::records_needing_compaction(&self.store.pool, COMPACT_OPS).await?;
+        use std::sync::atomic::Ordering::Relaxed;
+        let after = self.compaction_checked_seq.load(Relaxed);
+        let through = store::sync_ops::max_seq(&self.store.pool).await?;
+        if through == after {
+            return Ok(0);
+        }
+        // A dense backlog yields between passes. Sparse journals skip non-document operations.
+        let through = if bounded {
+            store::sqlx::query_scalar::<_, i64>(
+                "SELECT seq FROM sync_op INDEXED BY sync_crdt_seq
+                 WHERE tbl='record' AND kind='crdt' AND seq > ? AND seq <= ?
+                 ORDER BY seq LIMIT 1 OFFSET 63"
+            ).bind(after).bind(through).fetch_optional(&self.store.pool).await?.unwrap_or(through)
+        } else { through };
+        let stale = store::record_docs::compaction_candidates(
+            &self.store.pool, after, through, COMPACT_OPS,
+        ).await?;
         let mut count = 0;
         for uid in stale {
             count += usize::from(self.compact_doc(&uid).await?);
         }
+        self.compaction_checked_seq.store(through, Relaxed);
         Ok(count)
     }
 

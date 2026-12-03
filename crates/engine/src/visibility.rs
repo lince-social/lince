@@ -68,6 +68,7 @@ mod tests {
         engine
             .act(
                 Action::SetSyncPolicy {
+                    interval_secs: None,
                     target: peer.clone(),
                     sync_in: true,
                     sync_out: true,
@@ -155,6 +156,7 @@ mod tests {
         receiver
             .act(
                 Action::SetSyncPolicy {
+                    interval_secs: None,
                     target: local.clone(),
                     sync_in: true,
                     sync_out: true,

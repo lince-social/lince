@@ -40,6 +40,9 @@ impl Engine {
         } else {
             None
         };
+        if signed.roster.cells.iter().all(|cell| ours.as_ref().is_some_and(|ours| cell.cell_uid == ours.uid)) {
+            return Ok(serde_json::json!({"cells": [], "recovery": recovery}));
+        }
         let states = store::peer_delivery::list(&self.store.pool, &organ.uid).await?;
         let cells: Vec<_> = signed.roster.cells.iter()
             .filter(|cell| ours.as_ref().is_none_or(|ours| cell.cell_uid != ours.uid))
@@ -63,22 +66,20 @@ impl Wire {
         if !crate::roster::roster_signature_is_valid(&signed) {
             return Ok(());
         }
-        for state in store::peer_delivery::list(&self.engine.store.pool, &organ.uid).await? {
+        for (cell_uid, node_id, addresses) in store::peer_delivery::routes(&self.engine.store.pool, &organ.uid).await? {
             if !signed
                 .roster
                 .cells
                 .iter()
-                .any(|cell| cell.cell_uid == state.cell_uid && cell.node_id == state.node_id)
+                .any(|cell| cell.cell_uid == cell_uid && cell.node_id == node_id)
             {
                 continue;
             }
-            let Ok(id) = state.node_id.parse::<EndpointId>() else {
+            let Ok(id) = node_id.parse::<EndpointId>() else {
                 continue;
             };
             let mut addr = EndpointAddr::new(id);
-            for socket in state
-                .addresses
-                .iter()
+            for socket in addresses.iter()
                 .take(16)
                 .filter_map(|text| text.parse::<std::net::SocketAddr>().ok())
             {

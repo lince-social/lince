@@ -442,6 +442,7 @@ impl Content {
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),
+            UiEvent::TextureFailed { id, why } => self.w.shell_event(&crate::world::ShellEvent::TextureFailed { id: Arc::from(id), why: Arc::from(why) }),
             // An output that shows the item presented a frame: its terminals take what changed.
             UiEvent::Frame { item, .. } => self.w.term_frame(item),
             // The Program's answer to what the user chose in the picker (`05u` #40).

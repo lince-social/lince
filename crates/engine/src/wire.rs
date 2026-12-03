@@ -138,7 +138,8 @@ pub struct Wire {
     transfer: Arc<Mutex<Option<Arc<dyn TransferPeer>>>>,
     private: Option<PrivateWireConfig>,
     connection_slots: Arc<tokio::sync::Semaphore>,
-    sync_lock: Arc<tokio::sync::Mutex<()>>,
+    sync_lock: Arc<tokio::sync::Mutex<replication::SyncSchedule>>,
+    outbox_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) blob_slots: Arc<tokio::sync::Semaphore>,
     ailuros_auth_slots: Arc<tokio::sync::Semaphore>,
 }

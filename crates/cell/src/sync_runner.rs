@@ -31,10 +31,10 @@ const REPUBLISH_INTERVAL: Duration = Duration::from_secs(3600);
 
 /// The sync runner: a pass (`Wire::sync_once`: group membership, introductions, record moves, the
 /// outbox, catch-up and sibling pulls, own mail, the sealing key, the mailbox and the op log's
-/// upkeep) on the shortest catch-up interval of the Cell's contacts, and after every change or
-/// fact; the device roster renewed hourly.
+/// upkeep) on the shortest enabled feed interval. Each contact has its own due time.
+/// A feed policy change wakes the runner, and the device roster is renewed hourly.
 ///
-/// With no social or peer state (`Engine::social_has_work`, the gate of every peer worker) there
+/// With no social or peer state (`Engine::replication_has_work`) there
 /// is nobody to sync with, and each step of a pass is a read that finds nothing: the pass is
 /// skipped and the runner waits for a change instead of its interval (DECISIONS-BUS, "The Cell at
 /// rest"). Whatever gives it peers announces a change — a contact added, a device paired, a
@@ -42,7 +42,8 @@ const REPUBLISH_INTERVAL: Duration = Duration::from_secs(3600);
 pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     let engine = state.engine.clone();
     let mut next_republish = tokio::time::Instant::now() + REPUBLISH_INTERVAL;
-    tokio::spawn(run(engine, move |peers| {
+    let live = state.clone();
+    let periodic = run(engine, move |peers| {
         let republish_due = tokio::time::Instant::now() >= next_republish;
         if republish_due {
             next_republish = tokio::time::Instant::now() + REPUBLISH_INTERVAL;
@@ -51,7 +52,7 @@ pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
         async move {
             let wire = state.wire.read().await.clone();
             if peers && let Some(wire) = &wire {
-                match wire.sync_once().await {
+                match wire.scheduled_sync().await {
                     Ok(moved) if moved > 0 => tracing::debug!(moved, "sync pass moved batches"),
                     Ok(_) => {}
                     Err(error) => tracing::warn!(%error, "sync pass failed"),
@@ -61,11 +62,51 @@ pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
                 republish(&state, wire.as_deref()).await;
             }
         }
-    }))
+    });
+    tokio::spawn(async move { tokio::join!(periodic, live_edits(live)); })
+}
+
+async fn live_edits(state: CellRuntime) {
+    let mut bus = state.engine.subscribe();
+    while let Some(records) = live_documents(&state.engine, &mut bus).await {
+        if let Some(wire) = state.wire.read().await.clone()
+            && let Err(error) = wire.push_live_edits(&records).await
+        {
+            tracing::debug!(%error, "live edits remain queued for catch-up");
+        }
+    }
+}
+
+async fn live_documents(
+    engine: &engine::Engine,
+    bus: &mut tokio::sync::broadcast::Receiver<nucleus::Fact>,
+) -> Option<Vec<String>> {
+    const EDIT: Option<&str> = Some("{\"collab\":true}");
+    loop {
+        let first = match bus.recv().await {
+            Ok(fact) if fact.payload.as_deref() == EDIT && engine.presence.has_viewers() => fact,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            _ => continue,
+        };
+        tokio::time::sleep(SETTLE).await;
+        let viewed: std::collections::HashSet<_> = engine.presence.records().into_iter().collect();
+        let mut changed = std::collections::BTreeSet::new();
+        if viewed.contains(&first.record_uid) {
+            changed.insert(first.record_uid);
+        }
+        while let Ok(fact) = bus.try_recv() {
+            if fact.payload.as_deref() == EDIT && viewed.contains(&fact.record_uid) {
+                changed.insert(fact.record_uid);
+            }
+        }
+        if !changed.is_empty() {
+            return Some(changed.into_iter().collect());
+        }
+    }
 }
 
 /// The sync runner's passes and rests. `pass(peers)` runs at once, then again: `SETTLE` after a
-/// change or a fact; on the shortest catch-up interval while the Cell has social or peer state
+/// change or a fact while resting, and on the shortest catch-up interval with social or peer state
 /// (`peers`); and, without, at the latest every [`crate::pace::IDLE_CEILING`]. Ends when the
 /// Engine is gone.
 async fn run<P, F>(engine: std::sync::Arc<engine::Engine>, mut pass: P)
@@ -77,7 +118,7 @@ where
     let mut queries = engine.watch_general_query_changes();
     loop {
         // On a failed read it behaves as before: it passes and looks on its interval.
-        let peers = engine.social_has_work().await.unwrap_or(true);
+        let peers = engine.replication_has_work().await.unwrap_or(true);
         pass(peers).await;
         let rest = if peers {
             match shortest_interval(&engine.store).await {
@@ -90,6 +131,27 @@ where
         } else {
             crate::pace::IDLE_CEILING
         };
+        if peers {
+            // Apply an edited feed policy promptly. Ordinary facts, including facts
+            // produced by sync itself, keep the original deadline.
+            let deadline = tokio::time::sleep(rest);
+            tokio::pin!(deadline);
+            loop {
+                tokio::select! {
+                    biased;
+                    () = &mut deadline => break,
+                    received = bus.recv() => match received {
+                        Ok(fact) if fact.payload.as_deref().is_some_and(|p| p.contains("\"sync_in\"") || p.contains("\"contact_trust\"")) => {
+                            tokio::time::sleep(SETTLE).await;
+                            break;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                        _ => {}
+                    }
+                }
+            }
+            continue;
+        }
         tokio::select! {
             changed = queries.changed() => {
                 if changed.is_err() { break; }
@@ -359,6 +421,34 @@ mod tests {
             .act(engine::actions::Action::AddKnownOrgan { invite: invite.encode(), name: "Bea".into() }, None)
             .await
             .expect("add a contact by its code");
+    }
+
+    #[tokio::test]
+    async fn live_edits_coalesce_only_viewed_documents_and_stop_when_the_editor_closes() {
+        let engine = engine::Engine::open_memory().await.unwrap();
+        store::organs::ensure_local(&engine.store.pool, "http://editing").await.unwrap();
+        let mut records = Vec::new();
+        for head in ["Editing", "Quiet"] {
+            let row = store::records::create(&engine.store.pool, store::records::NewRecord {
+                slug: None, kind: nucleus::RecordKind::Plain, head, body: "",
+                quantity: store::exact::zero(),
+            }).await.unwrap();
+            records.push(row.uid);
+        }
+        let mut bus = engine.subscribe();
+        let editing = &records[0];
+        engine.presence.join(editing, "editor");
+        for (uid, body) in [(&records[1], "quiet"), (editing, "first"), (editing, "second")] {
+            engine.act(engine::actions::Action::EditRecordText {
+                target: uid.clone(), head: None, body: Some(body.into()),
+            }, None).await.unwrap();
+        }
+        let batch = tokio::time::timeout(Duration::from_secs(3), live_documents(&engine, &mut bus))
+            .await.expect("the edit became due ahead of the five-second ordinary check");
+        assert_eq!(batch, Some(vec![editing.clone()]));
+        engine.presence.leave_cursor(Some(editing), "editor");
+        engine.write_record_text(editing, None, Some("after closing")).await.unwrap();
+        assert!(tokio::time::timeout(SETTLE * 2, live_documents(&engine, &mut bus)).await.is_err());
     }
 
     /// A Cell with nobody to sync with does not pass on a timer; the moment a peer arrives (here

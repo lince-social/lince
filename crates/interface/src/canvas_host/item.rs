@@ -19,8 +19,10 @@
 //!   `material-texture`; with the gate closed the material's colour stands in.
 //! - **Room and local placement:** the element as a Room (its name, its anchors, its home, its
 //!   ambient light), as a Room's member (its anchor role, its place in the Room's frame), or made
-//!   a Room where it stands. The old member's parent anchor ("Parent to", "Align with") has no
-//!   counterpart: the scene's `RoomMember` names only the Room and the role.
+//!   a Room where it stands; it joins another Room of its workspace where it stands ("Parent to")
+//!   or is placed onto one of its anchors ("Align with"). The old parent link to an anchor has
+//!   no counterpart (the scene's `RoomMember` names only the Room and the role), so an element
+//!   is parented to Rooms only and an anchor moved later does not carry it.
 use super::*;
 use lince_content::{jobs::Poster,reactive::{RtExt,Signal},vocab::ItemId,world::World};
 use lince_scene::{Content,Group,NewPlacement,Placement,PlacementValue as P,Room,RoomMember,RoomRole,WorldPos,ZAt,spatial::*};
@@ -54,7 +56,20 @@ pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<super::topology:
         PlacementEdit::ImportTexture{source,name}=>import_texture(w,item,&source,&name,status,edit.clone()),
         e=>edit(w,item,Some(e)),
     }),facts,status}));
+    // What the Stage could not draw, kept for the scene worker's facts.
+    w.on_shell(Rc::new(|_:&mut World,ev:&lince_content::world::ShellEvent|{
+        if let lince_content::world::ShellEvent::TextureFailed{id,why}=ev{texture_failed(id,why.clone());}
+    }));
 }
+
+/// Local textures the Stage could not draw, and why (`ShellEvent::TextureFailed`): written on
+/// Content's thread, read by the scene worker; an entry goes when its texture is written again.
+static TEXTURE_FAILURES:std::sync::Mutex<Vec<(Arc<str>,Arc<str>)>>=std::sync::Mutex::new(Vec::new());
+fn texture_failed(id:&str,why:Arc<str>){
+    if let Ok(mut f)=TEXTURE_FAILURES.lock(){f.retain(|(i,_)|&**i!=id);f.push((id.into(),why));}
+}
+fn texture_failure(id:&str)->Option<Arc<str>>{TEXTURE_FAILURES.lock().ok()?.iter().find(|(i,_)|&**i==id).map(|(_,w)|w.clone())}
+fn forget_texture_failure(id:&str){if let Ok(mut f)=TEXTURE_FAILURES.lock(){f.retain(|(i,_)|&**i!=id);}}
 
 type EditFn=Rc<dyn Fn(&mut World,ItemId,Option<PlacementEdit>)>;
 
@@ -138,6 +153,12 @@ pub(super) fn handle(host:&mut Host,req:Request){
                 PlacementEdit::RetryTexture=>if let Some(why)=texture_missing(&scene,pid,&host.assets){return Err(why.into());},
                 _=>(),
             }
+            // A texture written again is asked for again: its old failure no longer stands.
+            match &edit{
+                PlacementEdit::Texture(id)=>forget_texture_failure(id),
+                PlacementEdit::RetryTexture=>if let Some(Texture::Asset(id))=material_of(&scene,pid).map(|m|&m.texture){forget_texture_failure(id);},
+                _=>(),
+            }
             let ops=edit_ops(&scene,pid,edit)?;
             if !ops.is_empty(){
                 host.commit(version,ops,Vec::new(),&scene,Box::new(||true))?;
@@ -169,11 +190,32 @@ fn setting_value<'a>(s:&'a Scene,pid:Pid,key:&str)->Option<&'a Value>{s.settings
 fn facts(s:&Scene,pid:Pid,item:ItemId,assets:&std::path::Path)->Result<ItemFacts,String>{
     let p=s.placements.get(&pid).ok_or("Placement closed.")?;
     let material=material_of(s,pid).map(|m|MaterialFacts{lit:m.lit,texture:match m.texture{Texture::Plain=>"Plain",Texture::Grain=>"Grain",Texture::Tiles{..}=>"Tiles",Texture::Brushed=>"Brushed",Texture::Asset(_)=>"Asset"}.into(),
-        texture_status:texture_missing(s,pid,assets).map(Arc::from),
+        texture_status:texture_missing(s,pid,assets).map(Arc::from).or_else(||match &m.texture{Texture::Asset(id)=>texture_failure(id),_=>None}),
         colour:m.colour,repeat:m.repeat,roughness:m.roughness,metallic:m.metallic,emissive:m.emissive,cast_shadows:m.cast_shadows,receive_shadows:m.receive_shadows});
     let (at,lp)=(p.pos.to_units(),light_of(s,p));
     let light=lp.map(|(q,l)|{let o=q.pos.to_units();LightFacts{enabled:l.enabled,offset:[o[0]-at[0],o[1]-at[1],o[2]-at[2]],colour:l.colour,intensity:l.intensity,range:l.range,shadow:l.shadow,drive:drive_of(s,q.pid).name().into()}});
-    Ok(ItemFacts{item,depth:f64::from(p.depth),material,light,room:room_facts(s,p)})
+    Ok(ItemFacts{item,depth:f64::from(p.depth),material,light,room:room_facts(s,p),room_choices:room_choices(s,p)})
+}
+
+/// The last six hex digits of a placement id, as the old room captions ended.
+fn suffix(pid:Pid)->String{let h=format!("{:032x}",pid.0);h[h.len()-6..].to_string()}
+
+/// The old room parents of `p`: every other Room of its workspace, and each anchor of those (a
+/// member whose role is not Content), sorted by caption. None for a Room.
+fn room_choices(s:&Scene,p:&Placement)->Vec<lince_component_hosts::RoomChoice>{
+    use lince_component_hosts::RoomChoice;
+    if s.rooms.contains_key(&p.pid){return Vec::new();}
+    let rooms:std::collections::HashMap<Pid,String>=s.rooms.values().filter(|r|r.workspace==p.workspace).map(|r|(r.pid,format!("{} · {}",r.name,suffix(r.pid)))).collect();
+    let mut out:Vec<RoomChoice>=rooms.iter().map(|(&pid,c)|RoomChoice{caption:c.as_str().into(),room:pid.0,anchor:None}).collect();
+    for q in s.placements.values().filter(|q|q.pid!=p.pid && q.workspace==p.workspace){
+        let Some(m)=q.room.filter(|m|m.role!=RoomRole::Content) else{continue};
+        let Some(room)=rooms.get(&m.room) else{continue};
+        let title:String=q.summary.title.trim().chars().take(40).collect();
+        let what=if title.is_empty(){suffix(q.pid)}else{title};
+        out.push(RoomChoice{caption:format!("{room} / {} · {what}",role_name(m.role)).into(),room:m.room.0,anchor:Some(q.pid.0)});
+    }
+    out.sort_by(|a,b|a.caption.cmp(&b.caption));
+    out
 }
 
 /// The Room `p` is, or the one it is a member of, as Item controls show it.
@@ -390,6 +432,25 @@ fn edit_ops(s:&Scene,pid:Pid,edit:PlacementEdit)->Result<Vec<SceneOp>,String>{
             place(home,orient)
         }
         PlacementEdit::DetachRoom=>Ok(if p.room.is_some(){vec![SceneOp::SetPlacement{pid,value:P::Room(None)}]}else{Vec::new()}),
+        PlacementEdit::JoinRoom{room}|PlacementEdit::AlignWith{room,..}=>{
+            if s.rooms.contains_key(&pid){return Err("A room cannot be parented to another room.".into());}
+            if p.pin.is_some(){return Err("Release screen pinning before using room-local placement.".into());}
+            let room=Pid(room);
+            if !s.rooms.get(&room).is_some_and(|r|r.workspace==ws){return Err("Select a room in this workspace.".into());}
+            let join=SceneOp::SetPlacement{pid,value:P::Room(Some(RoomMember{room,role:p.room.map_or(RoomRole::Content,|m|m.role)}))};
+            let PlacementEdit::AlignWith{anchor,..}=edit else{return Ok(vec![join])};
+            let a=s.placements.get(&Pid(anchor)).filter(|a|a.workspace==ws).ok_or("The anchor is unavailable.")?;
+            let clearance=match a.room{
+                Some(m) if m.room==room=>match m.role{RoomRole::Floor|RoomRole::Wall=>12.,RoomRole::Desk|RoomRole::Computer=>80.,RoomRole::Content=>return Err("Choose a wall, desk or computer anchor.".into())},
+                _=>return Err("Select an anchor in this room and workspace.".into()),
+            };
+            // On the anchor, `clearance` along its up (the old mount pose), turned as it is.
+            let orient=orientation_of(a);
+            let at=glam::DVec3::from_array(a.pos.to_units())+orient*glam::DVec3::new(0.,0.,clearance);
+            let mut ops=place(at,orient)?;
+            ops.push(join);
+            Ok(ops)
+        }
     }
 }
 
@@ -461,6 +522,32 @@ mod tests {
         run(&mut s,desk,PlacementEdit::DetachRoom).expect("detached");
         assert_eq!(room_facts(&s,&s.placements[&desk]),None);
         assert!(run(&mut s,desk,PlacementEdit::NextRoomRole).is_err(),"join a room first");
+    }
+
+    #[test]
+    fn an_element_joins_a_room_where_it_stands_or_is_aligned_onto_its_desk(){
+        let (mut s,room)=scene();
+        run(&mut s,room,PlacementEdit::MakeRoom).expect("made a room");
+        run(&mut s,room,PlacementEdit::RoomAnchor(RoomAnchor::Desk)).expect("a desk");
+        let desk=s.placements.values().find(|p|p.pid!=room).expect("the desk").pid;
+        let ws=s.placements[&room].workspace;
+        let mut q=Placement::new(Pid::generate(),ws,Content::Native{kind:crate::sands::SQUARE.into()},WorldPos::from_units([400.,300.,0.]),[100.,60.]);
+        q.summary.title="Note".into();
+        let sand=q.pid;
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement{placement:q,area:None,settings:Vec::new(),at:ZAt::Top}))).expect("a sand");
+        let choices=room_choices(&s,&s.placements[&sand]);
+        assert_eq!(choices.len(),2,"the room and its desk: {choices:?}");
+        assert!(choices.iter().any(|c|c.anchor.is_none() && c.caption.starts_with("Study · ")));
+        assert!(choices.iter().any(|c|c.anchor==Some(desk.0) && c.caption.contains(" / Desk · ")));
+        assert!(room_choices(&s,&s.placements[&room]).is_empty(),"a room has no room parents");
+        run(&mut s,sand,PlacementEdit::JoinRoom{room:room.0}).expect("joined");
+        assert_eq!(s.placements[&sand].room,Some(RoomMember{room,role:RoomRole::Content}));
+        assert!(near(s.placements[&sand].pos.to_units(),[400.,300.,0.]),"where it stood");
+        run(&mut s,sand,PlacementEdit::AlignWith{room:room.0,anchor:desk.0}).expect("aligned");
+        let d=s.placements[&desk].pos.to_units();
+        assert!(near(s.placements[&sand].pos.to_units(),[d[0],d[1],d[2]+80.]),"80 above the desk: {:?}",s.placements[&sand].pos.to_units());
+        assert!(run(&mut s,room,PlacementEdit::JoinRoom{room:room.0}).is_err(),"a room joins no room");
+        assert!(run(&mut s,sand,PlacementEdit::AlignWith{room:room.0,anchor:room.0}).is_err(),"the room is no anchor");
     }
 
     #[test]

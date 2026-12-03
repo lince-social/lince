@@ -39,6 +39,17 @@ pub async fn list(pool: &SqlitePool, organ: &str) -> Result<Vec<Status>, crate::
         }).collect()
 }
 
+/// Recovery only needs saved addresses. Reading routes must not count the feed backlog.
+pub async fn routes(pool: &SqlitePool, organ: &str) -> Result<Vec<(String, String, Vec<String>)>, crate::StoreError> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT cell_uid, node_id, addresses FROM peer_delivery WHERE organ_uid=?",
+    ).bind(organ).fetch_all(pool).await?;
+    rows.into_iter().map(|(cell, node, raw)| {
+        let addresses = serde_json::from_str(&raw).map_err(|error| sqlx::Error::Protocol(error.to_string()))?;
+        Ok((cell, node, addresses))
+    }).collect()
+}
+
 pub async fn note(
     pool: &SqlitePool,
     organ: &str,

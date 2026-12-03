@@ -45,6 +45,7 @@ pub use transfers::{
     transfer_ready_promises_for_person,
 };
 pub use validation::validate;
+pub use record_predicates::validate as validate_record_filters;
 
 use sources::{execute_records, matching_records_for, record_availability, resolve_at};
 use store::{exact::zero, sqlx::Error::Protocol};

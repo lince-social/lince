@@ -37,6 +37,7 @@ async fn configured(directory: &Path) -> (Engine, String) {
     engine
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: directory.to_string_lossy().into(),
                 format: FileFormat::Lingua,
@@ -216,6 +217,7 @@ async fn unchanged_lingua_pass_does_not_commit_or_invalidate_data() {
     engine
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: directory.to_string_lossy().into(),
                 format: FileFormat::Lingua,
@@ -269,6 +271,7 @@ async fn file_backed_restart_preserves_karma_changes_and_activation() {
     engine
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: directory.to_string_lossy().into(),
                 format: FileFormat::Lingua,
@@ -968,6 +971,7 @@ async fn enabling_then_saving_the_user_directory_starts_the_live_watcher() {
     engine
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: path.parent().unwrap().to_string_lossy().into(),
                 format: FileFormat::Lingua,
@@ -993,6 +997,7 @@ async fn enabling_then_saving_the_user_directory_starts_the_live_watcher() {
     engine
         .act(
             Action::ConfigureFileSync {
+                interval_secs: None,
                 protein: String::new(),
                 path: String::new(),
                 format: FileFormat::Lingua,

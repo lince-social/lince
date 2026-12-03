@@ -276,6 +276,9 @@ pub struct State {
     /// Counts the draft's changes: an answer to an older draft is dropped.
     generation: Cell<u64>,
     pub section: Signal<usize>,
+    /// The one section shown alone, as the old castle opened for an Organ's owner identity or a
+    /// Record's evidence sharing; `None`: the full trust analysis, every section.
+    pub focus: Signal<Option<usize>>,
     pages: [Signal<usize>; 5],
     /// The claim checks made, each with the form it was made under.
     checks: RefCell<Vec<(String, Snapshot)>>,
@@ -322,6 +325,7 @@ impl State {
             pending: w.signal(None),
             generation: Cell::new(0),
             section: w.signal(section::CONTACTS),
+            focus: w.signal(None),
             pages: std::array::from_fn(|_| w.signal(0)),
             checks: RefCell::default(),
             steps: RefCell::default(),
@@ -552,12 +556,14 @@ impl State {
                 subject(self, w, true, uid);
                 self.texts.set(w, T::RootSubject as usize, uid);
                 w.set(self.section, section::ROOTS);
+                w.set(self.focus, Some(section::ROOTS));
             }
             Opening::Serving { record, kind, recipe } => {
                 self.texts.set(w, T::ServingSource as usize, record);
                 self.set_flag(w, F::ServingKind, usize::from(*kind));
                 self.set_flag(w, F::ServingRecipe, usize::from(*recipe));
                 w.set(self.section, section::SHARING);
+                w.set(self.focus, Some(section::SHARING));
             }
         }
         self.touch(w, true);

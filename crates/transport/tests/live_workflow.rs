@@ -204,6 +204,21 @@ async fn reactive_outbox_reuses_the_live_connection_and_clears_its_rows() {
         "the delta did not arrive over the live connection"
     );
 
+    let uid = store::records::resolve(&guest.store.pool, "live-reused").await.unwrap().unwrap().uid;
+    let before_ack = store::organs::contact(&guest.store.pool, &host_organ).await.unwrap().unwrap().peer_acked_seq;
+    guest.act(Action::CreateRecord {
+        slug: Some("quiet-record".into()), kind: nucleus::RecordKind::Plain,
+        head: "Outside the editor".into(), body: String::new(), quantity: 0.0,
+    }, None).await.unwrap();
+    guest.act(Action::EditRecordText {
+        target: uid.clone(), head: None, body: Some("Visible to the editor".into()),
+    }, None).await.unwrap();
+    assert_eq!(guest_wire.push_live_edits(std::slice::from_ref(&uid)).await.unwrap(), 1);
+    assert_eq!(store::records::get(&host.store.pool, &uid).await.unwrap().unwrap().body, "Visible to the editor");
+    assert!(store::records::resolve(&host.store.pool, "quiet-record").await.unwrap().is_none());
+    let acknowledged = store::organs::contact(&guest.store.pool, &host_organ).await.unwrap().unwrap().peer_acked_seq;
+    assert_eq!(acknowledged, before_ack, "the ordinary queue still holds earlier edits");
+
     connection.close(0u32.into(), b"test complete");
     serving.abort();
 }

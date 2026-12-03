@@ -65,8 +65,8 @@ pub async fn add_contact(
         .await?;
     }
     query(
-        "INSERT OR IGNORE INTO organ_contact (record_uid, trust, proximity)
-         VALUES (?, 'unknown', ?)",
+        "INSERT OR IGNORE INTO organ_contact (record_uid, trust, proximity, catchup_interval_secs)
+         VALUES (?, 'unknown', ?, 5)",
     )
     .bind(uid)
     .bind(i64::from(proximity))
@@ -106,9 +106,17 @@ pub async fn set_sync_policy(
     sync_out: bool,
     sync_in: bool,
 ) -> Result<(), StoreError> {
-    query("UPDATE organ_contact SET sync_out = ?, sync_in = ? WHERE record_uid = ?")
+    set_sync_schedule(pool, organ_uid, sync_out, sync_in, None).await
+}
+
+/// Changes feed direction and, when supplied, the contact's catch-up interval atomically.
+pub async fn set_sync_schedule(
+    pool: &SqlitePool, organ_uid: &str, sync_out: bool, sync_in: bool, interval: Option<i64>,
+) -> Result<(), StoreError> {
+    query("UPDATE organ_contact SET sync_out = ?, sync_in = ?, catchup_interval_secs = coalesce(?,catchup_interval_secs) WHERE record_uid = ?")
         .bind(i64::from(sync_out))
         .bind(i64::from(sync_in))
+        .bind(interval)
         .bind(organ_uid)
         .execute(pool)
         .await?;

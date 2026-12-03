@@ -272,7 +272,10 @@ impl Engine {
             .map(|r| &r.uid)
             .chain(document.automation.frequencies.iter().map(|f| &f.uid))
             .collect();
-        for uid in ids {
+        let handles: Vec<String> = store::sqlx::query_scalar(
+            "SELECT record_uid FROM karma_frequency WHERE record_uid IN (SELECT value FROM json_each(?))"
+        ).bind(serde_json::to_string(&ids)?).fetch_all(&self.store.pool).await?;
+        for uid in &handles {
             if let Some(handle) = frequencies::get_handle(&self.store.pool, uid).await? {
                 if store::records::get(&self.store.pool, uid).await?.is_none() {
                     continue;
@@ -314,18 +317,10 @@ impl Engine {
                 )?);
             }
         }
-        let mut rules = HashMap::new();
-        for record in &document.records {
-            for rule in store::recurrence::for_record(&self.store.pool, &record.uid).await? {
-                rules.insert(rule.uid.clone(), rule);
-            }
-        }
-        for rule in &document.automation.rules {
-            if let Some(current) = store::recurrence::get(&self.store.pool, &rule.uid).await? {
-                rules.insert(current.uid.clone(), current);
-            }
-        }
-        for rule in rules.into_values() {
+        let records: Vec<_> = document.records.iter().map(|r| r.uid.as_str()).collect();
+        let declared: Vec<_> = document.automation.rules.iter().map(|r| r.uid.as_str()).collect();
+        let rules = store::recurrence::for_sync_selection(&self.store.pool, &records, &declared).await?;
+        for rule in rules {
             let Some(target) = store::records::get(&self.store.pool, &rule.record_uid).await?
             else {
                 continue;

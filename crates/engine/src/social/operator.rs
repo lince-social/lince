@@ -93,7 +93,7 @@ impl Engine {
     }
 
     /// Whether this Cell has any social or peer state its workers could act on: contacts,
-    /// conversations with peers, a roster (paired devices, pickup points), mailboxes and their work,
+    /// conversations with peers, mailboxes and their work,
     /// queued deliveries and publications, saved searches, contact queries, received reports,
     /// gossip, or cached public documents. A
     /// Cell with none has nothing for those workers until something creates such state, and
@@ -132,15 +132,23 @@ impl Engine {
             " OR EXISTS(SELECT 1 FROM mailbox_inbox)",
             " OR EXISTS(SELECT 1 FROM mailbox_request)",
             " OR EXISTS(SELECT 1 FROM mail_left)",
-            " OR EXISTS(SELECT 1 FROM peer_delivery)",
-            // A roster: devices paired, or pickup points where this Organ's mail waits.
-            " OR EXISTS(SELECT 1 FROM organ_roster)",
         );
         let found: bool = store::sqlx::query_scalar(QUERY)
             .bind(nucleus::social::requests::PARTICIPANTS_NAMESPACE)
             .fetch_one(&self.store.pool)
             .await?;
         Ok(found)
+    }
+
+    /// Device delivery history can outlive a pairing. Only the current roster
+    /// authorizes sibling replication or names a pickup point for this Cell.
+    pub async fn replication_has_work(&self) -> Result<bool, EngineError> {
+        if self.social_has_work().await? { return Ok(true); }
+        Ok(store::sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM organ_roster
+               WHERE organ_uid = (SELECT uid FROM record WHERE slug='local-organ' AND deleted_at IS NULL)
+                 AND (json_array_length(payload, '$.cells') > 1 OR json_array_length(payload, '$.pickup') > 0))",
+        ).fetch_one(&self.store.pool).await?)
     }
 
     pub fn social_worker_completed(&self, worker: Worker, succeeded: bool) {

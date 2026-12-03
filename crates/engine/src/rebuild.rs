@@ -126,42 +126,20 @@ impl Engine {
 
     pub async fn audit_read_model(&self) -> Result<AuditReport, EngineError> {
         let mut report = AuditReport::default();
-        for tip in sync_ops::record_field_tips(&self.store.pool).await? {
-            if tip.field == "slug" {
-                let registered: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record_property WHERE record_uid = ? AND property = 'slug')").bind(&tip.uid).fetch_one(&self.store.pool).await?;
-                if registered {
-                    continue;
-                }
-            }
-            if (tip.field == "head" || tip.field == "body")
-                && store::record_docs::has_crdt_history(&self.store.pool, &tip.uid).await?
-            {
-                continue;
-            }
-            let Some(row) = store::records::get(&self.store.pool, &tip.uid).await? else {
-                continue;
-            };
-            let found = match tip.field.as_str() {
-                "head" => row.head.clone(),
-                "body" => row.body.clone(),
-                "kind" => row.kind.clone(),
-                "slug" => row.slug.clone().unwrap_or_default(),
-                _ => continue,
-            };
+        for (uid, field, value, found) in sync_ops::auditable_record_fields(&self.store.pool).await? {
             report.checked += 1;
-            let expected = tip
-                .value
+            let expected = value
                 .as_deref()
                 .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
                 .and_then(|value| value.as_str().map(str::to_string))
                 .unwrap_or_default();
-            if tip.field == "slug" && found.is_empty() {
+            if field == "slug" && found.is_empty() {
                 continue;
             }
             if expected != found {
                 report.diverged.push(Divergence {
-                    record_uid: tip.uid.clone(),
-                    field: tip.field.clone(),
+                    record_uid: uid,
+                    field: field,
                     expected,
                     found,
                 });

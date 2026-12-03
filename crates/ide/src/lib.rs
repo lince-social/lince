@@ -1,5 +1,4 @@
-//! The IDE on the content core (the port of the product's IDE Castle; its parity list is
-//! `PARITY.md`): files in tabs on the code editor, a project's folders and the search through
+//! The IDE on the content core (the port of the product's IDE Castle): files in tabs on the code editor, a project's folders and the search through
 //! them, saving and what changed on disk, and the language tools (a language server, a formatter
 //! and a linter the user installed).
 //!

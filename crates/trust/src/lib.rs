@@ -3,7 +3,7 @@
 //! sharing, custody, profile claims and publication recipes. It depends on `lince-content` and
 //! the shared controls of `lince-controls` only (`05x`).
 //!
-//! What it can do is its parity list (`PARITY.md`); how it does it follows the design: rows,
+//! How it works follows the design: rows,
 //! bindings, handlers and requests (`05ah` step 2). Every question it asks of the Cell is a run
 //! (`World::run`, Content's C-122): long work shows that it is under way and stops on Stop, and
 //! the answer is data ([`runs`]). It never runs at rest and keeps no Record data: what it shows is

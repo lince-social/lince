@@ -1,4 +1,4 @@
-//! The Organ component library (CC13 of `PARITY-compositions.md`): the components saved in this
+//! The Organ component library: the components saved in this
 //! Organ, Records of kind Sand whose body is a composition document (`composition::FORMAT`).
 //!
 //! The library lists them through a query of its own (the Backend answers

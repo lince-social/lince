@@ -1,4 +1,4 @@
-//! Areas of influence the user draws (`01` §3.3, `01b` R44–R47; parity AR in `PARITY.md`).
+//! Areas of influence the user draws (`01` §3.3, `01b` R44–R47).
 //!
 //! An Area is an ordinary element of the canvas: its box is the Stage's, so it is selected,
 //! moved, resized and deleted like any other, and saved with the workspace. What makes it an Area

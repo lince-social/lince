@@ -1,4 +1,4 @@
-//! User-authored compositions (`05e` §9–§10, `05s` E7; parity in `PARITY-compositions.md`).
+//! User-authored compositions (`05e` §9–§10, `05s` E7).
 //!
 //! A saved composition document — parts, their settings, their event bindings — is decoded,
 //! validated and compiled on a worker ([`World::job`]), never in a Content turn: a document from a

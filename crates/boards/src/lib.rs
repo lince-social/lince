@@ -2,8 +2,7 @@
 //! communication, notifications, the assertion view and editor, and the ontology. The Todo and
 //! the Kanban are in `lince-components`. Each component depends on `lince-content` only (`05x`).
 //!
-//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: a
-//! component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame,
+//! How each component works follows the design: a component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame,
 //! never knows where it is on the canvas, never keeps its own copy of a Record, never calls the
 //! backend and waits, and owns nothing that outlives its scope. View state that must survive an
 //! item being released and rebuilt lives in [`Boards`], outside every item.

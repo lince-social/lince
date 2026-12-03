@@ -15,7 +15,7 @@ pub struct LocalSettings(pub Rc<dyn Fn(&mut W,ItemId,Node)>);
 const TABS:[&str;8]=["Local settings","Organs","Nearby","Add contact","My devices","Mail","Discovery","Public profile"];
 const ORGANS:usize=1;
 /// The old Castle's "Licenses and credits": its QR libraries and its social ones (the old showed
-/// them as two buttons of the same name, review item 4: one button here).
+/// them as two buttons of the same name, an old bug: one button here).
 const CREDITS:&[lince_components::parts::Credit]=&[
     ("nokhwa","l1npengtul and contributors",include_str!("../licenses/organ/nokhwa-Apache-2.0.txt")),
     ("qrcode-rust","Kenneth Yip and contributors",include_str!("../licenses/organ/qrcode-MIT.txt")),

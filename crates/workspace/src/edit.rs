@@ -30,8 +30,8 @@ use std::sync::Arc;
 /// The panel's standard width (`05am` §6: "a little wider than the current panel").
 pub const WIDTH: f32 = 420.0;
 /// Between the panel's bottom and the top of the Edit toggle: as the old panel shows at scale 1,
-/// its bottom border 8 px above the toolbar's controls (`.agents/parity/old/square/02`: the
-/// border on row 1027, the controls from row 1036).
+/// its bottom border 8 px above the toolbar's controls (release rolling-271-1: the border on row
+/// 1027, the controls from row 1036).
 pub const GAP: f32 = 8.0;
 /// The panel frame's padding and the space between its rows (the old panel's).
 pub const FRAME_PAD: f32 = 16.0;

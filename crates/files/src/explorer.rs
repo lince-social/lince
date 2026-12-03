@@ -1,4 +1,4 @@
-//! The file explorer (parity FE, `PARITY.md`; the design's `05ae` §A): folders the user granted,
+//! The file explorer (the design's `05ae` §A): folders the user granted,
 //! shown as a tree or a grid, searched by path, with new files and folders, renames, moves and a
 //! deletion that can be undone.
 //!

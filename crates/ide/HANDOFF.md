@@ -1,7 +1,7 @@
 # lince-ide: hand-off
 
 The IDE on the content core: a project's folders and search, tabs of the code editor, the
-language tools, and drafts kept across runs. What it can do, line by line: `PARITY.md`.
+language tools, and drafts kept across runs.
 
 ## Where things are
 - `crates/ide` — the component. `runs.rs` is the typed contract with the adapter; `state.rs` the

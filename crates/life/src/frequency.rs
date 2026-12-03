@@ -75,8 +75,9 @@ const NAME: usize = 0;
 const SLUG: usize = 1;
 const INTERVAL: usize = 2;
 const DATE: usize = 3;
-/// The editors' text size (the old castle's editors).
-const EDITOR: f32 = 22.0;
+/// The editors' text size: the one-line editor's 16 px under 13 px captions (the old castle's
+/// were the multi-line editor's 22 px, a known old bug: the owner's choice of 2 December 2026).
+const EDITOR: f32 = look::INPUT;
 /// Frequencies on one page of the list (F24).
 pub const PAGE_SIZE: usize = 20;
 

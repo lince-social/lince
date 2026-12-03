@@ -1,8 +1,7 @@
 # Decisions taken while building `lince-boards`
 
 The six boards (calendar, threads, communication, notifications, the assertion view and editor,
-the ontology) on the content core. What each component can do comes from today's product (its parity
-list, `PARITY.md`); how it does it comes from the design (`04-tuned-architecture.md`, `05e`,
+the ontology) on the content core. What each component can do comes from today's product; how it does it comes from the design (`04-tuned-architecture.md`, `05e`,
 `05f`, `05k`, `05aa`, `05aj`, `05ac` §4, `05u`). Every place where the code departs from the
 design, fills a gap the design leaves, or chooses between readings is listed here. **gap**: the
 design does not cover it; **deviation**: done differently; **interim**: stands in until another
@@ -12,7 +11,7 @@ workstream delivers; **reading**: a choice between possible readings.
 
 - **B-01 — Parity first, from the product; behaviour from the design** (the owner's rule for
   this round). Each component's capabilities were collected from `crates/interface/src/native/<component>*`,
-  its tests, its Laboratory rules and its labels in `crates/i18n` into `PARITY.md`, as behaviour
+  its tests, its Laboratory rules and its labels in `crates/i18n` as behaviour
   lines (`05ah` step 1). The old modules were read for *what* only; nothing of their structure,
   state handling or update loops is carried over. A line where the design has a better answer is
   marked "changed" with the design's default.

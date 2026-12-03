@@ -2,16 +2,15 @@
 
 `lince-instinct` is the handbook reader on the content core, with the handbook import and
 the daily habit helper "Daily Cleaning Room". It depends on `lince-content` and `lince-controls`
-only. What it does, line by line, is `PARITY.md` (the list I1–I104 is in
-`crates/life/PARITY.md`).
+only.
 
 ## Parity with the old interface (29 November)
 
-The reader was rebuilt to the old looks in parity round 1 (`.agents/parity-plan.md`). Round 2: the import's
+The reader was rebuilt to the old looks in parity round 1. Round 2: the import's
 controls are the old ones, in the old order under the footer, 12 apart and as wide as the body: "Preview
 handbook import", the 14 px message, "Cancel import" / "Close import status", the counts, the Records' list
 (no frame, at most 180 high, its parts 10 apart, conflicts in 14 px Ink, "Review text", the text, "Inspect
-Record" one under another), then "Import these Records". `instinct.case` photographs the preview (08).
+Record" one under another), then "Import these Records".
 
 ## State (28 November)
 
@@ -74,10 +73,10 @@ until then the card says the sample action is not available yet.
 
 ## The ledger
 
-Ticked in `.agents/port-chunks.md` (not tracked by git): `instinct.rs`, `reader.rs`,
-`import_ui.rs`, `habit_ui.rs`, `persistence.rs`. **Not ticked: `practice.rs` and the 13
+Ported: `instinct.rs`, `reader.rs`,
+`import_ui.rs`, `habit_ui.rs`, `persistence.rs`. **Not ported: `practice.rs` and the 13
 `practice/*.rs` files.** What they gave the user is a lesson's steps performed and confirmed, component
-by component; today 17 of the 97 operations are reported and 14 of them waited for (`PARITY.md` P4, P5). Each file can be ticked
+by component; today 17 of the 97 operations are reported and 14 of them waited for. Each file counts as ported
 when its operations are reported by their components and, for `practice.rs`, `cleanup.rs` and
 `input.rs`, when the sample Cell, its stopping and the cut-out's control table exist.
 
@@ -89,7 +88,6 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
 - **Reported and waited for: 74 of the 97 operations** (`lesson::confirmable`, 14;
   `instinct::confirmable`, 60, grouped by old file with where each report is made). Each report is
   one line where the component carries the operation out; the names are `instinct::NAMES`.
-  `PARITY.md` P11 lists them by component.
 - **The sample Cell** is codex's (`crates/interface/src/practice.rs`): a lesson's elements work on it,
   and a report of an operation that needs it counts only from one of them (`lesson::install`).
   Four operations of the screen's own elements count from any element
@@ -122,8 +120,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   Cell is opened and seeded in `crates/interface/src/practice.rs` (codex's, `Server::open` by
   subject): the second party belongs there — a second `Sample` for the subjects "contacts",
   "organ-sync", "devices", "mail", "discovery", closed with the first — or in a file that
-  `open` calls. Asked of codex in `port-chunks.md` (its line of 28 November names this as
-  chunk 4's; the file is its own).
+  `open` calls. Asked of codex on 28 November (chunk 4's; the file is its own).
   Codex's components report all 23 names and `instinct::confirmable` waits for them (83 of
   `instinct::NAMES` now, plus `lesson::confirmable`'s 14: all 97), with a control for each in
   `instinct::target`. Where each is reported: the Organ Castle (`crates/sync/src/organ.rs`:
@@ -136,8 +133,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   `crates/media-components` the recorder ("play a recording", "stop a recording") and the Area's
   sounds (`area.rs`: "enable an Area sound", "assign an Area sound", "preview an Area sound";
   each through `practice::Ticket`, which counts only for the Cell that asked).
-- **As it stood before that: not ticked, 4 files — their components are codex's and report nothing yet** (the names are in
-  `port-chunks.md`, "Messages between agents"): `community.rs` (the Organ Castle, contacts,
+- **As it stood before that: not ticked, 4 files — their components are codex's and report nothing yet**: `community.rs` (the Organ Castle, contacts,
   access, devices, mail, discovery, the backup: 11 operations; its calls, messages and file copies
   are reported), `commitments.rs` (transfers: 4), `disk.rs` (folder sync: 3; the handbook import
   and file copies are reported), `media_practice.rs` (recordings and Area sound: 5). Each is
@@ -162,8 +158,7 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   Rule), the import lesson's conflicting Record, the folder-sync lesson's note and selection. It
   answers the prepared Records' uids. Both files are ticked; chunk 4 is done.
 - **Not called yet:** the sample Cell is opened in codex's `Server::open`
-  (`crates/interface/src/practice.rs`); the one line to add there is in `port-chunks.md`, "Messages
-  between agents", 28 Nov 17:00:
+  (`crates/interface/src/practice.rs`); the one line to add there is:
   `manifest.records.extend(crate::practice_fixture::prepare(&cell, &directory.path, subject).await?);`
   inside `if create`, after the loop of the two sample Records. Until then `prepare` carries an
   `#[allow(dead_code)]`.

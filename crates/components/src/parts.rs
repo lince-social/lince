@@ -1,5 +1,5 @@
 //! The old interface's shared controls, as the components' panels were made of them
-//! (`controls.rs` and `sand_panel.rs` at `51684cbe`; `.agents/parity/old/common.md`): a panel's
+//! (`controls.rs` and `sand_panel.rs` at `51684cbe`): a panel's
 //! frame and title, a caption over a one-line field, a button, a wrapping row. Sizes are written
 //! at the default theme's values; Content scales gaps, paddings and type by the theme's metric
 //! tokens. Text inside a Sand or a Castle is in its Sand text.

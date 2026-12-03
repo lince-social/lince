@@ -2,8 +2,7 @@
 
 The boards of the interface core: notifications, the assertion view and editor, the calendar and
 its date picker, threads with message content, communication, and the ontology, built on
-`lince-content` (and the shared controls of `lince-controls`) only (`05x`). What each component can do is its
-parity list (`PARITY.md`; status tables at its end, rounds 1, 3 and 4); how it does it, and every departure
+`lince-content` (and the shared controls of `lince-controls`) only (`05x`). How each component works, and every departure
 from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
 ## Final sweep (30 November): the Knowledge sources tab as the old editor
@@ -18,8 +17,7 @@ references and saved knowledge" (`st.organ`: `KeepReference`, `Import` and `Prev
 else this Cell's Organ) and "Saved knowledge or reference Record" (`st.history`: `KnowledgeRead`'s
 Saved / Export / Review name it by id; the adapter names it by uid, `KnowledgeRead::record`). The
 lists and answers sit under the form, as the old list under its editor. Test:
-`tests/ontology.rs::the_knowledge_tab_is_the_old_form_with_its_choosers`; pictures
-`new/ontology/08-knowledge-sources`, `09-knowledge-choosers` (no old picture of the tab).
+`tests/ontology.rs::the_knowledge_tab_is_the_old_form_with_its_choosers`.
 
 "Open local knowledge file" (1 December), as the old `KnowledgeLoadFile`: the interface's picker
 (one file, read only; `World::pick_file`, the Stage mints the grant), the granted file fetched whole
@@ -62,9 +60,6 @@ archives" filter (json, jsonl, xml): the Stage's picker filters nothing. Test:
 - **The calendar**: a row that is not there (the error line, the footer without an Area) takes no gap (a
   following row keeps its 4 px as top padding, `below`). **The assertion editor**: its suggestions and notice
   exist only while they show something.
-- **Captures**: `.agents/parity/new/{notifications,ontology,calendar}` match the old; the old notifications were
-  taken with the old harness (`tmp/parity/boards/scripts/old-notifications.sh`). Threads, the call window and
-  the date picker have no old capture (a thread is out of reach in a Record Castle: see the plan's review).
 - **Threads**: the deletion question is the old full-screen modal: `kit::dialog` declares an element covering
   the output (`World::fill`, modal, the old 50 % scrim, a 400 px card), on the first output's workspace
   (`kit::follow_shown`, installed by `Boards::install`).

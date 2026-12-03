@@ -1,4 +1,4 @@
-//! The Sand (parity S, `PARITY.md`): a Square — empty space on the canvas, or a button that sends
+//! The Sand: a Square — empty space on the canvas, or a button that sends
 //! its event — with the text areas inside it. A Plain text Sand is a Square with one static
 //! area, an Editable text Sand one with an editable area; the text page of the edit panel adds
 //! more, each at its own place.
@@ -411,7 +411,7 @@ const AREA_MARK: Visual = Visual { fill: 0, border: 1.0, border_colour: look::AC
 
 /// An editable text area's field: the accent border at the control border thickness, its text
 /// against the border's inner edge, as the old `text_editor` drew it (its 6 px of padding never
-/// showed: `.agents/parity/old/editable-text/02-placed-in-edit-mode.png`).
+/// showed in release rolling-271-1).
 const FIELD_VISUAL: Visual = Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None };
 const FIELD_PAD: f32 = 0.0;
 

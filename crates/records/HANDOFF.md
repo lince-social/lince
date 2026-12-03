@@ -4,8 +4,7 @@ The Record components of the interface core — the full Record view with its ex
 the relation and Protein castles, the description editor, the source view, information, inspection and
 the influence report — built on `lince-content` only (`05x`), by `crates/components/PORTING.md`. Part of
 package G (the switch): each old module in `crates/interface/src/native/` is rebuilt natively against its
-parity list, then retired. What each component can do is its parity list (`PARITY.md`, ten components; the status
-tables at its end, one per round); how it does it, and every departure from the design, is in
+parity list, then retired. How each component works, and every departure from the design, is in
 `DECISIONS.md` (RE-1 onwards).
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
@@ -15,14 +14,12 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 - **The card scrolls in its box** (`view.rs`): a Record view of a placement of its own (the Record
   Castle, an opened Record) fills the placement and its card scrolls inside it (up to 1,000 px),
   so Record actions and the Threads are reached; a card a view places (an owner's card) still
-  reports its natural height. Test `view::a_placed_card_taller_than_its_box_scrolls_within_it`;
-  pictures `new/record-castle/19-card-scrolled`, `20-thread-deletion`.
+  reports its natural height. Test `view::a_placed_card_taller_than_its_box_scrolls_within_it`.
 - **The form stays within the castle** (`create.rs`): as tall as its content up to 1,000 px and
   never past the placement (the item's size, tracked); its fields scroll, the status and Create /
-  Cancel in view. Test `create::the_form_stays_within_the_placed_castle_and_its_fields_scroll`;
-  picture `new/record-castle/05-layout-panel`.
+  Cancel in view. Test `create::the_form_stays_within_the_placed_castle_and_its_fields_scroll`.
 
-## Parity, round 2 (29 November: the old looks and behaviour; `.agents/parity-plan.md`)
+## Parity, round 2 (29 November: the old looks and behaviour)
 
 - **The Record card's presentation** (RV59, RV69; `src/present.rs`): "Change presentation…" and
   "Undo presentation" in "Record actions" (not on a Command), before "Edit Record data…". The old
@@ -40,15 +37,13 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
   sentence take no room while empty (Content's hit regions follow a collapsing line since
   `3722003d`), so "No saved schemas match…" shows again.
 - Tests: `test -p lince-records` passes on lavapipe (29 November, with `present::tests`).
-  Photographed by `crates/interface/cases/parity/record-castle.case` (states 12–18: the
-  description's modes, the presentation) and `relation-castle.case` (08–09: the colour rules).
 - `theme::style_kind` (the Program): only the views of a Record take the Record Sand type; the
   Protein Castle, the Extension Editor and Dropdown Sand, the relation rules and the Source view
   have none (the old `token_style`).
 
 ## Round 7 (28 November, code only — **never compiled**: no cargo at all this round)
 
-The Records files of chunk 5e (`DECISIONS.md` RE-69 onwards; `PARITY.md`, "Status after round 7").
+The Records files of chunk 5e (`DECISIONS.md` RE-69 onwards).
 This round also owned `crates/components/src/protein.rs` (the Protein Area).
 
 - **The Protein Area's definition is live** (`components::protein::Areas`): a signal per Area; a
@@ -131,7 +126,7 @@ At the first check HEAD's own `lince-stage` did not compile that hour (two const
 `crates/wire/src/screen.rs` uncommitted by another workstream, told to `main`): the working
 tree's `screen.rs` was laid over the snapshot for the check only. `crates/interface/src/records.rs`
 and `src/view.rs` hold no other workstream's hunks any more (theirs were committed); still look
-at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks.md`:
+at `git diff -U0` before committing either whole. Ported:
 `record_extensions.rs`, `record_extensions/ui.rs`, `full_record.rs`, `full_record/window.rs`,
 `full_record/window/creation.rs`.
 
@@ -210,7 +205,7 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
 
 ## Round 5 (28 November, code only — nothing of rounds 4 and 5 was run)
 
-Built and wired into lince-interface (`DECISIONS.md` RE-53 to RE-63; `PARITY.md`, "Status after round 5"):
+Built and wired into lince-interface (`DECISIONS.md` RE-53 to RE-63):
 
 - **Relation colour rules at work** (`src/rules.rs`): the editor (`rules::section`) in a window of
   its own (`Kind::Rules`, the kind `records.relation-rules`, opened by an Area's "Configure color
@@ -254,7 +249,7 @@ hunk correctly.
 | The relation Castle | RL | **the store entry** (round 4): "Relation Castle" places a round Area whose Protein asks for every Record's links and shows as a relation view (the Program's `records::relation_area`; arrows and the graph layout are `components::protein`'s). Its colour rules exist as a model with its checks and evaluation (`src/relation.rs`, RE-51; tests written, never run). Not yet: the labels on arrows (the Stage's edges carry none), the rules' editor and the colours shown (next step 2) |
 | The Protein Castle | PC | **built** (round 4, `src/protein.rs`, `src/query.rs`, `src/runs.rs`; RE-40–RE-49): the form (source, filters, sorting, aggregate, fields, included data, limit) under the product's control names, the checks before running or saving, Run and Stop through a run, the results as one continuous list, saved Proteins, Save, "Change presentation…", and the editor of another item's query ("edit-query"). Tests written, never run: `query::tests` (8), `protein::tests` (3), `runs::tests` (1), `tests/protein.rs` (4: the mandatory case's steps on the stage double) |
 | The description | DE | **core built** (`src/description.rs`), round 1; round 3: the body cut again only around an edit (RE-27). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…"; the wgsl fence's live preview (`description/shader*`) is a render agent's (`main`, 28 November) |
-| The source view, information, inspection, the influence report | SV, IF, IN, IR | **not this crate's any more** (`main`, 28 November): a new agent builds them in `crates/insight`. Their parity lists stay in `PARITY.md` |
+| The source view, information, inspection, the influence report | SV, IF, IN, IR | **not this crate's any more** (`main`, 28 November): a new agent builds them in `crates/insight` |
 
 **In lince-interface** (round 4: the kind `records.protein-castle` with its store entry and settings — name, slug and query as typed —, the events "edit-query" (one editor per owner), "query-run" (a Protein Area's query saved) and "present-protein" (a Protein Area of the castle's query), the store entry "Relation Castle"; the adapter's Protein run and `SaveProtein`), and from the rounds before, all committed: the components installed and saved (`crates/interface/src/records.rs`, b0602326:
 Records saved by uid, RE-20), the Extension Editor, the Dropdown Sand and the Record Castle in the store,
@@ -359,8 +354,7 @@ one. The scripts of rounds 2 and 3 in the session's temporary directory are no l
 
 ## Tracking (from 28 November)
 
-The owner counts old files, not ledger lines: `.agents/port-chunks.md` (git-ignored; its nine
-rules). This workstream's modules are `protein_castle`, `relation_castle`, `full_record`,
+The owner counts old files, not ledger lines. This workstream's modules are `protein_castle`, `relation_castle`, `full_record`,
 `record_extensions` (chunk 1) and `description` (chunk 2). A file is ticked when what it gives the
 user is in the new code, wired into lince-interface and compiling. Ticked so far: `protein_castle.rs`,
 `protein_castle/ui.rs`, `record_extensions/feeds.rs`, `record_extensions/persistence.rs`,

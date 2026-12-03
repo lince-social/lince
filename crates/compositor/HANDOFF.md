@@ -52,7 +52,7 @@ Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in u
 ## 3. Rounds
 
 **Round 7 (28 November; the port to completion: code and `cargo check` only, nothing run).** The
-compositor lines of chunk 5b of `.agents/port-chunks.md`: dialogs and their parents, a program's
+compositor lines of the port's chunk 5b: dialogs and their parents, a program's
 own move, resize, maximise and minimise, desktop automation for helpers, the display settings.
 State of each in §7 "Round 7".
 

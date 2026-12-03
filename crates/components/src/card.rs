@@ -197,7 +197,10 @@ fn compile_in(w: &mut World, def: &CardDef, delete: Option<u32>, framed: bool) -
             (Mode::Edit, Some(f)) => {
                 let mut l = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(EDITOR_PAD);
                 l.min[1] = (ph - 2.0 * PROPERTY_PAD).max(24.0);
-                t.edit(cell, l, crate::look::field_visual(), text(EDITOR, INK), f, ph > 40.0, &p.field);
+                // The same sizes as the card's own editors: the title 22 px, the description 14,
+                // every other field 16 under its 13 px caption (the owner's choice of 2 December 2026).
+                let size = match &*p.field { "title" => EDITOR, "body" => BODY, _ => FIELD_TEXT };
+                t.edit(cell, l, crate::look::field_visual(), text(size, INK), f, ph > 40.0, &p.field);
             }
         }
     }

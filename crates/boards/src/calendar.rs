@@ -681,7 +681,7 @@ fn chooser(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>, which: Chooser) {
         Chooser::Zone => {
             kit::label(w, outer, 13.0, kit::INK, "Timezone, for example America/Sao_Paulo or UTC");
             let row = col;
-            let f = w.field(row, LayoutStyle { min: [260.0, 0.0], ..LayoutStyle::default().pad(6.0) }, kit::field_visual(), kit::text(22.0, kit::INK), lince_content::world::FieldBinding::Local, false);
+            let f = w.field(row, LayoutStyle { min: [260.0, 0.0], ..LayoutStyle::default().pad(6.0) }, kit::field_visual(), kit::text(lince_controls::look::INPUT, kit::INK), lince_content::world::FieldBinding::Local, false);
             w.semantics(f, Semantics { role: Role::TextInput, name: Some("Timezone".into()), ..Default::default() });
             if let Some(fs) = w.fields.get_mut(&f) {
                 fs.field.max_chars = 64;

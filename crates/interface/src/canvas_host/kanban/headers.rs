@@ -29,10 +29,6 @@ const COUNT: f32 = 13.0;
 const PAD: f32 = 8.0;
 const GAP: f32 = 4.0;
 const ROW_MIN: f32 = 40.0;
-/// Columns whose header is not shown (their cell is left empty). The old board never showed the
-/// Backlog's and the Documented's (slots 1 and 7, a suspected bug put up for the owner's
-/// review): `&[1, 7]` brings that back.
-const HIDDEN: &[usize] = &[];
 
 /// The board's own item: the strip of all seven headers (a board made by the Canvas), or, for a
 /// board whose headers are items of their own (`alone`, the store's), only the first column's,
@@ -88,9 +84,9 @@ fn column(w: &mut World, shared: &Live, slot: usize) -> Option<(ItemId, lince_wo
 /// item of its own, the item's width.
 fn header(w: &mut World, strip: lince_content::rows::NodeIdx, shared: &Rc<Live>, slot: usize, fallback: &'static str, in_strip: bool) {
     let cell_style = |width: Option<f32>| LayoutStyle::column().w(width.map_or(Sizing::Fill(1.0), Sizing::Fixed)).h(Sizing::Fill(1.0)).pad(PAD).gap(GAP).clip();
-    // The old header Castle's background: "Panel background", square.
-    let hidden = HIDDEN.contains(&slot);
-    let cell = w.node(strip, NodeKind::Box, cell_style(in_strip.then_some(super::COLUMN[0])), if hidden { Visual::NONE } else { look::castle_visual() });
+    // The old header Castle's background: "Panel background", square. Every column's header is
+    // the same (the old board hid the Backlog's and the Documented's, a known old bug).
+    let cell = w.node(strip, NodeKind::Box, cell_style(in_strip.then_some(super::COLUMN[0])), look::castle_visual());
     w.semantics(cell, Semantics { role: Role::Group, name: Some(format!("{fallback} header").into()), ..Default::default() });
     if in_strip {
         let s = shared.clone();
@@ -102,9 +98,6 @@ fn header(w: &mut World, strip: lince_content::rows::NodeIdx, shared: &Rc<Live>,
                 w.untrack(|w| w.set_layout(cell, cell_style(Some(now))));
             }
         });
-    }
-    if hidden {
-        return;
     }
     let row = w.node(cell, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).min_h(ROW_MIN).gap(GAP).align(Align::Start, Align::Centre), Visual::NONE);
     let s = shared.clone();

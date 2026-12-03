@@ -2,7 +2,7 @@
 
 The time and habit components (the Time Castle with the work timer and time limits, the Karma Castle,
 frequency, trust and instinct) on the content core. What each component can do comes from today's
-product (its parity list, `PARITY.md`); how it does it comes from the design
+product; how it does it comes from the design
 (`04-tuned-architecture.md`, `05ab`, `05ag`, `05k`, `05e`, `05f`, `05ah`, `05u`, and
 `crates/components/PORTING.md`). Every place where the code departs from the design, fills a gap
 the design leaves, or chooses between readings is listed here. **gap**: the design does not cover
@@ -14,7 +14,7 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **LF-1 — Parity first, from the product; behaviour from the design** (the owner's clean-room
   rule). Each component's capabilities were collected from `crates/interface/src/native/<component>*`, its
   tests, its Laboratory rules, its labels in `crates/i18n`, its view models in
-  `crates/presentation-models` and the backend calls it makes, into `PARITY.md` as behaviour lines
+  `crates/presentation-models` and the backend calls it makes, as behaviour lines
   (`05ah` step 1). The old modules were read for *what* only; nothing of their structure, state
   handling or update loops is carried over. A line where the design has a better answer is marked
   "changed" with the design's default.

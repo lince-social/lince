@@ -5,8 +5,7 @@
 //! each costs what any element costs. The defaults are ordinary saved placements pinned to the
 //! screen ([`Workspace::defaults`]), which the user can remove, move and restyle like any element.
 //!
-//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: the
-//! Stage does what must be instant (modes, placement, timers, dragging), Content builds what is
+//! How each component works follows the design: the Stage does what must be instant (modes, placement, timers, dragging), Content builds what is
 //! shown (`05ac`). A component never runs every frame, never knows where it is on the canvas, never
 //! keeps its own copy of a Record and owns nothing that outlives its scope.
 //!

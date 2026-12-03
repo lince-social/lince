@@ -209,7 +209,7 @@ impl Castle {
         });
     }
     /// A captioned one-line editor of the Castle kept in step with the draft or the checks form:
-    /// the caption (`caption` px) beside an editor `width` wide, 22 px text as the old ones, both
+    /// the caption (`caption` px) beside an editor `width` wide, 16 px text, both
     /// in row `line` (the old editors flowed in their row, caption after editor after caption).
     pub(super) fn line_editor(self:&Rc<Self>,w:&mut World,line:NodeIdx,name:&str,caption:f32,width:f32,value:&str,max:usize,keep:impl Fn(&Rc<Self>,String)+'static)->NodeIdx {
         look::label(w,line,caption,look::INK,name);
@@ -317,8 +317,9 @@ impl Castle {
     }
 }
 
-/// The old multi-line editor's text size (`text_editor`), kept by its single-line uses here.
-pub(super) const EDITOR_TEXT: f32 = 22.0;
+/// The Castle's editors' text: the one-line editor's 16 px under 13 px captions (the old drew
+/// them in the multi-line editor's 22 px, a known old bug: the owner's choice of 2 December 2026).
+pub(super) const EDITOR_TEXT: f32 = look::INPUT;
 /// The old one-line editor's room beside its text: across only, its box the text's line.
 pub(super) const LINE_PAD: f32 = 2.0;
 /// How long the scenario is held at its end after it is built, while its rows are laid out.

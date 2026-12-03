@@ -32,7 +32,7 @@ fn panel() -> Visual {
 /// inner nodes only, and every range and slot of the closed one comes back. Before, Content forgot
 /// the closed element's chunks without removing them, so the item action bar opened again after a
 /// theme change drew its old chunks over the new ones, with styles and icon pictures that had gone
-/// since (29 November, `new/square/10-item-controls-at-work.png`).
+/// since (29 November).
 #[test]
 fn an_element_declared_again_after_it_closed_draws_only_its_new_chunks() {
     use lince_content::world::{Builder, DeclareAt};

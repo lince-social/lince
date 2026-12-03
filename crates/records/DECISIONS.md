@@ -2,8 +2,7 @@
 
 The Record components on the content core: the full Record view with its extensions, Record creation,
 the relation and Protein castles, the description editor, the source view, information,
-inspection and the influence report. What each component can do comes from today's product (its parity
-list, `PARITY.md`); how it does it comes from the design (`04-tuned-architecture.md`, `05ai`,
+inspection and the influence report. What each component can do comes from today's product; how it does it comes from the design (`04-tuned-architecture.md`, `05ai`,
 `05ah`, `05r`, `05k`, `05e`, `05f`, `05y`, `05z`, `05u`) and the guide `crates/components/PORTING.md`.
 Every place where the code departs from the design, fills a gap the design leaves, or chooses
 between readings is listed here. **gap**: the design does not cover it; **deviation**: done
@@ -15,7 +14,7 @@ between possible readings.
 - **RE-1 — Parity first, from the product; behaviour from the design** (the owner's clean-room
   rule, `07-workstreams.md` §1). Each component's capabilities were collected from
   `crates/interface/src/native/<component>*`, its tests, its Laboratory rules, its labels in
-  `crates/i18n` and the places that register, save or open it, into `PARITY.md`, as behaviour
+  `crates/i18n` and the places that register, save or open it, as behaviour
   lines (`05ah` step 1). The old modules were read for *what* only; nothing of their structure,
   state handling or update loops is carried over. A line where the design has a better answer is
   marked "changed" with the design's default.
@@ -37,8 +36,7 @@ between possible readings.
 - **RE-5 — The canvas title cards of `native/record_view.rs` are not carried over** (reading, as
   Boards' B-08). They would give every local Record a 232 × 176 card in the first workspace, but
   their plugin has not been registered since commit 66cf3507 (17 September 2026): no product path
-  shows them, only their six Laboratory cases run them. `PARITY.md` describes them in a paragraph
-  without numbered lines. Saved "Record placements" of older workspaces are the Program's to read
+  shows them, only their six Laboratory cases run them. Saved "Record placements" of older workspaces are the Program's to read
   and drop.
 
 ## The full Record view (RV) and the description (DE)

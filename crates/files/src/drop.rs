@@ -1,4 +1,4 @@
-//! What a drop becomes (parity ED, `PARITY.md`; `05d` §11): a file, a link or a text brought onto
+//! What a drop becomes (`05d` §11): a file, a link or a text brought onto
 //! the canvas from outside — or a file dragged out of the file explorer — and the chooser that
 //! asks how to show it.
 //!

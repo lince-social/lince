@@ -15,8 +15,10 @@
 //!
 //! The Kanban and the Relation Castle, which the store places as Areas of influence (a Kanban's
 //! columns, a Relation's circle) that would act on the gallery's workspace, have a still picture
-//! of their look there instead ([`look`]): no Area, no query, no force — the old miniatures (the
-//! Kanban's seven headers over its purple columns, the Relation's 320 × 120 preview card).
+//! of their look there instead ([`look`]): no Area, no query, no force — the Kanban's seven
+//! headers over its purple columns, the Relation's circle. Each at the size the store places it
+//! (the owner's choice of 2 December 2026: the old Relation miniature was a 320 × 120 card for a 1,200 × 1,200
+//! circle).
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -53,19 +55,17 @@ fn pictured(e: &Entry) -> bool {
 }
 
 /// The copy of kind `e` at gallery place `k`: the store's own placement of it, centred there (a
-/// pictured kind at its picture's size).
+/// pictured kind too: the miniature shows what the store places, at its real size).
 fn copy(e: &Entry, k: usize) -> NewItem {
     let at = [(k % COLUMNS) as f64 * CELL, (k / COLUMNS) as f64 * CELL];
-    let size = if e.kind == crate::records::RELATION { RELATION_CARD } else { e.size };
+    let size = if e.kind == crate::records::RELATION { crate::records::RELATION_SIZE } else { e.size };
     NewItem { placement: adding::new_placement(Content::Native { kind: lince_scene::Text::from(e.kind) }, at, size, e.name), area: None, settings: store::starting_settings(e.kind) }
 }
 
-/// The old Relation Castle's store preview: a 320 × 120 box on the panel colour.
-const RELATION_CARD: [f32; 2] = [320.0, 120.0];
-
 /// The still picture of a pictured kind: the Kanban's seven columns, each its header (the
 /// Surface, as the old header Sands) over its column (the old Area's default colour); the
-/// Relation's preview, the panel colour padded 12 round the "Connected Record" card.
+/// Relation Castle's circle Area as it is placed, in the Area's default colour and edge, its
+/// caption on a plate at the top.
 fn look(kind: &str) -> lince_content::world::Builder {
     use lince_content::rows::NodeKind;
     use lince_content::style::{LayoutStyle, Sizing, Visual};
@@ -82,11 +82,10 @@ fn look(kind: &str) -> lince_content::world::Builder {
         });
     }
     Rc::new(|w: &mut World, _, root| {
-        let page = w.node(root, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).pad(12.0), look::castle_visual());
-        // The old preview's card (`protein_area::preview_record`): its title in the old title
-        // editor — 22 px, padded 6, framed by the control border in the accent.
-        let card = w.node(page, NodeKind::Box, look::column_layout().pad(6.0), look::field_visual());
-        look::label(w, card, 22.0, look::INK, "Connected Record");
+        use lince_components::protein::{AREA_EDGE, AREA_FILL};
+        let half = crate::records::RELATION_SIZE[0] * 0.5;
+        let circle = w.node(root, NodeKind::Box, look::column_layout().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(half * 0.3), Visual { fill: AREA_FILL, border: 1.0, border_colour: AREA_EDGE, radius: half, shadow: None });
+        look::label(w, circle, 22.0, look::INK, "Relation Castle · No force");
     })
 }
 
@@ -155,8 +154,8 @@ mod tests {
         assert_eq!(kinds.iter().filter(|e| pictured(e)).count(), 2, "the Kanban and the Relation Castle");
         let parts: Vec<[f32; 4]> = kinds.iter().enumerate().map(|(k, e)| part(&copy(e, k))).collect();
         for (k, (a, e)) in parts.iter().zip(&kinds).enumerate() {
-            // Its own size (the Relation's preview card's), centred on its place.
-            assert_eq!([a[2], a[3]], if e.kind == crate::records::RELATION { RELATION_CARD } else { e.size });
+            // The size the store places it at (the Relation's circle Area), centred on its place.
+            assert_eq!([a[2], a[3]], if e.kind == crate::records::RELATION { crate::records::RELATION_SIZE } else { e.size });
             assert_eq!([f64::from(a[0] + a[2] * 0.5), f64::from(a[1] + a[3] * 0.5)], [(k % COLUMNS) as f64 * CELL, (k / COLUMNS) as f64 * CELL]);
             // Smaller than the room a place keeps clear for it.
             assert!(a[2].max(a[3]) <= 6_000.0, "{}", e.name);

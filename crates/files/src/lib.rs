@@ -3,8 +3,7 @@
 //! becomes. Each component depends on `lince-content` (and the shared controls of `lince-controls`)
 //! only (`05x`).
 //!
-//! What each component can do is its parity list (`PARITY.md`); how it does it follows the design: a
-//! component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
+//! How each component works follows the design: a component is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
 //! knows where it is on the canvas, never calls the backend and waits, and owns nothing that
 //! outlives its scope.
 //!

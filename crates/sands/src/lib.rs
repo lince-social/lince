@@ -2,7 +2,7 @@
 //! Sands, the Image Sand and the Link Sand. Each depends on `lince-content` (and the shared
 //! controls of `lince-controls`) only (`05x`).
 //!
-//! What each does is its parity list (`PARITY.md`); how it does it follows the design: a Sand is
+//! How each works follows the design: a Sand is
 //! rows, bindings, handlers and named events (`05ah` step 2). It never runs every frame, never
 //! knows where it is on the canvas, and owns nothing that outlives its scope.
 //!

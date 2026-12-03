@@ -4,7 +4,7 @@ The shared controls (dropdown, slider, colour picker, question form, schedule ed
 components that act on the workspace (the edit panel, the operation palette, the deletion confirmation,
 tooltips, the shortcut editor, the tutorial's card, Overview, the toolbar and its corner mark), all
 ordinary elements on the content core (`05u` #38: there is one kind of element). What each can do
-comes from today's product (its parity list: `crates/controls/PARITY.md`, `PARITY.md` here); how it
+comes from today's product; how it
 does it comes from the design (`04-tuned-architecture.md`, `05ac`, `05k`, `05am`, `05d`, `05m`
 §10–11, `05u`). Every place where the code departs from the design, fills a gap the design leaves,
 or chooses between readings is listed here. **gap**: the design does not cover it; **deviation**:
@@ -161,7 +161,7 @@ between possible readings.
   A row no longer keeps per-command state across a search (the keyed rows did); focus on a row
   follows the row, not the command.
 - **EL-25 — The command table comes from the Program** (gap): the product's 121 commands, scopes and
-  defaults (PARITY.md, SK) are data the Stage's key routing and the editor share; the editor takes
+  defaults are data the Stage's key routing and the editor share; the editor takes
   them as `Model::command_table`, and `keys` holds the rules for binding them.
 - **EL-26 — The tutorial's card is rows over the Program's lesson** (TU): the lesson engine,
   progress and the practice workspace stay with the Program; the cut-out is the Stage's

@@ -2,7 +2,7 @@
 
 ## What it is
 
-The Trust Castle on the content core: the port of `crates/interface/src/native/trust_castle*` (port-chunks.md, chunk 3, 10 files). One component, `Kind::Castle`, installed by the Program with `Trust::install` and built by `Trust::builder`. It depends on `lince-content` and `lince-controls` only.
+The Trust Castle on the content core: the port of `crates/interface/src/native/trust_castle*` (the port's chunk 3, 10 files). One component, `Kind::Castle`, installed by the Program with `Trust::install` and built by `Trust::builder`. It depends on `lince-content` and `lince-controls` only.
 
 | Where | What |
 | --- | --- |
@@ -14,8 +14,6 @@ The Trust Castle on the content core: the port of `crates/interface/src/native/t
 | `src/sections.rs`, `src/remote.rs`, `src/results.rs` | the nine sections' controls, asking around, the result below the section |
 | `crates/interface/src/trust.rs` | the Program's side: the kind `trust.castle`, the store entry, `declare`, the two events |
 | `crates/interface/src/adapter/trust.rs` | the adapter's answers: the backend's requests built from the form, replies shaped, asking around followed |
-
-`PARITY.md` has every capability, built, changed or dropped.
 
 ## State
 

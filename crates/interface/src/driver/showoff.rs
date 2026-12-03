@@ -1,5 +1,5 @@
 //! The Showoff workspace inside the running program, as the old interface made it
-//! (`native/laboratory/showoff.rs` at 51684cbe; `.agents/parity/old/showoff/`): a real, saved
+//! (`native/laboratory/showoff.rs` at 51684cbe): a real, saved
 //! workspace named "showoff", opened from the Laboratory's "Showoff workspace" or the program's
 //! `--showoff`.
 //!

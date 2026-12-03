@@ -1,4 +1,4 @@
-//! Custom Castles (CC12 of `PARITY-compositions.md`; `05e` §9): a selected group of up to 256
+//! Custom Castles (`05e` §9): a selected group of up to 256
 //! items saved under a name, added again later at the camera's centre with new ids.
 //!
 //! The Program owns the scene and the files: it captures the selection (the items, the Areas they

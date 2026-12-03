@@ -1,4 +1,4 @@
-//! The document viewer (parity DV, `PARITY.md`; the design's `05ae` §C): a PDF or an EPUB read a
+//! The document viewer (the design's `05ae` §C): a PDF or an EPUB read a
 //! page or a chapter at a time, in scroll mode or page mode, with the reading place of each
 //! document kept.
 //!

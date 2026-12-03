@@ -1,6 +1,6 @@
 //! A 3D model on a flat canvas, seen from above (the old flat canvas drew a model where it stood,
 //! looking down on it: the Showoff's sculpture showed as a cyan square with a violet diamond and a
-//! yellow centre, `.agents/parity/old/showoff/03-overview-45-percent.png`).
+//! yellow centre in release rolling-271-1).
 //!
 //! - **The picture** is drawn once, on a worker, from the model's file in the asset folder, read by
 //!   the World's own importer (`lince_world::model::import`: the same triangles, materials and

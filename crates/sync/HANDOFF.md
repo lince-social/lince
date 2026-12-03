@@ -69,8 +69,7 @@ when the page is built again: nothing per keystroke).
   edit, `can_edit` / `can_manage_services` / `can_rotate`) do nothing and are announced as
   unavailable. The old drew them unchanged (`InteractionDisabled` had no look of its own), so they
   look the same here.
-- Test: `organ::answers::tests` (the claim caption and confirmation, delivery stages). Picture:
-  `new/organ/16-my-posts-answer` (Discovery's "Refresh My posts and services" answered).
+- Test: `organ::answers::tests` (the claim caption and confirmation, delivery stages).
 
 - Final sweep (30 November): "Inspect and independently check this claim", "Inspect permitted
   Transfer experience" and "Compare or recover Organ owner identity" open the Trust Castle focused

@@ -2,19 +2,15 @@
 
 The time and habit components of the interface core — the Time Castle with the work timer and
 time limits, the Karma Castle, frequency, trust and instinct — built on `lince-content` (and the
-shared controls of `lince-controls`) only (`05x`). What each component can do is its parity list
-(`PARITY.md`, status table at its end); how it does it, and every departure from the design, is
+shared controls of `lince-controls`) only (`05x`). How each component works, and every departure from the design, is
 in `DECISIONS.md` (LF-1 onwards). Demeter is not here: it is `crates/interface/src/demeter/`, with its panel in `crates/spaces`.
 
 ## Parity with the old interface (29 November, rounds 1–2)
 
-The Castles were rebuilt to the old looks (`.agents/parity-plan.md`, "Status per component"; old source
-`51684cbe`). Round 2:
+The Castles were rebuilt to the old looks (old source `51684cbe`). Round 2:
 - **Data in the captures:** the case grammar has `rule "slug" "Name" "Condition" "Threshold" "Consequence"`,
   `frequency "slug" "Name" "Cadence"` and `record KIND "Title" [slug "s"] [quantity N]` in the head
-  (`crates/interface/src/driver/case.rs`, made in `suite.rs::prepare`). `karma-castle.case` photographs the
-  rules, a line's hover actions, a selection, the new rule's line and the four panels (08–15);
-  `frequency-castle.case` the list, the new and edit forms and the delete question (08–11).
+  (`crates/interface/src/driver/case.rs`, made in `suite.rs::prepare`).
 - **The old editors' height:** an old editor's minimum height held its inside and its line came on top
   (36 drew 38, 30 drew 32). `form::editor_height` gives a field `inside + 2 × Control border thickness`,
   following the theme.
@@ -55,8 +51,7 @@ Program side), `cee0d754` (a list's own name and revision out of Records' cells;
 `ef1dc3da` (the older Karma tests brought in line: Tab counts 5, 9 and 6 in `tests/karma_null_stage.rs`, a
 keystroke's bound 12 in `tests/karma.rs`, Simulations' Stops only in `tests/karma_sim.rs` — all from the code,
 none run). Each was checked on a clean snapshot of itself (`cargo check --tests`, lince-interface with the engine's
-wrapper). The old files of `karma_castle` (20) and `frequency_castle` (5) are ticked in
-`.agents/port-chunks.md`.
+wrapper). The old files of `karma_castle` (20) and `frequency_castle` (5) are ported.
 
 **Simplified against the parity lists, on purpose** (each in `DECISIONS.md`): a device's Enable/Disable and a
 frequency's save show when the Cell confirms, not at once (K115, F48–F49 changed ask for an overlay); the

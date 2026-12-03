@@ -79,9 +79,8 @@ pub enum Control {
 }
 
 /// The controls after the Edit toggle and the width each takes at least: the old toolbar's width
-/// of it in English, its borders included (`.agents/parity/old/square/02-placed-in-edit-mode.png`:
-/// Focus 58, Tiling off 76, 2D / 3D 59, the zoom percentage 58, the icon buttons 40; the bell at
-/// x 555 in `old/notifications/01-bell.png`). A longer caption (another language) widens its
+/// of it in English, its borders included (release rolling-271-1: Focus 58, Tiling off 76,
+/// 2D / 3D 59, the zoom percentage 58, the icon buttons 40; the bell at x 555). A longer caption (another language) widens its
 /// control. The notifications' bell is pinned after these widths (`boards::bell_pin`).
 pub const CONTROLS: [(Control, f32); 9] = [(Control::Focus, 58.0), (Control::Tiling, 76.0), (Control::View, 59.0), (Control::Floor, 40.0), (Control::Recenter, 40.0), (Control::BringHere, 40.0), (Control::ZoomOut, 40.0), (Control::Percent, 58.0), (Control::ZoomIn, 40.0)];
 /// Between two controls of the row.

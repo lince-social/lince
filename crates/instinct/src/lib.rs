@@ -2,8 +2,7 @@
 //! and the daily habit helper "Daily Cleaning Room". It depends on `lince-content` and the shared
 //! controls of `lince-controls` only (`05x`).
 //!
-//! What the component does is its parity list (`PARITY.md`, lines I1–I104 of
-//! `crates/life/PARITY.md`); how it does it follows the design (`05ah` step 2): rows,
+//! How the component works follows the design (`05ah` step 2): rows,
 //! bindings, handlers and requests. The reader never reads a file: the Program gives it the book
 //! ([`Instinct::set_book`]) and the learning progress ([`Instinct::set_progress`]). What it asks
 //! of the Cell goes through typed runs ([`runs`]). What it asks of the Program — start a lesson,

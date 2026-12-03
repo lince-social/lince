@@ -6423,7 +6423,7 @@ differently from what it says; **interim** something that stands in until a late
   The shader adds no branch, so every frame runs the whole of it at any pattern. Validated on
   lavapipe with validation and GPU-assisted validation: the backdrop unit tests and
   `capture_gpu`, `marks_gpu`, `overlay_gpu`, `preview_gpu`, `fast_gpu`, `partial_redraw` pass
-  with no error but naga's 10684; the Program's themes case (`cases/parity/themes.case`, the four
+  with no error but naga's 10684; the Program's themes case (the four
   themes, crosses drawn in Comfy Pink and Moss) with the layer loaded on instance and device: no
   validation message at all. Then the same six suites on the real GPU under the hang watcher: all
   pass, no hang.

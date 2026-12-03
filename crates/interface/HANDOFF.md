@@ -1016,7 +1016,7 @@ read first. Expect small compile errors in this round's hunks; each decision is 
 
 ### The hosts' port (28 November evening; code only, never compiled or run)
 
-The lines of `port-chunks.md` about the hosts, the tray and a font, by one agent. Nothing was
+The port's lines about the hosts, the tray and a font, by one agent. Nothing was
 compiled or run; expect small compile errors in these hunks.
 
 - **The tray, the window closed to it, one Lince per data directory** (`src/tray.rs`; stage
@@ -1191,8 +1191,7 @@ compiled or run; expect small compile errors in these hunks.
 The Areas workstream's round: Areas of influence the user draws, across `lince-wire`, the Stage's
 card code, `lince-workspace` and the Program. **Nothing was run**: `cargo check --tests` of
 `lince-wire`, `lince-stage`, `lince-workspace` and `cargo check --bins --tests` of
-`lince-interface` only. The tests beside the code were written and never run. Parity: AR in
-`crates/workspace/PARITY.md`.
+`lince-interface` only. The tests beside the code were written and never run.
 
 **How an Area is built**
 - **An ordinary element.** A drawn Area is a placement whose content is `Content::Area`, with its
@@ -1246,7 +1245,7 @@ card code, `lince-workspace` and the Program. **Nothing was run**: `cargo check 
    Stage's "send to back" exists; only its 10 px band takes the pointer).
 5. An Area whose filter was cleared keeps its last query held until the Area goes (Content has no
    call that ends one query of an item).
-6. **The ledger** (`.agents/port-chunks.md`). Ticked: `area.rs`, `area_input.rs`,
+6. **The ledger**. Ticked: `area.rs`, `area_input.rs`,
    `area_target.rs`, `area_drawing.rs`, `topology/area_reach.rs`, `area/editing.rs`,
    `area_effects/ui.rs`, `area_panel/maintenance.rs`. Not ticked: `area_effects.rs` (item 1),
    `area_panel.rs` (the Area's colour and the hole), `area/creation.rs` and
@@ -1913,7 +1912,7 @@ beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::t
 - `wait rest` with a blinking caret (frames may never stop: the step then fails after 40 s);
 - the fixture scene with zero Records (`fixtures::generate` with `records: 0`).
 
-**Not ported, with the reason** (its line stays unticked in `port-chunks.md`):
+**Not ported, with the reason**:
 - `laboratory/fiote.rs`, **built in two parts and ticked (28 November night; code only, never
   compiled or run)** — the second part, written after the paragraph "Not built" below, replaces
   it: **"Test real Fiote conversation"** and **"Cancel conversation test"** in the Laboratory

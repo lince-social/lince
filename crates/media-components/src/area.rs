@@ -61,7 +61,7 @@ fn sounds(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Sounds>, p
         let title = if enter { "On enter" } else { "On leave" };
         look::label(w, parent, look::BODY, look::INK, title);
         let now = { let s = w.get(state); if enter { s.enter } else { s.leave } };
-        let field = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.)).pad(6.), look::field_visual(), look::text(22., look::INK), lince_content::world::FieldBinding::Local, false);
+        let field = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.)).pad(6.), look::field_visual(), look::text(look::INPUT, look::INK), lince_content::world::FieldBinding::Local, false);
         w.semantics(field, Semantics { role: Role::TextInput, name: Some(title.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&field) { fs.field.max_chars = 180; }
         if !now.is_empty() { w.set_field_text(field, &now); }

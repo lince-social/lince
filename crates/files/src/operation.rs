@@ -1,4 +1,4 @@
-//! The Operation Sand (parity OS, `PARITY.md`): the Operation field as an element on the canvas —
+//! The Operation Sand: the Operation field as an element on the canvas —
 //! `@slug` sets a Record's quantity to zero, `/command` runs a command — with up to six
 //! suggestions from a catalogue of every Record's slug and title.
 //!

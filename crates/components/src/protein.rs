@@ -100,11 +100,11 @@ pub const MADE: &str = "protein-area-made";
 pub const REMOVED: &str = "protein-area-removed";
 /// The query a new Protein Area starts with: every Record, at most 100.
 pub const DEFAULT_QUERY: &str = r#"{"source":"record","where":[{"all":[]}],"limit":100}"#;
-/// The old Area of influence's default colour, [128, 102, 217] at 50 % (an Area's own colour,
-/// not a theme token), and its edge: the same colour at half that opacity over it. The caption
-/// is 12 px in the accent on the panel colour.
-pub const AREA_FILL: u32 = lince_content::style::rgba(128, 102, 217, 128);
-pub const AREA_EDGE: u32 = lince_content::style::rgba(128, 102, 217, 64);
+/// An Area of influence's default colour, the theme's accent at 50 % (the old was a fixed
+/// purple whatever the theme: the owner's choice of 2 December 2026), and its edge: the same at half that
+/// opacity. The caption is 12 px in the accent on the panel colour.
+pub const AREA_FILL: u32 = lince_content::theme::faded(crate::look::ACCENT, 128);
+pub const AREA_EDGE: u32 = lince_content::theme::faded(crate::look::ACCENT, 64);
 const CAPTION: f32 = 12.0;
 
 /// A premultiplied colour at half its opacity.

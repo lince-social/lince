@@ -3,13 +3,11 @@
 Components that explain the running program, on the content core: **Information**, **Inspection** and
 the **influence report** (pages and sections of the edit panel, hosted through
 `crates/component-hosts` keys) and the **Source view** (a canvas item). Built by
-`crates/components/PORTING.md`; what each does, line by line, is `PARITY.md`.
+`crates/components/PORTING.md`.
 
-## Parity (29 November; `.agents/parity-plan.md`)
+## Parity (29 November)
 
-The crate's tests pass on lavapipe (`test -p lince-insight`, 26). Photographed with the
-cases `crates/interface/cases/parity/source-view.case` and `insight.case`
-(`.agents/parity/new/source-view/`, `new/insight/`). Brought to the old looks: Information's
+The crate's tests pass on lavapipe (`test -p lince-insight`, 26). Brought to the old looks: Information's
 action buttons across the page (the old ones stretched in their column); Inspection's toggles
 as the old small buttons (wrapping 6 × 4, 5 px inside, the surface in an accent border, 12 px
 "Click: off" and so on). The Source view has no Sand type (the Program's `theme::style_kind`).

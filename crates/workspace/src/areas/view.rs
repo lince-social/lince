@@ -214,7 +214,12 @@ pub fn fill_on_canvas(w: &mut World, spec: &Spec, size: [f32; 2]) -> (u32, f32) 
         lince_controls::theme::TokenValue::Color([r, g, b, _]) => [r, g, b],
         lince_controls::theme::TokenValue::Number(_) => return (fill, radius),
     };
-    let c = spec.background.unwrap_or(super::page::DEFAULT_BACKGROUND);
+    // An Area with no colour of its own takes the theme's accent at the default's opacity (the
+    // old default was a fixed purple whatever the theme: the owner's choice of 2 December 2026).
+    let c = spec.background.unwrap_or_else(|| match themes.resolve(None, lince_controls::theme::Token::Accent).0 {
+        lince_controls::theme::TokenValue::Color([r, g, b, _]) => [r, g, b, super::page::DEFAULT_BACKGROUND[3]],
+        lince_controls::theme::TokenValue::Number(_) => super::page::DEFAULT_BACKGROUND,
+    });
     (linear_over(c, canvas), radius)
 }
 

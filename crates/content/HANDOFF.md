@@ -1030,8 +1030,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 
 ## Components
 
-- `src/composition.rs`: user compositions (`PARITY-compositions.md`: CC1–CC10, CC14–CC18 built;
-  CC11–CC13 later). `Kind::Composition(CompositionDef { body })`. A Record part resolves its
+- `src/composition.rs`: user compositions. `Kind::Composition(CompositionDef { body })`. A Record part resolves its
   Record UID through a `uid_eq` query of its own with a field mask and shows the Record card
   (`card::record_card_body`), the body (`card::description`) or a call placeholder (C-80).
 - `src/terminal.rs`: the VT/xterm emulator (`Vt`), sessions (`SessionStore::open`, the on-open

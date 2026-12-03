@@ -115,7 +115,7 @@ follows the size the picture is drawn at by itself (MD-30): give the media node 
 picture should have and nothing else.
 
 **A sound cue.** A clip is one channel of samples at its own rate (the sound library's `Clip`:
-`sound/library.rs` and `sound/dsp.rs` are reused as they are, `.agents/port-reuse.txt`).
+`sound/library.rs` and `sound/dsp.rs` are reused as they are).
 
 ```rust
 let cue = Clip { samples: Arc::from(samples), rate: 44_100 };

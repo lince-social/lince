@@ -1,4 +1,4 @@
-//! The Command Castle (parity CC, `PARITY.md`): a saved Command — a Record of kind "command"
+//! The Command Castle: a saved Command — a Record of kind "command"
 //! whose body is a shell script — edited, run on this machine, stopped, and its recent runs shown
 //! with their output.
 //!
@@ -720,7 +720,8 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             Value::None => Arc::from(""),
             v => v.display(),
         };
-        let f = w.field(identity, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LINE_H)).pad(6.0), look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+        // The slug under its 13 px caption: the one-line editor's 16 px (the title keeps 22).
+        let f = w.field(identity, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LINE_H)).pad(6.0), look::field_visual(), look::text(look::INPUT, INK), FieldBinding::Local, false);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some("Command slug".into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&f) {
             fs.field.max_chars = 256;

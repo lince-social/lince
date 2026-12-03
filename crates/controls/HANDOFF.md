@@ -3,8 +3,7 @@
 The shared controls on the content core — dropdown, slider, colour picker, question form, schedule
 editor — as ordinary components any component composes (`05u` #38: interface controls are ordinary
 elements). Owned by the Elements workstream (guard name `elements`). Decisions for this crate and
-`lince-workspace` are in `crates/workspace/DECISIONS.md` (EL-01…EL-33); the parity
-lists are in `PARITY.md` here.
+`lince-workspace` are in `crates/workspace/DECISIONS.md` (EL-01…EL-33).
 
 ## Theme, round 2 (29 November: the old themes and tokens back)
 
@@ -160,9 +159,8 @@ the owner parked parity work on 28 November. What a first pass found, for whoeve
 - The user-visible strings of the product's five modules (`native/dropdown.rs`, `slider.rs`,
   `color_picker.rs`, `question_form.rs`, `schedule_editor.rs`) all have their counterpart here;
   the dimensions of the slider and the colour picker match the product's.
-- `PARITY.md`'s table is stale in places: SL7, SL8 and CP15 still read "interim", but the Stage
-  drags the slider's track and the picker's square and strip since round 2 (EL-07, EL-08), and
-  the tests drive them (`Rig::drag_value`); CP16 and SE18 are built and not listed as checked.
+- The Stage drags the slider's track and the picker's square and strip since round 2 (EL-07,
+  EL-08), and the tests drive them (`Rig::drag_value`).
 - Missing: **CP4**, the channel tracks' gradients — the Stage's primitive shader still culls
   `PrimKind::Gradient` ("later packages", `crates/stage/shaders/prim.wgsl`) and Content's `Paint`
   has no gradient, so it needs render's part first; **SE19**, the editor counted as pending by its
@@ -337,8 +335,7 @@ outside every item that holds translated text calls `w.track_language()` (as `tr
 Cell opens (`lince_i18n::initialize`, codex's lines), is posted to Content right after
 (`set_language`). **Left, in codex's crate:** the Configuration component
 (`crates/spaces/src/configuration.rs`) saves a new language but does not call
-`w.set_language` yet, so a change made there applies at the next start; the one call is written
-under "Messages between agents" in `.agents/port-chunks.md`.
+`w.set_language` yet, so a change made there applies at the next start; that one call is still to be added.
 
 **The Ithkuil script.** No GPU code: the script is a font. `IthkuilBasic.ttf` is face 7 of the
 Program's font table (`window::SCRIPT_FACE`, `World::set_script_face`). When Ithkuil is chosen, a

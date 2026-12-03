@@ -62,8 +62,9 @@ const INFO: f32 = 14.0;
 /// The panels below the rules (the old castle's: plain columns in the scrolling area, no frame of
 /// their own, nothing between their parts).
 const PANEL_FRAME: Visual = Visual::NONE;
-/// The editors' text size (the old castle's filter).
-const EDITOR: f32 = 22.0;
+/// The filter's text size: the one-line editor's 16 px (the old castle's was the multi-line
+/// editor's 22 px, a known old bug: the owner's choice of 2 December 2026).
+const EDITOR: f32 = look::INPUT;
 /// The table's grid lines ("Table grid").
 const GRID: u32 = look::token(Token::TableGrid);
 /// A named event that opens a Karma Castle with a prepared new rule (K133 changed): JSON text

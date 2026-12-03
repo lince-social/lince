@@ -1,4 +1,4 @@
-//! Custom Castles (CC12 of `crates/components/PARITY-compositions.md`, Content's C-89; P-37): a
+//! Custom Castles (Content's C-89; P-37): a
 //! selected group of items saved under a name as a file of the Custom Castles directory, and added
 //! again later at the centre of the view with new ids.
 //!

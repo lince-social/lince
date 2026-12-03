@@ -16,8 +16,6 @@
 //! | [`screen`] | what an element asks of the Stage about pinned placements (interim queue) |
 //! | [`popup`] | menus and pickers as items pinned to the screen, anchored to a control |
 //! | [`dropdown`], [`slider`], [`colour`], [`question`], [`schedule`] | the controls |
-//!
-//! What each control does is its parity list (`PARITY.md`).
 
 pub mod colour;
 pub mod dropdown;

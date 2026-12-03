@@ -3,14 +3,14 @@
 Components that act on the workspace, as ordinary elements on the content core (`05u` #38): the edit
 panel, the toolbar and its corner mark, the Operation palette, the deletion confirmation, tooltips,
 the shortcut editor, the tutorial's card, Overview and the interface's file picker (`05u` #40). Owned by the Elements workstream (guard name
-`elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-58, also for
+`elements`). Decisions: `DECISIONS.md` (EL-01…EL-58, also for
 `lince-controls`). **Round 4 ended early on 28 November by the owner's decision** (the work now is
 the frontend's performance refactor; new elements and parity work are parked): everything is
 committed, and what waits is listed, in its order, under "Remaining, in order" at the end.
 
 ## Round 4 (2026-11-28, Elements active again)
 
-**Built this round** (decisions EL-55–EL-58; parity lists CG and RS added to `PARITY.md`):
+**Built this round** (decisions EL-55–EL-58):
 
 - **The tabs of a compact group** (`tabs.rs`, EL-55; stage DS-87, Content's 4bfdd1b9): an element
   made per group on `ShellEvent::TileGroup`, declared in the group's workspace and given the band
@@ -729,12 +729,12 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
 - `src/layout_container.rs` (new) and one hunk of `layout_panel.rs` (`panel`: the "not available yet" lines became `layout_container::section`; the constants `CONTAINER` and `CONTAINER_NOTE` are unused now). The rows: "Width: …" and "Height: …" (each press goes Fixed → Fit contents → Fill parent), the four bounds, "Arrangement: …" (Free → Row → Column → Grid), "Overflow: …", columns, padding, gap, "Apply layout"; then whether the item is inside another, "Put inside the item under it" and "Take out". The Program's side is `layout_container::Host` (`crates/interface/src/containers.rs`); the layout itself is the Stage's (`crates/stage/src/shell/containers.rs`, stage DS-123).
 - Known: the choices are cycling buttons, not three-way selectors (the panel's own disabled mode buttons above them still show what the element's content decides); overflow was saved and not applied (since the port's night of 28 November the Stage scrolls, and cuts at the box behind the gate of unvalidated GPU paths, stage DS-134: `overflow_note` says which holds in this run); the page does not name the enclosing item, only that there is one.
 
-## Parity, round 2 (29 November, Elements; `.agents/parity-plan.md`)
+## Parity, round 2 (29 November, Elements)
 
 - **The Areas tab's collapsible sections** (`accordion.rs`, new): the old accordion — a header on Surface with the button frame, 18 px title, "+" / "−", the body 8 px in — kept open or closed by key for the life of the World. "Create Area" is one (closed at first, as the old); the chosen Area's settings are General, Matching Sands, Presentation and sound, Forces and reach, Shape and position, Record changes, Record creation (`areas/page.rs`), then the relation colour rules and "Delete Area" as the old Delete icon button. A closed body has no rows (built on opening). The old Protein and Graph layout sections have no counterpart on the new core and are not shown.
 - **The edit panel's geometry** (`edit.rs`): the page's parts 10 px apart (the old panel's row gap), 10 px kept free at the right for the old scroll bar (`BAR_ROOM`), the panel's bottom 8 px above the toolbar (`GAP`, measured on the old capture; the old `bottom: 64` landed there).
 - **"Edit text in …"** in the store's list shows the Sand's text page in the panel (`PanelState::text_of`, through `lince_component_hosts::SandText`, the Sands' `settings::text_page`) until a tab is pressed; the text page lists the areas as buttons ("Selected · Static text 1: …") and shows only the chosen one's settings, as the old.
-- Waiting elsewhere: glyph images not clipped by the tab strip's shrunk clip and layout not snapped to device px (Content); the item bar centred over its subject (the Stage's popups align left); the store's order and miniatures; the old Item controls' spatial rows (see the plan's rows).
+- Waiting elsewhere: glyph images not clipped by the tab strip's shrunk clip and layout not snapped to device px (Content); the item bar centred over its subject (the Stage's popups align left); the store's order and miniatures; the old Item controls' spatial rows.
 
 ## Parity, round 3a (29 November, Elements; commit db0d738a)
 
@@ -742,7 +742,7 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
 - **Item controls' old rows** (`item/spatial.rs`, at the top of the Controls page): "Follow slope: on / off" (not for Areas), the "W × H × D / World pinned · Fixed depth" readout, the depth field and "Set depth", the old wrapping row (World pin, Reset depth, Width / Height steps, Depth ±10, X / Y / Z ±20 with the old Y as the height, Rotate X / Y / Z by 45°), "Material and attached light" (status, eleven buttons, nine fields, "Apply material and light fields", the limits note). The flags are Stage commands (`WORLD_PIN_TOGGLE`, `FOLLOW_SLOPE_TOGGLE`); depth, moves, turns, material and light go to the scene worker through `lince_component_hosts::ItemPlacement` (`crates/interface/src/canvas_host/item.rs`), because a flat workspace's Stage rows hold no elevation, orientation or depth. The attached light is a light placement in the item's group (made with a group when the item has none). The separate "Item size" line and "Size" heading are gone (their steps sit in the old row).
 - **Toolbar** (`toolbar.rs`): "Edit floor topology" (the Floor icon) after 2D / 3D, through `lince_component_hosts::FloorEditor`: the workspace's Topology Castle shown and given the keyboard, or one placed. `SIZE` is 553 wide (2D / 3D 59 and the percentage 58, as the old ones measured with their borders; the bell at x 555 as the old one).
 - **Areas tab**: "Add square" / "Add circle" select the new Area once it is declared (`Areas::create_selected`, `World::select`).
-- Not brought back (no counterpart, up for review in the plan): "Next light driver", texture import, the rooms rows, the Area camera binding.
+- Not brought back (no counterpart): "Next light driver", texture import, the rooms rows, the Area camera binding.
 
 ## Parity, round 3b (29 November, Elements · `elements`; the store, Overview, the Areas' leftovers)
 
@@ -794,5 +794,3 @@ Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one t
   the rows it shows, Live whatever their scale, so only rows in view are built (at most
   `MAX_SHOWN` = 8 previews an output); a preview view taken off withdraws its demand (Content
   releases the copy 2 s later). Test `a_parts_preview_shows_one_item_fitted_and_builds_only_it`.
-- Capture: `.agents/parity/capture-new.sh store` photographs the store filtered to each component
-  (`cases/parity/store.case`, states named after the components' folders).

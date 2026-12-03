@@ -1,4 +1,4 @@
-//! The Image Sand and the Link Sand (parity M, `PARITY.md`), and the preview of a dropped
+//! The Image Sand and the Link Sand, and the preview of a dropped
 //! picture that the file components' drop chooser hosts.
 //!
 //! **A picture is Content's picture** (`World::image_source`): fetched once per source, decoded at

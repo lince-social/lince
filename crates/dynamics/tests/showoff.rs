@@ -1,5 +1,5 @@
 //! The Showoff workspace's physics playground as the old interface ran it
-//! (`.agents/parity/old/showoff/notes.md`): three 144 × 96 pebbles pulled into a circle Area 500
+//! (release rolling-271-1, commit 51684cbe): three 144 × 96 pebbles pulled into a circle Area 500
 //! across (Attract, simple law, strength 180, reach following the circle), damping 4, colliding
 //! and settling. The old positions are measured from the old captures (world units).
 

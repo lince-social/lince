@@ -287,8 +287,16 @@ impl<H: Host> Stage<H> {
     /// A wake came for output `o` (`on_timers`): a view of it whose moving body is due composes
     /// ([`Motions::animates`] makes it a continuous source until that frame).
     pub(crate) fn motion_wake(&mut self, o: usize, now: Ns) {
-        if self.spatial.motion.showing.iter().any(|&(v, at)| at <= now && self.shell.views.get(v as usize).is_some_and(|view| view.output as usize == o)) {
+        let mine = |v: u32| self.shell.views.get(v as usize).is_some_and(|view| view.output as usize == o);
+        if self.spatial.motion.showing.iter().any(|&(v, at)| at <= now && mine(v)) {
             self.outputs[o].dirty = true;
+        }
+        // A body due later asks again: the clock keeps one wake, and the one taken may have
+        // carried this one merged into it.
+        let later = self.spatial.motion.showing.iter().filter(|&&(v, at)| at > now && mine(v)).map(|&(_, at)| at).min();
+        if let Some(at) = later {
+            let action = self.outputs[o].clock.request_wake(now, at);
+            self.apply_timer(o, action);
         }
     }
 }

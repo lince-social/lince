@@ -1259,9 +1259,16 @@ impl<H: Host> Stage<H> {
         }
         if self.spatial.effects.in_flight.is_none() && !self.spatial.effects.unavailable {
             if self.effects_due(now) {
-                let latch_soon = self.outputs.iter().any(|o| matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS));
-                if !latch_soon {
-                    changed |= self.effect_slice(now, true);
+                let latch = self.outputs.iter().filter_map(|o| match o.clock.state {
+                    ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS => Some(latch),
+                    _ => None,
+                }).max();
+                match latch {
+                    None => changed |= self.effect_slice(now, true),
+                    // The frame about to latch slices after itself; should it find nothing to draw
+                    // (no commit, so no slice after it), this wake asks again just after it: a
+                    // rate-held image never waits for an unrelated frame.
+                    Some(latch) => self.effects_wake_at(now, latch.saturating_add(ALONE_GAP_NS)),
                 }
             } else if changed {
                 // A slice completed: an image its rate holds back gets its wake.
@@ -1338,12 +1345,21 @@ impl<H: Host> Stage<H> {
     /// rate, a step down in rate): an output at rest has nothing else that would wake it for that
     /// image. An effect drawn every frame needs none: the frame showing its image asks for the
     /// next one. O(effect views); one timer at most.
-    fn effects_wake(&mut self, now: Ns) {
+    pub(crate) fn effects_wake(&mut self, now: Ns) {
         let soonest = self.spatial.effects.views.iter().filter_map(|v| self.effect_due_at(v, now).filter(|&at| at > now).map(|at| (at, v.view))).min_by_key(|&(at, _)| at);
         let Some((at, view)) = soonest else {
             return;
         };
         if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()) {
+            let action = self.outputs[o].clock.request_wake(now, at);
+            self.apply_timer(o, action);
+        }
+    }
+
+    /// A wake at `at` on the output of each effect view that has a tile due now.
+    fn effects_wake_at(&mut self, now: Ns, at: Ns) {
+        let outputs: Vec<usize> = self.spatial.effects.views.iter().filter(|v| self.effect_wants(v, now)).filter_map(|v| self.shell.views.get(v.view as usize)).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()).collect();
+        for o in outputs {
             let action = self.outputs[o].clock.request_wake(now, at);
             self.apply_timer(o, action);
         }

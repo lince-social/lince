@@ -1334,6 +1334,10 @@ impl<H: Host> Stage<H> {
                 self.timed_wake(o, now);
                 // Or a moving mesh body is due again (the Stage's DR-117).
                 self.motion_wake(o, now);
+                // The clock keeps one wake: a later one asked for while an earlier was pending
+                // merged into it and went with it. Effects' rate-held images ask again (bodies in
+                // `motion_wake`).
+                self.effects_wake(now);
                 // Or a window on an overlay plane for its rate may have gone quiet (render's DR-86).
                 self.overlays_quiet(o, now);
                 self.arm_dirty(now);

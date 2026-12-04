@@ -17,9 +17,9 @@ Expose the same available operations and receipts to a Fiote Actor under a named
 
 Use the applicable fixture, tolerances and recovery cases in [02 · Durable model](../contracts/Durable-model-contracts.lingua#concrete-acceptance-replay).
 
-- [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [02 · Durable model](../contracts/Durable-model-contracts.lingua).
+**Selected design** [02 · D02.7 One command path · D02.8 Undo and overlays](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 011](011-see-the-cost-before-joining.lingua) · [Next · 013](013-keep-a-named-selection-through-a-source-edit.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 011](011-see-the-cost-before-joining.lingua) · [Next · 012a](012a-recompute-only-what-a-change-affects.lingua)
 } r_391PE51C7DWFN8XAXXN1EAA846

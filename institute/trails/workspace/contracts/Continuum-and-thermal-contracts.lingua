@@ -34,7 +34,7 @@ Finish able to configure and inspect a bounded verified elastic study, steady he
 
 - [ ] Numerical implementation requires the selected package's verified prerequisites, input/reference/error/resource scope and existing implementation authorization. Full-core acceptance is a product integration join, not a blanket technical prerequisite for every numerical branch.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed material/support/result contracts)`; `selected bounded mesher/solver worker`; `crates/engine/src/`; `crates/interface/src/native/`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `selected bounded mesher/solver worker`; the field container of stage 032a; `crates/scene/` (material, support and result contracts); `crates/engine/src/`; `crates/interface/src/`.
 
 ## Task ownership
 
@@ -110,6 +110,20 @@ Finish able to configure and inspect a bounded verified elastic study, steady he
   ```
 
 ## Architecture and task requirements
+
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D19.1 — Elements.** The element decides whether 1 % is cheap. Linear tetrahedra lock in bending, so the reference path uses quadratic tetrahedra or enhanced-strain hexahedra.
+- [ ] **D19.2 — Interactive tier.** An immersed discretisation on an octree of hexahedra over the bricks of [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container), solved by matrix-free conjugate gradients with a multigrid preconditioner. It needs no body-fitted mesher. Under 2 GiB a sparse direct factorisation stops near 10⁵ to 10⁶ unknowns in 3D, so the direct path is for small reference problems.
+- [ ] **D19.3 — Mesher.** Gmsh is GPL. It stays a separate optional process inside a bounded worker and is never linked.
+- [ ] **D19.4 — Heat.** Convection and radiation enter at stages 146 and 147. They are boundary terms on the same operator and they dominate real cooling.
+- [ ] **D19.5 — Lumped heat.** State the validity of the lumped model by its Biot number. Make it the first member of a systematic reduction to a ladder of thermal resistances and capacities that the solver of [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver) carries. Stages 148, 162 and 163 then share one mechanism.
+- [ ] **D19.6 — Flexible parts that move.** Small strain is wrong under finite rotation. Use a corotational formulation, then modal reduction in a floating frame, which puts flexible parts inside the rigid domain at close to rigid cost. One-way thermal-to-structural coupling (stage 158) is a thermal-strain load on the same mesh.
+- [ ] **D19.7 — Verification.** The bar, cantilever and slab references and the 1 % tolerance stay as written, for both tiers.
+
+**Where each item is proved.** D19.1 at [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua); D19.2 at [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua), [146](../stages/146-calculate-steady-heat-flow.lingua); D19.3 at [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua); D19.4 at [146](../stages/146-calculate-steady-heat-flow.lingua), [147](../stages/147-follow-heating-or-cooling-over-time.lingua); D19.5 at [148](../stages/148-switch-a-thermal-model-to-a-lumped-approximation.lingua), [162](../stages/162-show-heat-produced-by-a-simulated-circuit.lingua), [163](../stages/163-feed-a-temperature-change-back-into-a-circuit.lingua); D19.6 at [158](../stages/158-apply-a-temperature-field-to-a-structural-study.lingua); D19.7 at [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua).
 
 ### Proposed defaults for refinement
 

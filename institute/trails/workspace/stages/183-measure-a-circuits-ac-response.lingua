@@ -14,6 +14,8 @@ Add a separately scoped small-signal analysis to the workbench with an identifie
 
 [Earlier working capability](119-run-a-repeatable-circuit-experiment.lingua) · [Further electronics methods and scope](../contracts/Electronics-workbench-contracts.lingua#further-methods-and-completion)
 
+**Selected design** [21 · D21.10 Electronics branch (183–190)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 182](182-measure-a-simulated-tissue-response.lingua) · [Next · 184](184-estimate-noise-over-a-frequency-band.lingua)

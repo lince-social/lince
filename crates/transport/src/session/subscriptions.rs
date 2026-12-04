@@ -12,7 +12,7 @@
 //! when it can send again.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::Arc,
 };
 
@@ -26,8 +26,12 @@ use nucleus::{
     rows::{Arrange, BACKLOG_CHANGES, Demand, Feed, Output, ResultSet, identity},
     sync::{Activity, Direction, Instance, Outcome, Summary, Update},
 };
+#[cfg(feature = "measure")]
+use protein::FactChanges;
+#[cfg(feature = "measure")]
+use std::collections::HashSet;
 use protein::{
-    FactChanges, Predicate, Protein, ProteinError, Source,
+    Predicate, Protein, ProteinError, Source,
     dependencies::{Change, Effect, Footprint, TitleOrder},
     depends_on_forecast, error_code, is_ephemeral, uses_signer,
 };
@@ -172,6 +176,7 @@ pub struct QueryRuns {
     pub deferred: u64,
     /// Queries the invalidation rule before the dependency index would have
     /// run for the same changes (aliases counted once per pass, as they ran).
+    #[cfg(feature = "measure")]
     pub baseline: u64,
 }
 
@@ -216,19 +221,22 @@ impl Session {
         };
         let selection = Span::new("cell-query-invalidation");
         let facts = match change {
-            SubscriptionChange::Facts(facts) => Some((
-                FactChanges::new(facts, scope.subject),
-                Change::of_facts(facts),
-            )),
+            SubscriptionChange::Facts(facts) => Some(Change::of_facts(facts)),
+            _ => None,
+        };
+        #[cfg(feature = "measure")]
+        let before = match change {
+            SubscriptionChange::Facts(facts) => Some(FactChanges::new(facts, scope.subject)),
             _ => None,
         };
         let mut affected = Vec::new();
+        #[cfg(feature = "measure")]
         let mut baseline_runs = HashSet::new();
         for (id, subscription) in &self.subscriptions {
             let protein = &subscription.query.protein;
             let (baseline, effect) = match (change, &facts) {
                 (SubscriptionChange::All, _) => (true, Effect::Full),
-                (SubscriptionChange::Facts(_), Some((before, change))) => {
+                (SubscriptionChange::Facts(_), Some(change)) => {
                     let effect = if is_ephemeral(protein) {
                         Effect::None
                     } else if subscription.stale || subscription.result.is_none() {
@@ -239,7 +247,13 @@ impl Session {
                             result.is_some_and(|set| set.contains(record))
                         })
                     };
-                    (before.affects(protein), effect)
+                    #[cfg(feature = "measure")]
+                    let baseline = before
+                        .as_ref()
+                        .is_some_and(|before| before.affects(protein));
+                    #[cfg(not(feature = "measure"))]
+                    let baseline = false;
+                    (baseline, effect)
                 }
                 (SubscriptionChange::Projection, _) => {
                     let affected = depends_on_forecast(protein);
@@ -251,9 +265,12 @@ impl Session {
                 }
                 (SubscriptionChange::Facts(_), None) => (true, Effect::Full),
             };
+            #[cfg(feature = "measure")]
             if baseline {
                 baseline_runs.insert(Arc::as_ptr(&subscription.query).addr());
             }
+            #[cfg(not(feature = "measure"))]
+            let _ = baseline;
             if effect == Effect::None {
                 self.query_runs.unaffected += 1;
                 add("cell-query-unaffected", 1);
@@ -262,7 +279,10 @@ impl Session {
             }
         }
         drop(selection);
-        self.query_runs.baseline += baseline_runs.len() as u64;
+        #[cfg(feature = "measure")]
+        {
+            self.query_runs.baseline += baseline_runs.len() as u64;
+        }
         self.epoch += 1;
         let epoch = self.epoch;
         let mut out = Vec::with_capacity(affected.len());
@@ -599,9 +619,7 @@ fn deliver(
             true
         }
     };
-    let Some(set) = subscription.result.as_ref() else {
-        return None;
-    };
+    let set = subscription.result.as_ref()?;
     match &mut subscription.feed {
         Some(feed) => feed.offer(set).map(|output| message(id, output)),
         None => {

@@ -12,6 +12,7 @@
 //! splats, pipelines, world-effects, capture) stay normal as `05n` §7 ranks them, below Content.
 //! Programs also start at the base through `launch::at_base`, which is exact whatever the base.
 
+#[cfg(feature = "measure")]
 use std::collections::BTreeMap;
 
 use rustix::process::{Pid, setpriority_process};
@@ -177,6 +178,7 @@ pub fn threads() -> Vec<(i32, String, i32)> {
 }
 
 /// The run's record: how many threads at each nice value, by name.
+#[cfg(feature = "measure")]
 pub fn record() -> serde_json::Value {
     let mut by: BTreeMap<String, BTreeMap<i32, usize>> = BTreeMap::new();
     for (_, name, nice) in threads() {

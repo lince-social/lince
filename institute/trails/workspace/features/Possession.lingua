@@ -45,9 +45,20 @@ Own possession intent routing, native actions and the two session lifecycles. Th
 
 The downstream [custom object controls](Object-Control-Bindings.lingua) package joins this verified intent/authority boundary with real user-authored actions. Publish profile action descriptors, captured revisions and release behavior from the ordinary object proof; custom action editing is not a reverse prerequisite for base possession.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DEX.2 · Movement](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [047](../stages/047-place-an-object-by-moving-as-it.lingua)
+- [DEX.3 · Profiles](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [047](../stages/047-place-an-object-by-moving-as-it.lingua)
+- [DEX.1 · Trials are overlays](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [048](../stages/048-play-as-an-object-in-a-temporary-trial.lingua)
+- [D02.8 · Undo and overlays](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [048](../stages/048-play-as-an-object-in-a-temporary-trial.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Domain extensions and completion
 
 The core proof covers the declared authored profiles and existing navigation support. Character root motion, physical force/torque control, dynamic contacts and articulated motors retain their own model contracts. Their future possession integration must declare the supported intents, authority transfer and state continuity and replay EXP.W05 with that provider. It remains pending until both exports exist; it does not reopen a verified authored profile merely to add another supported model. Recursive world traversal and autonomous scene editing are outside this core scope.
 
-Consumers: [exploration acceptance](../contracts/Exploration-contracts.lingua) and full core acceptance. Retain profile/authority ownership, Place versus Play save/undo semantics, failure evidence and unsupported domain adapters in the handoff. Current outcome: unbuilt and unverified.
+Consumers: [Custom object controls and possession actions](Object-Control-Bindings.lingua)
 } r_4K2PTTW665X5MXPYKEDEECEJ9E

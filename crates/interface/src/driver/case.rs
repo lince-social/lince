@@ -206,7 +206,7 @@ pub enum Step {
     Snapshot(String),
     /// `tree`: the accessible tree with each control's box, into the record.
     Tree,
-    /// `resources`: the memory audit, into the record.
+    /// `resources`: the memory audit, into the record (skipped without `--features measure`).
     Resources,
     /// `stress "Name" [budget MS] [limit N]`: items of a store kind added until a frame takes
     /// longer than the budget or the limit is reached.

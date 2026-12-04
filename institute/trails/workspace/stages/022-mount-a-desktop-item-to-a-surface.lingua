@@ -8,6 +8,7 @@ Place a Sand against a local surface frame, rotate the supporting object and exp
 ## Completion checks
 
 - [ ] Reopen the rotated scene and check the local attachment. Remove the support and repair the mount from the retained pose.
+- [ ] Re-triangulate the supporting wall: the mount keeps its position on the face.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Place a Sand against a local surface frame, rotate the supporting object and exp
 Use the applicable fixture, tolerances and recovery cases in [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua#concrete-acceptance-replay).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua).
+
+**Selected design** [04 · D04.4 Mount anchors](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

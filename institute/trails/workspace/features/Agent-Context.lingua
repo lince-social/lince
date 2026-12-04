@@ -29,6 +29,12 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **04.T06.** Build the bounded structured context needed by an authorized Actor: selected subject/occurrence/subelement IDs, captured model or projection base, local frame/units, supported fields/relationships/operations and explicitly requested nearby semantic/spatial results. Reuse E4/I3 queries and existing policy rather than a Fiote scene mirror. Return source/coverage/unsupported status and continuation handles for admitted pages; resolve edits by stable identity and captured context. Acquire context for an explicit task or admitted subscription/automation; camera motion or hover does not request model inference by itself.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D04.8 · Fiote context](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [017](../stages/017-give-fiote-the-context-of-a-selection.lingua)
+
 ## Required contracts and proof
 
 [Selection-and-interface-contracts](../contracts/Selection-and-interface-contracts.lingua)
@@ -43,7 +49,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Agent authoring and native continuation](Agent-Authoring.lingua); [Anatomical reference and annotation tools](Anatomy.lingua); [Functional devices and model policy](Functional.lingua); [Model-derived work and reconciliation](Linked-Work.lingua)
+Consumers: [Agent authoring and native continuation](Agent-Authoring.lingua); [Anatomical reference and annotation tools](Anatomy.lingua); [Functional devices and model policy](Functional.lingua); [Model-derived work and reconciliation](Linked-Work.lingua); [Fiote vision tasks and event watches](Vision-Tasks.lingua)
 
 Additional consumer: [Vision tasks](Vision-Tasks.lingua), adding authorized frame/window references and accompanying source/pose/time metadata without changing the base context export into a screenshot requirement.
 

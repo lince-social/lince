@@ -9,7 +9,8 @@
 //! [`report`] says how much. Without the feature, [`report`] is empty and [`scope`] runs its body.
 
 /// The live heap by thread name (and by scope), largest first, with the headers' cost; `null`
-/// without the feature.
+/// without the feature (the memory audit reads it, `--features measure`).
+#[cfg(feature = "measure")]
 pub fn report() -> serde_json::Value {
     #[cfg(feature = "heap-audit")]
     {

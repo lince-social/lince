@@ -1,5 +1,5 @@
 Stage 004 — Recover an edit receipt after a lost reply (@ws-stage-004: 0, is #chapter, #part-of @workspace-stages: 4, #done) { r_6W4R3SSCXGXGSTZ5M2FSM3R3CM
-**Status** Done on 2026-11-22. [Workbench and reproduction steps](../../../fixtures/workspace/stage04/README.md)
+**Status** Done on 2026-11-22 on the previous interface and the first scene store. [Stage 005a](005a-re-base-the-plan-and-its-proofs-on-the-engine.lingua) replays it on the engine; stages [005b](005b-save-an-edit-as-one-small-operation.lingua) to [005d](005d-accept-two-edits-that-do-not-touch.lingua) deliver the same capability on the one store. [Workbench and reproduction steps](../../../fixtures/workspace/stage04/README.md)
 
 ## Capability
 

@@ -33,6 +33,13 @@ Own contact-group topology, insertion bindings, jumper authoring and their nativ
 
 - [ ] Prove the full native fixture against its independent expected graph: disconnected split rail, one-hole offset, gap-spanning device, rotated pin mapping, occupied socket, crossing jumpers and intentional solder bridge. Move/unplug a component, reshape only a jumper, undo and reopen; compare intended versus realized nets after each accepted change. Exercise stale extraction, cancellation, denied edit and two occurrences without cross-editing. Measure contact/net/component counts, extraction/selection latency, transient buffers and last-demand release on named hardware. No solver is needed to close this proof; the later workbench join must actually run a realized prototype through the circuit evaluator and inspect supply/return consequences.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11a.2 · Identity chain](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [115](../stages/115-wire-a-physical-prototype-by-its-contacts.lingua)
+- [D11a.1 · Board geometry](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [116](../stages/116-find-a-wiring-discrepancy-on-a-prototype.lingua)
+
 ## Completion and handoff
 
 Publish supported board/contact forms, source and mapping ownership, actual native operations, independent graphs, measured limits and offline evidence. Read the Electronics workbench contracts and existing Electronic-design contracts. Electrical contact resistance, intermittent contacts, solder processes and damage require separately implemented models; this topology proof makes no such claim. Current outcome: unbuilt and unverified.

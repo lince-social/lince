@@ -1,0 +1,42 @@
+Bounded workers and sandboxed importers (@ws-workers: 0, is #chapter, #part-of @workspace-development, #requires @ws-assets) {
+**Status** Pending.
+
+[Development graph](../Workspace-Development.lingua) · [Architecture, M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool) · [Solver job contract](../contracts/Laboratory-and-adoption-contracts.lingua#solver-job-contract)
+
+## Start gate and delivered boundary
+
+Required completed export: [Shared representations, demand and offline packages](Assets.lingua), for the content store and the admitted pool. Deliver the one way foreign code runs: a worker process under kernel limits and a WebAssembly runner for importers. The CAD kernel (059), the numerical evaluators (071 onward) and every specialist method use it. R0517 asks for "the platform's actual restrictions"; this package supplies them.
+
+## Ordered work
+
+### Task WRK.T01
+
+- [ ] **WRK.T01.** Launch a worker as a process with cgroup v2 limits for memory, CPU and process count, a Landlock rule set that reads only its inputs and writes only its staging folder, a seccomp filter, a network namespace with no interfaces, and a pidfd to end it. Pass inputs as sealed memory or descriptors from the content store without copying. Hash outputs and adopt them by hash. Speak length-prefixed frames over a socket pair. Where the running kernel cannot enforce a limit, report that and mark the worker trusted, as R0517 requires.
+
+### Task WRK.T02
+
+- [ ] **WRK.T02.** Add a WebAssembly runner with a fuel limit and a memory cap, with read-only inputs and no network. First guest: a GLB parser run against the hostile files of fixture B15.
+
+### Task WRK.T03
+
+- [ ] **WRK.T03.** Join admission. Reserve memory and CPU before dispatch through E1. Report cancellation as four events: acknowledged, dispatch stopped, worker ended, lease released. Give a worker a content-addressed cache with a cap; it is never a second document head.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D17.6 · Workers](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [058a](../stages/058a-run-foreign-code-inside-a-bounded-worker.lingua)
+- [D09.6 · Bounded importers](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [058a](../stages/058a-run-foreign-code-inside-a-bounded-worker.lingua)
+- [D10.3 · Worker cache](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [058a](../stages/058a-run-foreign-code-inside-a-bounded-worker.lingua)
+- [D21.11 · Licences](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [058a](../stages/058a-run-foreign-code-inside-a-bounded-worker.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
+## Required contracts and proof
+
+**WRK.W01.** A worker that allocates past its cap is ended and its job reports failed while frames stay on time. A guest in an endless loop stops at its fuel limit. A hostile file can neither read outside its inputs nor open a socket. Inputs of 64 MiB reach the worker with no copy, shown by the byte counters. Ending a worker releases its lease within the cancellation budget. Fixture: [B53](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the launcher, the runner and their admission. One owner. Consumers: [Exact CAD](Cad.lingua), [Numerical runtime](Numerical-Runtime.lingua), [Imports](Imports.lingua), [Scene reconstruction](Scene-Reconstruction.lingua) and every specialist package. Current outcome: unbuilt and unverified.
+}

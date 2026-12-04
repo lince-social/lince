@@ -17,7 +17,9 @@ Run a real model-backed Fiote worker against allowed authoring operations. Carry
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
 
+**Selected design** [World composition · DWC.4 Generated scenes](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 091](091-drape-a-registered-image-on-terrain.lingua) · [Next · 093](093-regenerate-a-scene-while-retaining-authored-changes.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 091a](091a-read-sun-and-water-on-a-plot.lingua) · [Next · 093](093-regenerate-a-scene-while-retaining-authored-changes.lingua)
 } r_2MDFZ3JD6CGCS5A2EEMQ3EEQK0

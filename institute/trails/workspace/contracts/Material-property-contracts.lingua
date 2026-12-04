@@ -32,7 +32,7 @@ After core stabilization, finish able to change a rod/pillar from steel to wood 
 
 - [ ] Numerical implementation requires the selected package's verified prerequisites, input/reference/error/resource scope and existing implementation authorization. Full-core acceptance is a product integration join, not a blanket technical prerequisite for every numerical branch.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed material profile)`; `crates/engine/src/`; `crates/interface/src/native/`; `selected bounded knowledge import adapters`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/scene/` (material profile, beside the model types); `crates/engine/src/`; `crates/interface/src/`; `selected bounded knowledge import adapters`.
 
 ## Task ownership
 
@@ -115,6 +115,20 @@ After core stabilization, finish able to change a rod/pillar from steel to wood 
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D16.1 — Uncertainty first.** Stage 124 delivers an uncertainty algebra: a value, a standard uncertainty, a distribution tag and an optional covariance block, with first-order propagation by forward-mode dual numbers. Without it two property candidates cannot be classed as conflicting or compatible, and a derived density cannot carry an error.
+- [ ] **D16.2 — Units.** One unit and dimension checker serves properties, behavior expressions and solver ports ([M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)). Conversion factors are exact rationals and computation is in SI.
+- [ ] **D16.3 — Tensors.** Elasticity is held in a 6 × 6 form in which a rotation is an orthogonal product and positive-definiteness is one Cholesky factorisation.
+- [ ] **D16.4 — Resolver.** The resolver’s three answers (supported, incomplete, out of domain) stay. The effective material of an occurrence is a memoised query ([M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)), recomputed only when an input changes.
+- [ ] **D16.5 — Interaction parameters.** Friction and restitution stay explicit parameters per pair of materials with their evidence, as R0343 says. They are never derived from bulk stiffness.
+- [ ] **D16.6 — Ingestion.** PubChem, Materials Project and NIST stay the sources. Each import runs in a bounded importer and records the source’s licence and retrieval date.
+- [ ] **D16.7 — Depth at low cost.** From stiffness and density derive sound velocities, the Debye temperature and heat capacity. The thermal stages then have an input derived from the micro scale, which they lack today.
+
+**Where each item is proved.** D16.1 at [124](../stages/124-assign-a-physical-material-directly.lingua); D16.2 at [124](../stages/124-assign-a-physical-material-directly.lingua); D16.3 at [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua), [134](../stages/134-derive-an-oriented-effective-material-property.lingua); D16.4 at [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua), [136](../stages/136-apply-a-derived-property-to-a-selected-object.lingua); D16.5 at [124](../stages/124-assign-a-physical-material-directly.lingua); D16.6 at [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua); D16.7 at [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua).
+
 ### Confirmed intent and context recovery
 
 - [ ] **R0012.** **C01 — Independent entry points.** Selecting wood instead of steel for a rod/pillar is a complete supported material-edit path. It can use documented empirical properties without a microscopic definition or a molecular solver. A detailed material investigation is an additional path into the same typed model bindings.
@@ -155,7 +169,7 @@ After core stabilization, finish able to change a rod/pillar from steel to wood 
 
 - [ ] **R0342.** Fourier heat conduction uses `q = -K∇T`, with tensor `K` if needed. Capacity, density and interface resistance are separate inputs. Radiation/convection require boundary models and are not encoded by calling a surface “warm.”
 
-- [ ] **R0343.** An interaction friction/restitution model for Avian is not automatically derivable from bulk Young's modulus. Adhesion/contact/wear depend on surfaces and conditions. Preserve explicit interaction parameters and their evidence.
+- [ ] **R0343.** An interaction friction/restitution model for Dynamics is not automatically derivable from bulk Young's modulus. Adhesion/contact/wear depend on surfaces and conditions. Preserve explicit interaction parameters and their evidence.
 
 - [ ] **R0344.** Render appearance is another model: color/roughness/metallicity/opacity or measured optical response. A physical electrical conductor need not be assigned a metallic shader; roughness is not a thermodynamic material law. Measured spectral data can drive rendering through a named approximation.
 

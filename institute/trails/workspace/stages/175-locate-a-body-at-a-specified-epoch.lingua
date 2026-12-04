@@ -18,6 +18,8 @@ Load a rights-reviewed ephemeris as optional data with a named time scale, frame
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [21 · D21.7 Astronomy (175–176)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [03 · D03.7 Clock](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 174](174-inspect-a-coupled-power-and-heat-reference.lingua) · [Next · 176](176-run-a-bounded-astronomical-dynamics-study.lingua)

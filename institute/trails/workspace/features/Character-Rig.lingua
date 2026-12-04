@@ -33,6 +33,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11.T07.** Implement the selected skinning, authored morph/corrective and attachment subsets with versioned source bindings, ordinary weight/region/parameter tools and native previews. Validate joint indices, finite/nonnegative normalized weights, bind transforms, topology revision, transform conventions and admitted influence counts. Shape edits invalidate/rebuild only affected bindings/products; retain the old valid result until replacement or explicit repair. Extend the declared import/export subset for rig/skin/morph/clip data and semantic maps, preserving source/licensing/unsupported fields. Reuse stage 08's simplification and source/correspondence lifecycle for pose-tested low-poly variants.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.2 · Inverse kinematics](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [037](../stages/037-pose-an-articulated-model.lingua)
+- [D11.4 · Joints](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [037](../stages/037-pose-an-articulated-model.lingua)
+- [D10.5 · One least-squares core](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [037](../stages/037-pose-an-articulated-model.lingua)
+- [D11.1 · Skinning](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [038](../stages/038-bind-a-surface-to-a-rig.lingua)
+
 ## Required contracts and proof
 
 [Assembly-and-character-contracts](../contracts/Assembly-and-character-contracts.lingua)

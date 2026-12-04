@@ -1,0 +1,33 @@
+Stage 012a — Recompute only what a change affects (@ws-stage-012a: 0, is #chapter, #part-of @workspace-stages: 12.1) {
+**Status** Pending verification.
+
+## Capability
+
+Add the engine every later derivation uses: memoised queries with early cutoff, a persistent cache of derived products keyed by content, and operators that return the map from old elements to new ones.
+
+## Completion checks
+
+- [ ] In a scene of 10,000 placements, edit one. The number of queries that run stays under the constant recorded in the handoff. Change the value back and observe cache hits.
+- [ ] Start a second process and fetch a coarse proxy by its key. Nothing is recomputed. A closed inspector rebuilds nothing.
+- [ ] Reorder a mesh and split one face through an operator. A named selection follows the returned map; the split face reports the policy its selector declared.
+
+## Implementation references
+
+**Provider handoffs** [005d · Acceptance](005d-accept-two-edits-that-do-not-touch.lingua) · [012 · Agent](012-delegate-a-bounded-edit-to-fiote.lingua)
+
+[Incremental queries and derived products](../features/Incremental.lingua) · [INC.T01](../features/Incremental.lingua#task-inct01) · [INC.T02](../features/Incremental.lingua#task-inct02) · [INC.T03](../features/Incremental.lingua#task-inct03)
+
+Use INC.W01 in the owner Record, B24 of [02 · Durable model](../contracts/Durable-model-contracts.lingua#fixture-specifications-owned-here) and [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
+- [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [02 · Durable model](../contracts/Durable-model-contracts.lingua).
+
+**Fixture** [B47 · Incremental work](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [04 · D04.3 Selections](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
+
+**Laboratory showcase.** In the Model workbench open **What recomputed**. Move one of the 10,000 placements and read the short list of queries that ran. Move it back and see the entries marked as reused.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 012](012-delegate-a-bounded-edit-to-fiote.lingua) · [Next · 013](013-keep-a-named-selection-through-a-source-edit.lingua)
+}

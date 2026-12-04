@@ -17,6 +17,8 @@ Load the rights-reviewed reference region on demand, select a named structure an
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [11 · D11.5 Anatomy source](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 039](039-play-an-authored-movement-clip.lingua) · [Next · 041](041-furnish-a-room-with-fiote-and-continue-by-hand.lingua)

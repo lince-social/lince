@@ -1,13 +1,13 @@
-Musculoskeletal and tissue studies (@ws-biomechanics: 0, is #chapter, #part-of @workspace-development, #requires @ws-anatomy, #requires @ws-physical-articulation, #requires @ws-nonlinear) { r_5ECY2Q2ZGT0MW8CP672VKJ50HG
+Musculoskeletal and tissue studies (@ws-biomechanics: 0, is #chapter, #part-of @workspace-development, #requires @ws-anatomy, #requires @ws-physical-articulation) { r_5ECY2Q2ZGT0MW8CP672VKJ50HG
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Anatomical reference and annotation tools](Anatomy.lingua); [Physical articulated bodies](Physical-Articulation.lingua); [Nonlinear materials and failure](Nonlinear.lingua)
+Required completed exports: [Anatomical reference and annotation tools](Anatomy.lingua); [Physical articulated bodies](Physical-Articulation.lingua). Stage 182 alone also requires [Nonlinear materials and failure](Nonlinear.lingua)
 
-Dependency reason: Anatomical maps, physical joint ownership and validated material/history models are real prerequisites; unrelated electronics or astronomy are not.
+Dependency reason: Anatomical maps, physical joint ownership and validated material/history models are real prerequisites; unrelated electronics or astronomy are not. Revised on 2026-12-03: inverse dynamics, forward dynamics and muscle-force estimation (179 to 181) use rigid segments and need no nonlinear continuum; only tissue response (182) does.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -28,6 +28,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 21.T10
 
 - [ ] **21.T10.** Musculoskeletal and tissue studies: select a bounded question and documented anatomy/joint freedoms, subject/reference scale, wrapping/attachment paths, material/muscle/tendon/ligament parameters, loads/contact, activation/control and observations required for the chosen calculation. Deliver inverse kinematics, inverse dynamics, force estimation/optimization, forward dynamics or tissue response as separate supported methods with explicit assumptions/identifiability/reference validation. Carry joint/region/pose/source maps into results and keep reference anatomy, observed motion, user reports and conditional predictions distinct. Do not infer tissue properties from visual geometry, a molecular structure or a model name; clinical interpretation remains a separately scoped evidence/validation workflow.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.8 · Biomechanics (179–182)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [179](../stages/179-estimate-joint-loads-from-a-measured-motion.lingua), [180](../stages/180-predict-motion-for-a-specified-articulated-model.lingua), [181](../stages/181-estimate-a-supported-muscle-force.lingua), [182](../stages/182-measure-a-simulated-tissue-response.lingua)
+- [D11.9 · Depth at low cost](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [181](../stages/181-estimate-a-supported-muscle-force.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
 
 ## Required contracts and proof
 

@@ -17,7 +17,9 @@ Connect a selected design takeoff to an explicit work recipe. Regenerate unaccep
 
 Use the applicable fixture, tolerances and recovery cases in [13 · Operational workflow](../contracts/Operational-workflow-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [11 · D11.7 Takeoff in two steps](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) · [13 · D13.11 Subscriptions](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 105](105-preview-the-consequences-of-a-delay.lingua) · [Next · 107](107-reconcile-a-design-change-with-accepted-work.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 105a](105a-see-a-scenarios-future-in-the-scene.lingua) · [Next · 107](107-reconcile-a-design-change-with-accepted-work.lingua)
 } r_5W77CQEJTTKZ5J2VZ2YN909KRT

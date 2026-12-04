@@ -38,7 +38,7 @@ Finish with a bounded hinged/rolling assembly and loose/mounted Sands governed b
 
 - [ ] Numerical implementation requires the selected package's verified prerequisites, input/reference/error/resource scope and existing implementation authorization. Full-core acceptance is a product integration join, not a blanket technical prerequisite for every numerical branch.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/interface/src/native/topology/physics.rs`; `crates/workspace_model/ (proposed domain contracts)`; `crates/engine/src/`; `selected isolated runtime/worker boundary`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/dynamics/` (`engine.rs` for Rapier, `plane.rs` for the planar engine, `areas.rs`); `crates/wire/src/dynamics.rs`; `crates/engine/src/`; `selected isolated runtime/worker boundary`.
 
 ## Task ownership
 
@@ -131,6 +131,21 @@ Finish with a bounded hinged/rolling assembly and loose/mounted Sands governed b
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D18.1 — On Dynamics.** This package is written against `crates/dynamics` and `crates/wire`. Today Dynamics has contacts only, boxes only, no joints and one thread; Rapier’s impulse and multibody joint sets are created and never filled. Expose mass and inertia with provenance and units, joints and motors, a kinematic mode and shapes other than boxes.
+- [ ] **D18.2 — Domains and clocks.** One Dynamics world per active physical domain, each behind the stepping interface of [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel). Independent clocks are a rate per world. This is the selected form of R0200.
+- [ ] **D18.3 — Replay.** A world is a function of its state and its command log at a fixed step, which Dynamics already provides per tick and command. Reset, rollback, authority restart and recording rely on it. Identical results across machines are not claimed; Rapier’s enhanced-determinism feature is off.
+- [ ] **D18.4 — Scaling.** Measured on the reference laptop: the planar engine steps 1,000 cards in 0.76 ms; Rapier steps 500 cards in 0.48 ms and 2,000 cards in 8.2 ms, the whole 120 Hz tick. Rapier’s parallel feature is off. Step islands across the admitted pool and set 3D body budgets at stage 126.
+- [ ] **D18.5 — Aggregates.** A fixed-joint assembly is already rigid, so its aggregate is exact. The saving is in freezing sub-assemblies automatically while their joint velocities stay below a threshold, and in composite inertia for reduced-coordinate articulation.
+- [ ] **D18.6 — An interactive deformable tier.** The body mode supported deformable has no owner today. Give it small-step position-based dynamics for cloth, rods and soft bodies, on the CPU inside the Dynamics budget, as the lower tier of this plan’s model substitution, with the validated solver above it and the same references for both.
+- [ ] **D18.7 — Area force laws.** A physical force law of stage 127 is typed with units and evaluated on Area membership events. Existing Area behavior is unchanged.
+- [ ] **D18.8 — Budgets.** State bodies, joints and contacts per world, the step cost at the fixture and at ten times its count, and zero cost for a sleeping world.
+
+**Where each item is proved.** D18.1 at [126](../stages/126-run-a-rigid-body-with-a-joint.lingua), [142](../stages/142-let-physical-joints-drive-an-authored-rig.lingua); D18.2 at [128](../stages/128-run-two-physical-domains-with-independent-clocks.lingua), [140](../stages/140-interact-with-shared-physics-from-a-lightweight-viewer.lingua); D18.3 at [126](../stages/126-run-a-rigid-body-with-a-joint.lingua), [139](../stages/139-adopt-a-changed-material-in-a-running-physical-scene.lingua); D18.4 at [126](../stages/126-run-a-rigid-body-with-a-joint.lingua), [128](../stages/128-run-two-physical-domains-with-independent-clocks.lingua); D18.5 at [141](../stages/141-replace-a-detailed-mechanism-with-an-aggregate.lingua); D18.6 at [177](../stages/177-simulate-an-attached-garment.lingua), [178](../stages/178-simulate-a-strand-attached-to-a-rig.lingua); D18.7 at [127](../stages/127-give-an-area-a-physical-force-law.lingua); D18.8 at [126](../stages/126-run-a-rigid-body-with-a-joint.lingua).
+
 ### Proposed defaults for refinement
 
 - [ ] **R0061.** Scientific runtime — **Proposed default:** Deferred [stage 15a](Circuit-and-transition-contracts.lingua) first supplies bounded numerical jobs, installed/versioned adapters and a circuit domain; stages [17](Laboratory-and-adoption-contracts.lingua)–[21](Specialist-science-contracts.lingua) extend those shared services with their own mathematical profiles — **When it may change:** Core geometry/streaming/functional activities use only their needed bounded jobs; additional scientific domains require their own isolation/resource tests
@@ -157,7 +172,7 @@ Finish with a bounded hinged/rolling assembly and loose/mounted Sands governed b
 
 - [ ] **R0199.** State streams can also reference topology revisions or typed birth/death/connectivity events when a supported process changes structure. IDs are not recycled within a run. A molecular reaction, fracture or construction sequence must not overwrite its initial graph or silently mutate accepted source geometry. Keep event checkpoints and mappings to the base so bounded seeking/replay does not require replaying an entire history. Time interpolation declares valid continuous intervals; it never blends across an unmodeled topology change or missing observation interval.
 
-- [ ] **R0200.** The initial domain can use one isolated local runtime. Independent clocks or physics configuration later require separately owned solver state; collision masks in a single global Avian world are not enough. A worker or isolated Bevy sub-application per active physical domain is a candidate, with a small active-domain limit and immutable snapshots sent to views. Do not instantiate an engine/world per model object.
+- [ ] **R0200.** The initial domain can use one isolated local runtime. Independent clocks or physics configuration later require separately owned solver state; collision masks in a single global world are not enough. One Dynamics world per active physical domain, on its own thread or in a worker, is the selected form, with a small active-domain limit and immutable snapshots sent to views. Do not instantiate an engine/world per model object.
 
 - [ ] **R0201.** For shared use, that runtime has the designated execution authority in H7; visitors subscribe to permitted observations or request separately granted inputs. Joining or changing visual detail does not instantiate a local copy of the solver. Host/worker recovery uses run/authority epochs and explicit checkpoint status, with no automatic new writer on disconnect.
 

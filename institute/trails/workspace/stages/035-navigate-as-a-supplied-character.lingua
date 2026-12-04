@@ -17,6 +17,8 @@ Select the starter occurrence, switch first- and third-person control, and use t
 
 Use the applicable fixture, tolerances and recovery cases in [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [05 · D05.6 Walk](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Exploration · DEX.2 Movement](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 034](034-assemble-two-parts-around-a-constrained-joint.lingua) · [Next · 036](036-customize-one-characters-appearance.lingua)

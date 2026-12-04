@@ -8,6 +8,10 @@ Use native forms for supplier stock, reservation, production and partial deliver
 ## Completion checks
 
 - [ ] Race two reservations on the same stock and retry a partial delivery. Check conservation and exactly-once accounting in the authoritative ledger.
+- [ ] Post a receipt, a reservation, a production with a yield of 0.8 and a partial delivery, with a lot on each: every movement sums to zero and the rounding difference is its own posting.
+- [ ] Reserve offline from the Cell’s allotment and reconnect: no reservation exceeds the share.
+- [ ] Trace one delivered unit back to its supplier lot through production. Record a late correction and query stock as of both times: when it happened and when Lince learned it. A restricted viewer’s table shows only its permitted fields and updates when a posting lands.
+- [ ] Repeat with one million postings and record the commit and balance-read times.
 
 ## Implementation references
 
@@ -16,6 +20,8 @@ Use native forms for supplier stock, reservation, production and partial deliver
 [Stock production and operational scenarios](../features/Operations.lingua) · [13.T01](../features/Operations.lingua#task-13t01)
 
 Use the applicable fixture, tolerances and recovery cases in [13 · Operational workflow](../contracts/Operational-workflow-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [13 · D13.1 Balanced postings · D13.2 Units of account · D13.3 Lots · D13.7 Offline reservations · D13.10 Prices · D13.13 Budgets](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -9,11 +9,15 @@ Connect the functional trigger, electrical driver, supply, load and emitted ligh
 
 - [ ] Close the switch, measure the powered load and see the lamp respond. Open the return and observe the loss of output while an authored glow in the same scene stays lit.
 
+**Selected design** [15a · D15a.1 Native network core](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [11a · D11a.5 Order](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) · [07 · D07.10 Depth at low cost](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
+
 **Laboratory showcase.** Beside the [two saved lamps](045-wire-a-functional-sensor-to-a-lamp.lingua), place a third copy of the housing. Bind its **Lens brightness** to B44’s power-to-brightness output. Start with the sensor active and all three lit. Open the return and only the powered lamp goes dark. Clear the sensor and the functional lamp also goes dark. The constant lamp stays lit.
 
 Repeat at [lower visual detail](046-choose-the-behavior-detail-of-one-occurrence.lingua) and verify the same sequence. Check the activity trace and circuit loads to confirm that only the powered lamp participates in an electrical solve. Edit its housing alone and undo. Its wiring must survive and the other two housings must keep their shape.
 
 ## Implementation references
+
+The lamp circuit runs from its schematic alone. Binding it to the board as one device is a second check that waits on stage 070; fabrication export is not a prerequisite of lighting the lamp.
 
 **Provider handoffs** [071 · Numerical Runtime](071-solve-a-small-circuit-on-the-desktop.lingua) · [070 · Electronic Devices](070-use-a-whole-board-as-one-functional-device.lingua)
 

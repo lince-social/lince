@@ -27,6 +27,17 @@ Own observation-to-model mapping and derived-layer publication through the exist
 
 - [ ] Prove CV.W03–CV.W05: one-shot modeling, at least two periodic updates from actual changed input, two-camera aligned input, deliberate misalignment/missing view, source movement, conflicting native edit, stale completion and cancellation. Independently check image-space/metric errors, coverage, update age, resource admission and last-demand release. Keep no raw-video archive; retain bounded derived results and metadata according to existing source/history policy, marking unavailable input replay honestly. Show the same model in native 2D/3D inspection and through Fiote queries without repeated inference merely because the view changes.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DCV.4 · Camera model](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [097](../stages/097-create-a-model-layer-from-one-observation.lingua)
+- [DCV.5 · Pose](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [097](../stages/097-create-a-model-layer-from-one-observation.lingua)
+- [DCV.7 · Periodic layers](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [098](../stages/098-refresh-an-observed-layer-periodically.lingua)
+- [D14.6 · Live layers](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [098](../stages/098-refresh-an-observed-layer-periodically.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Further model adapters and completion
 
 [Live scene reconstruction](Live-Scene-Reconstruction.lingua) is the owned downstream package joining this export with Scene reconstruction. It proves an actual higher-detail once/periodic worker, common regional candidate adoption and derived offline reuse under CV.R04. This package's OMD.T01–OMD.T04 base proof and existing prerequisites remain independently usable.

@@ -19,6 +19,8 @@ Use the applicable fixture, tolerances and recovery cases in [13 · Operational 
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [13 · Operational workflow](../contracts/Operational-workflow-contracts.lingua).
 
+**Selected design** [14 · D14.4 Public aggregates](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 107](107-reconcile-a-design-change-with-accepted-work.lingua) · [Next · 109](109-work-across-two-independently-governed-sources.lingua)

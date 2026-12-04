@@ -8,6 +8,7 @@ Load the supplied ellipsoid and optional outer context as data, convert declared
 ## Completion checks
 
 - [ ] Travel from the globe into the B25 room and measure the 40 mm ball. Inspect poles, dateline, missing local relief and the optional outer frame.
+- [ ] Fly over a pole and across the dateline: no seam or singularity appears. Set an epoch: the day side is where it should be.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Load the supplied ellipsoid and optional outer context as data, convert declared
 [Globe, sparse scale and geographic layers](../features/Geography.lingua) · [05.T01](../features/Geography.lingua#task-05t01) · [05.T02](../features/Geography.lingua#task-05t02) · [05.T03](../features/Geography.lingua#task-05t03)
 
 Use the applicable fixture, tolerances and recovery cases in [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [05 · D05.7 Globe and geodesy · D05.1 Representation tree · D05.12 Depth at low cost](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

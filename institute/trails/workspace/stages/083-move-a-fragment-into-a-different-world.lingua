@@ -15,6 +15,8 @@ Extract a selected region with permitted assets, support, attribution and rebase
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
 
+**Selected design** [03 · D03.1 Coordinates](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [06 · D06.3 Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 082](082-replace-a-selected-region-of-a-place.lingua) · [Next · 084](084-travel-from-a-globe-to-a-local-place.lingua)

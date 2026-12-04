@@ -3,7 +3,7 @@ Stage 163 — Feed a temperature change back into a circuit (@ws-stage-163: 0, i
 
 ## Capability
 
-Select a temperature-dependent device model with an independently validated feedback range. Couple it to the thermal result through the shared runtime.
+Select a temperature-dependent device model with an independently validated feedback range. Couple it to the thermal result through the shared runtime. Electrical and thermal unknowns share one solve group, so the feedback needs no exchange between solvers.
 
 ## Completion checks
 
@@ -15,6 +15,8 @@ Select a temperature-dependent device model with an independently validated feed
 [Electrothermal and specialist device physics](../features/Device-Physics.lingua) · [21.T05](../features/Device-Physics.lingua#task-21t05)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [19 · D19.5 Lumped heat](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

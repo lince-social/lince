@@ -33,6 +33,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **04.T03.** Connect content mounts to verified local surface frames with unresolved/repair behavior. Add native region/target/mount inspectors, undo and persistence. Test rotated Rooms, multiple surfaces, stale picks, deleted anchors and all immunity cases.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D04.6 · Areas](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [021](../stages/021-apply-an-areas-influence-to-selected-objects.lingua)
+- [D04.4 · Mount anchors](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [022](../stages/022-mount-a-desktop-item-to-a-surface.lingua)
+
 ## Required contracts and proof
 
 [Selection-and-interface-contracts](../contracts/Selection-and-interface-contracts.lingua)

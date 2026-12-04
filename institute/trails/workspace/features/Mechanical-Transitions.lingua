@@ -37,6 +37,16 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **18.T07.** Extend 15a's transition services with the bounded mechanical pair in M07, without a second model-selection or run-authority system. Define the aggregate's mass/inertia and compatible pose/velocity projection, external contact coverage and validity while joints remain fixed. Validate both direct authored-to-dynamic initialization and a genuine detailed-to-equivalent reduction; label imposed kinematic motion separately from a conservation-preserving equivalent. Complete the B42/B44 cross-domain reuse proof and record measured body/constraint/runtime reduction.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D18.3 · Replay](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [139](../stages/139-adopt-a-changed-material-in-a-running-physical-scene.lingua)
+- [D18.2 · Domains and clocks](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [140](../stages/140-interact-with-shared-physics-from-a-lightweight-viewer.lingua)
+- [D18.5 · Aggregates](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [141](../stages/141-replace-a-detailed-mechanism-with-an-aggregate.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), [sharing](../Workspace-Architecture.lingua#sharing).
+
 ## Required contracts and proof
 
 [Rigid-and-articulated-physics-contracts](../contracts/Rigid-and-articulated-physics-contracts.lingua)

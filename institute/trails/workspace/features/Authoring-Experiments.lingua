@@ -27,6 +27,15 @@ Own composed inspection and comparison, extending existing activity/trace/asset 
 
 - [ ] Prove OA.W06 on all three OA.F01 creations: edit internals, expose a simple interface, reuse a fragment, compare variants, explain a trigger and repair a bad link. Exercise source update while running, output budget exhaustion, lower visual detail, cancellation, offline reopen and restricted observation without private-source disclosure. Basic save/preview/causal diagnostics remain usable if this combined view is closed. Record accuracy of expected events, input/frame latency, compute/memory cost and last-demand release.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DOA.4 · Variants and trials](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [058](../stages/058-compare-two-authored-object-behaviors.lingua)
+- [D02.8 · Undo and overlays](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [058](../stages/058-compare-two-authored-object-behaviors.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Completion
 
 Read OA.R04–OA.R08/OA.R10–OA.R12. Publish real composed proof and retained source/clock/trace provenance. Long-term scientific recording and domain-specific inverse/reduction methods remain separately pending. Consumer: [Object authoring acceptance](../contracts/Object-authoring-contracts.lingua). Current outcome: unbuilt and unverified.

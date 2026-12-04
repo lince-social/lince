@@ -32,7 +32,7 @@ Finish with the same object editable in flat, perspective and numeric views whil
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed)`; `crates/interface/src/native/canvas_host/`; `crates/interface/src/native/topology/`; `crates/nucleus/src/physical_workspace.rs`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/scene/` (`WorldPos`, frames and units); `crates/stage/` (views and the per-view origin); `crates/world/src/coords.rs`; `crates/interface/src/canvas_host.rs`; `crates/nucleus/src/physical_workspace.rs`.
 
 ## Task ownership
 
@@ -53,7 +53,7 @@ Finish with the same object editable in flat, perspective and numeric views whil
 
 ## Delivery cycles and retained workflows
 
-- [ ] **Cycle A — Make coordinates durable.** Implement explicit unit/frame/calibration descriptors and precise relative placement behind the durable source contract. Evaluate nearby transforms around a common ancestor; select big_space or the bounded replacement only after the pinned two-view/origin-shift spike. Keep camera magnification and rendering origin separate from authored placement.
+- [ ] **Cycle A — Make coordinates durable.** Implement explicit unit/frame/calibration descriptors and precise relative placement behind the durable source contract. Evaluate nearby transforms around a common ancestor; use the engine’s cell-and-offset positions with a unit per frame ([architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)); no spike is needed. Keep camera magnification and rendering origin separate from authored placement.
 
 - [ ] **Cycle B — Share objects across independent views.** Add orthographic/perspective and numeric tools against the same identities, then spatial/flat/HUD presentations with independent focus/layout/anchors and aggregate demand. Closing one view must preserve another view's source and leases.
 
@@ -155,6 +155,20 @@ Finish with the same object editable in flat, perspective and numeric views whil
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D03.1 — Coordinates.** Frames form a forest ([M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)). A frame declares its unit as exact metres per unit, and its pose to its parent is a cell and an offset, as `WorldPos` in `crates/scene`, with a 64-bit quaternion. Cells are 64-bit; the 128-bit cell of R0134 is retired, and larger extents are parent frames. No `big_space` spike is run.
+- [ ] **D03.2 — The method R0134 lacks.** Evaluate a relative pose through the nearest common ancestor over at most 16 levels, with a stated error per level. A request beyond that budget reports the limit and is not answered approximately.
+- [ ] **D03.3 — Views.** All views share one instance buffer. Each view has its own origin and render unit in a per-view uniform, which is what the Stage does today. This replaces the render copies per view of R0135, whose memory grows with views times instances. Visibility and run-time state stay per view as R0135 asks.
+- [ ] **D03.4 — Render unit.** The unit, the GPU cell size and the near plane come from the view’s root frame, so a feature of size s is drawn with an error below s / 1,000. Today the unit is fixed at 100 per metre and the near plane at 5 mm, so stage 008 owns this change.
+- [ ] **D03.5 — Scope of K2.** Stages 007 to 009 deliver frames, units and one clock. Geodetic epochs, cosmological distances and femtosecond clocks arrive with their first consumer: geography, astronomy and molecular dynamics. The requirements stay; their delivery moves.
+- [ ] **D03.6 — Presence.** Presence travels as unreliable datagrams with integer handles scoped to the session, fixed-point positions local to a frame, send-on-change with a 1 Hz heartbeat, expiry after three heartbeats and interpolation at the receiver over 100 to 200 ms. A sample is about 20 to 40 bytes. This replaces 10 samples a second of up to 1 KiB with a 20 s expiry, which leaves a crashed peer visible for 20 s. Presence does not ride the live loop, whose limit is 120 messages per 10 s (`crates/transport/src/live.rs`).
+- [ ] **D03.7 — Clock.** A clock is integer ticks at a declared rate per domain, and same-instant order is a (tick, microstep) pair.
+
+**Where each item is proved.** D03.1 at [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua), [083](../stages/083-move-a-fragment-into-a-different-world.lingua); D03.2 at [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua); D03.3 at [008](../stages/008-inspect-one-model-in-flat-and-spatial-views.lingua), [009](../stages/009-pin-a-second-presentation-of-the-same-content.lingua), [024](../stages/024-use-content-from-inside-the-room.lingua); D03.4 at [008](../stages/008-inspect-one-model-in-flat-and-spatial-views.lingua), [019a](../stages/019a-travel-a-thin-scale-route.lingua); D03.5 at [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua); D03.6 at [015](../stages/015-see-another-participants-pointer-in-your-frame.lingua), [088](../stages/088-visit-the-same-place-from-two-different-devices.lingua); D03.7 at [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua), [044a](../stages/044a-order-events-and-time-once.lingua), [175](../stages/175-locate-a-body-at-a-specified-epoch.lingua).
+
 ### Confirmed intent and context recovery
 
 - [ ] **R0016.** **C05 — Detail is a spectrum.** Authoring activity, display magnification, scientific fidelity, physical extent, solver sample size and output purpose are independent choices. “Micro edit” and “normal use” describe useful interactions, not two separate engines or a universal fixed scale threshold.
@@ -173,11 +187,11 @@ Finish with the same object editable in flat, perspective and numeric views whil
 
 - [ ] **R0134.** Persist frame-local high-precision values independently of renderer origins. Bound accumulated transform error through nested rotations/unit changes; integer address range alone does not guarantee tiny relative accuracy. If a requested cross-frame measurement exceeds the available precision or source accuracy, report that limit or evaluate in a suitable local frame. Specify cell extent and residual normalization per frame, checked integer arithmetic and representable-error bounds. i128 cell coordinates are a candidate, not a reason to accept unlimited recursion or allocation.
 
-- [ ] **R0135.** A user can inspect two tiny samples at distant locations in separate view roots. Camera-relative transforms and render copies belong to each view; one floating origin cannot simultaneously maximize precision for distant cameras. Shared immutable assets can be reused across views while their transforms, visibility and runtime state stay independent. [big_space documents nested grids and independent roots](https://docs.rs/big_space/latest/big_space/); the integration must prove the required case.
+- [ ] **R0135.** A user can inspect two tiny samples at distant locations in separate view roots. Camera-relative transforms and render copies belong to each view; one floating origin cannot simultaneously maximize precision for distant cameras. Shared immutable assets can be reused across views while their transforms, visibility and runtime state stay independent. The Stage’s per-view origin covers independent roots; the integration must prove the required case.
 
 - [ ] **R0136.** Display magnification is a view transform. Showing a molecule beside a house does not give its atoms house-sized bonds, mass, collision or gravity. Moving a view inset does not relocate the physical sample. Physical resizing is a separate edit that invalidates dependent properties.
 
-- [ ] **R0137.** Keep scene frames separate from solver frames. Each solver owns a numerically appropriate local length/time/force scale. Convert at boundaries and record the conversion. Avian and `big_space` must never both write the canonical pose or fight over the same transform component.
+- [ ] **R0137.** Keep scene frames separate from solver frames. Each solver owns a numerically appropriate local length/time/force scale. Convert at boundaries and record the conversion. Dynamics and the frame system must never both write the canonical pose or fight over the same transform.
 
 - [ ] **R0138.** Distinguish frame motion from object motion. A rotating/accelerating simulation frame requires the appropriate velocity transformations and inertial terms, or the adapter rejects it. A render-origin change alone never injects velocity, impulses or work.
 

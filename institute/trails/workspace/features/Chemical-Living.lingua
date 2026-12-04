@@ -1,13 +1,13 @@
-Chemical multiphase and living-system studies (@ws-chemical-living: 0, is #chapter, #part-of @workspace-development, #requires @ws-scientific-adoption, #requires @ws-coupled-physics) { r_295FGFE8RFCP3DHK0K6CVNRG8R
+Chemical multiphase and living-system studies (@ws-chemical-living: 0, is #chapter, #part-of @workspace-development, #requires @ws-scientific-adoption) { r_295FGFE8RFCP3DHK0K6CVNRG8R
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Derived-model adoption and shared laboratory integration](Scientific-Adoption.lingua); [Thermal structural and further coupled studies](Coupled-Physics.lingua)
+Required completed exports: [Derived-model adoption and shared laboratory integration](Scientific-Adoption.lingua). Stage 170 alone also requires [Thermal structural and further coupled studies](Coupled-Physics.lingua)
 
-Dependency reason: The broad scope includes kinetics/transport and living-material behavior; keep a conservative shared package until exact independent model/data ownership is chosen.
+Dependency reason: The broad scope includes kinetics/transport and living-material behavior; keep a conservative shared package until exact independent model/data ownership is chosen. Revised on 2026-12-03: equilibrium (168) and kinetics (169) have no spatial dimension and need only the job runtime, so only multiphase transport (170) waits for coupled physics.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -28,6 +28,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 21.T06
 
 - [ ] **21.T06.** Chemical/multiphase and living-material/tree studies: separate kinetics/equilibrium/transport from procedural geometry and physiological growth; include calibrated parameters and conservation/validity checks.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.5 · Chemistry (168–169)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [168](../stages/168-inspect-a-chemical-equilibrium-result.lingua), [169](../stages/169-inspect-the-time-course-of-a-chemical-model.lingua)
+- [D21.1 · Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [170](../stages/170-compare-a-multiphase-transport-result.lingua), [171](../stages/171-observe-a-calibrated-growth-model.lingua)
+
+Architecture sections used: [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
 
 ## Required contracts and proof
 

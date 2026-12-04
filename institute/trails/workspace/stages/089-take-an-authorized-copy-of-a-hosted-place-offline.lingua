@@ -17,6 +17,8 @@ Use the applicable fixture, tolerances and recovery cases in [06 · Offline cove
 
 - [ ] Once every contributing stage has passed, replay the composed workflows for each of these contracts and retain their evidence separately. [06 · Offline coverage](../contracts/Offline-coverage-contracts.lingua) · [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua).
 
+**Selected design** [06 · D06.1 Pack · D06.3 Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) · [04 · D04.7 Sparse subscriptions](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 088](088-visit-the-same-place-from-two-different-devices.lingua) · [Next · 090](090-build-a-mesh-from-supplied-photographs.lingua)

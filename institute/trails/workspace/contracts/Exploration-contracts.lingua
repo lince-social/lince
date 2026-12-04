@@ -17,6 +17,18 @@ The core native flow is: select an object → Observe/Follow or Possess → move
 - [ ] **EXP.M04.** Possess an object to play in a bounded temporary activity; discard the trial or explicitly Keep pose through the accepted edit path. Trial motion/events never silently alter accepted geometry, commitments or external systems.
 - [ ] **EXP.M05.** Switch/release control reliably under focus, permission, source and support changes; preserve one active state writer, separate camera/object input, declared behavior fidelity and bounded cost.
 
+## Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **DEX.1 — Trials are overlays.** A possession trial (EXP.M04, EXP.R04) is an overlay on the accepted snapshot ([M1](../Workspace-Architecture.lingua#m1-one-store)): state overrides per occurrence and a private event queue. Discard drops the overlay and costs nothing. Keep pose publishes one operation.
+- [ ] **DEX.2 — Movement.** Walking and possessed movement use the kinematic character controller of contract 05 against query-only colliders. No solver island is created by taking control.
+- [ ] **DEX.3 — Profiles.** A movement profile is typed data compiled to the one behavior form of [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel). There is no second evaluator for control maps.
+- [ ] **DEX.4 — History.** The bounded navigation history holds occurrence paths and view contexts as ids only, so its cost is fixed and small.
+- [ ] **DEX.5 — Budgets.** Entering and leaving possession changes no accepted byte. An observed subject adds no wake-ups at rest.
+
+**Where each item is proved.** DEX.1 at [048](../stages/048-play-as-an-object-in-a-temporary-trial.lingua); DEX.2 at [035](../stages/035-navigate-as-a-supplied-character.lingua), [047](../stages/047-place-an-object-by-moving-as-it.lingua); DEX.3 at [047](../stages/047-place-an-object-by-moving-as-it.lingua), [057](../stages/057-bind-a-control-to-an-object-action.lingua); DEX.4 at [044](../stages/044-enter-an-objects-available-scale-and-return.lingua); DEX.5 at [043](../stages/043-look-out-from-a-selected-object.lingua), [111](../stages/111-start-a-tour-and-take-back-control.lingua).
+
 ## Interaction, state and authority
 
 - [ ] **EXP.R01.** Separate the participant, observed subject, possessed occurrence, camera anchor, selected behavior model and active control owner. Store only needed stable references and preferences in the existing paths. A camera-relative presentation or a local magnified view does not change placement, speed units, mass, simulated time or physics fidelity. Observe remains usable for a permitted object whose control is unsupported.

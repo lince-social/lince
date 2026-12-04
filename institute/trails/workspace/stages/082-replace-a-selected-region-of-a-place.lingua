@@ -8,6 +8,7 @@ Draw a footprint and vertical interval or select objects. Preview Add, Overlay o
 ## Completion checks
 
 - [ ] Refine a home inside a broader neighborhood, lower visual detail and inspect the seam and preserved mounts. Cancel or undo and recover the earlier accepted region.
+- [ ] Replace a region that crosses a splat cloud: the coarse levels show the replacement too.
 
 Use additive or replacement purposes independently for appearance and walkable support. Commit overlapping home and neighborhood revisions in both priority orders. At a coarse view, an accepted replacement must still cover the obsolete home.
 
@@ -16,6 +17,8 @@ Use additive or replacement purposes independently for appearance and walkable s
 [Curated scenes, regional refinement and reusable places](../features/World-Composition.lingua) · [WCO.T07](../features/World-Composition.lingua#task-wcot07) · [WCO.T08](../features/World-Composition.lingua#task-wcot08)
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
+
+**Selected design** [World composition · DWC.5 Regional clipping](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [09 · D09.5 Splats](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.1 Representation tree](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

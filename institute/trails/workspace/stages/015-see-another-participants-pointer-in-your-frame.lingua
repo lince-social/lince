@@ -8,6 +8,7 @@ Project an opted-in cursor, selection or lightweight avatar through canonical fr
 ## Completion checks
 
 - [ ] Move the visitor’s view independently, then disconnect. The remote presence disappears and the authored scene and physical bodies retain their state.
+- [ ] Measure one presence sample on the wire: under 64 bytes. End the visitor’s process without a goodbye: the pointer is gone within four seconds. Drop one datagram in a hundred: motion stays continuous.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Project an opted-in cursor, selection or lightweight avatar through canonical fr
 [Shared presence and scoped queries](../features/Shared-Presence.lingua) · [03.T05](../features/Shared-Presence.lingua#task-03t05)
 
 Use the applicable fixture, tolerances and recovery cases in [03 · Frames and views](../contracts/Frames-and-views-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [03 · D03.6 Presence](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

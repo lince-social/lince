@@ -4,7 +4,7 @@
 //! model), a terrain tile of 41 × 41 heights; the cards dropped in layers of 18 × 18, 320 apart,
 //! from 400 up.
 //!
-//! Usage: `dynamics-spatial [options]`, the options of `spatial/piles.rs`.
+//! Usage (built with `--features measure`): `dynamics-spatial [options]`, the options of `spatial/piles.rs`.
 
 #[path = "spatial/piles.rs"]
 mod piles;

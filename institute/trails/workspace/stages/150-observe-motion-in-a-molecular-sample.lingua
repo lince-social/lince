@@ -16,6 +16,8 @@ Run an explicitly parameterized trajectory on a bounded sample and retain the cl
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [21 · D21.2 Molecular motion (149–150)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 149](149-minimize-a-bounded-molecular-structure.lingua) · [Next · 151](151-inspect-an-electronic-structure-result.lingua)

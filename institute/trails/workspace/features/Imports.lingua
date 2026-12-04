@@ -1,13 +1,13 @@
-Imported bases, splats and authored overlays (@ws-imports: 0, is #chapter, #part-of @workspace-development, #requires @ws-simplification) { r_09MGTW5FC1W5VBTP9R0S6NPXPX
+Imported bases, splats and authored overlays (@ws-imports: 0, is #chapter, #part-of @workspace-development, #requires @ws-simplification, #requires @ws-workers) { r_09MGTW5FC1W5VBTP9R0S6NPXPX
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Simplification and safe support products](Simplification.lingua)
+Required completed exports: [Simplification and safe support products](Simplification.lingua); [Bounded workers and sandboxed importers](Workers.lingua)
 
-Dependency reason: Captured appearance, registration and reimport use stable local source/correspondence services. Geography supplies an additional later composition case.
+Dependency reason: Captured appearance, registration and reimport use stable local source/correspondence services. Geography supplies an additional later composition case. Importers of foreign formats run inside bounded workers.
 
 This is a core work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -37,6 +37,19 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **09.T03.** Implement source re-import three-way conflict/mapping review, split/deletion repair and preserved last poses. Test that a source rename/reorder does not erase authored work or Record bindings. Verify Q17's default preservation of authored/measured placement under changed terrain/scan sources and explicit verified surface-follow exceptions, with native mismatch/reconcile controls; deliberate parent movement and existing mounted attachments still behave normally.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D09.1 · Importer first](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [076](../stages/076-place-a-supplied-model-as-an-editable-layer.lingua)
+- [D09.5 · Splats](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [076](../stages/076-place-a-supplied-model-as-an-editable-layer.lingua)
+- [D09.6 · Bounded importers](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [076](../stages/076-place-a-supplied-model-as-an-editable-layer.lingua)
+- [D09.4 · One estimator service](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [077](../stages/077-align-a-model-to-measured-points.lingua)
+- [D09.2 · Reimport correspondence](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [078](../stages/078-refresh-an-imported-model-while-keeping-local-edits.lingua)
+- [D09.3 · Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [078](../stages/078-refresh-an-imported-model-while-keeping-local-edits.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool), [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Required contracts and proof
 
 [Imported-base-contracts](../contracts/Imported-base-contracts.lingua)
@@ -51,7 +64,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: Its contributing contract acceptance and the published capability matrix.
+Consumers: [Curated scenes, regional refinement and reusable places](World-Composition.lingua)
 
 Additional consumer: Later high-detail adapters for [Observed models](Observed-Models.lingua), which must consume actual representation/registration support before claiming reconstructed mesh/splat publication. Basic observed-state/proxy work does not depend on this branch.
 

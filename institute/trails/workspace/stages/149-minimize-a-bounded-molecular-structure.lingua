@@ -18,6 +18,8 @@ Select one supported molecular model and parameterized specimen for a laboratory
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [21 · D21.1 Small native methods · D21.2 Molecular motion (149–150) · D21.11 Licences](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [17 · D17.3 First fresh method](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 148](148-switch-a-thermal-model-to-a-lumped-approximation.lingua) · [Next · 150](150-observe-motion-in-a-molecular-sample.lingua)

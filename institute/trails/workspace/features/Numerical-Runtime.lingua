@@ -1,13 +1,13 @@
-First bounded numerical jobs and circuit references (@ws-numerical-runtime: 0, is #chapter, #part-of @workspace-development, #requires @ws-schematics, #requires @ws-functional) { r_4NWCAC5H4BXXNPB17PH918T7PA
+First bounded numerical jobs and circuit references (@ws-numerical-runtime: 0, is #chapter, #part-of @workspace-development, #requires @ws-schematics, #requires @ws-functional, #requires @ws-events, #requires @ws-workers) { r_4NWCAC5H4BXXNPB17PH918T7PA
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Electronic definitions and schematics](Schematics.lingua); [Functional devices and model policy](Functional.lingua)
+Required completed exports: [Electronic definitions and schematics](Schematics.lingua); [Functional devices and model policy](Functional.lingua); [Time, events and the stepping interface](Events.lingua); [Bounded workers and sandboxed importers](Workers.lingua)
 
-Dependency reason: A real small netlist and functional/state/authority base prove shared numerical services. Full PCB realization, geography, material derivation and other sciences are not mathematical prerequisites.
+Dependency reason: A real small netlist and functional/state/authority base prove shared numerical services. Full PCB realization, geography, material derivation and other sciences are not mathematical prerequisites. The native network core steps on the shared time and event kernel; the reference evaluator runs in a bounded worker.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -27,7 +27,7 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 ### Task 15a.T01
 
-- [ ] **15a.T01.** Freeze B44 equations/models, numerical ranges, reference outputs, interface assumptions, transition pairs and quantitative limits. Evaluate an established circuit evaluator against the bounded fixture before selecting it; ngspice is prior art/candidate, not an already chosen dependency. Audit licensing, supported platforms, cancellation, input limits and worker isolation. Do not implement a general circuit solver solely to avoid a small adapter.
+- [ ] **15a.T01.** Freeze B44 equations/models, numerical ranges, reference outputs, interface assumptions, transition pairs and quantitative limits. Evaluate an established circuit evaluator against the bounded fixture before selecting it; ngspice is prior art/candidate, not an already chosen dependency. Audit licensing, supported platforms, cancellation, input limits and worker isolation. Do not implement a general circuit solver solely to avoid a small adapter. Revised on 2026-12-03: the interactive tier is the native network core of [architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), limited to the bounded element list of B44, because the contract needs state snapshots, rollback of candidate steps, isolated occurrences, a deterministic same-time order and live parameter changes, and the adapter for those is larger than the solver. The established evaluator is still evaluated here, as the out-of-process reference on the same fixture.
 
 ### Task 15a.T02
 
@@ -35,7 +35,18 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 ### Task 15a.T03
 
-- [ ] **15a.T03.** Translate the supported source graph to the evaluator with verified terminal/element mappings, units/signs and explicit initialization. Detect unsupported models, missing reference, singular networks and failed/nonconverged steps. Complete independent DC and RC transient references before adding the nonlinear switch/diode example. Failed output remains inspectable with status, never a passed current solution.
+- [ ] **15a.T03.** Translate the supported source graph to the native core, and to the reference evaluator, with verified terminal/element mappings, units/signs and explicit initialization. Detect unsupported models, missing reference, singular networks and failed/nonconverged steps. Complete independent DC and RC transient references before adding the nonlinear switch/diode example. Failed output remains inspectable with status, never a passed current solution.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D15a.1 · Native network core](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [071](../stages/071-solve-a-small-circuit-on-the-desktop.lingua)
+- [D15a.2 · Time](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [071](../stages/071-solve-a-small-circuit-on-the-desktop.lingua)
+- [D15a.3 · Elements](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [071](../stages/071-solve-a-small-circuit-on-the-desktop.lingua)
+- [D15a.7 · Budgets](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [071](../stages/071-solve-a-small-circuit-on-the-desktop.lingua)
+
+Architecture sections used: [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
 
 ## Required contracts and proof
 
@@ -51,7 +62,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Powered circuit and mixed functional signals](Powered-Circuit.lingua); [Microscopic property derivation](Micro-Properties.lingua); [Independent microscopic laboratory](Laboratory.lingua); [Rigid bodies joints and authored forces](Rigid.lingua); [Verified elasticity and thermal models](Continuum.lingua); [Astronomical dynamics and scientific time](Astronomy.lingua)
+Consumers: [Powered circuit and mixed functional signals](Powered-Circuit.lingua); [Independent microscopic laboratory](Laboratory.lingua); [Rigid bodies joints and authored forces](Rigid.lingua); [Verified elasticity and thermal models](Continuum.lingua); [Astronomical dynamics and scientific time](Astronomy.lingua); [Electronic instruments and repeatable experiments](Electronics-Workbench.lingua); [Mixed signal circuits and reusable electrical models](Mixed-Signal-Circuits.lingua); [The table of physical domains](Domain-Table.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 

@@ -1,13 +1,13 @@
-Revisioned model quantities and takeoff (@ws-takeoff: 0, is #chapter, #part-of @workspace-development, #requires @ws-exact-assemblies) { r_2G6QPBH5AC01WD3D6S6SQC8ZWT
+Revisioned model quantities and takeoff (@ws-takeoff: 0, is #chapter, #part-of @workspace-development, #requires @ws-exact-assemblies, #requires @ws-counts) { r_2G6QPBH5AC01WD3D6S6SQC8ZWT
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Exact assembly geometry and interference](Exact-Assemblies.lingua)
+Required completed exports: [Exact assembly geometry and interference](Exact-Assemblies.lingua); [Counts and mesh-measured quantities](Counts.lingua)
 
-Dependency reason: Typed counts/dimensions/areas/volumes can be delivered without waiting for all building or civil workflows.
+Dependency reason: Typed counts/dimensions/areas/volumes can be delivered without waiting for all building or civil workflows. Counts and mesh measures arrive at stage 030a; this package adds exact measures through the same outputs.
 
 This is a core work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -29,11 +29,20 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11.T05.** Expose accepted source/selection references and revisioned takeoff outputs for explicit work recipes through K1/K4/K6, the shared query path and native inspection. Define which component occurrences/regions contribute counts, dimensions, areas or volumes and avoid double-counting nested/reused parts. Preserve source/recipe revision, units, applicability/missing data and manual input provenance. Keep draft output separate from accepted operational Records, assignments and Transfers; stage 13 owns their application/reconciliation.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.7 · Takeoff in two steps](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [063](../stages/063-read-a-revisioned-quantity-from-a-design.lingua)
+- [D10.9 · Depth at low cost](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [063](../stages/063-read-a-revisioned-quantity-from-a-design.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
 ## Required contracts and proof
 
 [Assembly-and-character-contracts](../contracts/Assembly-and-character-contracts.lingua)
 
-11.M05/11.W05 takeoff subset; changed inputs, count/area/volume references and hidden runtime internals do not disappear from manufacturing quantities.
+11.M05/11.W02 takeoff subset; changed inputs, count/area/volume references and hidden runtime internals do not disappear from manufacturing quantities.
 
 Read the applicable architecture, requirement IDs, fixtures and proof recipes in those Records; task summaries do not replace their limits or failure behavior. Prove this package's exported behavior on a real bounded local fixture. If a legacy milestone also needs another branch, record only this verified subset and leave the full milestone pending for its contract acceptance join. The contract's `#requires` links name those contributors. A combined geographic/hosted/physical example is not permission to omit the local proof, nor a hidden wait for all of its unrelated implementation.
 

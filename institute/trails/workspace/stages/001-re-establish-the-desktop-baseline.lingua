@@ -1,5 +1,5 @@
 Stage 001 — Re-establish the desktop baseline (@ws-stage-001: 0, is #chapter, #part-of @workspace-stages: 1, #done) { r_60EW3284SG1G3V77ZY0CDPK9TC
-**Status** Done on 2026-11-22. The isolated native replay, fresh-process reopen, three timing runs and the fixture and contract checks passed. [November replay, findings and reproduction steps](../../../fixtures/workspace/stage01/resumption-2026-11-22/README.md)
+**Status** Done on 2026-11-22 on the previous interface, which was removed on 2026-11-28. [Stage 005a](005a-re-base-the-plan-and-its-proofs-on-the-engine.lingua) replays this baseline on the engine and retakes its measurements. The isolated native replay, fresh-process reopen, three timing runs and the fixture and contract checks passed. [November replay, findings and reproduction steps](../../../fixtures/workspace/stage01/resumption-2026-11-22/README.md)
 
 On 2026-10-25 the native replay passed hit/drag, queued physics controls, matching Area attraction, independent gravity, settling and isolation of a second workspace. The inputs and specification reviews for 01.W02 and 01.W03 also passed. [Completion audit](../../../fixtures/workspace/stage01/completion-audit.json) · [36 targeted checks and replay attempts](../../../fixtures/workspace/stage01/verification.json)
 
@@ -27,7 +27,7 @@ mkdir -p target/workspace-evidence/stage-001
 cargo xtask workspace baseline target/workspace-evidence/stage-001/replay-01
 ```
 
-The [fixture CLI](../../../../crates/xtask/src/workspace/mod.rs) and [native replay](../../../../crates/sandbox/examples/workspace_baseline.rs) are the starting points for the rerun. Retain the new evidence outside disposable build results before citing it in the handoff.
+The [fixture CLI](../../../../crates/xtask/src/workspace/mod.rs) and native replay of the previous interface (the `workspace_baseline` example of the removed sandbox crate) were the starting points for the rerun. [Stage 005a](005a-re-base-the-plan-and-its-proofs-on-the-engine.lingua) restores the replay on the driver. Retain the new evidence outside disposable build results before citing it in the handoff.
 
 ## Implementation references
 

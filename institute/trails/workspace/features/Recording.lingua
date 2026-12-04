@@ -7,7 +7,7 @@ Status: Pending. Dependency readiness is not implementation authorization or evi
 
 Required completed exports: [Mechanical substitution and shared interaction](Mechanical-Transitions.lingua); [Authored motion and body controllers](Character-Motion.lingua)
 
-Dependency reason: One real retained activity and its clock/provenance suffice; recording does not need every continuum or specialist solver. All participating adapters must expose the tested stream contract.
+Dependency reason: One real retained activity and its clock/provenance suffice; recording does not need every continuum or specialist solver. All participating adapters must expose the tested stream contract. Selected on 2026-12-03: a recording is the command log plus periodic snapshots of a deterministic domain ([architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)); sampled observations are an optional cache for scrubbing.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -44,6 +44,18 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 20.T05
 
 - [ ] **20.T05.** Extend the existing optional capture/result viewer to selected articulated pose/joint/region observations with source/rig/bind/run/clock identity and declared sampling/coverage. Reuse stage 11's semantic/pose selections and applicable annotation policy, keeping authored animation source usable before recording exists. Bound storage/seek/retention, preserve missing intervals and source changes, test revoked/partial/offline viewing and ensure playback emits no current controller/Area/operational command.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D20.1 · What a recording is](../contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [143](../stages/143-capture-a-selected-simulation-interval.lingua), [144](../stages/144-scrub-a-simulation-recording-without-executing-it.lingua)
+- [D20.3 · Storage](../contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [143](../stages/143-capture-a-selected-simulation-interval.lingua)
+- [D20.4 · Sources that do not replay](../contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [143](../stages/143-capture-a-selected-simulation-interval.lingua)
+- [D20.5 · Budgets](../contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [143](../stages/143-capture-a-selected-simulation-interval.lingua)
+- [D20.2 · Scrub cache](../contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [144](../stages/144-scrub-a-simulation-recording-without-executing-it.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), [M1](../Workspace-Architecture.lingua#m1-one-store).
 
 ## Required contracts and proof
 

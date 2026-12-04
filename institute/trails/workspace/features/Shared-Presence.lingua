@@ -33,6 +33,17 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **04.T05.** Extend existing policy and E4 queries to the model/occurrence/property scopes needed here and authorized spatial/semantic interests. Prove B34/B36 server-side denial for metadata, selection, bounds and partial asset/source references before delivery, including a public guest and a narrower identified viewer. Reuse the same query/anchor path for hosted mounted Sands and Areas; shared visibility never lends operational/host authority. Prepare B40's captured multi-selection/scope and authorized matching-copy queries without a full-world scan. Preserve per-occurrence state and distinguish a selected-set edit from a deliberate shared-definition update.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D03.6 · Presence](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [015](../stages/015-see-another-participants-pointer-in-your-frame.lingua)
+- [D04.1 · Spatial index](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [016](../stages/016-query-only-the-authorized-part-of-a-scene.lingua)
+- [D04.2 · Authorized queries](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [016](../stages/016-query-only-the-authorized-part-of-a-scene.lingua)
+- [D04.7 · Sparse subscriptions](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [016](../stages/016-query-only-the-authorized-part-of-a-scene.lingua)
+
+Architecture sections used: [sharing](../Workspace-Architecture.lingua#sharing).
+
 ## Required contracts and proof
 
 [Frames-and-views-contracts](../contracts/Frames-and-views-contracts.lingua); [Selection-and-interface-contracts](../contracts/Selection-and-interface-contracts.lingua)
@@ -47,7 +58,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Offline city and local place coverage](Offline-City.lingua); [Hosted world and offline publication joins](Hosted-World.lingua); [Native and Park application panels](Mounted-Apps.lingua); [Supplied character appearance and navigation](Character-Starter.lingua); [Character detail policy and composed acceptance](Character-Integration.lingua); [Functional devices and model policy](Functional.lingua); [Exact CAD and dimensioned sketches](Cad.lingua); [Stock production and operational scenarios](Operations.lingua)
+Consumers: [Offline city and local place coverage](Offline-City.lingua); [Hosted world and offline publication joins](Hosted-World.lingua); [Native and Park application panels](Mounted-Apps.lingua); [Supplied character appearance and navigation](Character-Starter.lingua); [Character detail policy and composed acceptance](Character-Integration.lingua); [Functional devices and model policy](Functional.lingua); [Exact CAD and dimensioned sketches](Cad.lingua); [Stock production and operational scenarios](Operations.lingua); [Reusable object recipes and public interfaces](Object-Recipes.lingua); [Camera sources and spatial feed metadata](Camera-Feeds.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_0YMV1TFAQ27TM6FCEZSKF4GC8W

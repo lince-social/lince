@@ -29,6 +29,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **21.T09.** Physical cloth/hair and other secondary motion: select shell/rod/strand/contact models and reduced descriptions separately, with material units/parameters, thickness/rest state, attachments, collision/self-contact policy, time-step/integration settings, sources/rights and bounded admitted samples. Validate an independently specified drape/bending/oscillation/contact case as applicable, including refinement/energy/stability, constraint error and source-edit transfer. Reuse the existing body/deformation/job/result interfaces; visual skinning or a procedural sway control does not complete this physical slice.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.9 · Cloth and strands (177–178)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [177](../stages/177-simulate-an-attached-garment.lingua), [178](../stages/178-simulate-a-strand-attached-to-a-rig.lingua)
+- [D18.6 · An interactive deformable tier](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [177](../stages/177-simulate-an-attached-garment.lingua), [178](../stages/178-simulate-a-strand-attached-to-a-rig.lingua)
+
 ## Required contracts and proof
 
 [Specialist-science-contracts](../contracts/Specialist-science-contracts.lingua)

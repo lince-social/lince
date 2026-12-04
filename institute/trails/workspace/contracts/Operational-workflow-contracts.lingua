@@ -34,7 +34,7 @@ Finish able to coordinate a bounded supplier-to-stock-to-production-to-delivery 
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/nucleus/src/`; `crates/engine/src/`; `crates/store/`; `crates/simulation/src/`; `crates/interface/src/native/`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/nucleus/src/`; `crates/engine/src/`; `crates/store/`; `crates/simulation/src/`; `crates/interface/src/`.
 
 ## Task ownership
 
@@ -155,13 +155,33 @@ Finish able to coordinate a bounded supplier-to-stock-to-production-to-delivery 
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D13.1 — Balanced postings.** One table keyed by resource, lot, location, owner, custodian and status. Every movement is a zero-sum set of postings, and a reservation is a move between status buckets, so the same reservation cannot be subtracted twice. Conservation is one grouped sum, running balances give constant-time reads, and a checkpoint every N postings bounds an as-of query.
+- [ ] **D13.2 — Units of account.** Integer minor units per declared unit scale, in a 64-bit column with 128 bits only on overflow, so SQLite can sum and index. Recipes and scenarios compute in rationals and round only at posting, with largest-remainder allocation and an explicit rounding-difference posting. Without this a yield of 0.8 breaks conservation silently. Today `DecimalValue` is stored as text and summed in Rust.
+- [ ] **D13.3 — Lots.** Add the lot, which the store does not have today, as a dimension of the posting key.
+- [ ] **D13.4 — Scenarios as overlays.** A scenario reads the accepted base through a snapshot and keeps its own deltas in a persistent map ([M1](../Workspace-Architecture.lingua#m1-one-store)). A branch costs its changes and a comparison is a diff. Isolation is structural: the evaluator receives a read-only snapshot type and an effect sink that can only emit proposals. This replaces copying whole SQLite files per scenario.
+- [ ] **D13.5 — Analytic events.** Each resource at a location is a sorted list of breakpoints with stock piecewise linear between them, so a stock-out time is closed-form per segment. A delay moves one event and re-sweeps only what follows for the affected keys.
+- [ ] **D13.6 — Pegging.** A graph of which supply feeds which demand gives the first limiting input, the reason chain, recall tracing and reconciliation targets from one structure.
+- [ ] **D13.7 — Offline reservations.** Each Cell holds a pre-granted share it may reserve without contact. This answers the question R0853 leaves open.
+- [ ] **D13.8 — Scheduling.** Critical-path passes with calendars propagate delay. The linear-programming solver already in the tree (`microlp`) handles substitution and allocation.
+- [ ] **D13.9 — Uncertainty.** Interval arithmetic on lead time, yield and consumption gives earliest and latest outcomes for about twice the cost and claims no probabilities.
+- [ ] **D13.10 — Prices.** Costs and valuation appear nowhere in this contract. A delay preview reports cost as well as dates. The valuation method is an owner decision at stage 104.
+- [ ] **D13.11 — Subscriptions.** Sums, counts and groupings in subscriptions are maintained incrementally ([M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)).
+- [ ] **D13.12 — Scenario in the scene.** Stage 105a draws a scenario’s future in the scene: occurrences that exist only in the branch carry a style flag. Stage 105 stays the tabular preview.
+- [ ] **D13.13 — Budgets.** Stress with a million postings. Ten thousand Records measure the wrong axis.
+
+**Where each item is proved.** D13.1 at [104](../stages/104-track-a-delivery-through-inventory.lingua); D13.2 at [104](../stages/104-track-a-delivery-through-inventory.lingua); D13.3 at [104](../stages/104-track-a-delivery-through-inventory.lingua); D13.4 at [105](../stages/105-preview-the-consequences-of-a-delay.lingua), [105a](../stages/105a-see-a-scenarios-future-in-the-scene.lingua); D13.5 at [105](../stages/105-preview-the-consequences-of-a-delay.lingua); D13.6 at [105](../stages/105-preview-the-consequences-of-a-delay.lingua), [107](../stages/107-reconcile-a-design-change-with-accepted-work.lingua); D13.7 at [104](../stages/104-track-a-delivery-through-inventory.lingua); D13.8 at [105](../stages/105-preview-the-consequences-of-a-delay.lingua); D13.9 at [105](../stages/105-preview-the-consequences-of-a-delay.lingua); D13.10 at [104](../stages/104-track-a-delivery-through-inventory.lingua), [105](../stages/105-preview-the-consequences-of-a-delay.lingua); D13.11 at [106](../stages/106-generate-draft-work-from-a-model-quantity.lingua); D13.12 at [105a](../stages/105a-see-a-scenarios-future-in-the-scene.lingua); D13.13 at [104](../stages/104-track-a-delivery-through-inventory.lingua).
+
 - [ ] **2026-11-01 electronic and functional integration, 13.T01–13.T06 / 13.W01–13.W03.** Consume stage 11a's revisioned component/BOM/placement references through existing takeoff/procurement/assembly recipes. Simplifying a board's runtime or hiding its internals cannot change accepted stock or its authored manufacturing quantities. Functional/simulated sensor events remain scenario inputs; they do not emit live Transfers, Actions or equipment commands without an explicitly authorized operational binding. An approximate production scenario declares its assumptions independently of exact accepted inventory accounting. Preserve manual overrides and reconcile accepted work after real source edits, not after a visual or runtime-model change alone.
 
 ### Source baseline and shared families
 
 - [ ] **R0075.** Records, quantities, evidence and policy: nucleus, engine and store — **What to reuse:** IDs, exact accounting, grants, receipts, typed values, publication and accepted changes — **Required extension or boundary:** A model element need not be a Record. Add bindings and typed domain validation rather than another ownership/accounting system.
 
-- [ ] **R0077.** Simulation: `crates/simulation/src/{scenario,world,worker,limits}.rs`, native `simulation_castle/` — **What to reuse:** Captured bases, bounded jobs, checks, evidence and comparison concepts — **Required extension or boundary:** Current workers orchestrate operational Actions and local Cells. They are not PDE/MD solvers or evidence of a sandbox for arbitrary native libraries. Audit isolation and add a physical-job contract.
+- [ ] **R0077.** Simulation: `crates/simulation/src/{scenario,world,worker,limits}.rs`, `crates/spaces/src/simulation.rs` — **What to reuse:** Captured bases, bounded jobs, checks, evidence and comparison concepts — **Required extension or boundary:** Current workers orchestrate operational Actions and local Cells. They are not PDE/MD solvers or evidence of a sandbox for arbitrary native libraries. Audit isolation and add a physical-job contract.
 
 ### Capability coverage and reusable workflow recipes
 
@@ -207,11 +227,11 @@ Finish able to coordinate a bounded supplier-to-stock-to-production-to-delivery 
 
 - [ ] **R0927.** [Transfers](../../../../crates/nucleus/src/transfer.rs), [balances](../../../../crates/store/src/transfer_balances.rs), [stock limits](../../../../crates/store/src/transfer_stock.rs) — **Reuse:** Terms, commitments, reservations, exact quantities and availability — **Missing contract or proof for this proposal:** Verify lot/location/custody dimensions, partial handoffs and transformations without double accounting
 
-- [ ] **R0928.** [Place and routing](../../../../crates/nucleus/src/place.rs), [location](../../../../crates/nucleus/src/location.rs), [Map Castle](../../../../crates/interface/src/native/map_castle.rs) — **Reuse:** Geographic points, route primitives, location sharing, map selection and Record markers — **Missing contract or proof for this proposal:** Engineering frames, altitude, geographic polygons/volumes, spatial indexes and multimodal capacity-aware routes
+- [ ] **R0928.** [Place and routing](../../../../crates/nucleus/src/place.rs), [location](../../../../crates/nucleus/src/location.rs), [Map Castle](../../../../crates/spaces/src/map.rs) — **Reuse:** Geographic points, route primitives, location sharing, map selection and Record markers — **Missing contract or proof for this proposal:** Engineering frames, altitude, geographic polygons/volumes, spatial indexes and multimodal capacity-aware routes
 
-- [ ] **R0929.** [Topology assets](../../../../crates/interface/src/native/topology/assets.rs), [splats](../../../../crates/interface/src/native/topology/splats.rs), Areas — **Reuse:** Imported geometry, appearance, selection and spatial interaction — **Missing contract or proof for this proposal:** Persistent source-object bindings, city tiling, alignment revisions and permission-aware spatial queries
+- [ ] **R0929.** [Imported models](../../../../crates/world/src/model.rs), [splats](../../../../crates/world/src/splat/mod.rs), Areas — **Reuse:** Imported geometry, appearance, selection and spatial interaction — **Missing contract or proof for this proposal:** Persistent source-object bindings, city tiling, alignment revisions and permission-aware spatial queries
 
-- [ ] **R0930.** [Workspace policy](../../../../crates/interface/src/native/workspace_sync/policy.rs), Organs and property grants — **Reuse:** Scoped collaboration, editing and proposal review — **Missing contract or proof for this proposal:** Prove civic layers and operational field ownership using existing policy mechanisms
+- [ ] **R0930.** [Workspace policy](../../../../crates/sync/src/policy.rs), Organs and property grants — **Reuse:** Scoped collaboration, editing and proposal review — **Missing contract or proof for this proposal:** Prove civic layers and operational field ownership using existing policy mechanisms
 
 - [ ] **R0931.** [Projection](../../../../crates/nucleus/src/projection.rs), simulation crate, Rules and Signals — **Reuse:** Time windows, isolated execution, proposals and evidence — **Missing contract or proof for this proposal:** Quantitative resource/capacity propagation and explicitly supported specialist simulation inputs
 
@@ -401,7 +421,7 @@ Finish able to coordinate a bounded supplier-to-stock-to-production-to-delivery 
 
 - [ ] **Real workload.** Use the proposed 10,000 operational Records as meaningful lots, reservations, processes, deliveries and maintenance evidence. Actually receive/reserve/produce/query/review with partial data and a reconnect; a table that merely paints that many rows is not sufficient.
 
-- [ ] **R0569.** **[stage 13](Operational-workflow-contracts.lingua) — L1/L2/L3/L4/L5** — **Intention and defined deliverable:** Shared operations/civic/civil workflows with accepted quantity/evidence/authority contracts — **Correctness/failure evidence and performance obligation:** B14/B19/B20: competing reservation, late/duplicate events, publication, isolated bounded resource scenarios and reconnect. Measure commit/query/subscription on the 10,000-Record candidate workload; detailed geometry and new thermal/material/physical forecasts are not prerequisites.
+- [ ] **R0569.** **[stage 13](Operational-workflow-contracts.lingua) — L1/L2/L3/L4/L5** — **Intention and defined deliverable:** Shared operations/civic/civil workflows with accepted quantity/evidence/authority contracts — **Correctness/failure evidence and performance obligation:** B14/B19/B20: competing reservation, late/duplicate events, publication, isolated bounded resource scenarios and reconnect. Measure commit/query/subscription on the selected 10,000-Record workload; detailed geometry and new thermal/material/physical forecasts are not prerequisites.
 
 - [ ] Run the actual native/backend/persistence/transport path for every 13.M milestone, including the supported failure and permission cases. Retain fixture/input revisions, command receipts/output identity and a reproducible run recipe; inspect native appearance/focus/input where relevant. A standalone example, empty adapter/UI, helper test or synthetic draw-count benchmark cannot complete a workflow.
 

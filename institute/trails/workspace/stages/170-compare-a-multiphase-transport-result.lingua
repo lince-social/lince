@@ -12,9 +12,13 @@ Choose one bounded transport problem and define the phases, exchanges, boundary 
 
 ## Implementation references
 
+**Provider handoffs** [Selected coupled physics export](../features/Coupled-Physics.lingua#completion-and-handoff)
+
 [Chemical multiphase and living-system studies](../features/Chemical-Living.lingua) · [21.T06](../features/Chemical-Living.lingua#task-21t06)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [21 · D21.1 Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

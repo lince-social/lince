@@ -37,6 +37,18 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **06.T07.** Extend B33–B36/H3–H5 to selected-profile offline publication and hosted packed/chunk delivery. Verify access-compatible payload partitioning/projections, mandatory/optional closure, transfer/artifact hash binding, finite versus unknown external totals, actual/estimated accounting and persistent caps through 30-minute reconnect/slow-reader sessions. Expand participant load only against measured host-wide budgets and existing admission guards. A pack mixing denied data cannot be served whole to satisfy a partial view.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D05.8 · Hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [088](../stages/088-visit-the-same-place-from-two-different-devices.lingua)
+- [D03.6 · Presence](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [088](../stages/088-visit-the-same-place-from-two-different-devices.lingua)
+- [D04.7 · Sparse subscriptions](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [088](../stages/088-visit-the-same-place-from-two-different-devices.lingua), [089](../stages/089-take-an-authorized-copy-of-a-hosted-place-offline.lingua)
+- [D06.1 · Pack](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [089](../stages/089-take-an-authorized-copy-of-a-hosted-place-offline.lingua)
+- [D06.3 · Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [089](../stages/089-take-an-authorized-copy-of-a-hosted-place-offline.lingua)
+
+Architecture sections used: [sharing](../Workspace-Architecture.lingua#sharing), [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Required contracts and proof
 
 [Scale-navigation-and-hosting-contracts](../contracts/Scale-navigation-and-hosting-contracts.lingua); [Offline-coverage-contracts](../contracts/Offline-coverage-contracts.lingua)

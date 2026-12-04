@@ -17,6 +17,8 @@ Use actual entry estimates and runtime caps to host the street, house and ball f
 
 Use the applicable fixture, tolerances and recovery cases in [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [05 · D05.8 Hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [03 · D03.6 Presence](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [04 · D04.7 Sparse subscriptions](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 087](087-find-and-revisit-a-place-within-a-city-budget.lingua) · [Next · 089](089-take-an-authorized-copy-of-a-hosted-place-offline.lingua)

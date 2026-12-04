@@ -36,7 +36,9 @@ pub use lince_wire::{
 };
 pub use statics::{StaticId, StaticShape};
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
-pub use world::{BatchReport, Outbox, Restart, StepStats, Tuning, World, WorldCmd};
+#[cfg(feature = "measure")]
+pub use world::StepStats;
+pub use world::{BatchReport, Outbox, Restart, Tuning, World, WorldCmd};
 
 #[cfg(feature = "f32")]
 pub use rapier3d as rapier;

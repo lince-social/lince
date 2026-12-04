@@ -3,11 +3,12 @@ Stage 120 — Run analog and digital parts on one clock (@ws-stage-120: 0, is #c
 
 ## Capability
 
-Admit a versioned evaluator, model dialect and terminal order. Implement supported digital drivers, analog thresholds, impedances and event ordering on the circuit timebase.
+Admit a versioned evaluator, model dialect and terminal order. The evaluator is the native network core on the shared event kernel; an external dialect is admitted for imported models and for the reference run. Implement supported digital drivers, analog thresholds, impedances and event ordering on the circuit timebase.
 
 ## Completion checks
 
 - [ ] Exercise an open-drain line with a pull-up, conflicting drivers and an analog threshold crossing. Check voltage, timing and 0/1/X/Z against independent references.
+- [ ] An analog crossing and a digital edge at the same instant resolve in the same order on every run.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Admit a versioned evaluator, model dialect and terminal order. Implement support
 [Mixed signal circuits and reusable electrical models](../features/Mixed-Signal-Circuits.lingua) · [MSG.T01](../features/Mixed-Signal-Circuits.lingua#task-msgt01) · [MSG.T02](../features/Mixed-Signal-Circuits.lingua#task-msgt02)
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
+
+**Selected design** [Electronics workbench · DEB.3 Mixed signal](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [15a · D15a.2 Time](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

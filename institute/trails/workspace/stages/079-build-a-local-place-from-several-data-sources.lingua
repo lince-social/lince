@@ -17,6 +17,8 @@ Add supplied terrain, footprints, heights and appearance as attributed inputs. R
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
 
+**Selected design** [06 · D06.4 One renderer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.7 Globe and geodesy](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [World composition · DWC.6 Registration](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 078](078-refresh-an-imported-model-while-keeping-local-edits.lingua) · [Next · 080](080-make-a-composed-place-walkable.lingua)

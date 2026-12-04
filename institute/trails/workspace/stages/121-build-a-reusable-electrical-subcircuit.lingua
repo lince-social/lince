@@ -15,6 +15,8 @@ Compose admitted primitives behind declared terminals and parameters. Bind a sup
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
 
+**Selected design** [Electronics workbench · DEB.3 Mixed signal](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [15a · D15a.5 Computed reductions](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 120](120-run-analog-and-digital-parts-on-one-clock.lingua) · [Next · 122](122-run-compiled-firmware-on-a-simulated-device.lingua)

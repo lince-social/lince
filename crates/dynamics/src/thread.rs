@@ -18,7 +18,9 @@
 //! the next is ready is taken back and merged into it, so nothing that moved is lost and the
 //! settled snapshot always arrives (DECISIONS.md D-04).
 
-use crate::world::{Outbox, Restart, Tuning, World, WorldCmd};
+#[cfg(feature = "measure")]
+use crate::world::Restart;
+use crate::world::{Outbox, Tuning, World, WorldCmd};
 use lince_wire::{
     AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, Row, TICK_NS, Vel, WorldId,
     WorldSettings,
@@ -144,7 +146,9 @@ pub struct Report {
     /// Ticks skipped because the thread fell further behind than its catch-up steps (two, or one
     /// while steps take longer than half a tick: D-53).
     pub late_ticks: u64,
+    #[cfg(feature = "measure")]
     pub step_ns_total: u64,
+    #[cfg(feature = "measure")]
     pub step_ns_max: u64,
     /// Returns from parking.
     pub wakes: u64,
@@ -171,9 +175,11 @@ struct Slot {
     label: u64,
     /// How long its last step took, ns (D-53).
     last_step_ns: u64,
+    #[cfg(feature = "measure")]
     trace: SlotTrace,
 }
 
+#[cfg(feature = "measure")]
 /// What a world did since its last trace line (`LINCE_DYNAMICS_TRACE`).
 #[derive(Default)]
 struct SlotTrace {
@@ -189,6 +195,7 @@ struct SlotTrace {
     woke_ns: u64,
 }
 
+#[cfg(feature = "measure")]
 impl SlotTrace {
     fn command(&mut self, kind: &'static str) {
         match self.commands.iter_mut().find(|c| c.0 == kind) {
@@ -331,6 +338,7 @@ impl Router {
                             next_t: 0,
                             label: 0,
                             last_step_ns: 0,
+                            #[cfg(feature = "measure")]
                             trace: SlotTrace::default(),
                         },
                     );
@@ -481,7 +489,9 @@ fn run(config: Config, mut links: Links) -> Report {
     let base = now_ns();
     let mut grid_tick: u64 = 0;
     let mut resting = true;
+    #[cfg(feature = "measure")]
     let trace = std::env::var_os("LINCE_DYNAMICS_TRACE").is_some_and(|v| !v.is_empty() && v != "0");
+    #[cfg(feature = "measure")]
     let mut trace_next = 0u64;
     loop {
         if let Some(t) = &mut links.stage {
@@ -511,8 +521,11 @@ fn run(config: Config, mut links: Links) -> Report {
         let mut stepped = false;
         let mut label = 0;
         for (id, slot) in r.worlds.iter_mut() {
+            #[cfg(not(feature = "measure"))]
+            let _ = id;
             if !slot.world.settings().physics {
                 for cmd in slot.inbox.drain(..) {
+                    #[cfg(feature = "measure")]
                     if trace {
                         slot.trace.command(cmd.kind());
                     }
@@ -530,7 +543,10 @@ fn run(config: Config, mut links: Links) -> Report {
             if !slot.awake && !slot.inbox.is_empty() {
                 slot.awake = true;
                 slot.next_t = grid_at_or_after(base, now);
-                slot.trace.woke_ns = now;
+                #[cfg(feature = "measure")]
+                {
+                    slot.trace.woke_ns = now;
+                }
             }
             if !slot.awake || now < slot.next_t {
                 continue;
@@ -539,8 +555,10 @@ fn run(config: Config, mut links: Links) -> Report {
             let catch = catch_up_steps(slot.last_step_ns);
             for i in 0..due.min(catch) {
                 if i == 0 {
+                    #[cfg(feature = "measure")]
                     let a0 = now_ns();
                     for cmd in slot.inbox.drain(..) {
+                        #[cfg(feature = "measure")]
                         if trace {
                             slot.trace.command(cmd.kind());
                         }
@@ -549,35 +567,46 @@ fn run(config: Config, mut links: Links) -> Report {
                         }
                         slot.world.apply(cmd, &mut out);
                     }
-                    slot.trace.apply_ns_max = slot.trace.apply_ns_max.max(now_ns() - a0);
+                    #[cfg(feature = "measure")]
+                    {
+                        slot.trace.apply_ns_max = slot.trace.apply_ns_max.max(now_ns() - a0);
+                    }
                 }
                 let t0 = now_ns();
                 slot.world.step(&mut out);
                 let dt = now_ns() - t0;
                 slot.last_step_ns = dt;
                 report.steps += 1;
-                report.step_ns_total += dt;
-                report.step_ns_max = report.step_ns_max.max(dt);
-                slot.trace.steps += 1;
-                slot.trace.step_ns += dt;
-                slot.trace.step_ns_max = slot.trace.step_ns_max.max(dt);
+                #[cfg(feature = "measure")]
+                {
+                    report.step_ns_total += dt;
+                    report.step_ns_max = report.step_ns_max.max(dt);
+                    slot.trace.steps += 1;
+                    slot.trace.step_ns += dt;
+                    slot.trace.step_ns_max = slot.trace.step_ns_max.max(dt);
+                }
                 slot.label = slot.next_t;
                 slot.next_t += TICK_NS;
             }
             if due > catch {
                 report.late_ticks += due - catch;
-                slot.trace.late += due - catch;
+                #[cfg(feature = "measure")]
+                {
+                    slot.trace.late += due - catch;
+                }
                 slot.next_t = grid_at_or_after(base, now + 1);
             }
             stepped = true;
             label = label.max(slot.label);
             if slot.world.at_rest() && slot.inbox.is_empty() {
                 slot.awake = false;
+                #[cfg(feature = "measure")]
                 if trace {
                     slot.trace.line(*id, &slot.world, now_ns(), base, "rest");
                 }
             }
         }
+        #[cfg(feature = "measure")]
         if trace && now >= trace_next {
             for (id, slot) in r.worlds.iter_mut() {
                 if slot.awake {

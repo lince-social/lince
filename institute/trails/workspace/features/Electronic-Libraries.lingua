@@ -33,6 +33,16 @@ Own library discovery, source decoding and reconciliation over existing definiti
 
 - [ ] Prove actual catalogue queries and source-file fetches, local search, attributed import, native placement, two independent occurrences, fork, conflicting refresh, undo and offline reopen against the independent mappings. Exercise incompatible units, swapped model terminals, missing assets, oversized input and stale completion. Measure decode/search/placement latency, stored and active bytes, dependency expansion and release on named hardware. Follow the shared edit-panel geometry, keyboard access and readable status rules. Export pending validation status for unsupported consumers; numerical models become validated only through the real evaluator's separate references when that consumer exists. The full workbench join must exercise an imported model through that actual consumer.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11a.6 · Libraries](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [113](../stages/113-find-a-reusable-part-in-a-catalogue.lingua)
+- [DEB.7 · Part knowledge](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [113](../stages/113-find-a-reusable-part-in-a-catalogue.lingua), [114](../stages/114-update-a-library-part-without-losing-local-work.lingua)
+- [D09.3 · Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [114](../stages/114-update-a-library-part-without-losing-local-work.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool), [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Completion and handoff
 
 Publish the implemented source adapter/decoder versions, catalogue field mappings and query limits, schemas, library fixture, reference manifests, source owners, native evidence and measured limits. Read the Electronics workbench contracts and existing Electronic-design contracts. Later PCB, prototyping and numerical consumers reuse these definitions without requiring unrelated library formats. Current outcome: unbuilt and unverified; no imported model or reference harness is certified by this plan.

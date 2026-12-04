@@ -8,12 +8,15 @@ Place a supported application surface, map local input and popups, and apply sep
 ## Completion checks
 
 - [ ] Focus and operate a supported app, open a popup and revoke a guest’s media and input grants. The host can continue to use the app.
+- [ ] Turn the panel away: the client receives no frame callbacks and its CPU use falls to idle. Come close: the client is offered a buffer scale that matches the projected pixel density.
 
 ## Implementation references
 
 [Native and Park application panels](../features/Mounted-Apps.lingua) · [07.T06](../features/Mounted-Apps.lingua#task-07t06)
 
 Use the applicable fixture, tolerances and recovery cases in [07 · Native authoring and behavior](../contracts/Native-authoring-and-behavior-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [07 · D07.9 Mounted applications](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

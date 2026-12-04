@@ -8,6 +8,7 @@ Switch native controllers in a standalone room. Use its declared support, horizo
 ## Completion checks
 
 - [ ] Orbit an item, fly to a doorway, walk through it and switch back. Exercise absent support, focus loss and return to the previous viewpoint.
+- [ ] While walking, the count of active Dynamics bodies and solver islands does not change.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Switch native controllers in a standalone room. Use its declared support, horizo
 [Local Orbit Fly Walk and content use](../features/Navigation.lingua) · [05.T06](../features/Navigation.lingua#task-05t06)
 
 Use the applicable fixture, tolerances and recovery cases in [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [05 · D05.6 Walk](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

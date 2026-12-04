@@ -29,6 +29,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **18.T06.** Extend stage 11's articulation with explicit rig/source-to-physical-body/joint maps for the selected B41 subset, mass/inertia provenance, motor/actuator parameters and tested state transfer. Resolve animation, kinematic targets, joint motors and dynamic poses through one declared authority/composition order; do not let a render clip overwrite a solver step or apply root motion twice. Prove joint limits, contact, unit/frame transforms, rebind/source changes, restart/host epochs and weak-viewer behavior independently of detailed anatomy. Physical locomotion/control is separately validated; authored walking/flying remains available without it.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D18.1 · On Dynamics](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [142](../stages/142-let-physical-joints-drive-an-authored-rig.lingua)
+- [D11.4 · Joints](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [142](../stages/142-let-physical-joints-drive-an-authored-rig.lingua)
+
 ## Required contracts and proof
 
 [Rigid-and-articulated-physics-contracts](../contracts/Rigid-and-articulated-physics-contracts.lingua)

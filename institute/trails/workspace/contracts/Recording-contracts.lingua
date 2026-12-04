@@ -34,7 +34,7 @@ Finish able to record a selected activity for a bounded interval and inspect it 
 
 - [ ] Numerical implementation requires the selected package's verified prerequisites, input/reference/error/resource scope and existing implementation authorization. Full-core acceptance is a product integration join, not a blanket technical prerequisite for every numerical branch.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed time-indexed artifacts)`; `crates/engine/src/`; `crates/transport/`; `crates/interface/src/native/`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/journal/` (command log and snapshots); `crates/dynamics/`; `crates/engine/src/`; `crates/transport/`; `crates/interface/src/`.
 
 ## Task ownership
 
@@ -104,6 +104,18 @@ Finish able to record a selected activity for a bounded interval and inspect it 
   ```
 
 ## Architecture and task requirements
+
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D20.1 — What a recording is.** A recording is the command log plus periodic state snapshots of a domain that replays ([M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)). Seeking restores the nearest snapshot and steps the recorded commands forward in an inert copy. A checkpoint therefore promises re-execution, which the earlier default capture did not.
+- [ ] **D20.2 — Scrub cache.** Sampled poses are kept only as an optional cache for fast scrubbing: keyframe reduction, quantised deltas, smallest-three quaternions and run-length for sleeping bodies. The earlier example budgets 64 bytes a raw sample.
+- [ ] **D20.3 — Storage.** A recording is a document of the one store ([M1](../Workspace-Architecture.lingua#m1-one-store)). Its chunks are content-addressed and its retention is a set of pins.
+- [ ] **D20.4 — Sources that do not replay.** An external worker or a camera is recorded as observations with explicit gaps, as written.
+- [ ] **D20.5 — Budgets.** State the snapshot stride, the bytes per body-second of the cache, and the seek bound, which is the stride times the step cost.
+
+**Where each item is proved.** D20.1 at [143](../stages/143-capture-a-selected-simulation-interval.lingua), [144](../stages/144-scrub-a-simulation-recording-without-executing-it.lingua); D20.2 at [144](../stages/144-scrub-a-simulation-recording-without-executing-it.lingua); D20.3 at [143](../stages/143-capture-a-selected-simulation-interval.lingua); D20.4 at [143](../stages/143-capture-a-selected-simulation-interval.lingua); D20.5 at [143](../stages/143-capture-a-selected-simulation-interval.lingua).
 
 - [ ] **2026-11-01 mixed-model capture, 20.T01–20.T05 / 20.W01–20.W03.** Extend capture to stage 15a circuit/functional and stage 18/19 model changes. A captured interval identifies the actual active model, source revision, imposed inputs, transition/discontinuity, initialized state and output coverage. Interpolate only where the model/observation contract permits it; never blend across a restart or display coarse output as detailed simulation. Essential run/transition provenance already exists in 15a/17 and does not wait for this optional recording stage. Playback remains inert and cannot switch a live device's model or emit sensor/equipment events.
 

@@ -15,6 +15,8 @@ Build the bounded laminate or lattice geometry profile with explicit cell or lay
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [11 · D11.8 Fabrication and civil](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 100](100-unfold-a-sheet-metal-part.lingua) · [Next · 102](102-exchange-a-toleranced-manufacturing-drawing.lingua)

@@ -2,6 +2,8 @@
 
 Agent notes beside `Workspace-Development.lingua`, written 2026-12-03. This file proposes. It changes no Record and no code. Where it disagrees with a Record, the Record stands until you change it.
 
+**Status in the revised plan.** The Records beside this file were revised from it on 2026-12-03. Its proposals now live in `Workspace-Architecture.lingua`, in each contract’s *Engine and selected design* section, in ten new packages and in fourteen lettered stages. Read this file as the reasoning and evidence behind them. The sentence above describes the file on the day it was written.
+
 **What was read.** All 310 Records under `institute/trails/workspace/` (5 top-level, 87 feature packages, 28 contracts, 190 stage cards; about 2 MB) and the code that stages 1–5 and the new interface core left in `crates/`. I read the top-level Records, three contracts in full (baseline, durable model, circuits) and the architecture sections of fifteen more. Every Record was also read in full by one of eleven parallel readers, and I checked their digests against the plan text and the code wherever a claim below carries weight. Nothing was built, run or measured for this review.
 
 **Terms.** *The plan* is the 310 Records. *The engine* is the interface core that replaced the Bevy interface on 2026-11-28: `crates/stage`, `content`, `dynamics`, `world`, `scene`, `journal`, `wire`. *The reference laptop* is the i7-1165G7, Iris Xe, 16 GB machine the fixtures name. File names without a folder are in `contracts/`, `features/` or `stages/` beside this file; code paths start at the repository root.

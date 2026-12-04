@@ -32,7 +32,7 @@ Finish able to open a molecule, periodic crystal or protein as its own workspace
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed)`; `selected bounded structure parsers/profiles`; `crates/interface/src/native/`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/scene/` (specimen source); `crates/world/` (impostor drawing, new work); `selected bounded structure parsers/profiles`; `crates/interface/src/`. `crates/protein` is Lince’s read layer and is not this package.
 
 ## Task ownership
 
@@ -63,13 +63,13 @@ Finish able to open a molecule, periodic crystal or protein as its own workspace
 
 - [ ] **Checks to select.** Unit/property tests permute sites/residues, transform units/frames and apply supported symmetry while checking identity and duplicate expansion. Parser/integration tests cover nonorthogonal/invalid cells, alternate/missing sites, partial occupancy, resource bounds and denied sequence metadata. Native replay performs actual point/bond/cell and sequence selection edits through save/export/reopen.
 
-- [ ] **Earlier-work repair.** Retain 03.W01 units/precision, 04.W02 semantic selection and 02.W01 durable source/definition behavior. Verify the specimen does not activate geographic loaders, allocate a Record/ECS entity per microscopic site or change the earlier room/CAD authoring path.
+- [ ] **Earlier-work repair.** Retain 03.W01 units/precision, 04.W02 semantic selection and 02.W01 durable source/definition behavior. Verify the specimen does not activate geographic loaders, allocate a Record or a row per microscopic site or change the earlier room/CAD authoring path.
 
 ## Concrete acceptance replay
 
 - [ ] **12.P01 — Structural editing is a real endpoint; 12.T01/12.T02 / 12.W01.** Import the bounded finite molecule, nonorthogonal crystal and protein through their declared subsets. Select the same stable sites/residues in spatial/numeric/sequence views, make supported bond/site/cell edits, undo and export/reimport. Compare IDs, units, cell/sequence maps, supported stereochemistry and loss reports with independently specified fixture values. Record real site/residue/bond counts, parser/display bytes and selection/edit/export latency; review missing/alternate/invalid data in actual tools. Preserve 03.W01 local precision and 04.W02 authorized selection.
 
-- [ ] **12.P02 — Amount is not computational population; 12.T03 / 12.W02.** Open the specimen directly with Earth and material consumers absent. Change represented grams/moles and display magnification while holding source/sample fixed, then explicitly request a bounded periodic-image/supercell preview. Assert unchanged authored population and zero scientific/geographic work for amount/view changes; admit the explicit expansion independently. Measure compact source/display allocations and query work as separate quantities. Review direct-root usability and amount/image distinctions; retain 02.W01 save/reopen with no per-site Record/ECS requirement.
+- [ ] **12.P02 — Amount is not computational population; 12.T03 / 12.W02.** Open the specimen directly with Earth and material consumers absent. Change represented grams/moles and display magnification while holding source/sample fixed, then explicitly request a bounded periodic-image/supercell preview. Assert unchanged authored population and zero scientific/geographic work for amount/view changes; admit the explicit expansion independently. Measure compact source/display allocations and query work as separate quantities. Review direct-root usability and amount/image distinctions; retain 02.W01 save/reopen with no per-site Record or row requirement.
 
 - [ ] **12.P03 — Partial structure stays honest; 12.T04 / 12.W03.** Permute atoms/residues, test partial occupancy, missing/alternate sites, duplicate symmetry expansion and invalid cells, and finish an obsolete display job after a newer edit. Compare supported invariants and exported structure against the fixture oracle; reject stale publication without inventing missing atoms or sequence reconstruction. Record validation/cancel/rebuild peaks and explicit unsupported states. Reopen the partial source and verify ordinary room/CAD editing still works with no implicit density, energy, folding or experiment job.
 
@@ -102,6 +102,20 @@ Finish able to open a molecule, periodic crystal or protein as its own workspace
   ```
 
 ## Architecture and task requirements
+
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D12.1 — Layout.** Columns per atom: species in a byte, position as three 32-bit floats in a specimen frame whose unit is the ångström, and flags. Bonds are compressed rows. Residues and chains are index ranges. A drawn atom costs 8 to 16 bytes.
+- [ ] **D12.2 — Files.** Use BinaryCIF, which is columnar, for weak viewers and transport. Keep the original file as an immutable blob with token spans and export original bytes plus patches, so unsupported fields survive without holding the text in memory.
+- [ ] **D12.3 — Drawing.** Ray-cast impostor spheres and cylinders, two triangles an atom; ribbons from the file’s secondary-structure records; detail per residue. A million atoms as instanced sphere meshes would be tens of millions of triangles. This needs the per-view render unit of [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme).
+- [ ] **D12.4 — Symmetry.** The source is the asymmetric unit plus integer symmetry operators with rational translations. Orbits expand with a stated tolerance, and cell content is cross-checked against the file’s formula and density. Keep the standard uncertainties CIF carries in its numbers.
+- [ ] **D12.5 — Identity in SDF.** An SDF file has no atom names, so identity after a reorder is graph matching and equivalent atoms cannot be told apart. Stage 049 allows a visible repair case, as stage 051 already does.
+- [ ] **D12.6 — Names.** `crates/protein` is Lince’s read layer and Laboratory is the showcase. Name the new code so that neither collides; stage 049 records the names.
+- [ ] **D12.7 — Counts.** Amount, represented population, rendered instances, sample size and replicas stay five separate numbers, as written.
+
+**Where each item is proved.** D12.1 at [049](../stages/049-edit-a-molecule-as-a-structure.lingua), [051](../stages/051-open-a-protein-as-its-own-workspace.lingua); D12.2 at [049](../stages/049-edit-a-molecule-as-a-structure.lingua), [051](../stages/051-open-a-protein-as-its-own-workspace.lingua); D12.3 at [049](../stages/049-edit-a-molecule-as-a-structure.lingua), [051](../stages/051-open-a-protein-as-its-own-workspace.lingua); D12.4 at [050](../stages/050-edit-a-periodic-crystal-cell.lingua); D12.5 at [049](../stages/049-edit-a-molecule-as-a-structure.lingua); D12.6 at [049](../stages/049-edit-a-molecule-as-a-structure.lingua); D12.7 at [050](../stages/050-edit-a-periodic-crystal-cell.lingua), [137](../stages/137-scale-the-represented-amount-independently-of-the-sample.lingua).
 
 - [ ] **2026-11-01 model-spectrum integration, 12.T01–12.T04 / 12.W01–12.W03.** Apply shared independent appearance/structure/behavior choices to molecules/crystals/proteins. Structural source remains editable when only a coarse display or an independently provided material/behavior model is selected elsewhere. A molecule cannot acquire an atomistic evaluator or a bulk-property prediction by increasing visual detail. Preserve amount, represented structure, numerical sample and replication independently; stages 17/21 supply actual derived/physical models and validated mappings. Structural edits invalidate dependent derived claims through the same dependency machinery as an edited PCB.
 

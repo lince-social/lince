@@ -34,7 +34,7 @@ Finish with one shared selection/region system across spatial and flat views. Dr
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed)`; `crates/interface/src/native/area.rs`; `crates/interface/src/native/area_target.rs`; `crates/interface/src/native/topology/influence.rs`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/scene/` (selections and ports); `crates/dynamics/src/areas.rs`; `crates/wire/src/dynamics.rs` (`Force`, `Immunity`); `crates/interface/src/areas.rs`; `crates/workspace/src/areas.rs`.
 
 ## Task ownership
 
@@ -112,11 +112,26 @@ Finish with one shared selection/region system across spatial and flat views. Dr
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D04.1 — Spatial index.** Name the index the contract leaves open: a hashed multi-level grid keyed by integer cells, or one BVH per frame nested in its parent’s. At the fixture’s 64 objects a linear scan is measured first and kept while it wins.
+- [ ] **D04.2 — Authorized queries.** Stage 016 chooses the authorization model explicitly. The default is a projection index per grant epoch, which leaks no counts or timings. Post-filtering a shared index with padded pages is the alternative and must show the same property.
+- [ ] **D04.3 — Selections.** A selection is a bitmap over stable element ids. Every operator returns the map from old elements to new ones ([M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)), and the seven correspondence states follow from that map without a heuristic.
+- [ ] **D04.4 — Mount anchors.** A mount on a flat face anchors to the plane frame of its face group: two coordinates, an offset along the normal and a side. It survives remeshing of the wall. A triangle with barycentric weights is used only on curved or sculpted surfaces.
+- [ ] **D04.5 — Ports.** Ports are across and through connectors from stage 014: across values are equal at a node and through values sum to zero, each with a kind, a unit and a sign convention ([M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)). Stages 045 and 071 then need no schema change.
+- [ ] **D04.6 — Areas.** An Area is a sensor volume in the Dynamics broad phase, so membership changes are events and an idle Area costs nothing. The `Force` and `Immunity` of `crates/wire/src/dynamics.rs` and every existing force law keep their behavior. Where a stage adds a new settle-to-target effect, such as a third target coordinate or a mount snap, use a critically damped attractor integrated in closed form: it cannot overshoot and several catch-up ticks collapse into one evaluation.
+- [ ] **D04.7 — Sparse subscriptions.** Interest is a set of cell-id ranges. A grant compiles to one field mask per principal, schema and epoch.
+- [ ] **D04.8 — Fiote context.** A context has a byte cap, short session aliases for ids, a deterministic order, and deltas keyed on the captured revision.
+
+**Where each item is proved.** D04.1 at [016](../stages/016-query-only-the-authorized-part-of-a-scene.lingua); D04.2 at [016](../stages/016-query-only-the-authorized-part-of-a-scene.lingua); D04.3 at [012a](../stages/012a-recompute-only-what-a-change-affects.lingua), [013](../stages/013-keep-a-named-selection-through-a-source-edit.lingua), [060](../stages/060-keep-solid-face-references-through-a-rebuild.lingua); D04.4 at [022](../stages/022-mount-a-desktop-item-to-a-surface.lingua), [025](../stages/025-use-a-mounted-native-panel.lingua); D04.5 at [014](../stages/014-connect-typed-ports.lingua), [045](../stages/045-wire-a-functional-sensor-to-a-lamp.lingua), [070](../stages/070-use-a-whole-board-as-one-functional-device.lingua); D04.6 at [021](../stages/021-apply-an-areas-influence-to-selected-objects.lingua), [112](../stages/112-play-a-run-in-an-opt-in-canvas-area.lingua), [127](../stages/127-give-an-area-a-physical-force-law.lingua); D04.7 at [010](../stages/010-invite-someone-to-a-tiny-document.lingua), [016](../stages/016-query-only-the-authorized-part-of-a-scene.lingua), [088](../stages/088-visit-the-same-place-from-two-different-devices.lingua), [089](../stages/089-take-an-authorized-copy-of-a-hosted-place-offline.lingua); D04.8 at [017](../stages/017-give-fiote-the-context-of-a-selection.lingua), [041](../stages/041-furnish-a-room-with-fiote-and-continue-by-hand.lingua).
+
 ### Source baseline and shared families
 
-- [ ] **R0070.** Terrain: `crates/nucleus/src/terrain.rs`, `terrain/formula.rs`, native `topology/terrain/` — **What to reuse:** Bounded compiled formulas, cursor/camera/item bindings, additive floor effects and editor — **Required extension or boundary:** Height queries remain one surface profile. Existing coordinate clamps and canvas sizes are not physical universe limits. Preserve guards while adding frame-local contracts.
+- [ ] **R0070.** Terrain: `crates/nucleus/src/terrain.rs`, `terrain/formula.rs`, `crates/world/src/terrain.rs` — **What to reuse:** Bounded compiled formulas, cursor/camera/item bindings, additive floor effects and editor — **Required extension or boundary:** Height queries remain one surface profile. Existing coordinate clamps and canvas sizes are not physical universe limits. Preserve guards while adding frame-local contracts.
 
-- [ ] **R0071.** Areas: native `area.rs`, `area_target.rs`, `area_effects.rs`, `topology/influence.rs` — **What to reuse:** Region effects, off-center 2D attraction target, binding and immunity semantics — **Required extension or boundary:** Extract common region queries, add a third target coordinate and supported region shapes; preserve capability-specific behavior.
+- [ ] **R0071.** Areas: `crates/dynamics/src/areas.rs`, `crates/wire/src/dynamics.rs`, `crates/interface/src/areas.rs`, `crates/workspace/src/areas.rs` — **What to reuse:** Region effects, off-center 2D attraction target, binding and immunity semantics — **Required extension or boundary:** Extract common region queries, add a third target coordinate and supported region shapes; preserve capability-specific behavior.
 
 ### K3. Spatial support, topology, selections and correspondence
 
@@ -215,7 +230,7 @@ Finish with one shared selection/region system across spatial and flat views. Dr
 
 ### T5. Reuse and extend the independent attraction target
 
-- [ ] **R0894.** Existing source already provides `AttractionTarget::Point`, an offset from the Area center, and a native draggable target handle in `crates/interface/src/native/area_target.rs`. Do not rebuild the off-center 2D feature as a separate system. Verify its current discoverability and behavior first.
+- [ ] **R0894.** Existing source already provides the force’s `target`, an offset from the Area center (`Force` in `crates/wire/src/dynamics.rs`), and a native draggable target handle in `crates/workspace/src/areas.rs`. Do not rebuild the off-center 2D feature as a separate system. Verify its current discoverability and behavior first.
 
 - [ ] **R0895.** Make the intended interaction clear: draw a circle, then position its attraction target near the top of the circle without moving or resizing the circle. The target may also be outside the affected region.
 

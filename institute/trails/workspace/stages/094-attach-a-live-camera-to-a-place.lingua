@@ -8,6 +8,7 @@ Ingest an actual network feed and an independent plugin producer with stable sou
 ## Completion checks
 
 - [ ] Move the parent frame, change stream format, stall one source and revoke a viewer. Inspect updated frustum and metadata, lease release and absence of saved raw frames.
+- [ ] A 1080p feed is decoded on the GPU’s video path into shared buffers; no raw frame crosses a pipe.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Ingest an actual network feed and an independent plugin producer with stable sou
 [Camera sources and spatial feed metadata](../features/Camera-Feeds.lingua) · [CFE.T01](../features/Camera-Feeds.lingua#task-cfet01) · [CFE.T02](../features/Camera-Feeds.lingua#task-cfet02) · [CFE.T03](../features/Camera-Feeds.lingua#task-cfet03) · [CFE.T04](../features/Camera-Feeds.lingua#task-cfet04)
 
 Use the applicable fixture, tolerances and recovery cases in [Camera feeds and Fiote vision](../contracts/Camera-vision-contracts.lingua#canonical-fixture-and-acceptance).
+
+**Selected design** [Camera and vision · DCV.1 Decode · DCV.4 Camera model · DCV.5 Pose · DCV.8 Kept as written](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

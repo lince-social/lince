@@ -51,6 +51,17 @@ This owns the declared clause of **05.T04**. The full original requirement and c
 
 - [ ] **05.T13.** Prove B38 through the same frame/query/refinement/navigation/loader implementation as B25, with the geographic/astronomical profile absent. Parameterize hierarchy bounds, object identities, local units, error and outer context; test forward/reverse navigation, independent view origins, exact local dimension preservation, source/summary changes and last-demand release. Keep the synthetic scene within the same admitted small-fixture budgets, reusing source assets. No name-based dispatch, fixed Earth-relative zoom thresholds, compulsory parent world, global fixed geometric epsilon or hidden provider request may make the test pass.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D05.7 · Globe and geodesy](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [084](../stages/084-travel-from-a-globe-to-a-local-place.lingua)
+- [D05.1 · Representation tree](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [084](../stages/084-travel-from-a-globe-to-a-local-place.lingua), [085](../stages/085-navigate-the-same-scale-range-in-an-invented-world.lingua)
+- [D05.12 · Depth at low cost](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [084](../stages/084-travel-from-a-globe-to-a-local-place.lingua)
+- [D05.11 · Early scale test](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [085](../stages/085-navigate-the-same-scale-range-in-an-invented-world.lingua)
+
+Architecture sections used: [representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing), [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme).
+
 ## Required contracts and proof
 
 [Scale-navigation-and-hosting-contracts](../contracts/Scale-navigation-and-hosting-contracts.lingua)
@@ -65,7 +76,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Offline city and local place coverage](Offline-City.lingua); [Manufacturing and civil geometry profiles](Manufacturing-Civil.lingua); [Astronomical dynamics and scientific time](Astronomy.lingua)
+Consumers: [Offline city and local place coverage](Offline-City.lingua); [Manufacturing and civil geometry profiles](Manufacturing-Civil.lingua); [Astronomical dynamics and scientific time](Astronomy.lingua); [Sun and water on a plot](Site-Planning.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_6QBBWFZABXSWEMD23R3B013H61

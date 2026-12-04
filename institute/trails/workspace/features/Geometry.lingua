@@ -45,6 +45,18 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **07.T07.** Complete B40 through the ordinary native editing family: select multiple matching supplied/baked meshes, edit shape/visual appearance once, retain a concise selected/shared scope, prepare compatible editable variants when required, and commit/undo as one supported batch. Preserve original source branches, occurrence transforms/overrides/state and unselected copies; cancel/stale/denied cases leave accepted state honest. Report source geometry reuse and work versus unique groups and occurrences, without a mandatory conversion wizard or domain-specific editor flow.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D07.1 · Rooms are analytic](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [028](../stages/028-shape-a-room-in-the-native-editor.lingua)
+- [D07.2 · Free meshes](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [028](../stages/028-shape-a-room-in-the-native-editor.lingua)
+- [D07.3 · Edits in the frame](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [029](../stages/029-preview-a-topology-edit-before-committing-it.lingua)
+- [D02.8 · Undo and overlays](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [029](../stages/029-preview-a-topology-edit-before-committing-it.lingua)
+- [D07.4 · Variants](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [030](../stages/030-edit-a-chosen-group-of-mesh-copies.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
 ## Required contracts and proof
 
 [Native-authoring-and-behavior-contracts](../contracts/Native-authoring-and-behavior-contracts.lingua)
@@ -59,7 +71,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Simplification and safe support products](Simplification.lingua); [Geometric assembly and joint relations](Relations.lingua); [Globe, sparse scale and geographic layers](Geography.lingua); [Agent authoring and native continuation](Agent-Authoring.lingua); [Supplied character appearance and navigation](Character-Starter.lingua); [Functional devices and model policy](Functional.lingua); [Exact CAD and dimensioned sketches](Cad.lingua); [Electronic definitions and schematics](Schematics.lingua); [Material properties and offline evidence](Materials.lingua)
+Consumers: [Simplification and safe support products](Simplification.lingua); [Geometric assembly and joint relations](Relations.lingua); [Globe, sparse scale and geographic layers](Geography.lingua); [Agent authoring and native continuation](Agent-Authoring.lingua); [Supplied character appearance and navigation](Character-Starter.lingua); [Functional devices and model policy](Functional.lingua); [Exact CAD and dimensioned sketches](Cad.lingua); [Electronic definitions and schematics](Schematics.lingua); [Material properties and offline evidence](Materials.lingua); [Reusable object recipes and public interfaces](Object-Recipes.lingua); [Counts and mesh-measured quantities](Counts.lingua)
 
 Additional consumer: [Reusable object recipes](Object-Recipes.lingua), using the existing real parameter/preview/accepted-source export.
 

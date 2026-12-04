@@ -3,7 +3,7 @@ Stage 174 — Inspect a coupled power and heat reference (@ws-stage-174: 0, is #
 
 ## Capability
 
-Select one bounded civilian power and thermal study and expose the supported heat observable, model boundary and independent reference.
+Select one bounded civilian power and thermal study and expose the supported heat observable, model boundary and independent reference. The first study is point kinetics with a lumped thermal model on the [lumped-physics solver](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), checked against its analytic step response.
 
 ## Completion checks
 
@@ -12,9 +12,13 @@ Select one bounded civilian power and thermal study and expose the supported hea
 
 ## Implementation references
 
+**Provider handoffs** [148 · Continuum](148-switch-a-thermal-model-to-a-lumped-approximation.lingua)
+
 [Nuclear transport and coupled power studies](../features/Nuclear.lingua) · [21.T07](../features/Nuclear.lingua#task-21t07)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [21 · D21.6 Nuclear (173–174)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

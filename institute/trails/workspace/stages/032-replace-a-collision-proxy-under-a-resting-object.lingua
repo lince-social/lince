@@ -8,6 +8,7 @@ Publish separate render and collision products. Switch support at an accepted ph
 ## Completion checks
 
 - [ ] Replace support beneath a sleeping object and inspect contact, wake and position. A late proxy for the previous source cannot become active.
+- [ ] Swap in a proxy whose support moved less than the contact tolerance: the sleeping object stays asleep.
 
 ## Implementation references
 
@@ -15,7 +16,9 @@ Publish separate render and collision products. Switch support at an accepted ph
 
 Use the applicable fixture, tolerances and recovery cases in [08 · Cave and simplification](../contracts/Cave-and-simplification-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [07 · D07.5 Collision](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [08 · D08.5 Support](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 031](031-reduce-mesh-detail-while-protecting-an-opening.lingua) · [Next · 033](033-carve-a-traversable-overhang.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 031](031-reduce-mesh-detail-while-protecting-an-opening.lingua) · [Next · 032a](032a-keep-a-sparse-field-of-bricks.lingua)
 } r_79S51RTVQC1AEN5J129DX8KWVE

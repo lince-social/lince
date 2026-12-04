@@ -8,12 +8,15 @@ Give each admitted domain a separate evolution state and step, sleep and unload 
 ## Completion checks
 
 - [ ] Pause one copy of the same setup and step the other. Check positions, clocks, contact isolation and resource release when demand ends.
+- [ ] Two worlds step at different rates. Pausing one leaves the other’s step cost unchanged.
 
 ## Implementation references
 
 [Rigid bodies joints and authored forces](../features/Rigid.lingua) · [18.T03](../features/Rigid.lingua#task-18t03)
 
 Use the applicable fixture, tolerances and recovery cases in [18 · Rigid and articulated physics](../contracts/Rigid-and-articulated-physics-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [18 · D18.2 Domains and clocks · D18.4 Scaling](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

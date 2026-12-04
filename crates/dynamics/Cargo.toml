@@ -30,20 +30,25 @@ plane = []
 # measured with and without it.
 block-solver = ["rapier3d-f64?/block-solver", "rapier3d?/block-solver"]
 # Rapier's own timers of each step's phases, for benches (`World::phases`): broad and narrow
-# phase, islands, solver, CCD. Off in the product.
-profile = ["rapier3d-f64?/profiler", "rapier3d?/profiler"]
+# phase, islands, solver, CCD. Off in the product. A part of `measure` that `measure` does not
+# turn on by itself: the timers run inside every rapier step, so a measured build of the
+# interface would carry them and time a slower solver than the product's.
+profile = ["measure", "rapier3d-f64?/profiler", "rapier3d?/profiler"]
 
 [[bin]]
 name = "dynamics-h1"
 path = "src/bin/h1.rs"
+required-features = ["measure"]
 
 [[bin]]
 name = "dynamics-view"
 path = "src/bin/view.rs"
+required-features = ["measure"]
 
 [[bin]]
 name = "dynamics-spatial"
 path = "src/bin/spatial.rs"
+required-features = ["measure"]
 
 [lints]
 workspace = true

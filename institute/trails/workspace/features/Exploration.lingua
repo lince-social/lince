@@ -39,6 +39,13 @@ Own the exploration session, native navigation actions and bounded history over 
 
 - [ ] Prove EXP.W01 and EXP.W02 through native actions, source/permission failure injection and the bounded fixture. Cover a noncharacter object, a moving reference frame, reused occurrences with different parents, a linked representative sample and a root with no outer world. Record context accuracy, transition responsiveness, active/retained bytes, source requests and last-demand release. Publish the session/input handoff before possession or automatic exploration starts; their absence does not delay this export.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DEX.5 · Budgets](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [043](../stages/043-look-out-from-a-selected-object.lingua)
+- [DEX.4 · History](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [044](../stages/044-enter-an-objects-available-scale-and-return.lingua)
+
 ## Completion and handoff
 
 Publish actual view/session ownership, supported entry relations, persisted preferences versus temporary history, context repair behavior, adopted workload/resource limits and native proof links. Require zero accepted model mutations, physical rescaling, implicit solver starts or control grants from observation/traversal. Keep EXP.W01/EXP.W02 evidence pending until the real workflow passes.

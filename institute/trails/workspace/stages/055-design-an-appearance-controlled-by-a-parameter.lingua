@@ -8,6 +8,7 @@ Bind a region, falloff, material or emission curve to exposed native handles. Ke
 ## Completion checks
 
 - [ ] Edit the origin and curve of a visual pulse, cancel, then save another value and reopen. Replay a captured input with the behavior evaluator idle.
+- [ ] With the pulse running, the Stage uploads nothing per frame for it and Content does no work: the curve is evaluated in the shader.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Bind a region, falloff, material or emission curve to exposed native handles. Ke
 [Procedural appearance authoring](../features/Procedural-Appearance.lingua) · [VIS.T01](../features/Procedural-Appearance.lingua#task-vist01) · [VIS.T02](../features/Procedural-Appearance.lingua#task-vist02)
 
 Use the applicable fixture, tolerances and recovery cases in [Object authoring](../contracts/Object-authoring-contracts.lingua#acceptance-and-retained-handoff).
+
+**Selected design** [Object authoring · DOA.2 Appearance on the GPU](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) · [07 · D07.8 Appearance on the GPU](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -17,6 +17,8 @@ At a supported step boundary apply the selected state-transfer, restart, defer o
 
 Use the applicable fixture, tolerances and recovery cases in [18 · Rigid and articulated physics](../contracts/Rigid-and-articulated-physics-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [18 · D18.3 Replay](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 138](138-observe-someone-elses-bounded-experiment.lingua) · [Next · 140](140-interact-with-shared-physics-from-a-lightweight-viewer.lingua)

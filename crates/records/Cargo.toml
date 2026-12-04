@@ -8,6 +8,13 @@ description = "The Record components on the content core: the full Record view, 
 # `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a GPU
 # binding or the backend.
 
+[features]
+measure = ["lince-content/measure"]
+
+[[example]]
+name = "measure"
+required-features = ["measure"]
+
 [dependencies]
 lince-content = { path = "../content" }
 # The shared controls any component composes (popups, the dropdown, the schedule editor; `main`, 27 November).

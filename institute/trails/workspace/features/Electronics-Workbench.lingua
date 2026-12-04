@@ -31,6 +31,17 @@ Deliver analog instruments and DC/transient experiments first on a schematic. Br
 
 - [ ] Prove the native path on a known divider and RC circuit: attach ideal and loading probes, recover the loading difference, trigger/cursor a transient, tune a value, run a bounded sweep and diagnose a deliberate open/short/model failure. Cross a known threshold for shorter and longer than its specified dwell, assert the exact fault time, pause on that condition and verify reset-failure versus power-cycle/restart effects against independent expected state. Include a short pulse that display decimation must preserve or flag, target edits during a job, stale results, cancellation and two views. Save/reopen an experiment and its permitted results offline, rerun with captured inputs, compare against analytic references and export supported numeric traces. Record time/error, source correspondence, sample/drop limits, peak buffers, responsiveness and last-demand release. Respect edit-panel-geometry and readable controls. Publish actual units/model limits and uncertainty, not only attractive traces.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DEB.4 · Instruments](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [117](../stages/117-probe-a-simulated-signal-on-a-scope.lingua), [118](../stages/118-diagnose-a-circuit-fault.lingua)
+- [D15a.1 · Native network core](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [118](../stages/118-diagnose-a-circuit-fault.lingua)
+- [D15a.2 · Time](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [119](../stages/119-run-a-repeatable-circuit-experiment.lingua)
+- [DEB.8 · Budgets](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [119](../stages/119-run-a-repeatable-circuit-experiment.lingua)
+
+Architecture sections used: [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel).
+
 ## Handoff and further analyses
 
 Expose verified probe/instrument descriptors, source mappings, time/capture semantics, experiment/scenario operations, fault policies, actual trace formats and measured limits. [Mixed signal](Mixed-Signal-Circuits.lingua) and [Firmware](Firmware-Devices.lingua) supply digital/protocol events for the full contract; neither gates this analog export.

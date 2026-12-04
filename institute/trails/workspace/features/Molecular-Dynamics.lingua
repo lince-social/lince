@@ -29,6 +29,19 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **21.T01.** Molecular/protein dynamics/minimization and a selected fresh microscopic study, supporting an independent laboratory result endpoint and optional explicit reusable-model export. Require full parameter coverage, ensemble/step/sample/replica/sampling/convergence evidence and a reference comparison. Add electronic structure, reaction and folding methods as distinct supported calculations, not side effects of a molecule edit. Use the same protocol/job/result services proved in [stage 17](../contracts/Laboratory-and-adoption-contracts.lingua), rather than another laboratory engine.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.1 · Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [149](../stages/149-minimize-a-bounded-molecular-structure.lingua), [152](../stages/152-compare-a-molecular-reaction-result.lingua)
+- [D21.2 · Molecular motion (149–150)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [149](../stages/149-minimize-a-bounded-molecular-structure.lingua), [150](../stages/150-observe-motion-in-a-molecular-sample.lingua)
+- [D17.3 · First fresh method](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [149](../stages/149-minimize-a-bounded-molecular-structure.lingua)
+- [D21.11 · Licences](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [149](../stages/149-minimize-a-bounded-molecular-structure.lingua)
+- [D21.3 · Electronic structure (151)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [151](../stages/151-inspect-an-electronic-structure-result.lingua)
+- [D21.4 · Predicted structures (153)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [153](../stages/153-evaluate-a-folding-observable.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
 ## Required contracts and proof
 
 [Specialist-science-contracts](../contracts/Specialist-science-contracts.lingua)

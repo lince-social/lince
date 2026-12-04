@@ -536,9 +536,9 @@ fn hostile_constraints_and_tiny_outputs_produce_finite_valid_requests() {
         assert_eq!(solution.items.len(), 32);
         for solved in solution.items {
             let item = workspace.item(solved.id).unwrap();
-            for axis in 0..2 {
-                assert!(solved.rectangle.size()[axis] >= f64::from(item.rules.axes[axis].min));
-                assert!(solved.rectangle.size()[axis] <= f64::from(item.rules.axes[axis].max));
+            for (axis, rules) in item.rules.axes.iter().enumerate() {
+                assert!(solved.rectangle.size()[axis] >= f64::from(rules.min));
+                assert!(solved.rectangle.size()[axis] <= f64::from(rules.max));
                 assert!(solved.rectangle.origin()[axis].is_finite());
             }
         }

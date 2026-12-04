@@ -8,12 +8,15 @@ Generate the supported copper, mask, outline and drill files plus placement, con
 ## Completion checks
 
 - [ ] Read the bounded export with an independent parser or viewer. Compare hole locations, nets and quantities, and inspect losses for an unsupported feature.
+- [ ] The independent reader rebuilds the netlist from the exported files alone, and it equals the design’s.
 
 ## Implementation references
 
 [PCB layout, checks and fabrication data](../features/Pcb.lingua) · [11a.T06](../features/Pcb.lingua#task-11at06)
 
 Use the applicable fixture, tolerances and recovery cases in [11a · Electronic design](../contracts/Electronic-design-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [11a · D11a.3 Export](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -8,6 +8,7 @@ Map the supported capacitor and timer state at an accepted simulation boundary. 
 ## Completion checks
 
 - [ ] Switch detailed to reduced and back during a pulse. Compare continuity and event count with the uninterrupted reference and reject a stale or unaffordable handoff.
+- [ ] Run the same switch on a PWM drive against its cycle-averaged model and report the saving. Record the RC timer as the case with nothing to save.
 
 At the handoff record the simulation time, capacitor voltage or charge, pending timer deadline, source revision and writer. Compare the output trace on both sides of that instant with the uninterrupted reference. Keep one writer and deliver each event once.
 
@@ -16,6 +17,8 @@ At the handoff record the simulation time, capacitor voltage or charge, pending 
 [Numerical equivalents and stateful model transitions](../features/Numerical-Transitions.lingua) · [15a.T06](../features/Numerical-Transitions.lingua#task-15at06)
 
 Use the applicable fixture, tolerances and recovery cases in [15a · Circuit and transition](../contracts/Circuit-and-transition-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [15a · D15a.4 Transitions worth proving](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

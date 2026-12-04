@@ -8,12 +8,15 @@ Expose terminal direction, quantity, units and supported mappings in the native 
 ## Completion checks
 
 - [ ] Connect compatible B42 ports. Try an unsupported conversion and a forbidden cycle and identify the offending endpoints before acceptance.
+- [ ] Connect a port pair that carries an across and a through quantity: the editor states the sign convention and refuses a pair from different domains. A signal port shows as the case with no through quantity.
 
 ## Implementation references
 
 [Selections, correspondence and typed ports](../features/Selection.lingua) · [04.T07](../features/Selection.lingua#task-04t07)
 
 Use the applicable fixture, tolerances and recovery cases in [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [04 · D04.5 Ports](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

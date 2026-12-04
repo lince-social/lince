@@ -8,12 +8,15 @@ Pick local control points or supply known units and frame, solve supported regis
 ## Completion checks
 
 - [ ] Align a known-length model with deliberately wrong axes. Verify a point withheld from fitting and report missing scale where the inputs leave it undetermined.
+- [ ] Report leave-one-out residuals and the predicted error at a point away from the controls. Controls that lie on one line name the freedom they leave unsolved.
 
 ## Implementation references
 
 [Imported bases, splats and authored overlays](../features/Imports.lingua) · [09.T02](../features/Imports.lingua#task-09t02)
 
 Use the applicable fixture, tolerances and recovery cases in [09 · Imported base](../contracts/Imported-base-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [09 · D09.4 One estimator service](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

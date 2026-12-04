@@ -69,6 +69,15 @@ Export the permitted fictional result with editable definitions, local overrides
 
 Recover provider evidence and replay GEN.W01–GEN.W04 on the selected model and worker build. Record request/model versions, actual output, validated operation counts, achieved constraints, editable properties, visual review and independently checked dimensions. Measure model/worker latency, request cost where available, CPU/GPU/staging residency, output/dependency sizes, adoption latency and cancellation/release behavior. Record which seed/version settings are available and which rerun differences were observed. The saved output and its provenance provide an inspectable artifact even when exact generation replay is unavailable.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DWC.4 · Generated scenes](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [092](../stages/092-generate-an-editable-scene-candidate-from-a-prompt.lingua), [093](../stages/093-regenerate-a-scene-while-retaining-authored-changes.lingua)
+- [D09.3 · Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [093](../stages/093-regenerate-a-scene-while-retaining-authored-changes.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Completion and handoff
 
 Publish the real worker's supported inputs, implemented operations, constraints, model/version, candidate envelope use, adoption/reconciliation behavior, generated/inferred provenance, portable capabilities and measured budgets. The [world composition contract](../contracts/World-composition-contracts.lingua) consumes these exports in its mixed-source acceptance. Additional generators, reference modalities and output representations require their own implemented adapters and native proof. Current outcome is unbuilt and unverified.

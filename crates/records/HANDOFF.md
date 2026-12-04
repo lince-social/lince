@@ -274,7 +274,7 @@ idle composes nothing), unit tests (11); 72 in all, clippy clean. The adapter's 
   `cargo test -p lince-interface --bin lince-interface -- records`.
 - The tests use `lince-stage` as a dev-dependency: when the Stage is mid-edit in the shared tree, test
   targets may not build; the library always does.
-- Measure: `cargo run -p lince-records --profile fast --example measure` (with this crate's work
+- Measure: `cargo run -p lince-records --profile fast --features measure --example measure` (with this crate's work
   committed). Figures go in `DECISIONS.md`. The example covers
   the Record view, the castle and the Extension Editor with its schema form; it asserts that the keys
   it types into a long body were taken.

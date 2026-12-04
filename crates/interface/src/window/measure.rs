@@ -303,7 +303,12 @@ impl Screen {
     }
 
     /// A point on screen over no card (the background: a press there pans), nearest the centre.
-    pub(super) fn background(&self, cards: &[CardBox], camera: [f64; 2], zoom: f64) -> Option<[f64; 2]> {
+    pub(super) fn background(
+        &self,
+        cards: &[CardBox],
+        camera: [f64; 2],
+        zoom: f64,
+    ) -> Option<[f64; 2]> {
         let clear = |w: [f64; 2]| {
             cards.iter().all(|(p, n)| {
                 (w[0] - p[0]).abs() > f64::from(n[0]) / 2.0 + 8.0
@@ -465,7 +470,10 @@ pub(super) fn rested(log: &[(Ns, bool)], after: Ns, now: Ns, hold_ns: u64) -> Op
 
 /// Every card's item and box, from the Stage's items: ids from 0 up (the Stage numbers its items
 /// in order), in chunks, until a chunk has none; `skip` are the items that are not cards.
-pub(super) fn card_boxes(ctl: &mut lince_wire::Sender<StageCtl>, skip: &[u32]) -> Vec<(u32, CardBox)> {
+pub(super) fn card_boxes(
+    ctl: &mut lince_wire::Sender<StageCtl>,
+    skip: &[u32],
+) -> Vec<(u32, CardBox)> {
     const CHUNK: u32 = 512;
     let mut out = Vec::new();
     let mut first = 0;
@@ -858,7 +866,7 @@ pub(super) fn snapshot(
         .ok_or_else(|| io::Error::other("the host gave no picture"))?;
     let mut ppm = format!("P6\n{} {}\n255\n", image.width, image.height).into_bytes();
     ppm.reserve(image.bgra.len() / 4 * 3);
-    for px in image.bgra.chunks_exact(4) {
+    for px in image.bgra.as_chunks::<4>().0 {
         ppm.extend_from_slice(&[px[2], px[1], px[0]]);
     }
     std::fs::write(path, ppm)

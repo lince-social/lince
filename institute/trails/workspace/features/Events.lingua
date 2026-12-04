@@ -1,0 +1,45 @@
+Time, events and the stepping interface (@ws-events: 0, is #chapter, #part-of @workspace-development, #requires @ws-selection) {
+**Status** Pending.
+
+[Development graph](../Workspace-Development.lingua) · [Architecture, M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel) · [Functional devices](../contracts/Native-authoring-and-behavior-contracts.lingua#functional-devices-and-model-selection)
+
+## Start gate and delivered boundary
+
+Required completed export: [Selections and typed ports](Selection.lingua). Deliver, before the first functional device, the one kernel that orders events, keeps timers, compiles behavior to one typed form and advances every simulation domain. Functional devices (045), behavior composition (053), circuits (071), firmware (122) and rigid domains (126) consume it and add no clock or evaluator of their own.
+
+## Ordered work
+
+### Task EVT.T01
+
+- [ ] **EVT.T01.** Fix time and order. Time is a 64-bit integer count of nanoseconds on an activity's clock; the Dynamics tick maps onto it exactly. Events order by time, then microstep, then source id. Define what "the same time" means for inputs, timers and outputs. Reject a zero-delay cycle when a connection is made, by finding strongly connected components that contain no delay, and name the cycle in the diagnostic.
+
+### Task EVT.T02
+
+- [ ] **EVT.T02.** Define the one typed form that device templates, behavior fragments, bounded expressions, CAD-to-behavior formulas, control maps and Area rules compile to. One checker covers quantity kinds, units, frames and port causality. State lives in arrays per activity. The form is internal: sources stay native configurable definitions and no user language is added.
+
+### Task EVT.T03
+
+- [ ] **EVT.T03.** Add the scheduler. Timers live in a wheel. An activity wakes only for a due event or an input. Each activity has a budget, and Run, Pause, Step and Reset. The causal trace is a ring of fixed size holding event, cause, node and time, and reports when it has wrapped.
+
+### Task EVT.T04
+
+- [ ] **EVT.T04.** Add the stepping interface to `crates/wire`: ports with units and causality, advance to a time, get state, set state. Make a Dynamics world implement it. One master advances the activities of a workspace. Add the determinism test for a domain: the same state and command log give the same state hash, and restoring a snapshot then stepping again reaches the same hash.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D03.7 · Clock](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [044a](../stages/044a-order-events-and-time-once.lingua)
+- [D07.6 · Devices on one kernel](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [044a](../stages/044a-order-events-and-time-once.lingua)
+- [DOA.1 · One typed form](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [044a](../stages/044a-order-events-and-time-once.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel).
+
+## Required contracts and proof
+
+**EVT.W01.** Two timers due at the same instant fire in the same order on every run. A zero-delay loop is refused at connection with the loop named. A scene with 1,000 timers armed far in the future makes no wake-ups for a minute. A Dynamics world restored to a snapshot and stepped again reaches the recorded hash. An expression with mismatched units is refused by the one checker from two different authoring paths. Fixture: [B51](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the kernel and the interface types. Dynamics keeps its own step. Consumers: [Functional devices](Functional.lingua), [Behavior composition](Behavior-Authoring.lingua), [Numerical runtime](Numerical-Runtime.lingua), [Firmware devices](Firmware-Devices.lingua), [Rigid bodies](Rigid.lingua), [Recording](Recording.lingua), [Automata](Automata.lingua). Current outcome: unbuilt and unverified.
+}

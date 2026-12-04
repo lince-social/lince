@@ -1,19 +1,22 @@
 Workspace contracts and acceptance (@workspace-contracts: 0, is #chapter, #part-of @workspace-development) { r_4MD1EBB8N5BM32HGQ7KBE1PFE6
 Follow the [ordered stage files](Workspace-Stages.lingua) from [Workspace development](Workspace-Development.lingua). These contracts retain the original task and workflow identifiers, detailed requirements, fixtures and combined acceptance checks. Each contract links its contributing feature packages. The numbered stage with its last contributor calls for the combined replay.
 
+The [architecture Record](Workspace-Architecture.lingua) fixes the engine and the mechanisms M1 to M8. Each contract below has an **Engine and selected design (2026-12-03)** section that applies it, with items numbered D01.1, D02.1 and so on, followed by a map of the stage that proves each item. Where that section and older text in a contract differ on the engine, a data structure, an algorithm or the stack, the section wins; requirements, fixtures and proofs stay in force.
+
 ## Contract Records
 
-- [01: Baseline-evidence](contracts/Baseline-evidence.lingua) — required contributors: @ws-baseline.
-- [02: Durable-model-contracts](contracts/Durable-model-contracts.lingua) — required contributors: @ws-agent, @ws-hosting, @ws-model.
+- [00: Workspace-Architecture](Workspace-Architecture.lingua) — the engine, the shared mechanisms and the budgets. Proved through @ws-rebase, @ws-incremental, @ws-events, @ws-fields, @ws-workers, @ws-automata and @ws-domain-table, and through every contract that consumes a mechanism.
+- [01: Baseline-evidence](contracts/Baseline-evidence.lingua) — required contributors: @ws-baseline, @ws-rebase.
+- [02: Durable-model-contracts](contracts/Durable-model-contracts.lingua) — required contributors: @ws-agent, @ws-hosting, @ws-model, @ws-incremental.
 - [03: Frames-and-views-contracts](contracts/Frames-and-views-contracts.lingua) — required contributors: @ws-frames, @ws-shared-presence.
 - [04: Selection-and-interface-contracts](contracts/Selection-and-interface-contracts.lingua) — required contributors: @ws-agent-context, @ws-areas-mounts, @ws-selection, @ws-shared-presence.
 - [05: Scale-navigation-and-hosting-contracts](contracts/Scale-navigation-and-hosting-contracts.lingua) — required contributors: @ws-assets, @ws-character-starter, @ws-geography, @ws-hosted-world, @ws-navigation.
 - [06: Offline-coverage-contracts](contracts/Offline-coverage-contracts.lingua) — required contributors: @ws-assets, @ws-hosted-world, @ws-offline-city.
-- [07: Native-authoring-and-behavior-contracts](contracts/Native-authoring-and-behavior-contracts.lingua) — required contributors: @ws-agent-authoring, @ws-character-starter, @ws-functional, @ws-geometry, @ws-mounted-apps.
-- [08: Cave-and-simplification-contracts](contracts/Cave-and-simplification-contracts.lingua) — required contributors: @ws-caves, @ws-simplification.
+- [07: Native-authoring-and-behavior-contracts](contracts/Native-authoring-and-behavior-contracts.lingua) — required contributors: @ws-agent-authoring, @ws-character-starter, @ws-functional, @ws-geometry, @ws-mounted-apps, @ws-events.
+- [08: Cave-and-simplification-contracts](contracts/Cave-and-simplification-contracts.lingua) — required contributors: @ws-caves, @ws-simplification, @ws-fields.
 - [09: Imported-base-contracts](contracts/Imported-base-contracts.lingua) — required contributors: @ws-imports.
 - [10: Exact-CAD-contracts](contracts/Exact-CAD-contracts.lingua) — required contributors: @ws-cad.
-- [11: Assembly-and-character-contracts](contracts/Assembly-and-character-contracts.lingua) — required contributors: @ws-anatomy, @ws-building, @ws-character-integration, @ws-character-motion, @ws-character-rig, @ws-exact-assemblies, @ws-manufacturing-civil, @ws-relations, @ws-takeoff.
+- [11: Assembly-and-character-contracts](contracts/Assembly-and-character-contracts.lingua) — required contributors: @ws-anatomy, @ws-building, @ws-character-integration, @ws-character-motion, @ws-character-rig, @ws-exact-assemblies, @ws-manufacturing-civil, @ws-relations, @ws-takeoff, @ws-counts.
 - [11a: Electronic-design-contracts](contracts/Electronic-design-contracts.lingua) — required contributors: @ws-electronic-devices, @ws-pcb, @ws-schematics.
 - [12: Molecular-structure-contracts](contracts/Molecular-structure-contracts.lingua) — required contributors: @ws-molecules.
 - [13: Operational-workflow-contracts](contracts/Operational-workflow-contracts.lingua) — required contributors: @ws-civic, @ws-linked-work, @ws-operations.
@@ -21,7 +24,7 @@ Follow the [ordered stage files](Workspace-Stages.lingua) from [Workspace develo
 - [15: Core-acceptance-contracts](contracts/Core-acceptance-contracts.lingua) — required contributors: @ws-core-acceptance.
 - [15a: Circuit-and-transition-contracts](contracts/Circuit-and-transition-contracts.lingua) — required contributors: @ws-circuit-policy, @ws-numerical-runtime, @ws-numerical-transitions, @ws-powered-circuit.
 - [16: Material-property-contracts](contracts/Material-property-contracts.lingua) — required contributors: @ws-materials.
-- [17: Laboratory-and-adoption-contracts](contracts/Laboratory-and-adoption-contracts.lingua) — required contributors: @ws-laboratory, @ws-micro-properties, @ws-scientific-adoption.
+- [17: Laboratory-and-adoption-contracts](contracts/Laboratory-and-adoption-contracts.lingua) — required contributors: @ws-laboratory, @ws-micro-properties, @ws-scientific-adoption, @ws-workers.
 - [18: Rigid-and-articulated-physics-contracts](contracts/Rigid-and-articulated-physics-contracts.lingua) — required contributors: @ws-mechanical-transitions, @ws-physical-articulation, @ws-rigid.
 - [19: Continuum-and-thermal-contracts](contracts/Continuum-and-thermal-contracts.lingua) — required contributors: @ws-continuum.
 - [20: Recording-contracts](contracts/Recording-contracts.lingua) — required contributors: @ws-recording.
@@ -48,7 +51,22 @@ Follow the [ordered stage files](Workspace-Stages.lingua) from [Workspace develo
 
 - [Electronics workbench, component knowledge and programmable devices](contracts/Electronics-workbench-contracts.lingua) requires @ws-electronics-integration. It joins Electronic libraries, Physical prototyping, Instruments/experiments, Mixed signal, Firmware and Electromechanical devices with existing 11a/15a evidence, through owned EBI integration tasks. EB.R01–EB.R14 and EB.W01–EB.W07 retain the research and actual acceptance. This planned expanded electronics claim is separate from existing core/base circuit completion; it does not add a thermal gate to firmware or basic motors.
 
+## Added shared-mechanism and vision packages
+
+Added on 2026-12-03. Each owns its tasks and one workflow, and each is proved by its lettered stage.
+
+- [Engine re-base and renewed baseline](features/Engine-Rebase.lingua) — @ws-rebase owns RB.T01–RB.T03; joins contract 01.
+- [Incremental queries and derived products](features/Incremental.lingua) — @ws-incremental owns INC.T01–INC.T03 and INC.W01; joins contract 02.
+- [Time, events and the stepping interface](features/Events.lingua) — @ws-events owns EVT.T01–EVT.T04 and EVT.W01; joins contract 07.
+- [Sparse fields of bricks](features/Fields.lingua) — @ws-fields owns FLD.T01–FLD.T03 and FLD.W01; joins contract 08.
+- [Bounded workers and sandboxed importers](features/Workers.lingua) — @ws-workers owns WRK.T01–WRK.T03 and WRK.W01; joins contract 17, whose solver job contract it implements.
+- [Counts and mesh-measured quantities](features/Counts.lingua) — @ws-counts owns CNT.T01 and CNT.W01; joins contract 11.
+- [Cellular automata in a field](features/Automata.lingua) — @ws-automata owns AUT.T01–AUT.T02 and AUT.W01; proved against the architecture Record and does not gate core acceptance.
+- [The table of physical domains](features/Domain-Table.lingua) — @ws-domain-table owns DOM.T01–DOM.T03 and DOM.W01; proved against the architecture Record and does not gate core acceptance.
+- [Sun and water on a plot](features/Site-Planning.lingua) — @ws-site-planning owns SIT.T01–SIT.T03 and SIT.W01; it uses the requirements of contract 05 and does not gate that contract or core acceptance.
+- [Scenarios shown in the scene](features/Scenario-Views.lingua) — @ws-scenario-views owns SCV.T01–SCV.T02 and SCV.W01; it uses the requirements of contract 13 and does not gate that contract or core acceptance.
+
 ## Conversion coverage
 
-All original task and requirement identifiers are retained. 05.T04 is partitioned into shared source/layer delivery and its geographic application; 11.T01 is partitioned into generic joint/assembly relations and exact-solid operations. The full parent text remains in its contract, and both clauses must pass before the parent closes. No other task has multiple implementation owners. Historical fixture evidence is preserved, with links corrected for the moved directory. A missing original supporting document remains explicitly unavailable rather than silently invented.
+All original task and requirement identifiers are retained, also through the revision of 2026-12-03, which added tasks 02.T12 to 02.T14 and 05.T15, the ten packages above and the D-numbered design items, and removed no identifier. Task 03.T02 keeps its number with a revised text. 05.T04 is partitioned into shared source/layer delivery and its geographic application; 11.T01 is partitioned into generic joint/assembly relations and exact-solid operations. The full parent text remains in its contract, and both clauses must pass before the parent closes. No other task has multiple implementation owners. Historical fixture evidence is preserved, with links corrected for the moved directory. A missing original supporting document remains explicitly unavailable rather than silently invented.
 } r_4MD1EBB8N5BM32HGQ7KBE1PFE6

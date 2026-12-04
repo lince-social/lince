@@ -35,6 +35,14 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **05.T07.** Make mounted content visible/readable/interactive as its projection grows through the existing surface/input/focus adapters. Faraway content uses bounded representations/markers; native render targets, media streams and detailed colliders need explicit demand. Show the same ball/Sand/object IDs in spatial, numeric and flat views, without geography-specific save/undo/selection implementations.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D05.6 · Walk](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [023](../stages/023-move-through-a-room-in-orbit-fly-or-walk.lingua)
+- [D07.9 · Mounted applications](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [024](../stages/024-use-content-from-inside-the-room.lingua)
+- [D03.3 · Views](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [024](../stages/024-use-content-from-inside-the-room.lingua)
+
 ## Required contracts and proof
 
 [Scale-navigation-and-hosting-contracts](../contracts/Scale-navigation-and-hosting-contracts.lingua)

@@ -15,6 +15,8 @@ Send admitted input to one fenced world authority and return timestamped observa
 
 Use the applicable fixture, tolerances and recovery cases in [18 · Rigid and articulated physics](../contracts/Rigid-and-articulated-physics-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [18 · D18.2 Domains and clocks](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 139](139-adopt-a-changed-material-in-a-running-physical-scene.lingua) · [Next · 141](141-replace-a-detailed-mechanism-with-an-aggregate.lingua)

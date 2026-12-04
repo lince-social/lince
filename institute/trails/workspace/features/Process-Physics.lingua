@@ -29,6 +29,14 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **21.T03.** Physical manufacturing/civil process extensions to [stage 11](../contracts/Assembly-and-character-contracts.lingua)'s geometric profiles: select forming, thermal/process/material evolution, geotechnical response and related optimization only as named validated operations with measured inputs and reference outputs. Preserve sheet-metal bend assumptions, composite/lattice source, manufacturing tolerances and corridor/utility/geotechnical source identity; a successful geometric unfold, toolpath export or soil label does not establish physical process/ground-response accuracy. Keep equipment/tool execution separately authorized.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.1 · Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [156](../stages/156-evaluate-one-manufacturing-process.lingua), [157](../stages/157-evaluate-a-civil-ground-response-case.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
 ## Required contracts and proof
 
 [Specialist-science-contracts](../contracts/Specialist-science-contracts.lingua)

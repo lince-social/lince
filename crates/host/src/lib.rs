@@ -29,6 +29,7 @@ pub mod input;
 pub mod launch;
 pub mod magnification;
 pub mod mapping;
+#[cfg(feature = "measure")]
 pub mod performance;
 pub mod raster;
 
@@ -65,6 +66,7 @@ impl WakeSignal {
         (self.0)();
     }
 
+    #[cfg(feature = "measure")]
     /// Records the wake reason before invoking the callback.
     pub fn ring_reason(&self, reason: performance::Count) {
         performance::count(reason);
@@ -75,11 +77,15 @@ impl WakeSignal {
     /// Schedules a wake when called within a Tokio runtime.
     pub fn after(&self, delay: std::time::Duration) {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            #[cfg(feature = "measure")]
             performance::count(performance::Count::TimerScheduled);
             let wake = self.clone();
             runtime.spawn(async move {
                 tokio::time::sleep(delay).await;
+                #[cfg(feature = "measure")]
                 wake.ring_reason(performance::Count::TimerFired);
+                #[cfg(not(feature = "measure"))]
+                wake.ring();
             });
         }
     }

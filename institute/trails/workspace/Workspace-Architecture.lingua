@@ -1,0 +1,313 @@
+Workspace architecture (@workspace-architecture: 0, is #chapter, #part-of @workspace-development) {
+One engine and eight shared mechanisms carry every stage. This Record decides what the contracts leave open about the engine, data structures, algorithms and stack, and it replaces every mention of the previous interface in older text. [Development guide](Workspace-Development.lingua) · [Ordered stages](Workspace-Stages.lingua) · [Contracts](Workspace-Contracts.lingua) · [The review that led here](Workspace-Development.md)
+
+## How this Record governs
+
+- [ ] A contract's requirements stay in force. Its **Engine and selected design** section applies this Record to that contract. Where an older sentence names Bevy, Avian, `big_space`, wgpu, an ECS entity, `crates/interface/src/native`, `crates/park`, `crates/sandbox` or `crates/workspace_model`, read the engine and the name table below.
+- [ ] Every item of a contract’s **Engine and selected design** section names the stage that proves it. Every stage card lists its items under **Selected design**, and every package lists the items it implements. An item with no stage is a defect of the plan.
+- [ ] Build a mechanism with its first consumer, at the stage named for it. Later stages extend it. A second store, scheduler, cache, clock, sandbox or solver core needs an owner decision recorded here first.
+- [ ] Prefer removing work to doing it faster. Keep scientific computing on the CPU unless a stage records a measured need. The integrated GPU is shared with the compositor and is the binding limit on the reference laptop.
+- [ ] Sands, Castles and Areas of influence keep their look and behavior. Everything in this Record sits beneath them.
+- [ ] A number here is a target until stage 005a measures it on the reference laptop with the release profile that ships. A failed target is repaired or changed by an owner decision, never loosened in a handoff.
+
+## The engine as it is
+
+Facts of 2026-12-03, taken from the crates' hand-off files and code. [Stage 005a](stages/005a-re-base-the-plan-and-its-proofs-on-the-engine.lingua) re-measures them.
+
+| Part | Crates | What it does today | What this plan adds |
+| --- | --- | --- | --- |
+| Stage thread | `crates/stage` | One epoll loop: input, Wayland dispatch, transactions, culling and every Vulkan submission (`ash`, shaders in WGSL through `naga`). Flat tables: placements (16,384 rows), 32-byte prims in mapped arenas, cached indirect draw lists, damage-filtered replay, no timers at rest | Rows only for live or summarised items (M2). A render unit per view (M3) |
+| Content thread | `crates/content` | Reactive values, rows, layout, text shaping, prim encoding. Builds only what a view demands | Nothing structural |
+| Dynamics thread | `crates/dynamics` | A fixed 120 Hz step. An own planar engine for flat workspaces and `rapier3d-f64` for spatial ones. One world per workspace, deterministic for a (tick, command) log. Contacts and boxes only | Joints, mass, units and shapes (contract 18). The stepping interface of M5 |
+| World | `crates/world` | 3D as data and jobs: meshes with four detail levels, a binned-SAH BVH, a quadric-error simplifier, terrain tiles, a splat octree with merged levels and worker-side sorting, reversed depth with an infinite far plane, detail chosen at 1 px of projected error | Instance tables and batch draws, cluster detail, representation trees (contract 05). Skinning (contract 11) |
+| Saved scene | `crates/scene`, `crates/journal` | Typed operations with guarded inverses, 128-bit `Pid`, a checksummed op log, group commit within 50 ms, snapshots | Becomes the one store (M1) |
+| Thread contract | `crates/wire` | Every type that crosses threads, and the wait-free rings | The stepping interface types (M5) |
+| Compositor | `crates/compositor`, `crates/host-drm` | Wayland and Xwayland on Smithay inside the Stage loop. KMS, planes, direct scan-out | Spatial mounts (contract 07) |
+| Program | `crates/interface` | Wires the threads and the backend adapter. Holds the test driver and the Showoff builder (`src/driver/`) | The cumulative replay (stage 005a) |
+| Components | `crates/components`, `workspace`, `boards`, `records`, `life`, `spaces`, `sync`, `files`, `ide` and others | Sands, Castles, Areas of influence and their editors | Unchanged in look and behavior |
+| Backend | `crates/engine`, `store`, `nucleus`, `karma`, `transport`, `protein`, `simulation` | Records, Facts, Transfers, policy, SQLite, iroh transport and blobs, scenario worlds | The ledger and scenario changes of contract 13 |
+| Map | `crates/map`, `crates/spaces` | 2D tiles from PMTiles, rastered on the CPU on the desktop | Joins the Stage through contracts 05 and 06, keeping the Map Castle’s look and behavior |
+
+Measured on the reference laptop between 24 and 27 November with the `fast` profile at 1920 × 1080 and 60 Hz: 1,000 cards with 2,000 moving links hold 94.9–98.3 % of frames on time with 0.60 ms of Stage CPU a frame. Press to flip is 13.2 ms at the median and 19.9 ms at p95. The whole program rests at 230.8 MiB. Planar physics steps 1,000 cards in 0.76 ms. Rapier steps 500 spatial cards in 0.48 ms and 2,000 in 8.2 ms. Nothing was measured after 28 November or above about 2,000 items.
+
+## Names in older text
+
+| Older text says | Read it as |
+| --- | --- |
+| `crates/interface/src/native/` (rendering, input, editors) | `crates/stage`, `crates/content`, `crates/world`, `crates/workspace`, `crates/components`, `crates/interface` |
+| `…/native/canvas_host/` | `crates/interface/src/canvas_host.rs` and `canvas_host/` |
+| `…/native/topology/` (terrain, assets, splats, rooms) | `crates/world` (`terrain.rs`, `model.rs`, `splat/`), `crates/scene/src/spatial.rs`, Rooms in `crates/scene` |
+| `…/native/topology/physics.rs` | `crates/dynamics` |
+| `…/native/area.rs`, `area_target.rs`, `area_effects.rs`, `topology/influence.rs` | `crates/dynamics/src/areas.rs`, `Force` and `Immunity` in `crates/wire/src/dynamics.rs`, `crates/interface/src/areas.rs`, `crates/workspace/src/areas.rs` |
+| `…/native/workspace_sync/` | `crates/sync`, `crates/engine/src/workspace_sync.rs` |
+| `…/native/map_castle/` | `crates/spaces/src/map.rs`, `crates/map` |
+| `…/native/protein_area/` | `crates/components/src/protein.rs`, `protein/`, `organ.rs`, and `crates/transport/src/session.rs` |
+| `…/native/simulation_castle/` | `crates/spaces/src/simulation.rs`, `crates/interface/src/adapter/spaces/simulation.rs` |
+| `…/native/physical_workspace/` | `crates/interface/src/canvas_host/physical.rs`, `crates/nucleus/src/physical_workspace.rs` |
+| `…/native/edit_mode/scene.rs` | `crates/interface/src/scene_doc.rs`, `crates/workspace/src/scene.rs` |
+| `…/native/laboratory/showoff.rs` | `crates/interface/src/driver/showoff.rs` |
+| `…/native/hand_camera.rs` | `crates/hand-input`, `crates/av/src/camera.rs` |
+| `crates/park/src/presentation/`, `nested/` | `crates/compositor`, `crates/stage/src/stage/windows.rs`, `ContentMapping` in `crates/host/src/geometry.rs`, `crates/host-drm` |
+| `crates/sandbox` examples, `lince-sandbox` | The test driver in `crates/interface/src/driver/` and `crates/xtask/src/workspace/` |
+| `crates/workspace_model (proposed)` | Not created. Pure model types live with `crates/scene` and `crates/nucleus`; stage 005b fixes their home |
+| `crates/nucleus/src/karma/canonical.rs` | `crates/karma/src/model/canonical.rs` |
+| Bevy, a Bevy device, Bevy asset handles | The Stage's Vulkan device, and World's instance and payload handles |
+| An ECS entity or object | A Stage row or a World instance |
+| Avian, an Avian world | A Dynamics world (the planar engine or Rapier) |
+| `big_space` | `WorldPos` and M3 |
+
+## M1. One store
+
+Every document kind uses one store engine: the desktop scene, model documents and run recordings. First proof: stages [005b](stages/005b-save-an-edit-as-one-small-operation.lingua) to [005d](stages/005d-accept-two-edits-that-do-not-touch.lingua).
+
+- [ ] **M1.R1.** Use the mechanics of `crates/journal`: one append-only op log per document, checksummed frames, group commit, periodic snapshots, recovery from the newest snapshot plus the log tail. The frame path never serialises a document and never waits for a disk.
+- [ ] **M1.R2.** An edit is a typed operation carrying its actor, a request id, the fields it read with their versions and the fields it writes. A receipt is a log record. The request-id index is rebuilt in memory at open. A retry returns the recorded receipt and writes nothing.
+- [ ] **M1.R3.** The authority accepts an operation when the versions it read are unchanged. Edits that touch different fields both apply. A whole-document expected revision stays available as the coarse form for operations that declare it.
+- [ ] **M1.R4.** Undo applies a guarded inverse as a new operation. Preview, a possession trial, a scenario and a comparison are overlays: unpublished operations over a held root. Discarding one drops it; keeping one publishes its operations.
+- [ ] **M1.R5.** A snapshot is a Merkle search tree over columnar chunks. Use a tree whose node boundaries follow a hash of the keys, or a canonical hash-array-mapped trie where order does not matter. An edit rewrites O(log n) nodes. The root hash is the revision and does not depend on history. Two revisions compare, sync and merge in time proportional to their difference.
+- [ ] **M1.R6.** Chunks are columns with explicit field ids and versions. An occurrence row holds a 16-byte id, a 32-bit definition index, the pose columns and a 32-bit Record index. Unknown fields are preserved on rewrite.
+- [ ] **M1.R7.** Hash stored bytes with BLAKE3, the identity `iroh-blobs` already uses. One hash serves the store, the cache key and the transfer, and ranges verify on arrival. Keep domain-separated SHA-256 over canonical JSON for the small envelope that Records and receipts sign.
+- [ ] **M1.R8.** The packed form is a header-first table of hash, offset and length, sorted by hash, followed by the blobs. It is memory-mapped and located with one range read. The directory form stays first.
+- [ ] **M1.R9.** Collect from pinned roots after a grace period. Accepted roots, offline selections, unsynced operations and retained history are pins.
+- [ ] **M1.R10.** Read the stage 2–5 folder format and import it. Never write it.
+
+Serves: undo and redo, preview and cancel (029), trials (048), variant comparison (058), revision review (081), three-way refresh (078, 093, 114), scenarios (105, 105a), recordings (143), hosted projections (016, 089).
+
+## M2. One identity and one runtime form
+
+First proof: stages [005c](stages/005c-give-every-placement-a-full-pose-and-a-parent.lingua) and [019](stages/019-share-geometry-within-a-bounded-working-set.lingua).
+
+- [ ] **M2.R1.** `Pid`, the 128-bit id of `crates/scene`, is the durable id of every object, definition, slot and document. Text ids exist only at API edges. Older `prefix_ULID` ids map to `Pid` on import.
+- [ ] **M2.R2.** Each thread addresses its tables by dense 32-bit rows. Rows are never saved or sent.
+- [ ] **M2.R3.** An occurrence is an interned path: a parent occurrence row and a slot id give a row. Expansion happens on demand, within the depth and count limits of R0127.
+- [ ] **M2.R4.** Selections, visibility sets and dirty sets are compressed bitmaps over rows or stable element ids.
+- [ ] **M2.R5.** Rows come in two tiers. The Stage's placement table holds items that are live or summarised on screen. Populations (buildings, pads, atoms, repeated parts) live in World instance tables: one indirect draw per mesh and level, instances culled over a BVH or grid, no Stage row and no Content work per instance.
+- [ ] **M2.R6.** Every placement carries a rigid pose (M3) and a frame parent. A definition may contain slots, so an assembly is a definition.
+
+## M3. One coordinate scheme
+
+First proof: stages [007](stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua), [008](stages/008-inspect-one-model-in-flat-and-spatial-views.lingua) and [019a](stages/019a-travel-a-thin-scale-route.lingua).
+
+- [ ] **M3.R1.** Frames form a forest. A frame has a parent, a unit given as exact metres per unit, and a rigid pose to its parent: a cell and an offset as in `WorldPos`, and an f64 quaternion. Geodetic maps, mirrors, deformations and unit changes are separate operators (R0132).
+- [ ] **M3.R2.** Cells are 64-bit. A cell of 2²⁰ units at 100 units per metre reaches about 9.7 × 10²² m at 2.3 pm resolution; larger extents are parent frames. The 128-bit cell of R0134 is retired.
+- [ ] **M3.R3.** An authored exact decimal is kept as provenance beside the binary value where a person typed a dimension. Computation is f64 in the local frame. Rounding happens once, when an authored decimal becomes binary. A value that came from a pointer is stored as binary and is not presented as exact.
+- [ ] **M3.R4.** Relative poses are evaluated through the nearest common ancestor, as R0133 says, over at most 16 levels. Each level contributes at most one unit in the last place of its offset plus a renormalised quaternion. A request that exceeds this budget reports the limit.
+- [ ] **M3.R5.** A view has a render unit. The unit, the GPU cell size and the near plane come from the view's root frame, so a feature of size s in the focused frame is drawn with error below s / 1,000. Today the unit is fixed at 100 per metre, an instance's scale is capped at 10⁵ units per metre and the near plane at 5 mm; a molecule cannot be drawn until this requirement is met.
+- [ ] **M3.R6.** Live poses are relative to their frame. Culling uses a frame chosen per view. No consumer converts to one absolute f64 origin.
+- [ ] **M3.R7.** Depth is reversed with an infinite far plane on a 32-bit float buffer, as built.
+- [ ] **M3.R8.** A clock is integer ticks at a declared rate per domain. Same-instant order uses a (tick, microstep) pair. Astronomy uses integer nanoseconds of atomic time with explicit conversion tables.
+
+## M4. One incremental engine
+
+First proof: stage [012a](stages/012a-recompute-only-what-a-change-affects.lingua).
+
+- [ ] **M4.R1.** Cheap derived facts are memoised queries over versioned inputs: bounds, resolved selections, effective behavior policy, counts and quantities, netlists, rule checks, effective material. A change re-runs only queries whose inputs changed, and propagation stops when a recomputed result equals the old one.
+- [ ] **M4.R2.** Heavy derivations are jobs keyed by the BLAKE3 hash of the operator and its version, the input hashes and the parameters. Results live in the store as content. A host serves a product by key under that product's own grant, so a viewer needs no kernel.
+- [ ] **M4.R3.** Every geometry operator returns the map from old elements to new ones with its result. Selections and mounts follow that map; an absent or ambiguous image blocks the consumer as R0147 and R0149 require.
+- [ ] **M4.R4.** Work that takes under about one millisecond runs inside the edit. It gets no job, no worker and no separate receipt.
+- [ ] **M4.R5.** Evaluation is lazy. A product is computed when a view, an activity or an export holds a lease on it (I6).
+
+## M5. One time and event kernel
+
+First proof: stage [044a](stages/044a-order-events-and-time-once.lingua). Functional devices, behavior composition, the digital side of circuits, firmware and every simulation domain share it.
+
+- [ ] **M5.R1.** Time is an integer. Events order by time, then microstep, then source id. Equal events have one defined order on every machine.
+- [ ] **M5.R2.** A zero-delay cycle is rejected when the connection is made. Run-time iteration caps remain only as a guard.
+- [ ] **M5.R3.** Timers live in a wheel or a heap. A scene with nothing due makes no wake-ups.
+- [ ] **M5.R4.** Device templates, behavior fragments, bounded expressions, CAD-to-behavior formulas, control maps and Area rules compile to one typed form with one unit and type checker. There is no second evaluator.
+- [ ] **M5.R5.** State is stored in arrays per activity. The causal trace is a ring of fixed size holding event, cause, node and time.
+- [ ] **M5.R6.** Every domain implements one stepping interface: ports with units and causality, advance to a time, get state and set state. One master advances a Dynamics world, a network solver, an emulator and an external worker.
+- [ ] **M5.R7.** A domain is a function of its state and its command log at a fixed step. Reset, rollback and authority restart rely on that. Bit-identical results across machines are claimed only by a stage that proves them.
+- [ ] **M5.R8.** A recording is a command log plus periodic state snapshots. Sampled observations are an optional cache for fast scrubbing.
+
+## M6. One lumped-physics solver
+
+First proof: stage [071](stages/071-solve-a-small-circuit-on-the-desktop.lingua).
+
+| Domain | Across | Through |
+| --- | --- | --- |
+| Electrical | Voltage | Current |
+| Thermal | Temperature | Heat flow |
+| Rotation | Angular velocity | Torque |
+| Translation | Velocity | Force |
+| Hydraulic | Pressure | Volume flow |
+| Stock and flow | Level or concentration | Rate |
+
+- [ ] **M6.R1.** A port carries one across and one through variable with units and a sign convention. At a node the across values are equal and the through values sum to zero. A signal port is the degenerate case with no through variable.
+- [ ] **M6.R2.** One solver serves every row: modified nodal analysis per connected group; dense LU up to about 64 unknowns and sparse LU with one symbolic analysis per topology above that; Newton with junction limiting, then conductance and source stepping; a variable-step stiff integrator of second order with error control, breakpoints and root-located threshold crossings; a quiescence test so a settled group costs nothing.
+- [ ] **M6.R3.** Solver state is a plain value. Snapshot, rollback and a model transition copy it.
+- [ ] **M6.R4.** A cheaper equivalent is computed where the part is linear: port equivalents, exact exponential integration, moment matching for networks, static condensation and component modes for structures, modal truncation for fields. The reduction records its state maps in both directions and an error estimate.
+- [ ] **M6.R5.** An external SPICE evaluator runs out of process (M8) for imported vendor models and as an independent reference.
+- [ ] **M6.R6.** Real-time audio uses a block path with the linear part precomputed.
+
+Serves: circuits (071–075, 117–121), the motor and its load (129), lumped heat (148), heat from circuits (162–163), kinetics (169), power with heat (174), the frequency methods (183–185) and stock-and-flow previews (105).
+
+## M7. One sparse field container
+
+First proof: stages [032a](stages/032a-keep-a-sparse-field-of-bricks.lingua) and [033](stages/033-carve-a-traversable-overhang.lingua).
+
+- [ ] **M7.R1.** A field is a set of bricks of 8³ samples, hashed by integer coordinates inside a frame. A brick holds a narrow-band distance in 16 bits or a typed scalar or vector. Empty space costs nothing.
+- [ ] **M7.R2.** The retained source is the log of edit operations. Meshes and colliders are extracted per changed brick with a one-sample halo by Surface Nets or dual contouring.
+- [ ] **M7.R3.** Support and collision query a sphere or capsule against the field. Walkability is a span voxelisation with several open spans per column.
+- [ ] **M7.R4.** One stencil kernel steps cellular automata, reaction–diffusion and finite-volume heat over bricks with SIMD on the CPU.
+- [ ] **M7.R5.** A protected opening is an analytic negative volume applied after every simplification.
+
+Serves: caves and sculpting (033), automata (046a), depth fusion (099), lattices (101), heat (146–147) and the vision's small voxels.
+
+## M8. One sandbox and one pool
+
+First proof: stages [018](stages/018-open-a-coarse-scene-and-refine-it-on-demand.lingua) for the pool and [058a](stages/058a-run-foreign-code-inside-a-bounded-worker.lingua) for workers.
+
+- [ ] **M8.R1.** A worker is a process under kernel limits: cgroup v2 for memory, CPU and process count, Landlock for files, seccomp for system calls, an empty network namespace, a pidfd to end it. Inputs arrive as sealed memory or descriptors from the content store. Outputs go to staging and are adopted by hash.
+- [ ] **M8.R2.** Importers of foreign files and user logic beyond M5.R4 run as WebAssembly with a fuel limit and a memory cap.
+- [ ] **M8.R3.** Frame-adjacent jobs share one admitted pool with the priority order of R0503: edits, support near active bodies, coarse coverage, refinement, then science.
+- [ ] **M8.R4.** A worker's cache is content-addressed and capped, and is never a second document head (R0441).
+- [ ] **M8.R5.** Scientific work runs on the CPU. GPU compute is a short dispatch at low priority, or runs while the desktop is idle.
+
+## Representations and drawing
+
+Applied by contract 05 and used by every spatial stage.
+
+- [ ] **RP.R1.** A representation tree is an implicit tiling with a geometric error per node: a quadtree for surfaces, an octree for volumes, a cluster hierarchy for meshes, with availability bitstreams. Its metadata follows 3D Tiles 1.1 closely enough that an external tileset loads without translation. Terrain refines by replacement, drawing a parent with a quadrant masked; buildings refine by addition.
+- [ ] **RP.R2.** Payloads: positions quantised to 16 bits in the tile's box, octahedral normals, meshoptimizer codecs, KTX2 textures transcoded to BC7 and BC5.
+- [ ] **RP.R3.** Splats use the pipeline in `crates/world/src/splat`. Contract 09 specifies only its gaps.
+- [ ] **RP.R4.** The disk cache admits by frequency as well as recency. Memory and GPU buffers are pools of fixed capacity, so a budget is a capacity.
+- [ ] **RP.R5.** The globe is a cube-face quadtree with 64-bit cell ids along a space-filling curve. The same id addresses tiles, cache entries, offline regions, interest sets and coarse public locations.
+
+## Sharing
+
+Applied by contracts 02 to 05.
+
+- [ ] **SH.R1.** A host sends operations and chunk hashes. A peer fetches missing chunks by hash with verified ranges.
+- [ ] **SH.R2.** Control and receipts use a reliable stream. Assets use the blob path. Presence and replaceable observations use unreliable datagrams with send-on-change, a 1 Hz heartbeat, expiry after three heartbeats and interpolation at the receiver.
+- [ ] **SH.R3.** A grant compiles to one field mask per principal, schema and epoch. Interest is a set of cell ids.
+
+## Budgets
+
+| Budget | Target |
+| --- | --- |
+| Frames | A stage's showcase holds at least 99 % of frames on time at 60 Hz and adds at most 1 ms of Stage CPU a frame at the median |
+| Input | Press to flip at most 33 ms at p95 |
+| Commit | Acknowledged within 5 ms at p95, durable within the journal's 50 ms window |
+| Rest | No frontend wake-ups. No stage adds a continuous source at rest |
+| Memory | Resident at most four times the decoded source of the fixture. Pools of fixed capacity |
+| Workers | A cap per cluster sized to its fixture |
+| Scale | Each showcase also runs at 10 and 100 times its fixture's counts |
+| Geometry | About 400,000 triangles in a 60 Hz frame on the reference GPU, from the engine's calibration of 43,700 triangles per millisecond |
+
+These replace the frame, input, commit and memory limits of `institute/fixtures/workspace/stage01/profile.json`, which stage 005a reissues.
+
+## The clusters at a glance
+
+One row per cluster of stages. Each contract’s **Engine and selected design** section holds the full items and the stage that proves each.
+
+| Cluster | Stages | Contracts | Data structures | Algorithms | Stack |
+| --- | --- | --- | --- | --- | --- |
+| Durable model and accepted edits | 001–006 | [02](contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) | `Pid` ids; an op log with snapshots that are Merkle trees over columnar chunks; interned occurrence paths; a pose and a frame parent on every placement | Acceptance by what an operation read and wrote; guarded inverses; overlays for preview, trial and scenario; group commit; collection from pinned roots | `crates/journal`, `crates/scene`, BLAKE3, `postcard` |
+| Frames, views, selections, ports, presence, hosting, Fiote context | 007–017 | [03](contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03), [04](contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) | A forest of frames that each declare a unit; cell and offset positions; selections as bitmaps; across and through ports; one field mask per grant; presence datagrams of a few tens of bytes | Relative poses through the nearest common ancestor; correspondence from the maps operators return; a projection index per grant epoch; send-on-change with a heartbeat and interpolation | The Stage’s per-view origin; iroh datagrams; the query engine of M4 |
+| Representations, demand, packages, Areas, mounts, navigation, mounted applications | 018–027 | [05](contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03), [06](contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03), [07](contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) | Implicit tile trees with a geometric error per node; quantised, compressed payloads; World instance tables; slab pools; a header-first pack; cube-face cell ids | Refinement at one pixel of projected error with a view-angle term; replacement or addition stated per family; admission by frequency; a kinematic controller for Walk; frame callbacks withheld from unseen panels | `crates/world`, `crates/stage`, Rapier’s character controller, `iroh-blobs`; meshoptimizer and KTX2 at entry |
+| Mesh and room authoring, simplification, caves, relations | 028–034 | [07](contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03), [08](contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) | Analytic walls (a plane frame, a profile with hole loops, a thickness); radial-edge meshes whose elements are named from their operation; bricks of distance samples; variants keyed by source revision and operation list | Constrained Delaunay triangulation; quadric simplification with a two-sided error bound; Surface Nets per changed brick; span voxelisation for walkability; convex decomposition for dynamic bodies | `spade`, `robust`, `parry3d-f64`, the simplifier in `crates/world` |
+| Characters, rigs, motion, anatomy, exploration, possession | 035–044, 047–048 | [11](contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03), [Exploration](contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) | Five layers (structure, rest, bind, pose, controller); sampled clips with an error bound; a trial as an overlay with a private event queue | Linear-blend skinning with corrective shapes; closed-form two-bone inverse kinematics and damped least squares for chains; clip playback as a walk of the hierarchy | Skinning written in `crates/world`; `gltf` skins and clips |
+| Functional devices, behavior, recipes, appearance | 045–046, 052–058, 061 | [07](contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03), [Object authoring](contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) | One typed behavior form; state in arrays per activity; a causal trace of fixed size; coefficient tables for curves | One total order of events by time, microstep and source; zero-delay cycles refused at connection; a timer wheel; policy resolved once per change; appearance evaluated in the shader | Written in the tree; WGSL through `naga` |
+| Molecular structures | 049–051 | [12](contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) | Columns per atom, bonds as compressed rows, residues and chains as index ranges; the original file kept as an immutable blob with patches | Exact symmetry operators with rational translations; graph matching for identity; ray-cast impostors for atoms and bonds | Parsers written in the tree; BinaryCIF; impostor shaders |
+| Exact CAD, assemblies, building, manufacturing, takeoff | 059–065, 100–103 | [10](contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03), [11](contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) | Sketches and a feature history as the source; a content-addressed shape cache; element maps per operation; multiplicity over the definition graph for counts | One nonlinear least-squares core with structural analysis first; previews without the kernel; interference by distance intervals; tolerance normalised per part | A kernel in a bounded worker, OCCT by default against Rust challengers; IfcOpenShell as a worker |
+| Electronics | 066–075, 113–123, 129–132, 183–190 | [11a](contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03), [15a](contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03), [Electronics workbench](contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) | The identity chain from symbol pin to model terminal; integer nanometres in a board frame; an R-tree and union–find; solver state as a plain value | Modified nodal analysis with LU, Newton and a variable-step stiff integrator; computed reductions with error bounds; the motor as a reflected capacitor; an emulator synchronised on a quantum | A solver written in the tree; `faer` at entry; ngspice as the reference; a RISC-V emulator at entry |
+| Places: imports, composition, globe, city, hosted world | 076–089 | [09](contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03), [05](contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03), [06](contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03), [World composition](contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) | Pinned sources with sparse overrides; a registration record with a covariance; a cube-face quadtree of 64-bit cell ids; a packed R-tree and a name transducer | A closed-form weighted similarity fit with leave-one-out residuals; descriptor matching by minimum-cost assignment; three-way refresh as overlays; geodesy in closed form | The splat pipeline and a rebuilt glTF importer in `crates/world`; `pmtiles`; PROJ at import only |
+| Reconstruction, generation, cameras, vision | 090–099 | [World composition](contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03), [Camera and vision](contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) | One candidate envelope; a camera descriptor whose values are absent, unknown, estimated or calibrated; typed watch predicates; depth fused into bricks | Sparse structure-from-motion, a Gaussian fit and depth fusion; change detection against the model; a detection cascade; layout from relations with a settle check | VA-API decode; `tract-onnx` and `candle-core`; Brush at entry; a configured remote worker for heavy runs |
+| Operations, linked work, federation, the core gate | 104–110 | [13](contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03), [14](contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03), [15](contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) | Balanced postings keyed by resource, lot, location, owner, custodian and status; integer minor units; scenario overlays; a pegging graph; version vectors over sources | A sweep over breakpoints per resource and location; critical-path passes with calendars; interval arithmetic; pre-granted allotments; a k-way merge; sums maintained incrementally | SQLite through `sqlx`; `microlp` |
+| Materials, laboratory and the molecular, chemical, nuclear and astronomy studies | 124–125, 133–138, 149–153, 168–176 | [16](contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03), [17](contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03), [21](contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) | A value with its uncertainty and covariance; elasticity as a 6 × 6 form; results stored as content under the key of their inputs | Forward-mode propagation of uncertainty; Hashin–Shtrikman and self-consistent estimates; elastic-network normal modes; small native reference methods | Code written in the tree, on the CPU inside bounded workers; a machine-learned potential at entry; OpenMM out of process |
+| Mechanics: rigid, articulated, recording, continuum, thermal | 126–128, 139–148, 154–167, 177–182 | [18](contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03), [19](contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03), [20](contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) | One Dynamics world per domain; a command log with snapshots; an octree of hexahedra over bricks; ladders of thermal resistances and capacities | Replay at a fixed step; sub-assemblies frozen automatically; matrix-free conjugate gradients with multigrid; corotational elements and modal reduction; position-based dynamics | `rapier3d-f64` and the planar engine; `faer` at entry; Gmsh, MuJoCo and OpenSim out of process |
+
+## Stack
+
+A crate under **In the tree** was in `Cargo.lock` on 2026-12-04. A name under **Candidate at entry** was found to exist on 2026-12-03; its maturity, licence and fit are checked at the stage that would adopt it, and writing the part in the tree stays an option. A program under **Out of process** never links into the desktop: it runs as a bounded worker (M8) or is used only as a reference. “Written in the tree” means new code in this repository with no new dependency.
+
+| Cluster | In the tree | Candidate at entry | Out of process, or kept out |
+| --- | --- | --- | --- |
+| Store and sharing (M1) | `crates/journal`, `crates/scene`, `blake3`, `postcard`, `iroh`, `iroh-blobs`, `zstd`, `lz4_flex`; SQLite through `sqlx` for Records | A Merkle search tree written in the tree; `prollytree` and `prolly-map` are read first | No second scene database. No ZIP64 pack |
+| Identity and incremental work (M2, M4) | `Pid` in `crates/scene`; `blake3` keys | A small query engine written in the tree, or `salsa`; `roaring` bitmaps | None |
+| Drawing and representations (M3) | `crates/stage` on `ash`, WGSL through `naga`; `crates/world`; `ktx2`; `gltf` | meshoptimizer codecs; a block-compression transcoder; a 3D Tiles 1.1 metadata reader written in the tree | Bevy, wgpu and `big_space` stay out |
+| Time, events and behavior (M5) | Written in the tree | None | No scripting runtime for device templates |
+| Lumped physics (M6) | Written in the tree | `faer` for sparse factorisation above about 64 unknowns | ngspice, as the reference evaluator |
+| Fields (M7) | Written in `crates/world` | None | No C++ volume library |
+| Workers (M8) | `rustix`; cgroup v2, Landlock, seccomp, namespaces and pidfd of the Linux kernel | `landlock` and `seccompiler`; `wasmtime` with fuel for importers | Every foreign kernel and every GPL program |
+| Rooms and meshes | `spade`, `robust`, `parry3d-f64`, the simplifier in `crates/world` | meshoptimizer’s simplifier | None |
+| Rigid bodies | `rapier3d-f64` at 0.36.1 and the planar engine in `crates/dynamics` | Rapier’s parallel feature; position-based dynamics written in the tree | None |
+| Exact CAD and building | None | OCCT; the challengers `truck`, `monstertruck`, the SolidCraft facade, `arris` and `brepkit`; `ezpz` against the tree’s least-squares core; Manifold only if a mesh-boolean path is kept | The chosen kernel and IfcOpenShell run as workers. No CAD editor holds its own document (R0441) |
+| Characters | `gltf` for skins and clips | An anatomy atlas: BodyParts3D or Z-Anatomy | MuJoCo or OpenSim for stages 142 and 179 to 181 |
+| Molecules | Parsers written in the tree | None | None |
+| Electronics | Writers for Gerber X2, XNC, IPC-D-356 and VCD written in the tree | A RISC-V emulator core; `rsemu` is unassessed | simavr (GPLv3); vendor SPICE models through ngspice |
+| Places | `pmtiles` in `crates/map`; geodesy written in the tree | Readers for GeoTIFF and COPC; a geoid grid | PROJ, at import only |
+| Reconstruction and vision | `nokhwa`, `tract-onnx`, `candle-core` | VA-API decode; Brush for Gaussian fitting | COLMAP’s sparse stage; heavy runs on a configured remote worker |
+| Operations | SQLite through `sqlx`; `microlp` | None | None |
+| Materials and laboratory | An uncertainty algebra written in the tree | A machine-learned interatomic potential; UMA, Orb and AceFF are the names found | OpenMM; LAMMPS and Open Babel (GPL-2.0) |
+| Continuum | A solver on fields written in the tree | `faer` for small reference problems | Gmsh (GPL) |
+| Specialist studies | Small native methods | `anise` for ephemerides | Cantera and NASA CEA, as references |
+
+## Worker ceilings
+
+The stage-01 profile gave every study 2 cores and 2 GiB. Each cluster now starts from the ceiling below, which is an estimate. The first stage of the cluster replaces it with a measured cap in its handoff; raising a ceiling is an owner decision.
+
+| Cluster | Memory ceiling | CPU | At rest |
+| --- | --- | --- | --- |
+| One circuit solve group (071–075, 117–121) | 16 MiB | One core | Nothing |
+| Microcontroller emulator (122–123) | 64 MiB | One core | Nothing while paused |
+| Importer of one foreign file (058a, 076, 113) | 256 MiB and a fuel limit | One core | No process |
+| CAD kernel worker (059–065) | 512 MiB | One core | Not loaded unless a CAD document is open |
+| Vision inference (095–098) | 512 MiB and a cap in frames per second per task | One core | No process |
+| Laboratory method (135, 149–153) | 1 GiB | Two cores | No process |
+| Reconstruction on the laptop (090, 099) | 2 GiB | Two cores | No process |
+| Continuum study (145–148, 154–161) | 2 GiB | Two cores | No process |
+
+## What does not change
+
+These rules of the contracts are right and no mechanism above replaces them. Every mechanism must keep them.
+
+- [ ] One identity across flat, spatial and pinned views. Content identity is separate from presentation.
+- [ ] Five independent choices in place of one fidelity scale: appearance, loaded structure, behavior model per domain, numerical settings, and active scope and budget.
+- [ ] One representation per purpose. A representation is never promoted to a stronger purpose because it looks convincing.
+- [ ] Unknown is never zero.
+- [ ] Amount is not population: five separate counts, never amount times Avogadro.
+- [ ] One writer per governed output, with epochs that fence a superseded writer. No automatic failover.
+- [ ] Demand is counted leases, released after the last consumer.
+- [ ] Preview is not commit. The last accepted result survives every failure.
+- [ ] Ambiguity blocks a consumer. Nothing guesses a successor.
+- [ ] Peers receive evaluated artifacts and do not evaluate them again.
+- [ ] No raw video is stored. Pixels, metadata and remote processing are separate grants.
+- [ ] A view grant lends no credentials, compute or desktop control.
+- [ ] Each scientific claim carries its own reference and validity range.
+
+## Check before adopting
+
+- [ ] Nothing in this Record was built, run or measured when it was written. Engine figures come from the crates’ hand-off files of 24 to 27 November. Every statement about behavior above about 2,000 items is extrapolation until stage 005a runs the larger workloads.
+- [ ] Byte and time figures for proposed structures are estimates: bytes per occurrence, per vertex, per atom and per presence sample, and the line counts of small native methods.
+- [ ] Check each licence against the exact version before adoption: OCCT (LGPL with an exception), IfcOpenShell (LGPL), simavr (GPLv3), Gmsh (GPL), LAMMPS and Open Babel (GPL-2.0), OpenMVS and OpenDroneMap (AGPL), microCAD (AGPL), the VGGT weights and every machine-learned potential.
+- [ ] Two claims about other programs are to be verified at entry: that IfcOpenShell builds on OCCT (stage 059), and that ngspice offers no snapshot, rollback or second instance in process (stage 071).
+- [ ] The cost on the integrated GPU of the atmosphere table, of Gaussian fitting and of impostor atoms is unmeasured.
+
+## Fixtures owned here
+
+The mechanisms and the added packages bring twelve fixtures. Each is small, generated or supplied with its source, and has an independent expected result.
+
+- [ ] **B45 — One store.** **Fixture:** A generated document of 10,000 placements of 100 definitions nested three deep, plus the `two-screws.workspace` folder and the Showoff saved by stage 005 in the first format. **Proof required:** bytes and time of one move; the same revision along two edit histories; a kill at every write point; import of the first format. **Stages:** [005b](stages/005b-save-an-edit-as-one-small-operation.lingua), [005c](stages/005c-give-every-placement-a-full-pose-and-a-parent.lingua), [005d](stages/005d-accept-two-edits-that-do-not-touch.lingua).
+- [ ] **B46 — Engine baseline.** **Fixture:** 1,000 cards with 2,000 moving links; a text-dense pan; a 3D fly-through of 300,000 triangles, terrain, two shadowed lights and 1.5 million splats; one program window. Each also at ten times its counts. **Proof required:** frames on time, Stage CPU and GPU time a frame, press to flip, memory and wake-ups at rest, with the shipped profile. **Stage:** [005a](stages/005a-re-base-the-plan-and-its-proofs-on-the-engine.lingua).
+- [ ] **B47 — Incremental work.** **Fixture:** A scene of 10,000 placements with one named selection, bounds, a count and one coarse proxy; one mesh with a face to split. **Proof required:** a constant number of queries per edit, a cache hit on a reverted value, a product fetched by key from a second process, a selection that follows an operator’s map. **Stage:** [012a](stages/012a-recompute-only-what-a-change-affects.lingua).
+- [ ] **B48 — Thin scale route.** **Fixture:** An ellipsoid from a formula, the supplied house with a 40 mm ball and a 7 mm feature, and one invented sparse structure, joined by nested frames that each declare a unit. **Proof required:** measurements in their own frames, frames on time along both routes, and no cost from empty extent. **Stage:** [019a](stages/019a-travel-a-thin-scale-route.lingua).
+- [ ] **B49 — Counts.** **Fixture:** A room with a lamp housing placed once and a module that holds two housings placed twice; one closed mesh with a known area and volume; one open mesh. **Proof required:** counts through nesting, one deletion recomputing one count, no volume for the open mesh, counts with meshes unloaded. **Stage:** [030a](stages/030a-count-the-parts-of-a-design.lingua).
+- [ ] **B50 — Field of bricks.** **Fixture:** A filled block one metre wide at one-centimetre samples, a sphere to carve and one protected opening. **Proof required:** memory that follows the surface, extraction of touched bricks only, crack-free borders, a capsule at rest, undo from the edit log. **Stages:** [032a](stages/032a-keep-a-sparse-field-of-bricks.lingua), [033](stages/033-carve-a-traversable-overhang.lingua).
+- [ ] **B51 — Events and time.** **Fixture:** Two timers due at one instant, a loop with no delay, 1,000 timers armed far ahead, one Dynamics world with a snapshot, and one expression with mismatched units reached from two editors. **Proof required:** one order on every run, the loop refused by name, no wake-ups, an equal state hash after restore, one checker. **Stage:** [044a](stages/044a-order-events-and-time-once.lingua).
+- [ ] **B52 — Cellular automata.** **Fixture:** A two-state rule with a known oscillator and a known glider on 256 × 256 cells, and one rule with mismatched types. **Proof required:** the known period and displacement, an equal state hash at tick 1,000, no wake-ups while paused. **Stage:** [046a](stages/046a-grow-a-pattern-in-a-field-of-cells.lingua).
+- [ ] **B53 — Bounded worker.** **Fixture:** Four hostile jobs (allocate past the cap, fork without end, open a socket, read outside the inputs), one endless guest loop, one input of 64 MiB, and the hostile files of B15. **Proof required:** each job ended and reported, frames on time meanwhile, no copy of the large input, the lease released within the cancellation budget. **Stage:** [058a](stages/058a-run-foreign-code-inside-a-bounded-worker.lingua).
+- [ ] **B54 — Physical domains.** **Fixture:** One lumped example per row of the table of [M6](#m6-one-lumped-physics-solver), each with a closed-form response: a resistor–capacitor step, a thermal mass cooling, a flywheel with friction, a mass on a spring with a damper, two tanks levelling, and one stock with an inflow. **Proof required:** each response within its tolerance on the one solver; a row with no model shown as absent. **Stages:** [075a](stages/075a-open-the-table-of-physical-domains.lingua), then [129](stages/129-drive-a-mechanical-load-with-a-simulated-motor.lingua) and [148](stages/148-switch-a-thermal-model-to-a-lumped-approximation.lingua) as their rows fill.
+- [ ] **B55 — Plot.** **Fixture:** A tilted plane with one wall at a stated latitude and date, and a synthetic valley, each 512 × 512 cells. **Proof required:** the noon shadow within one cell of the analytic length, accumulation along the valley line, recomputation of affected cells only. **Stage:** [091a](stages/091a-read-sun-and-water-on-a-plot.lingua).
+- [ ] **B56 — Scenario in the scene.** **Fixture:** The operational fixture B14 with one scenario that plans a shed of five parts on three delivery dates, and one restricted visitor. **Proof required:** ghosted parts on their dates, an equal accepted revision after discard, one proposal and one receipt for a kept part, nothing shown without a grant. **Stage:** [105a](stages/105a-see-a-scenarios-future-in-the-scene.lingua).
+
+## What stays open
+
+- [ ] The CAD kernel, chosen together with the IFC path at stages 059 and 065 (contract 10).
+- [ ] The first microcontroller architecture, chosen at stage 122 (electronics workbench contract).
+- [ ] Each specialist method of stages 149 to 190, chosen at its entry from the candidates its contract now names.
+- [ ] Whether Kamalie draws through the Stage or keeps a renderer of its own, chosen at stage 027.
+- [ ] Choices made at entry by measurement on the stage’s fixture: the Merkle tree of the store, written in the tree or adopted (005b); the query engine, written in the tree or `salsa` (012a); the simplifier, extended or meshoptimizer’s (031); the map’s path into the Stage (079).
+- [ ] Owner decisions: the agreement R0441 requires before any CAD worker (059); the anatomy atlas and its licence (before 040); the names of the molecular code (049); the valuation method (104); the machine-learned potential and its licence (149).
+}

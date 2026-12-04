@@ -37,6 +37,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11a.T03.** Deliver the native schematic editor and component/net inspector: place, connect/disconnect, name a net, expose a module port, select/cross-probe, inspect properties, preview/cancel, undo and save. Use the same authorized commands for native and Agent operations. Connectivity follows explicit nets and validated copper extraction; crossing drawn wires or touching meshes alone does not connect terminals.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11a.2 · Identity chain](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [066](../stages/066-draw-a-circuit-with-named-nets.lingua)
+- [D11a.6 · Libraries](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [066](../stages/066-draw-a-circuit-with-named-nets.lingua)
+
 ## Required contracts and proof
 
 [Electronic-design-contracts](../contracts/Electronic-design-contracts.lingua)
@@ -51,7 +58,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [PCB layout, checks and fabrication data](Pcb.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua)
+Consumers: [PCB layout, checks and fabrication data](Pcb.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua); [Reusable electronic libraries and source adapters](Electronic-Libraries.lingua); [Physical electronic prototyping and contact topology](Electronic-Prototyping.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 

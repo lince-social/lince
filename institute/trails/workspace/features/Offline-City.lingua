@@ -47,6 +47,18 @@ For the [world composition acceptance join](../contracts/World-composition-contr
 
 - [ ] **06.T06.** Prove 30-minute navigation under the default working-set cap, rapid request cancellation, offline closure, missing-tile fallback, disk-full behavior and resource release. Do not claim building/terrain detail from current normalized basemap tiles. Publish the sparse city coverage/input fixture and measured paging/export limits consumed by WC.W12: total addressed content, bounded populated route, active working set, coarse coverage and unavailable detail. Full joined regional editing remains with WCO and the world composition contract.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D06.2 · Regions](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua)
+- [D06.3 · Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua)
+- [D06.5 · Cache](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua), [087](../stages/087-find-and-revisit-a-place-within-a-city-budget.lingua)
+- [D06.6 · Budgets](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua)
+- [D05.10 · Feature index](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [087](../stages/087-find-and-revisit-a-place-within-a-city-budget.lingua)
+
+Architecture sections used: [representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing).
+
 ## Required contracts and proof
 
 [Offline-coverage-contracts](../contracts/Offline-coverage-contracts.lingua)

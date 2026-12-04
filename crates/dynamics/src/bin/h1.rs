@@ -8,7 +8,7 @@
 //! for 10 s (1,200 steps); then one card is dragged along a 1,200-unit diagonal through the
 //! cluster over 4 s (480 steps). Everything is deterministic: the same binary does the same work.
 //!
-//! Usage: `dynamics-h1 [--cards N] [--links M] [--iterations K] [--scene spiral|spread] [--json]`
+//! Usage (built with `--features measure`): `dynamics-h1 [--cards N] [--links M] [--iterations K] [--scene spiral|spread] [--json]`
 //! Output: a summary on stderr; with `--json`, one JSON object on stdout.
 
 use lince_dynamics::{

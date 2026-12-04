@@ -12,7 +12,9 @@ Choose one RF network method with calibrated ports, reference impedances, freque
 
 ## Implementation references
 
-[Earlier working capability](164-measure-a-circuits-layout-parasitics.lingua) · [Further electronics methods and scope](../contracts/Electronics-workbench-contracts.lingua#further-methods-and-completion)
+[Earlier working capability](183-measure-a-circuits-ac-response.lingua) · [Further electronics methods and scope](../contracts/Electronics-workbench-contracts.lingua#further-methods-and-completion)
+
+**Selected design** [21 · D21.10 Electronics branch (183–190)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -8,12 +8,15 @@ Expose lattice vectors, symmetry, site occupancy and a bounded supercell preview
 ## Completion checks
 
 - [ ] Open a nonorthogonal cell, edit one site and compare the expanded count against the independent fixture. Diagnose duplicates or invalid occupancy before export.
+- [ ] Expand one orbit with the exact operators: the cell content equals the file’s formula, and the density agrees within the stated tolerance.
 
 ## Implementation references
 
 [Structural molecules crystals and proteins](../features/Molecules.lingua) · [12.T01](../features/Molecules.lingua#task-12t01) · [12.T02](../features/Molecules.lingua#task-12t02)
 
 Use the applicable fixture, tolerances and recovery cases in [12 · Molecular structure](../contracts/Molecular-structure-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [12 · D12.4 Symmetry · D12.7 Counts](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

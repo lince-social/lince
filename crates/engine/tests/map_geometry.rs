@@ -248,7 +248,7 @@ fn geometry_pages_cover_three_hundred_once_and_bind_continuations_to_viewport_an
         assert_eq!(same["features"], expected["features"]);
         let denied = page(
             &engine,
-            &[hidden.clone()],
+            std::slice::from_ref(&hidden),
             None,
             "hidden",
             world,

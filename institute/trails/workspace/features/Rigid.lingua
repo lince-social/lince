@@ -1,11 +1,11 @@
-Rigid bodies joints and authored forces (@ws-rigid: 0, is #chapter, #part-of @workspace-development, #requires @ws-materials, #requires @ws-numerical-runtime, #requires @ws-relations, #requires @ws-simplification) { r_4CXSBP3Z8HZNC6F7B4QNV40QR7
+Rigid bodies joints and authored forces (@ws-rigid: 0, is #chapter, #part-of @workspace-development, #requires @ws-materials, #requires @ws-numerical-runtime, #requires @ws-relations, #requires @ws-simplification, #requires @ws-events) { r_4CXSBP3Z8HZNC6F7B4QNV40QR7
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Material properties and offline evidence](Materials.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua); [Geometric assembly and joint relations](Relations.lingua); [Simplification and safe support products](Simplification.lingua)
+Required completed exports: [Material properties and offline evidence](Materials.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua); [Geometric assembly and joint relations](Relations.lingua); [Simplification and safe support products](Simplification.lingua); [Time, events and the stepping interface](Events.lingua)
 
 Dependency reason: Mass/contact data, local supports and proven runtime ownership are required. Heat conduction, molecule experiments and circuit equivalence are not needed for the initial pinned dynamics.
 
@@ -17,7 +17,7 @@ Bounded rigid/joint/force domains, pause/reset/step, independent clocks and safe
 
 ## Ownership and possible overlap
 
-Avian physical-domain integration and state isolation; shared job/authority contracts remain owned by numerical-runtime.
+Physical-domain integration and state isolation on `crates/dynamics` (the Rapier engine and the planar engine), reached through `crates/wire`; shared job/authority contracts remain owned by numerical-runtime.
 
 Independent ready packages may proceed together only after file/service ownership is reserved. Use separate leaf modules or isolated checkouts; shared migrations, command schemas, source/selection types, renderer lifetimes, runtime scheduling and performance sessions have one owner at a time. If actual code inspection finds an unproved shared boundary, add a dependency or serialize that work before coding. No promised worker count follows from the graph.
 
@@ -27,7 +27,7 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 ### Task 18.T01
 
-- [ ] **18.T01.** Extend existing Avian-based interaction with explicit body modes, mass/inertia provenance, contact parameters, joints/limits, fixed-step/substep controls and pause/reset/step. Keep render/canonical/solver transforms independently owned.
+- [ ] **18.T01.** Extend the existing Dynamics interaction (`crates/dynamics`) with explicit body modes, mass/inertia provenance, contact parameters, joints/limits, fixed-step/substep controls and pause/reset/step. Keep render/canonical/solver transforms independently owned.
 
 ### Task 18.T02
 
@@ -36,6 +36,20 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 18.T03
 
 - [ ] **18.T03.** Implement declared sleep/unload policies and domain boundaries; independent clocks use isolated runtime state, not collision masks alone. Add a second comparison domain only after the first passes the bounded resource fixture.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D18.1 · On Dynamics](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [126](../stages/126-run-a-rigid-body-with-a-joint.lingua)
+- [D18.3 · Replay](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [126](../stages/126-run-a-rigid-body-with-a-joint.lingua)
+- [D18.4 · Scaling](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [126](../stages/126-run-a-rigid-body-with-a-joint.lingua), [128](../stages/128-run-two-physical-domains-with-independent-clocks.lingua)
+- [D18.8 · Budgets](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [126](../stages/126-run-a-rigid-body-with-a-joint.lingua)
+- [D18.7 · Area force laws](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [127](../stages/127-give-an-area-a-physical-force-law.lingua)
+- [D04.6 · Areas](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [127](../stages/127-give-an-area-a-physical-force-law.lingua)
+- [D18.2 · Domains and clocks](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [128](../stages/128-run-two-physical-domains-with-independent-clocks.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel).
 
 ## Required contracts and proof
 
@@ -51,7 +65,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Mechanical substitution and shared interaction](Mechanical-Transitions.lingua)
+Consumers: [Mechanical substitution and shared interaction](Mechanical-Transitions.lingua); [Electromechanical devices and coupled loads](Electromechanical-Devices.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 

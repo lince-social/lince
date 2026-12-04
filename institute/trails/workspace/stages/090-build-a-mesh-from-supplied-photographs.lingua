@@ -3,11 +3,12 @@ Stage 090 — Build a mesh from supplied photographs (@ws-stage-090: 0, is #chap
 
 ## Capability
 
-Run a real bounded structure-from-motion and multiview-stereo method on the supplied image set. Return a candidate with poses, scale status and documented holes.
+Run a real bounded structure-from-motion and multiview-stereo method on the supplied image set. Return a candidate with poses, scale status and documented holes. On the reference laptop the dense step is a Gaussian fit and depth fused into bricks; a dense multiview-stereo run that needs CUDA goes to a configured remote worker.
 
 ## Completion checks
 
 - [ ] Inspect the recovered geometry against withheld views or control points. A low-overlap set must show inadequate coverage or fail with the input evidence.
+- [ ] The run completes on the reference laptop without CUDA, or is sent to a configured remote worker and says so in the result.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Run a real bounded structure-from-motion and multiview-stereo method on the supp
 [Scene reconstruction from supplied images](../features/Scene-Reconstruction.lingua) · [RCN.T01](../features/Scene-Reconstruction.lingua#task-rcnt01) · [RCN.T02](../features/Scene-Reconstruction.lingua#task-rcnt02)
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
+
+**Selected design** [World composition · DWC.1 A local reconstruction path](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

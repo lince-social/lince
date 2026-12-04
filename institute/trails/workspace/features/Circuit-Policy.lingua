@@ -33,6 +33,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **15a.T08.** Complete offline input/result closure, hosted weak-observer and allowed-input replays, interrupted-run recovery and the core mixed-workload regression. Retain model-choice/transition events needed to interpret results without requiring optional dense recording. Hand off the shared runtime to stages 16–21 and leave electrothermal/device/field extensions with stage 21.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D15a.7 · Budgets](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [075](../stages/075-let-a-device-adapt-its-simulation-cost.lingua)
+- [D07.7 · Policy](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [075](../stages/075-let-a-device-adapt-its-simulation-cost.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
 ## Required contracts and proof
 
 [Circuit-and-transition-contracts](../contracts/Circuit-and-transition-contracts.lingua)

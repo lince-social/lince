@@ -1,13 +1,13 @@
-Verified elasticity and thermal models (@ws-continuum: 0, is #chapter, #part-of @workspace-development, #requires @ws-materials, #requires @ws-numerical-runtime, #requires @ws-numerical-transitions, #requires @ws-cad) { r_3B3VJ73XJMTGECNDPRQZ5X1GVB
+Verified elasticity and thermal models (@ws-continuum: 0, is #chapter, #part-of @workspace-development, #requires @ws-materials, #requires @ws-numerical-runtime, #requires @ws-numerical-transitions, #requires @ws-cad, #requires @ws-fields, #requires @ws-domain-table) { r_3B3VJ73XJMTGECNDPRQZ5X1GVB
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Material properties and offline evidence](Materials.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua); [Numerical equivalents and stateful model transitions](Numerical-Transitions.lingua); [Exact CAD and dimensioned sketches](Cad.lingua)
+Required completed exports: [Material properties and offline evidence](Materials.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua); [Numerical equivalents and stateful model transitions](Numerical-Transitions.lingua); [Exact CAD and dimensioned sketches](Cad.lingua); [Sparse fields of bricks](Fields.lingua); [The table of physical domains](Domain-Table.lingua)
 
-Dependency reason: The chosen continuum adapter, mesh/result maps and thermal approximation share numerical code. Keep elasticity and heat under one owner until actual independent modules are proven; rigid mechanics and protein studies are not prerequisites.
+Dependency reason: The chosen continuum adapter, mesh/result maps and thermal approximation share numerical code. Keep elasticity and heat under one owner until actual independent modules are proven; rigid mechanics and protein studies are not prerequisites. The interactive tier discretises on the sparse field of bricks, and the lumped thermal model of stage 148 fills the heat row of the domain table.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -45,6 +45,19 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **19.T05.** Deliver M05 through 15a's shared model/transition contract and this stage's thermal laws. Specify the representative temperature, stored energy/capacity mapping, boundary/source assumptions, admissible gradient/regime and independent transient reference. Coarsening preserves supported integrated energy; refinement initializes a declared field with uncertainty rather than recovering discarded gradients. Benchmark the pair and retain nonlinear/phase-change and electrothermal feedback as unsupported until their later models pass.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D19.1 · Elements](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua)
+- [D19.2 · Interactive tier](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua), [146](../stages/146-calculate-steady-heat-flow.lingua)
+- [D19.3 · Mesher](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua)
+- [D19.7 · Verification](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [145](../stages/145-calculate-elastic-deformation-of-a-part.lingua)
+- [D19.4 · Heat](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [146](../stages/146-calculate-steady-heat-flow.lingua), [147](../stages/147-follow-heating-or-cooling-over-time.lingua)
+- [D19.5 · Lumped heat](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [148](../stages/148-switch-a-thermal-model-to-a-lumped-approximation.lingua)
+
+Architecture sections used: [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool), [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver).
+
 ## Required contracts and proof
 
 [Continuum-and-thermal-contracts](../contracts/Continuum-and-thermal-contracts.lingua)
@@ -59,7 +72,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Nonlinear materials and failure](Nonlinear.lingua); [Thermal structural and further coupled studies](Coupled-Physics.lingua)
+Consumers: [Nonlinear materials and failure](Nonlinear.lingua); [Thermal structural and further coupled studies](Coupled-Physics.lingua); [Electrothermal and specialist device physics](Device-Physics.lingua); [Nuclear transport and coupled power studies](Nuclear.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_3B3VJ73XJMTGECNDPRQZ5X1GVB

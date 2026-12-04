@@ -29,6 +29,14 @@ Own appearance operators and native parameter/spatial controls. Reuse the render
 
 - [ ] Prove OA.W03 independently using captured time/value sequences, two occurrences, invalid bindings, save/reopen/offline, preview/cancel/undo, output-budget exhaustion and stale completion. Vary visual detail while preserving source parameters and supplied observable values. Measure source update, frame cost, product size, peak memory and final release; preserve accessible numeric controls and edit-panel geometry. Publish actual supported interfaces before live behavior binding starts.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DOA.2 · Appearance on the GPU](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [055](../stages/055-design-an-appearance-controlled-by-a-parameter.lingua), [056](../stages/056-add-a-bounded-transient-visual-effect.lingua)
+- [D07.8 · Appearance on the GPU](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [055](../stages/055-design-an-appearance-controlled-by-a-parameter.lingua)
+- [DOA.6 · Budgets](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [056](../stages/056-add-a-bounded-transient-visual-effect.lingua)
+
 ## Completion and handoff
 
 Read OA.R01–OA.R04/OA.R06/OA.R08/OA.R10–OA.R12. Publish supported operators and visual input semantics, native proof, exact retained source, renderer/asset ownership and measured limits. Consumer: [Authoring experiments](Authoring-Experiments.lingua). Physical appearance models and unsupported shaders/volumes remain separate extensions. Current outcome: unbuilt and unverified.

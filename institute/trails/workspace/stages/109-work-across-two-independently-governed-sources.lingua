@@ -8,6 +8,7 @@ Compose the site, operations, permitted feeds and linked work in one desktop. Ro
 ## Completion checks
 
 - [ ] Furnish a place and coordinate a repair or delivery. Disconnect one source, revoke a grant and check the remaining source, receipts, private fields and work drafts.
+- [ ] Every composed view shows the version vector it was read at. An event that arrives late but inside the out-of-order window is merged once.
 
 ## Implementation references
 
@@ -18,6 +19,8 @@ Compose the site, operations, permitted feeds and linked work in one desktop. Ro
 Use the applicable fixture, tolerances and recovery cases in [14 · Infrastructure composition](../contracts/Infrastructure-composition-contracts.lingua#concrete-acceptance-replay).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [14 · Infrastructure composition](../contracts/Infrastructure-composition-contracts.lingua).
+
+**Selected design** [14 · D14.1 A defined cut · D14.2 Paging · D14.3 Deduplication · D14.5 Sessions](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

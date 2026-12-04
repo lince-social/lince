@@ -8,6 +8,7 @@ Assign footprints, place them on a board outline and route supported layers, tra
 ## Completion checks
 
 - [ ] Route a B43 net through a via and cross-select its terminal in schematic, board and package views. Undo one segment and inspect the resulting disconnection.
+- [ ] The inspector shows trace resistance and current capacity for the routed net as closed forms.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Assign footprints, place them on a board outline and route supported layers, tra
 [PCB layout, checks and fabrication data](../features/Pcb.lingua) · [11a.T04](../features/Pcb.lingua#task-11at04)
 
 Use the applicable fixture, tolerances and recovery cases in [11a · Electronic design](../contracts/Electronic-design-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [11a · D11a.1 Board geometry · D11a.4 Closed forms](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

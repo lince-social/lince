@@ -1,13 +1,13 @@
-Cave authoring and optimization integration (@ws-caves: 0, is #chapter, #part-of @workspace-development, #requires @ws-simplification) { r_6ADV92Q39400W8S6YST4ABVTSZ
+Cave authoring and optimization integration (@ws-caves: 0, is #chapter, #part-of @workspace-development, #requires @ws-simplification, #requires @ws-fields) { r_6ADV92Q39400W8S6YST4ABVTSZ
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Simplification and safe support products](Simplification.lingua)
+Required completed exports: [Simplification and safe support products](Simplification.lingua); [Sparse fields of bricks](Fields.lingua)
 
-Dependency reason: Caves reuse the established local editing/support products; no globe or CAD kernel is required.
+Dependency reason: Caves reuse the established local editing/support products; no globe or CAD kernel is required. A cave is carved in the sparse field of bricks.
 
 This is a core work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -28,6 +28,16 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 08.T01
 
 - [ ] **08.T01.** Build the cave with floor/ceiling/overhangs using bounded connected mesh editing; add selected implicit-volume operations only when the fixture needs topology-changing sculpting.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D08.1 · Caves in a field](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [033](../stages/033-carve-a-traversable-overhang.lingua)
+- [D08.2 · Protected passages](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [033](../stages/033-carve-a-traversable-overhang.lingua)
+- [D08.5 · Support](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [033](../stages/033-carve-a-traversable-overhang.lingua)
+
+Architecture sections used: [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container).
 
 ## Required contracts and proof
 

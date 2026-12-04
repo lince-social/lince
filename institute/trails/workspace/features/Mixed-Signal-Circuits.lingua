@@ -27,6 +27,16 @@ Own the electrical model capability profile, mixed event/analog integration and 
 
 - [ ] **MSG.T04.** Complete native Run/Pause/Step/Reset, schematic probing, digital traces, analog plots and model/status inspection through the real worker. Independently check a truth table, two-driver open-drain wired result and pull-up current, plus contention/unknown cases. Compare an RC threshold crossing against its analytic trajectory and exercise short PWM pulses through the bridge at two solver resolutions and render rates. Verify edge timing, duty, loading and bounded error; a logic-only counterpart must state the electrical effects it omits. Change lux/temperature inputs and confirm the declared transfer law while changing viewport illumination leaves it unchanged. Inject unsupported dialect/pins, nonconvergence, event-limit exhaustion, cancellation, stale model edits and authority loss. Save source/testbench/results, reopen offline without starting execution, and measure native response, sample/event counts, peak resources and release on named hardware.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DEB.3 · Mixed signal](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [120](../stages/120-run-analog-and-digital-parts-on-one-clock.lingua), [121](../stages/121-build-a-reusable-electrical-subcircuit.lingua)
+- [D15a.2 · Time](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [120](../stages/120-run-analog-and-digital-parts-on-one-clock.lingua)
+- [D15a.5 · Computed reductions](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [121](../stages/121-build-a-reusable-electrical-subcircuit.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver).
+
 ## Completion and handoff
 
 Publish supported schemas, mappings, truth/resolution tables, transfer laws, units, clock/rollback rules, reference tolerances, actual evaluator integration and measured limits. Preserve failed/partial results with their status. Source/testbench changes invalidate dependent results and require an explicit new run; no stale output becomes current.

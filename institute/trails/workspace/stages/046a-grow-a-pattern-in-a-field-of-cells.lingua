@@ -1,0 +1,32 @@
+Stage 046a — Grow a pattern in a field of cells (@ws-stage-046a: 0, is #chapter, #part-of @workspace-stages: 46.1) {
+**Status** Pending verification. It serves the vision and does not gate core acceptance.
+
+## Capability
+
+Run a cellular automaton as an ordinary activity: a rule stepping a field of cells on the shared stencil with the shared clock. Draw cells, choose a rule, run, pause, step and reset.
+
+## Completion checks
+
+- [ ] The same seed gives the same state hash at tick 1,000 on two runs. A region of 256 × 256 cells steps inside the frame budget.
+- [ ] A paused field makes no wake-ups. A rule with mismatched types is refused by the shared checker.
+- [ ] Paint a cell while paused, step once, undo, save and reopen.
+- [ ] A known oscillator returns to its start after its period, and a known glider has moved by its known displacement.
+
+## Implementation references
+
+**Provider handoffs** [032a · Fields](032a-keep-a-sparse-field-of-bricks.lingua) · [044a · Events](044a-order-events-and-time-once.lingua)
+
+[Cellular automata in a field](../features/Automata.lingua) · [AUT.T01](../features/Automata.lingua#task-autt01) · [AUT.T02](../features/Automata.lingua#task-autt02)
+
+Use AUT.W01 in the owner Record.
+
+**Fixture** [B52 · Cellular automata](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [Architecture M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
+
+**Laboratory showcase.** Open the **Cell garden** on the Laboratory floor. Paint a few cells, pick **Life-like** or **Two species**, and press Run. Step one tick at a time, then Reset to the saved seed.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 046](046-choose-the-behavior-detail-of-one-occurrence.lingua) · [Next · 047](047-place-an-object-by-moving-as-it.lingua)
+}

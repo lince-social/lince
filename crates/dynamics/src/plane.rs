@@ -111,6 +111,7 @@ pub struct Plane {
     /// Kinematic bodies and where they end this step.
     kin: Vec<(u32, [f64; 2])>,
     /// What the last step saw, for traces.
+    #[cfg(feature = "measure")]
     seen: Seen,
     woke: Vec<u32>,
     restless: Vec<bool>,
@@ -122,6 +123,7 @@ pub struct Plane {
     overlap: Vec<f64>,
 }
 
+#[cfg(feature = "measure")]
 /// What a step saw: contacts overlapping beyond the slop and the deepest, the fastest body
 /// (counting recovery), and the awake dynamic bodies not yet still long enough to sleep.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -221,6 +223,7 @@ impl Plane {
             v0: Vec::new(),
             x0: Vec::new(),
             kin: Vec::new(),
+            #[cfg(feature = "measure")]
             seen: Seen::default(),
             woke: Vec::new(),
             restless: Vec::new(),
@@ -501,6 +504,7 @@ impl Plane {
         (self.pairs.len(), self.builds)
     }
 
+    #[cfg(feature = "measure")]
     /// What the last step saw.
     pub fn seen(&self) -> Seen {
         self.seen
@@ -658,10 +662,12 @@ impl Plane {
                 Kind::Fixed => {}
             }
         }
+        #[cfg(feature = "measure")]
         let t0 = std::time::Instant::now();
         if !self.pairs_hold() {
             self.build_pairs();
         }
+        #[cfg(feature = "measure")]
         let t1 = std::time::Instant::now();
         self.contacts.clear();
         self.woke.clear();
@@ -754,6 +760,7 @@ impl Plane {
                 self.awake.push(i as u32);
             }
         }
+        #[cfg(feature = "measure")]
         let t2 = std::time::Instant::now();
         let parts = self.iterations.max(1);
         let h = dt / parts as f64;
@@ -875,6 +882,7 @@ impl Plane {
         for &(a, t) in &self.kin {
             self.x[a as usize] = t;
         }
+        #[cfg(feature = "measure")]
         let t3 = std::time::Instant::now();
         for c in &self.contacts {
             for (k, w) in [(c.a as usize, c.wa), (c.b as usize, c.wb)] {
@@ -890,7 +898,10 @@ impl Plane {
         }
         self.prev.clear();
         self.prev.extend_from_slice(&self.contacts);
-        self.seen = Seen::default();
+        #[cfg(feature = "measure")]
+        {
+            self.seen = Seen::default();
+        }
         self.overlap.clear();
         self.overlap.resize(n, 0.0);
         for c in &self.contacts {
@@ -899,8 +910,11 @@ impl Plane {
                 - (self.x[c.b as usize][c.axis as usize] - self.x[c.a as usize][c.axis as usize])
                     .abs();
             if c.sep != f64::INFINITY && o > SLOP {
-                self.seen.deep += 1;
-                self.seen.deepest = self.seen.deepest.max(o);
+                #[cfg(feature = "measure")]
+                {
+                    self.seen.deep += 1;
+                    self.seen.deepest = self.seen.deepest.max(o);
+                }
                 for k in [c.a as usize, c.b as usize] {
                     self.overlap[k] = self.overlap[k].max(o);
                 }
@@ -927,8 +941,11 @@ impl Plane {
                 } else {
                     self.still[i] += dt;
                 }
-                self.seen.fastest = self.seen.fastest.max(net);
-                self.seen.restless += u32::from(self.still[i] < TIME_TO_SLEEP);
+                #[cfg(feature = "measure")]
+                {
+                    self.seen.fastest = self.seen.fastest.max(net);
+                    self.seen.restless += u32::from(self.still[i] < TIME_TO_SLEEP);
+                }
             }
         }
         self.island.clear();
@@ -979,11 +996,15 @@ impl Plane {
             }
         }
         self.growing.fill(false);
+        #[cfg(feature = "measure")]
         let t4 = std::time::Instant::now();
-        self.seen.broad_ns = (t1 - t0).as_nanos() as u64;
-        self.seen.contacts_ns = (t2 - t1).as_nanos() as u64;
-        self.seen.solve_ns = (t3 - t2).as_nanos() as u64;
-        self.seen.sleep_ns = (t4 - t3).as_nanos() as u64;
+        #[cfg(feature = "measure")]
+        {
+            self.seen.broad_ns = (t1 - t0).as_nanos() as u64;
+            self.seen.contacts_ns = (t2 - t1).as_nanos() as u64;
+            self.seen.solve_ns = (t3 - t2).as_nanos() as u64;
+            self.seen.sleep_ns = (t4 - t3).as_nanos() as u64;
+        }
     }
 }
 

@@ -29,6 +29,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **17.T04.** Complete the first W03/B18 experiment as an independent root: specimen/protocol/conditions/observables, admitted run, retained evidence and native result/plot/comparison/export views. A bounded structure-measurement or conformation-comparison protocol can be first; state its actual result and reference. Fresh physical dynamics/prediction needs its own [stage 21](../contracts/Specialist-science-contracts.lingua) model/data/validation gate.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D17.4 · A real protein study](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [135](../stages/135-run-an-experiment-on-a-standalone-specimen.lingua)
+- [D17.6 · Workers](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [135](../stages/135-run-an-experiment-on-a-standalone-specimen.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
 ## Required contracts and proof
 
 [Laboratory-and-adoption-contracts](../contracts/Laboratory-and-adoption-contracts.lingua)

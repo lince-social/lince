@@ -19,7 +19,9 @@ Use the applicable fixture, tolerances and recovery cases in [15a · Circuit and
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [15a · Circuit and transition](../contracts/Circuit-and-transition-contracts.lingua).
 
+**Selected design** [15a · D15a.7 Budgets](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [07 · D07.7 Policy](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 074](074-change-circuit-fidelity-during-a-running-event.lingua) · [Next · 076](076-place-a-supplied-model-as-an-editable-layer.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 074](074-change-circuit-fidelity-during-a-running-event.lingua) · [Next · 075a](075a-open-the-table-of-physical-domains.lingua)
 } r_1QBBX1FR9NGGGC01A20GC01WM1

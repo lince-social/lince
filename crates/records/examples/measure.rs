@@ -18,7 +18,7 @@
 //! again); 100 matches arriving; Down moving the highlight; "Create" sent; the created Record shown
 //! in place of the form.
 //!
-//! `cargo run -p lince-records --profile fast --example measure`
+//! `cargo run -p lince-records --profile fast --features measure --example measure`
 
 #[path = "../tests/common/mod.rs"]
 mod common;

@@ -11,11 +11,12 @@ description = "Dynamics' spatial piles bench in the product's room: the H2 fixtu
 [features]
 measure = ["lince-dynamics/measure", "lince-stage/measure", "lince-wire/measure", "lince-world/measure"]
 # Rapier's timers of each step's phases (lince-dynamics' `profile`).
-profile = ["lince-dynamics/profile"]
+profile = ["measure", "lince-dynamics/profile"]
 
 [[bin]]
 name = "dynamics-rooms"
 path = "src/main.rs"
+required-features = ["measure"]
 
 [dependencies]
 lince-dynamics = { path = ".." }

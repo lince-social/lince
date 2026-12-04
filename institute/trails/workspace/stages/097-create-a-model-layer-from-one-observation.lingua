@@ -17,6 +17,8 @@ Run Model once over a bounded frame window. Present an image-space or calibrated
 
 Use the applicable fixture, tolerances and recovery cases in [Camera feeds and Fiote vision](../contracts/Camera-vision-contracts.lingua#canonical-fixture-and-acceptance).
 
+**Selected design** [Camera and vision · DCV.4 Camera model · DCV.5 Pose](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 096](096-watch-a-feed-for-a-named-event.lingua) · [Next · 098](098-refresh-an-observed-layer-periodically.lingua)

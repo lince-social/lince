@@ -12,11 +12,15 @@ Select a bounded tissue-mechanics reference with a documented material law, load
 
 ## Implementation references
 
+**Provider handoffs** [Selected nonlinear export](../features/Nonlinear.lingua#completion-and-handoff)
+
 [Musculoskeletal and tissue studies](../features/Biomechanics.lingua) · [21.T10](../features/Biomechanics.lingua#task-21t10)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
 
 At the specialist review, publish the evidence matrix for each selected method and list every deferred or unvalidated method separately. The full contract can close only within its declared and evidenced scope. [21 · Specialist science](../contracts/Specialist-science-contracts.lingua).
+
+**Selected design** [21 · D21.8 Biomechanics (179–182)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

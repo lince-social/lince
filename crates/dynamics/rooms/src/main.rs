@@ -5,7 +5,7 @@
 //! cards dropped in layers over the room (5 × 4 a layer, 300 apart) and the hills (8 × 8), from
 //! 600 up (the hills rise to about 320).
 //!
-//! Usage: `dynamics-rooms [--model-triangles N] [--fine-models | --model-error E] [options]`, the
+//! Usage (built with `--features measure`): `dynamics-rooms [--model-triangles N] [--fine-models | --model-error E] [options]`, the
 //! options of lince-dynamics' `spatial/piles.rs`; `--model-triangles`: the three models' triangles
 //! together (the fixture's 300,000 by default), to see what dense model meshes cost the contacts.
 //! By default each model mesh comes at the level its instance's scale asks for

@@ -15,6 +15,8 @@ Show the difference between revised design requirements and accepted assignments
 
 Use the applicable fixture, tolerances and recovery cases in [13 · Operational workflow](../contracts/Operational-workflow-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [13 · D13.6 Pegging](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 106](106-generate-draft-work-from-a-model-quantity.lingua) · [Next · 108](108-turn-a-site-observation-into-a-reviewed-proposal.lingua)

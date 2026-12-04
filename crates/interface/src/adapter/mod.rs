@@ -162,18 +162,25 @@ pub struct AdapterStats {
     /// Deltas that did not follow the revision held: answered with a resynchronisation.
     pub gaps: AtomicU64,
     pub acks_sent: AtomicU64,
+    #[cfg(feature = "measure")]
     pub translate_ns_total: AtomicU64,
+    #[cfg(feature = "measure")]
     pub translate_ns_max: AtomicU64,
     pub unknown_fields: AtomicU64,
     pub closed: AtomicU64,
     pub mutations: AtomicU64,
-    /// Edits saved locally (the edit journal's flush returned), and the time to that answer.
+    /// Edits saved locally (the edit journal's flush returned), and the time to that answer
+    /// (`--features measure`).
     pub journaled: AtomicU64,
+    #[cfg(feature = "measure")]
     pub journal_ns_total: AtomicU64,
+    #[cfg(feature = "measure")]
     pub journal_ns_max: AtomicU64,
-    /// Edits applied, and the time from the request to the applied result.
+    /// Edits applied, and the time from the request to the applied result (`--features measure`).
     pub applied: AtomicU64,
+    #[cfg(feature = "measure")]
     pub apply_ns_total: AtomicU64,
+    #[cfg(feature = "measure")]
     pub apply_ns_max: AtomicU64,
     pub edit_errors: AtomicU64,
     /// Text updates sent (one per document per flush), and Content's operations taken into them.
@@ -195,6 +202,7 @@ pub struct AdapterStats {
     pub fetch_errors: AtomicU64,
 }
 
+#[cfg(feature = "measure")]
 fn add_max(total: &AtomicU64, max: &AtomicU64, ns: u64) {
     total.fetch_add(ns, Ordering::Relaxed);
     max.fetch_max(ns, Ordering::Relaxed);
@@ -245,6 +253,7 @@ pub struct AdapterLink {
 
 /// An edit sent to the Cell, by its change id.
 struct Pending {
+    #[cfg(feature = "measure")]
     sent: Instant,
     what: Waiting,
 }
@@ -395,13 +404,18 @@ impl Adapter {
         }
     }
 
-    fn sent(&self, body: &Body, dropped: Dropped, t0: Instant) {
-        let s = &self.stats;
+    /// The time a translation that began at `t0` took, for the run record.
+    #[cfg(feature = "measure")]
+    fn timed(&self, t0: Instant) {
         add_max(
-            &s.translate_ns_total,
-            &s.translate_ns_max,
+            &self.stats.translate_ns_total,
+            &self.stats.translate_ns_max,
             t0.elapsed().as_nanos() as u64,
         );
+    }
+
+    fn sent(&self, body: &Body, dropped: Dropped) {
+        let s = &self.stats;
         count(&s.unknown_fields, dropped.unknown_fields as usize);
         match body {
             Body::Snapshot(sn) => {
@@ -431,12 +445,15 @@ impl Adapter {
         };
         mirror.apply_snapshot(snapshot);
         let groups = snapshot.groups.is_some().then(|| translate::groups(mirror));
+        #[cfg(feature = "measure")]
         let t0 = Instant::now();
         let mut dropped = Dropped::default();
         let sn = translate::snapshot(sub, snapshot, &mut lock(&self.interner), &mut dropped);
         self.note_rows(sn.rows.iter());
         let body = Body::Snapshot(Box::new(sn));
-        self.sent(&body, dropped, t0);
+        #[cfg(feature = "measure")]
+        self.timed(t0);
+        self.sent(&body, dropped);
         self.emit(body);
         if let Some(groups) = groups {
             self.emit(Body::Groups {
@@ -454,6 +471,7 @@ impl Adapter {
             return Some(sub);
         }
         let groups = delta.groups.is_some().then(|| translate::groups(mirror));
+        #[cfg(feature = "measure")]
         let t0 = Instant::now();
         let mut dropped = Dropped::default();
         let body = {
@@ -489,7 +507,9 @@ impl Adapter {
             }
             _ => {}
         }
-        self.sent(&body, dropped, t0);
+        #[cfg(feature = "measure")]
+        self.timed(t0);
+        self.sent(&body, dropped);
         self.emit(body);
         if let Some(groups) = groups {
             self.emit(Body::Groups {
@@ -524,6 +544,7 @@ impl Adapter {
                         continue;
                     };
                     count(&self.stats.journaled, 1);
+                    #[cfg(feature = "measure")]
                     add_max(
                         &self.stats.journal_ns_total,
                         &self.stats.journal_ns_max,
@@ -560,6 +581,7 @@ impl Adapter {
                         continue;
                     };
                     count(&self.stats.applied, 1);
+                    #[cfg(feature = "measure")]
                     add_max(
                         &self.stats.apply_ns_total,
                         &self.stats.apply_ns_max,
@@ -1086,6 +1108,7 @@ impl Adapter {
         self.pending.insert(
             request.id.clone(),
             Pending {
+                #[cfg(feature = "measure")]
                 sent: Instant::now(),
                 what: Waiting::Mutation {
                     mutation: id,
@@ -1380,6 +1403,7 @@ impl Adapter {
             self.pending.insert(
                 request.id.clone(),
                 Pending {
+                    #[cfg(feature = "measure")]
                     sent: Instant::now(),
                     what: Waiting::Text { record, waiters },
                 },

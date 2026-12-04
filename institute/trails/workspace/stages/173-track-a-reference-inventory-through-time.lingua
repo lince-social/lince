@@ -3,7 +3,7 @@ Stage 173 — Track a reference inventory through time (@ws-stage-173: 0, is #ch
 
 ## Capability
 
-Add a separately scoped civilian depletion or decay reference study with a declared time interval, data revision and validity.
+Add a separately scoped civilian depletion or decay reference study with a declared time interval, data revision and validity. The first study is a decay inventory by the analytic Bateman solution.
 
 ## Completion checks
 
@@ -15,6 +15,8 @@ Add a separately scoped civilian depletion or decay reference study with a decla
 [Nuclear transport and coupled power studies](../features/Nuclear.lingua) · [21.T07](../features/Nuclear.lingua#task-21t07)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [21 · D21.6 Nuclear (173–174)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

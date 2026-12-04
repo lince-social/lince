@@ -1,0 +1,31 @@
+Counts and mesh-measured quantities (@ws-counts: 0, is #chapter, #part-of @workspace-development, #requires @ws-geometry) {
+**Status** Pending.
+
+[Development graph](../Workspace-Development.lingua) · [Takeoff requirements](../contracts/Assembly-and-character-contracts.lingua#revisioned-takeoff-for-linked-work)
+
+## Start gate and delivered boundary
+
+Required completed export: [Native mesh and room authoring](Geometry.lingua). Deliver the part of takeoff that needs no exact kernel: how many of each definition a selection contains, and areas and volumes measured from closed meshes. [Takeoff](Takeoff.lingua) adds exact measures at stage 063 through the same outputs.
+
+## Ordered work
+
+### Task CNT.T01
+
+- [ ] **CNT.T01.** Count occurrences by definition for a selection and a recipe by propagating multiplicity over the composition graph in topological order. A nested definition counts once per placement path, so double counting cannot occur. Bind the result to the selection's revision and the recipe, with units, and keep unknowns unknown. Measure area and volume of closed, oriented shells from their meshes and label the error class as mesh-measured. Recompute through the incremental engine when the selection or a definition changes.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.7 · Takeoff in two steps](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [030a](../stages/030a-count-the-parts-of-a-design.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
+## Required contracts and proof
+
+**CNT.W01.** A room with three copies of one lamp housing, two of them inside a repeated module placed twice, counts five housings. Deleting one module placement drops the count by two and recomputes nothing else. An open mesh reports no volume. The count needs no display geometry and runs with the scene's meshes unloaded. Fixture: [B49](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the count and mesh-measure operators and their native inspector rows. Consumers: [Takeoff](Takeoff.lingua), [Linked work](Linked-Work.lingua). Current outcome: unbuilt and unverified.
+}

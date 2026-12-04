@@ -8,6 +8,7 @@ Expose a material selection on a bounded rod or region, including units, conditi
 ## Completion checks
 
 - [ ] Change steel to wood on one occurrence, reopen and inspect the effective property and evidence. The independently chosen visual appearance stays usable.
+- [ ] Give the property two candidate values with uncertainties: they are classed as compatible or conflicting, and the reason is shown.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Expose a material selection on a bounded rod or region, including units, conditi
 [Material properties and offline evidence](../features/Materials.lingua) · [16.T01](../features/Materials.lingua#task-16t01) · [16.T02](../features/Materials.lingua#task-16t02)
 
 Use the applicable fixture, tolerances and recovery cases in [16 · Material property](../contracts/Material-property-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [16 · D16.1 Uncertainty first · D16.2 Units · D16.5 Interaction parameters](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

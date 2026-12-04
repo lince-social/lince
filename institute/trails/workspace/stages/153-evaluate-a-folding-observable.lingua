@@ -16,6 +16,8 @@ Choose one separately scoped reference conformation study and declare the limite
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [21 · D21.4 Predicted structures (153)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 152](152-compare-a-molecular-reaction-result.lingua) · [Next · 154](154-evaluate-a-history-dependent-material-law.lingua)

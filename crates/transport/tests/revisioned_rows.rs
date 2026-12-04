@@ -187,6 +187,7 @@ fn difference(after: QueryRuns, before: QueryRuns) -> QueryRuns {
         rows: after.rows - before.rows,
         unaffected: after.unaffected - before.unaffected,
         deferred: after.deferred - before.deferred,
+        #[cfg(feature = "measure")]
         baseline: after.baseline - before.baseline,
     }
 }
@@ -227,7 +228,9 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
         ("due", 41),
         ("exact", 12),
     ];
+    #[cfg(feature = "measure")]
     let mut report = Vec::new();
+    #[cfg(feature = "measure")]
     let mut totals = (0, 0, 0);
     let mut previous = BTreeMap::new();
     for (name, protein) in &queries {
@@ -285,13 +288,17 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
         }
         let committed = drain(&mut facts);
         assert!(!committed.is_empty());
+        #[cfg(feature = "measure")]
         let before = session.query_runs();
         let replies = session.on_sync_event(SyncEvent::Facts(committed)).await;
+        #[cfg(feature = "measure")]
         let runs = difference(session.query_runs(), before);
         settle(&mut session, &mut views, replies).await;
+        #[cfg(feature = "measure")]
         let mut affected = 0u64;
         for (name, protein) in &queries {
             let expected = protein::execute(&engine.store, protein).await.unwrap();
+            #[cfg(feature = "measure")]
             if previous.get(name) != Some(&expected) {
                 affected += 1;
             }
@@ -303,23 +310,28 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
                 "{kind} {index}: watch-{name}"
             );
         }
-        assert!(runs.full + runs.rows <= runs.baseline, "{kind}: {runs:?}");
-        totals.0 += runs.baseline;
-        totals.1 += runs.full;
-        totals.2 += runs.rows;
-        report.push(json!({
-            "edit": kind, "record": index, "baseline_runs": runs.baseline,
-            "full_runs": runs.full, "row_rereads": runs.rows,
-            "queries_changed": affected, "subscriptions_changed": 2 * affected,
-            "unaffected": runs.unaffected
-        }));
+        #[cfg(feature = "measure")]
+        {
+            assert!(runs.full + runs.rows <= runs.baseline, "{kind}: {runs:?}");
+            totals.0 += runs.baseline;
+            totals.1 += runs.full;
+            totals.2 += runs.rows;
+            report.push(json!({
+                "edit": kind, "record": index, "baseline_runs": runs.baseline,
+                "full_runs": runs.full, "row_rereads": runs.rows,
+                "queries_changed": affected, "subscriptions_changed": 2 * affected,
+                "unaffected": runs.unaffected
+            }));
+        }
     }
+    #[cfg(feature = "measure")]
     println!(
         "{}",
         json!({"measurement": "query-runs-per-edit", "records": RECORDS, "queries": queries.len(),
                "subscriptions": 2 * queries.len(), "edits": report,
                "totals": {"baseline_runs": totals.0, "full_runs": totals.1, "row_rereads": totals.2}})
     );
+    #[cfg(feature = "measure")]
     assert!(totals.1 + totals.2 < totals.0);
 }
 

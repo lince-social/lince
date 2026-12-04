@@ -15,6 +15,8 @@ Offer comparison and three-way review between the previous candidate, a regenera
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
 
+**Selected design** [World composition · DWC.4 Generated scenes](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [09 · D09.3 Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 092](092-generate-an-editable-scene-candidate-from-a-prompt.lingua) · [Next · 094](094-attach-a-live-camera-to-a-place.lingua)

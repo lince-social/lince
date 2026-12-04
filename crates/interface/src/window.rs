@@ -18,8 +18,7 @@ pub(crate) mod measure;
 use std::collections::HashMap;
 use std::io;
 #[cfg(feature = "measure")]
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -637,8 +636,7 @@ pub fn run_on(
     #[cfg(feature = "measure")]
     let after_start = |t: Ns| t.saturating_sub(t_start_ns) as f64 / 1e6;
     #[cfg(feature = "measure")]
-    let (scripted, recorded, headless) =
-        (opts.script, opts.record.is_some(), opts.back_to_back);
+    let (scripted, recorded, headless) = (opts.script, opts.record.is_some(), opts.back_to_back);
     #[cfg(not(feature = "measure"))]
     let (scripted, recorded, headless) = (false, false, false);
     let interactive = opts.host == crate::config::Host::Nested
@@ -1986,13 +1984,7 @@ pub fn run_on(
     #[cfg(feature = "measure")]
     let mut h1_held = None;
     #[cfg(feature = "measure")]
-    let mut latency: Vec<(
-        &'static str,
-        Vec<(
-            lince_stage::input::latency::InputTrace,
-            Option<lince_stage::input::latency::LatencySplit>,
-        )>,
-    )> = Vec::new();
+    let mut latency: Vec<(&'static str, lince_stage::input::latency::Traced)> = Vec::new();
     #[cfg(feature = "measure")]
     let now = lince_wire::now_ns;
     let step = |ctl: &mut lince_wire::Sender<StageCtl>, m: StageCtl| {

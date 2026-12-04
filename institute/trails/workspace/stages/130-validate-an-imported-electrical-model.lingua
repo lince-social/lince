@@ -3,7 +3,7 @@ Stage 130 — Validate an imported electrical model (@ws-stage-130: 0, is #chapt
 
 ## Capability
 
-Map the real catalogue part’s terminals to the admitted evaluator and execute the revision-pinned reference manifest through the existing workbench.
+Map the real catalogue part’s terminals to the admitted evaluator and execute the revision-pinned reference manifest through the existing workbench. An imported vendor model runs in the external evaluator, out of process, and its result is compared with the native core where both apply.
 
 ## Completion checks
 
@@ -16,6 +16,8 @@ Map the real catalogue part’s terminals to the admitted evaluator and execute 
 [Composed electronics workbench acceptance](../features/Electronics-Integration.lingua) · [EBI.T01](../features/Electronics-Integration.lingua#task-ebit01)
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
+
+**Selected design** [Electronics workbench · DEB.7 Part knowledge](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [15a · D15a.1 Native network core](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

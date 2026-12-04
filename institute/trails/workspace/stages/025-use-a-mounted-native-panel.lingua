@@ -17,6 +17,8 @@ Mount a supported Sand or Record view on a surface and exercise ordinary resize,
 
 Use the applicable fixture, tolerances and recovery cases in [07 · Native authoring and behavior](../contracts/Native-authoring-and-behavior-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [07 · D07.9 Mounted applications](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [04 · D04.4 Mount anchors](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 024](024-use-content-from-inside-the-room.lingua) · [Next · 026](026-use-a-park-application-on-a-surface.lingua)

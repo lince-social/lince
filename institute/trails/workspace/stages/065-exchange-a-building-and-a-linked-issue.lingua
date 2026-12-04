@@ -8,12 +8,15 @@ Import and export the declared IFC/BCF subset with source identities, units, spa
 ## Completion checks
 
 - [ ] Reopen a bounded exchange fixture, locate the issue on the intended element and compare quantities. Report unsupported entities with their source references.
+- [ ] Record whether the IFC path uses the kernel chosen at stage 059, and how many geometry kernels the desktop then ships.
 
 ## Implementation references
 
 [Building systems, drawings and exchange](../features/Building.lingua) · [11.T03](../features/Building.lingua#task-11t03)
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [10 · D10.1 Kernel and IFC together](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) · [09 · D09.6 Bounded importers](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

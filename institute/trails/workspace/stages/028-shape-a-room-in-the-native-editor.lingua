@@ -8,6 +8,7 @@ Use planar and connected-mesh operations, dimensions, openings and appearance on
 ## Completion checks
 
 - [ ] Make a measured opening in a wall and inspect both sides from the room. Save, reopen and undo the edit.
+- [ ] Change the wall’s length after adding the opening: faces the edit did not touch keep their ids, and the wall re-triangulates inside the frame.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Use planar and connected-mesh operations, dimensions, openings and appearance on
 [Native mesh and room authoring](../features/Geometry.lingua) · [07.T01](../features/Geometry.lingua#task-07t01) · [07.T02](../features/Geometry.lingua#task-07t02)
 
 Use the applicable fixture, tolerances and recovery cases in [07 · Native authoring and behavior](../contracts/Native-authoring-and-behavior-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [07 · D07.1 Rooms are analytic · D07.2 Free meshes](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

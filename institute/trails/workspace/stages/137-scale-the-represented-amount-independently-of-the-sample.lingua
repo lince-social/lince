@@ -15,6 +15,8 @@ Expose represented bulk quantity, simulated sample and admitted replicas in the 
 
 Use the applicable fixture, tolerances and recovery cases in [17 · Laboratory and adoption](../contracts/Laboratory-and-adoption-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [12 · D12.7 Counts](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) · [17 · D17.5 Adoption](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 136](136-apply-a-derived-property-to-a-selected-object.lingua) · [Next · 138](138-observe-someone-elses-bounded-experiment.lingua)

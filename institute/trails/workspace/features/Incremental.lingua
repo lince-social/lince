@@ -1,0 +1,39 @@
+Incremental queries and derived products (@ws-incremental: 0, is #chapter, #part-of @workspace-development, #requires @ws-model) {
+**Status** Pending.
+
+[Development graph](../Workspace-Development.lingua) · [Architecture, M4](../Workspace-Architecture.lingua#m4-one-incremental-engine) · [Durable model contract, K6](../contracts/Durable-model-contracts.lingua#k6-operators-derivations-and-incremental-evaluation)
+
+## Start gate and delivered boundary
+
+Required completed export: [Durable model](Model.lingua) on the one store, through stage 005d. Deliver the engine that recomputes only what a change affects: memoised queries with early cutoff, a persistent cache of derived products keyed by content, and operators that return their own correspondence. Selections, representations, quantities, rule checks and policy resolution all build on it.
+
+## Ordered work
+
+### Task INC.T01
+
+- [ ] **INC.T01.** Add memoised queries over the store's versioned fields. A query records what it read. After a change, only queries whose inputs changed run again, and propagation stops where a recomputed result equals the previous one. First queries: the bounds of an occurrence in its frame, the effective value of an overridden field, and the resolution of a named selection. Count the queries that run per edit and expose the count to tests.
+
+### Task INC.T02
+
+- [ ] **INC.T02.** Add the derived-product cache. A key is the BLAKE3 hash of the operator and its version, the input hashes and the parameters. A result is content in the store. Look up before dispatch, join an identical request in flight, and serve a product by key to another process under that product's own grant. First product: a bounds summary and a coarse proxy for a stage 01 fixture mesh. An output from a superseded generation is kept as an older result and never becomes current (R0176).
+
+### Task INC.T03
+
+- [ ] **INC.T03.** Make each geometry operator return the map from old elements to new ones as part of its result, with the change kinds of R0148. Store selections as compressed bitmaps over stable element ids and carry them through that map. An absent or ambiguous image marks the consumer for repair and keeps its last resolved state.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D04.3 · Selections](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [012a](../stages/012a-recompute-only-what-a-change-affects.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
+## Required contracts and proof
+
+**INC.W01.** In a scene of 10,000 placements, edit one. The number of queries that run is bounded by a constant recorded in the handoff. Change the value back and observe cache hits. Start a second process and fetch the coarse proxy by key without recomputing it. An inspector that is closed rebuilds nothing. Run a mesh reorder and a split through an operator and follow a named selection across both. Fixture: [B47](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the query layer beside the pure model types and the product cache in the store. One owner for both. Consumers: [Selections](Selection.lingua), [Assets](Assets.lingua), [Counts](Counts.lingua) and every later derivation. Current outcome: unbuilt and unverified.
+}

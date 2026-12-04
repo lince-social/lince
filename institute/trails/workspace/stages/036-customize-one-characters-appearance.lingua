@@ -15,6 +15,8 @@ Use the declared editable material, size and attachment parameters on a selected
 
 Use the applicable fixture, tolerances and recovery cases in [07 · Native authoring and behavior](../contracts/Native-authoring-and-behavior-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [07 · D07.4 Variants](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 035](035-navigate-as-a-supplied-character.lingua) · [Next · 037](037-pose-an-articulated-model.lingua)

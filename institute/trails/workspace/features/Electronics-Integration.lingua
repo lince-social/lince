@@ -27,6 +27,19 @@ Own the late composition adapters and EB acceptance evidence. Shared result, ins
 
 - [ ] Complete EB.W01–EB.W07 and EB.P01/EB.P02 through native controls, mapping each to EB.R01–EB.R14 and actual provider evidence. Exercise cross-view selection, offline package reopening, restricted hosted observation, source rights, missing dependencies, stale edits, cancellation at synchronization boundaries and authority loss. Preserve per-instance memory and one output writer. Verify edit-panel geometry, focus and reachable controls. Measure setup, simulated-time throughput, event/sample/instruction counts, coupling error, peak resources and final release with fixed observables. Retain unchanged provider evidence; record composition defects and their owning repairs.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DEB.7 · Part knowledge](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [130](../stages/130-validate-an-imported-electrical-model.lingua)
+- [D15a.1 · Native network core](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [130](../stages/130-validate-an-imported-electrical-model.lingua)
+- [DEB.3 · Mixed signal](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [131](../stages/131-decode-a-firmware-bus-transaction.lingua)
+- [D15a.2 · Time](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [131](../stages/131-decode-a-firmware-bus-transaction.lingua)
+- [DEB.6 · The motor loop](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [132](../stages/132-operate-a-complete-programmable-device.lingua)
+- [DEB.8 · Budgets](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [132](../stages/132-operate-a-complete-programmable-device.lingua)
+
+Architecture sections used: [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool), [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel).
+
 ## Completion
 
 Publish implemented late adapters, exact supported formats/decoder, independent references, native replay, measured bounds and remaining unsupported scope. Close the Electronics workbench contract only after the actual combined workflows pass. Current outcome: unbuilt and unverified.

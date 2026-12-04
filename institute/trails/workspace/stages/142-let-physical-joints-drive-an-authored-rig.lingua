@@ -19,6 +19,8 @@ Use the applicable fixture, tolerances and recovery cases in [18 · Rigid and ar
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [18 · Rigid and articulated physics](../contracts/Rigid-and-articulated-physics-contracts.lingua).
 
+**Selected design** [18 · D18.1 On Dynamics](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) · [11 · D11.4 Joints](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 141](141-replace-a-detailed-mechanism-with-an-aggregate.lingua) · [Next · 143](143-capture-a-selected-simulation-interval.lingua)

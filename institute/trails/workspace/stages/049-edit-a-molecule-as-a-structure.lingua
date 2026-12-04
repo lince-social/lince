@@ -8,6 +8,7 @@ Open a supported finite-molecule file and select atoms, bonds and conformers by 
 ## Completion checks
 
 - [ ] Edit a bond in the bounded SDF fixture, reopen and match the selected atoms after reordering. Report unsupported or lost stereochemical information.
+- [ ] The molecule draws as impostors, two triangles an atom, at its true size in its own frame.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Open a supported finite-molecule file and select atoms, bonds and conformers by 
 [Structural molecules crystals and proteins](../features/Molecules.lingua) · [12.T01](../features/Molecules.lingua#task-12t01) · [12.T02](../features/Molecules.lingua#task-12t02)
 
 Use the applicable fixture, tolerances and recovery cases in [12 · Molecular structure](../contracts/Molecular-structure-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [12 · D12.1 Layout · D12.2 Files · D12.3 Drawing · D12.5 Identity in SDF · D12.6 Names](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

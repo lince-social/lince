@@ -8,12 +8,15 @@ Map the supported mechanical state and aggregate mass and inertia through the sh
 ## Completion checks
 
 - [ ] Switch the specified mechanism at a valid boundary, compare momentum and supported outputs and show restart or refusal when fine state cannot be recovered.
+- [ ] A sub-assembly whose joint velocities stay below the threshold freezes on its own and thaws on contact.
 
 ## Implementation references
 
 [Mechanical substitution and shared interaction](../features/Mechanical-Transitions.lingua) · [18.T07](../features/Mechanical-Transitions.lingua#task-18t07)
 
 Use the applicable fixture, tolerances and recovery cases in [18 · Rigid and articulated physics](../contracts/Rigid-and-articulated-physics-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [18 · D18.5 Aggregates](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

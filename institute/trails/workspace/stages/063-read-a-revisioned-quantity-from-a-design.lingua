@@ -3,7 +3,7 @@ Stage 063 — Read a revisioned quantity from a design (@ws-stage-063: 0, is #ch
 
 ## Capability
 
-Select the assembly components covered by a work recipe and expose their count or measured quantity with unit, revision and provenance.
+Select the assembly components covered by a work recipe and expose their count or measured quantity with unit, revision and provenance. Counts and mesh measures come from stage 030a; this stage adds exact measures from the kernel through the same outputs.
 
 ## Completion checks
 
@@ -11,11 +11,13 @@ Select the assembly components covered by a work recipe and expose their count o
 
 ## Implementation references
 
-**Provider handoffs** [062 · Exact Assemblies](062-finish-an-exact-part-inside-an-assembly.lingua)
+**Provider handoffs** [062 · Exact Assemblies](062-finish-an-exact-part-inside-an-assembly.lingua) · [030a · Counts](030a-count-the-parts-of-a-design.lingua)
 
 [Revisioned model quantities and takeoff](../features/Takeoff.lingua) · [11.T05](../features/Takeoff.lingua#task-11t05)
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [11 · D11.7 Takeoff in two steps](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) · [10 · D10.9 Depth at low cost](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

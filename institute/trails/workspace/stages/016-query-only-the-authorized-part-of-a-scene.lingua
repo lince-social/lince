@@ -8,6 +8,7 @@ Apply each source grant on the serving side to bounded spatial and semantic quer
 ## Completion checks
 
 - [ ] Query across overlapping allowed and restricted sources in B34/B36. Narrow the grant during paging and check fields, counts and bounds for disclosure.
+- [ ] Add 10,000 objects the principal may not see to the queried region: its reply is byte-identical and its latency stays within the recorded noise.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Apply each source grant on the serving side to bounded spatial and semantic quer
 Use the applicable fixture, tolerances and recovery cases in [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua#concrete-acceptance-replay).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [03 · Frames and views](../contracts/Frames-and-views-contracts.lingua).
+
+**Selected design** [04 · D04.1 Spatial index · D04.2 Authorized queries · D04.7 Sparse subscriptions](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

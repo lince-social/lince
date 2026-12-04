@@ -15,6 +15,8 @@ Distinguish source wiring, an unsupported model, a solver failure and an exceede
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
 
+**Selected design** [15a · D15a.1 Native network core](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Electronics workbench · DEB.4 Instruments](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 117](117-probe-a-simulated-signal-on-a-scope.lingua) · [Next · 119](119-run-a-repeatable-circuit-experiment.lingua)

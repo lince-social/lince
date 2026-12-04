@@ -17,6 +17,8 @@ Read a real part-file format and an actual read-only SQLite catalogue with confi
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
 
+**Selected design** [11a · D11a.6 Libraries](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) · [Electronics workbench · DEB.7 Part knowledge](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 112](112-play-a-run-in-an-opt-in-canvas-area.lingua) · [Next · 114](114-update-a-library-part-without-losing-local-work.lingua)

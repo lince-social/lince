@@ -8,6 +8,7 @@ Give a bounded task an update cadence and target policy. Publish permitted gener
 ## Completion checks
 
 - [ ] Change the scene twice, verify two distinct derived revisions, then remove one view. Inspect source and edits and stop the task without a further publish.
+- [ ] After a day of updates once a minute, the layer’s stored history has been compacted on the stated schedule.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Give a bounded task an update cadence and target policy. Publish permitted gener
 Use the applicable fixture, tolerances and recovery cases in [Camera feeds and Fiote vision](../contracts/Camera-vision-contracts.lingua#canonical-fixture-and-acceptance).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [Camera feeds and Fiote vision](../contracts/Camera-vision-contracts.lingua).
+
+**Selected design** [Camera and vision · DCV.7 Periodic layers](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) · [14 · D14.6 Live layers](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

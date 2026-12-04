@@ -17,6 +17,8 @@ Insert or reseat parts in an explicit socket or breadboard contact group, then a
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
 
+**Selected design** [11a · D11a.2 Identity chain](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 114](114-update-a-library-part-without-losing-local-work.lingua) · [Next · 116](116-find-a-wiring-discrepancy-on-a-prototype.lingua)

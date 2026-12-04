@@ -368,6 +368,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         out_dir,
     };
     let options = WindowOptions {
+        #[cfg(feature = "measure")]
         script: false,
         priorities: false,
         access: false,

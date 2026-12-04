@@ -5,12 +5,14 @@ use std::io;
 use std::path::Path;
 
 /// A running [`Backend::load`]: stopped when dropped.
+#[cfg(feature = "measure")]
 #[derive(Debug)]
 pub struct Load {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     runs: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
+#[cfg(feature = "measure")]
 impl Load {
     /// Queries answered so far.
     pub fn runs(&self) -> u64 {
@@ -18,6 +20,7 @@ impl Load {
     }
 }
 
+#[cfg(feature = "measure")]
 impl Drop for Load {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -110,7 +113,8 @@ impl Backend {
     }
 
     /// Busy work for the backend, to measure the frontend under it: `tasks` tasks on its runtime
-    /// each running `query` again and again until the load is stopped.
+    /// each running `query` again and again until the load is stopped (`--features measure`).
+    #[cfg(feature = "measure")]
     pub fn load(&self, tasks: usize, query: &str) -> Load {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let runs = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));

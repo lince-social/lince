@@ -33,6 +33,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **02.T10.** Expose the current supported operations, typed inputs, readable target identities and result/receipt handles to Fiote through its existing tool/provider integration. Keep action discovery permission-aware and return structured created/changed IDs, diagnostics, pending progress and cancellation. Demonstrate a configured supported provider on B01; use controlled tool-call fixtures for B20 races/retries and denied cases. Keep provider connection, model execution and failure outside the native edit transaction and application startup path.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D02.7 · One command path](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [012](../stages/012-delegate-a-bounded-edit-to-fiote.lingua)
+- [D02.8 · Undo and overlays](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [012](../stages/012-delegate-a-bounded-edit-to-fiote.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Required contracts and proof
 
 [Durable-model-contracts](../contracts/Durable-model-contracts.lingua)

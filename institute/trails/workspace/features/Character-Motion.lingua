@@ -29,6 +29,12 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11.T08.** Add bounded motion channels/keyframes/clips, compatible retarget maps, blend/transition parameters and reusable controllers over the same pose operators. Expose joint/body versus camera control and authored/kinematic versus future force-driven behavior clearly. Define root-motion ownership once, local up/support, stride/turn/acceleration, standing/walking/running/flying profiles, endpoint contact targets and explicit unavailable transitions. Reuse Rules/Signals/Areas/bindings where semantics fit; controller evaluation does not invoke Fiote per frame. A short authored clip is document source; optional capture of actual runtime activity remains stage 20.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.3 · Motion storage](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [039](../stages/039-play-an-authored-movement-clip.lingua)
+
 ## Required contracts and proof
 
 [Assembly-and-character-contracts](../contracts/Assembly-and-character-contracts.lingua)

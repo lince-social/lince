@@ -360,10 +360,11 @@ fn a_notice_deleted_leaves_the_log() {
 }
 
 /// Send → row and date write → calendar patch through the adapter's loop and a Cell: the time from a
-/// board's request to the bus message Content applies. A measurement, run on a quiet machine:
-/// `cargo test -p lince-interface --bin lince-interface -- adapter::boards::flow_tests::measure --ignored --nocapture`.
+/// board's request to the bus message Content applies. A measurement:
+/// `cargo test -p lince-interface --features measure --lib -- adapter::boards::flow_tests::measure --ignored --nocapture`.
+#[cfg(feature = "measure")]
 #[test]
-#[ignore = "a measurement: run on a quiet machine"]
+#[ignore = "a measurement (`--features measure`)"]
 fn measure_a_send_and_a_date_move_end_to_end() {
     let mut f = Flow::new();
     let (_, record) = f.record("Plan", None);

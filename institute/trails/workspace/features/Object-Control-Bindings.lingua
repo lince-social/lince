@@ -27,6 +27,15 @@ Own input/action adapters and their native configuration. Reuse focus, key bindi
 
 - [ ] Prove OA.W05 with remapping, differently shaped instances, source revisions, stale/repeated inputs, competing control, cancellation and save/reopen without held-input replay. Keep source/other occurrences isolated and record action-to-observed-output latency, queue bounds and release. Reuse the actual native controls and reduced-motion/editor layout requirements; do not require scripts or a humanoid rig.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DOA.1 · One typed form](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [057](../stages/057-bind-a-control-to-an-object-action.lingua)
+- [DEX.3 · Profiles](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [057](../stages/057-bind-a-control-to-an-object-action.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel).
+
 ## Completion
 
 Read OA.R05–OA.R07/OA.R10–OA.R12 and the existing exploration/possession contract. Publish supported action maps, native evidence and authority/state handoff limits. Consumer: [Object authoring acceptance](../contracts/Object-authoring-contracts.lingua). Current outcome: unbuilt and unverified.

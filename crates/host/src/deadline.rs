@@ -1,6 +1,8 @@
 // non-lean-yet
 
-use super::{WakeSignal, performance};
+use super::WakeSignal;
+#[cfg(feature = "measure")]
+use super::performance;
 use std::{
     sync::{
         Arc,
@@ -45,9 +47,13 @@ impl WakeDeadline {
         let task = runtime.spawn(async move {
             tokio::time::sleep_until(due.into()).await;
             if active.swap(false, Ordering::AcqRel) {
+                #[cfg(feature = "measure")]
                 wake.ring_reason(performance::Count::TimerFired);
+                #[cfg(not(feature = "measure"))]
+                wake.ring();
             }
         });
+        #[cfg(feature = "measure")]
         performance::count(performance::Count::TimerScheduled);
         self.pending = Some(Pending {
             due,

@@ -3,11 +3,12 @@ Stage 018 — Open a coarse scene and refine it on demand (@ws-stage-018: 0, is 
 
 ## Capability
 
-Publish revisioned local source layers with a cheap covering product. Drive refinement from the visible area and current source generation.
+Publish revisioned local source layers with a cheap covering product. Drive refinement from the visible area and current source generation. Products form an implicit tile tree with a geometric error per node, payloads are compressed, and decode and upload run on the one admitted pool.
 
 ## Completion checks
 
 - [ ] On a supplied mesh and height fixture, open the coarse scene, zoom in, reverse direction and inspect which products become resident or obsolete.
+- [ ] Report payload sizes: at most 16 bytes a vertex and block-compressed textures, against the uncompressed source. Decoding and upload run on the admitted pool and frames stay on time during refinement.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Publish revisioned local source layers with a cheap covering product. Drive refi
 [Shared representations, demand and offline packages](../features/Assets.lingua) · [05.T04a](../features/Assets.lingua#task-05t04a) · [05.T05](../features/Assets.lingua#task-05t05)
 
 Use the applicable fixture, tolerances and recovery cases in [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [05 · D05.1 Representation tree · D05.2 Payloads · D05.4 Refinement threshold · D05.13 Decided by the engine](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -1,13 +1,13 @@
-Microscopic property derivation (@ws-micro-properties: 0, is #chapter, #part-of @workspace-development, #requires @ws-materials, #requires @ws-molecules, #requires @ws-numerical-runtime) { r_0KQXX6JA289M410NYGSWDQ2H22
+Microscopic property derivation (@ws-micro-properties: 0, is #chapter, #part-of @workspace-development, #requires @ws-materials, #requires @ws-molecules) { r_0KQXX6JA289M410NYGSWDQ2H22
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Material properties and offline evidence](Materials.lingua); [Structural molecules crystals and proteins](Molecules.lingua); [First bounded numerical jobs and circuit references](Numerical-Runtime.lingua)
+Required completed exports: [Material properties and offline evidence](Materials.lingua); [Structural molecules crystals and proteins](Molecules.lingua)
 
-Dependency reason: Actual crystal structures and property contracts are required; protein experiments can be implemented separately on the same proven jobs.
+Dependency reason: Actual crystal structures and property contracts are required; protein experiments can be implemented separately on the same proven jobs. Both tasks here are closed-form and run inline, with no job (revised on 2026-12-03); the numerical runtime is no longer a gate.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -32,6 +32,17 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 17.T02
 
 - [ ] **17.T02.** Implement crystal tensor orientation and the documented Voigt/Reuss/Hill effective-property bridge with units, notation, assumptions and evidence. Use isotropic synthetic fixtures and one rights-reviewed real dataset; compare independent reference outputs.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D17.1 · Inline chain](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [133](../stages/133-derive-density-from-a-crystal-cell.lingua)
+- [D17.7 · Uncertainty](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [133](../stages/133-derive-density-from-a-crystal-cell.lingua)
+- [D17.2 · Better bounds](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [134](../stages/134-derive-an-oriented-effective-material-property.lingua)
+- [D16.3 · Tensors](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [134](../stages/134-derive-an-oriented-effective-material-property.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
 
 ## Required contracts and proof
 

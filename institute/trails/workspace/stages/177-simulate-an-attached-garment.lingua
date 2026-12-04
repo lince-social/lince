@@ -3,12 +3,13 @@ Stage 177 — Simulate an attached garment (@ws-stage-177: 0, is #chapter, #part
 
 ## Capability
 
-Select a bounded shell or cloth model with physical units, rest shape, contacts and an explicit map to the authored rig.
+Select a bounded shell or cloth model with physical units, rest shape, contacts and an explicit map to the authored rig. Deliver the interactive position-based tier first and the validated model above it.
 
 ## Completion checks
 
 - [ ] Compare a supported displacement or drape measure with the independent reference, check time-step sensitivity and reopen the saved attachment.
 - [ ] Publish this method’s version, covered inputs and conditions, independent reference, error and resource bounds. Replay cancellation, quota and affected desktop behavior for this method.
+- [ ] Run the garment on the interactive tier first: it holds the frame budget. Then compare it with the validated solver on the same reference.
 
 ## Implementation references
 
@@ -17,6 +18,8 @@ Select a bounded shell or cloth model with physical units, rest shape, contacts 
 [Physical cloth hair and secondary motion](../features/Cloth.lingua) · [21.T09](../features/Cloth.lingua#task-21t09)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [21 · D21.9 Cloth and strands (177–178)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [18 · D18.6 An interactive deformable tier](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -1,0 +1,31 @@
+Stage 019a — Travel a thin scale route (@ws-stage-019a: 0, is #chapter, #part-of @workspace-stages: 19.1) {
+**Status** Pending verification.
+
+## Capability
+
+Travel without a break between an ellipsoid drawn from a formula, a supplied house holding a 40 mm ball, and an invented sparse structure. Each view has its own render unit. No map provider, terrain source or ephemeris is used. The full journey with real sources stays with stages 084 and 085.
+
+## Completion checks
+
+- [ ] Travel inward and outward along both routes with stable selection. The 40 mm ball measures within 1 μm and the 7 mm feature within 0.1 μm in their own frames.
+- [ ] At least 99 % of frames are on time along the route. Widen the empty outer extent a thousand times: active rows, bytes and frame cost do not change.
+- [ ] Open a second view at the far structure. Each view keeps its own render unit and near plane, and neither changes the other's picture.
+
+## Implementation references
+
+**Provider handoffs** [019 · Assets](019-share-geometry-within-a-bounded-working-set.lingua)
+
+[Shared representations, demand and offline packages](../features/Assets.lingua) · [05.T15](../features/Assets.lingua#task-05t15) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
+
+Use the local subsets of B25 and B38 in [05 · Scale and navigation](../contracts/Scale-navigation-and-hosting-contracts.lingua#fixture-specifications-owned-here). R0457 calls scale an early architectural test; this is that test.
+
+**Fixture** [B48 · Thin scale route](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [03 · D03.4 Render unit](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.11 Early scale test · D05.13 Decided by the engine](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
+
+**Laboratory showcase.** Open the **Scale route** exhibit. Orbit from the globe down to the house and on to the ball on its table, then choose **Go to the far structure** and return. The corner readout shows the active render unit as it changes.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 019](019-share-geometry-within-a-bounded-working-set.lingua) · [Next · 020](020-carry-a-scene-offline-in-a-workspace-package.lingua)
+}

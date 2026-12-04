@@ -15,6 +15,8 @@ Pin the imported revision, fork it locally and compare old source, upstream upda
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
 
+**Selected design** [09 · D09.3 Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [Electronics workbench · DEB.7 Part knowledge](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 113](113-find-a-reusable-part-in-a-catalogue.lingua) · [Next · 115](115-wire-a-physical-prototype-by-its-contacts.lingua)

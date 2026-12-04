@@ -188,6 +188,7 @@ pub fn run(interface: Interface<'_>) -> io::Result<Ended> {
     );
     crate::lesson::use_product_source();
     let mut options = WindowOptions {
+        #[cfg(feature = "measure")]
         script: false,
         until_end: true,
         applications,

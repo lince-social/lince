@@ -33,6 +33,24 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **13.T02.** Add F5 bounded event/resource consequence calculations and F7 source reconciliation/command policy using declared quantities, calendars, yields and supported existing operational-scenario behavior. Audit that implementation's isolation rather than building a new physical solver. Prove disconnect/reconnect, duplicates, late events, competing authority, missing/private inputs and scenario isolation. Thermal/material/mechanical/traffic/process predictions beyond the existing supported calculation are deferred to stages [16](../contracts/Material-property-contracts.lingua)–[21](../contracts/Specialist-science-contracts.lingua); unavailable predictions remain explicit.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D13.1 · Balanced postings](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [104](../stages/104-track-a-delivery-through-inventory.lingua)
+- [D13.2 · Units of account](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [104](../stages/104-track-a-delivery-through-inventory.lingua)
+- [D13.3 · Lots](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [104](../stages/104-track-a-delivery-through-inventory.lingua)
+- [D13.7 · Offline reservations](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [104](../stages/104-track-a-delivery-through-inventory.lingua)
+- [D13.10 · Prices](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [104](../stages/104-track-a-delivery-through-inventory.lingua), [105](../stages/105-preview-the-consequences-of-a-delay.lingua)
+- [D13.13 · Budgets](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [104](../stages/104-track-a-delivery-through-inventory.lingua)
+- [D13.4 · Scenarios as overlays](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105](../stages/105-preview-the-consequences-of-a-delay.lingua)
+- [D13.5 · Analytic events](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105](../stages/105-preview-the-consequences-of-a-delay.lingua)
+- [D13.6 · Pegging](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105](../stages/105-preview-the-consequences-of-a-delay.lingua)
+- [D13.8 · Scheduling](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105](../stages/105-preview-the-consequences-of-a-delay.lingua)
+- [D13.9 · Uncertainty](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105](../stages/105-preview-the-consequences-of-a-delay.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
 ## Required contracts and proof
 
 [Operational-workflow-contracts](../contracts/Operational-workflow-contracts.lingua)
@@ -47,7 +65,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Model-derived work and reconciliation](Linked-Work.lingua); [Civic and civil operational workflows](Civic.lingua)
+Consumers: [Model-derived work and reconciliation](Linked-Work.lingua); [Civic and civil operational workflows](Civic.lingua); [Scenarios shown in the scene](Scenario-Views.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_2ERKV9Y2KJTN1NQMFDA4PMMH2R

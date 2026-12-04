@@ -68,6 +68,7 @@ impl Sets {
     }
 
     /// The sets of process `pid` (its main thread).
+    #[cfg(any(feature = "measure", test))]
     pub fn of_process(pid: u32) -> std::io::Result<Sets> {
         Ok(Sets::parse(&std::fs::read_to_string(format!(
             "/proc/{pid}/status"
@@ -75,21 +76,25 @@ impl Sets {
     }
 
     /// Whether `CAP_SYS_NICE` is in the effective set: this thread may raise priorities.
+    #[cfg(any(feature = "measure", test))]
     pub fn sys_nice(&self) -> bool {
         self.effective & CapabilitySet::SYS_NICE.bits() != 0
     }
 
     /// Whether a program started from this thread could hold a capability: something sits in
     /// the ambient set (or in the inheritable set, for a binary with inheritable file bits).
+    #[cfg(any(feature = "measure", test))]
     pub fn passes_on(&self) -> bool {
         self.ambient != 0 || self.inheritable != 0
     }
 
     /// Holds nothing at all.
+    #[cfg(any(feature = "measure", test))]
     pub fn is_empty(&self) -> bool {
         *self == Sets::default()
     }
 
+    #[cfg(feature = "measure")]
     fn record(&self) -> serde_json::Value {
         serde_json::json!({ "permitted": format!("{:#x}", self.permitted), "effective": format!("{:#x}", self.effective), "inheritable": format!("{:#x}", self.inheritable), "ambient": format!("{:#x}", self.ambient) })
     }
@@ -141,6 +146,7 @@ pub fn clear_inherited() -> Start {
 }
 
 /// A process this one started, still running.
+#[cfg(any(feature = "measure", test))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Child {
     pub pid: u32,
@@ -151,6 +157,7 @@ pub struct Child {
 
 /// The processes this one started that still run, with their nice values and capability sets:
 /// none should hold a capability or a raised priority (P-66, P-67).
+#[cfg(any(feature = "measure", test))]
 pub fn children() -> Vec<Child> {
     let me = std::process::id();
     let Ok(dir) = std::fs::read_dir("/proc") else {
@@ -188,6 +195,7 @@ pub fn children() -> Vec<Child> {
 }
 
 /// The run record's view: what the start found and did, and the calling thread's sets now.
+#[cfg(feature = "measure")]
 pub fn record() -> serde_json::Value {
     let now = Sets::of_this_thread();
     match START.get() {
@@ -208,6 +216,7 @@ pub fn record() -> serde_json::Value {
 }
 
 /// The run record's view of [`children`].
+#[cfg(feature = "measure")]
 pub fn children_record(children: &[Child]) -> serde_json::Value {
     serde_json::json!(children.iter().map(|c| serde_json::json!({ "pid": c.pid, "name": c.name, "nice": c.nice, "capabilities": c.sets.record(), "holds_none": c.sets.is_empty() })).collect::<Vec<_>>())
 }

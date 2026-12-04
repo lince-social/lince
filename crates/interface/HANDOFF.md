@@ -1313,8 +1313,11 @@ cargo test -p lince-scene -p lince-journal
 # Runs (inside the dev shell, for the libraries). The data directory defaults to
 # ~/.local/share/lince-interface/dev and is never the owner's Lince directory.
 lince-interface fixtures [--fresh-scene]
-lince-interface headless --record out.json
-lince-interface e2e --record out.json
+lince-interface headless --record out.json      # its checks; its times with --features measure
+lince-interface e2e --record out.json           # likewise
+# The window's measured workloads (the script, --record and its scenarios) and every timing,
+# frame record and memory sample exist only in a build with `--features measure`:
+cargo build -p lince-interface --features measure
 lince-interface window --record out.json [--physics] [--program CMD] [--xwayland]
 #   [--elements] [--terminal --compositor] [--editor] [--snapshot] [--no-script] [--seconds N]
 lince-interface fixtures                                       # also adds the spatial Room to a scene from before it and writes its model to <data>/assets

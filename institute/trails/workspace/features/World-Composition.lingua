@@ -15,7 +15,7 @@ Export a real local candidate/recipe/publication path, regional selection and ma
 
 Own composition recipes, source-to-object association, property/purpose conflict policy, regional refinement transactions and native composed acceptance. Extend existing jobs, accepted operations and product envelopes through their owners. Imports owns registration and three-way source reconciliation; Assets owns manifests, demand and portable closure; Simplification owns support products; Offline city owns geographic acquisition and transforms. Shared files/services have one owner.
 
-Local composition and geographic ingestion can progress independently after their own gates. Once this package passes, [supplied-image reconstruction](Scene-Reconstruction.lingua) and [AI scene generation](Generated-Scenes.lingua) can branch on the common candidate boundary; generation also requires Agent authoring. [Live reconstruction](Live-Scene-Reconstruction.lingua) joins reconstruction with Observed models. Base camera/proxy modeling remains independent. The owner's first Kamalie milestone remains an isolated native Castle with direct Bevy gameplay; these packages supply reusable environment data for a later game integration.
+Local composition and geographic ingestion can progress independently after their own gates. Once this package passes, [supplied-image reconstruction](Scene-Reconstruction.lingua) and [AI scene generation](Generated-Scenes.lingua) can branch on the common candidate boundary; generation also requires Agent authoring. [Live reconstruction](Live-Scene-Reconstruction.lingua) joins reconstruction with Observed models. Base camera/proxy modeling remains independent. The owner's first Kamalie milestone remains an isolated native Castle whose game runs in its own world (stage 027 decides how it draws); these packages supply reusable environment data for a later game integration.
 
 ## Ordered work
 
@@ -54,6 +54,24 @@ Local composition and geographic ingestion can progress independently after thei
 ### Task WCO.T09
 
 - [ ] Deliver Extract fragment and Place instance/Make editable copy under WC.R22. Select a region or objects, preview dependencies and cut boundaries, rebase to a chosen local frame, and produce an ordinary model/package with required textures, materials, support, source metadata and attributions. Separate shared definition/source identity from new occurrence placement and independent fork identity. Replay WC.W06–WC.W08 on WC.F02, including extraction across source/tile/texture boundaries, reopening offline, two instances and independent edits. Complete WC.P01/WC.P02 for this package's local scope and publish native evidence, supported operations, measured budgets and unresolved limits.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D06.4 · One renderer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [079](../stages/079-build-a-local-place-from-several-data-sources.lingua)
+- [D05.7 · Globe and geodesy](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [079](../stages/079-build-a-local-place-from-several-data-sources.lingua)
+- [DWC.6 · Registration](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [079](../stages/079-build-a-local-place-from-several-data-sources.lingua)
+- [D05.6 · Walk](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [080](../stages/080-make-a-composed-place-walkable.lingua)
+- [D08.5 · Support](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [080](../stages/080-make-a-composed-place-walkable.lingua)
+- [D09.3 · Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [081](../stages/081-review-a-new-revision-of-a-curated-place.lingua)
+- [DWC.5 · Regional clipping](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [082](../stages/082-replace-a-selected-region-of-a-place.lingua)
+- [D09.5 · Splats](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [082](../stages/082-replace-a-selected-region-of-a-place.lingua)
+- [D05.1 · Representation tree](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [082](../stages/082-replace-a-selected-region-of-a-place.lingua)
+- [D03.1 · Coordinates](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [083](../stages/083-move-a-fragment-into-a-different-world.lingua)
+- [D06.3 · Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [083](../stages/083-move-a-fragment-into-a-different-world.lingua)
+
+Architecture sections used: [representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing), [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container), [M1](../Workspace-Architecture.lingua#m1-one-store), [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme).
 
 ## Handoff
 

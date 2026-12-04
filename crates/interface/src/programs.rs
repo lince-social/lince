@@ -210,6 +210,7 @@ pub fn saved_places(scene: &lince_scene::Scene, ws: lince_scene::Pid) -> Vec<Sav
 }
 
 /// One surface's counts, for the record: which surfaces a program commits on, and how often.
+#[cfg(feature = "measure")]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SurfaceCount {
     pub role: Option<comp::Role>,
@@ -224,6 +225,7 @@ pub struct SurfaceCount {
 #[derive(Debug, Default, Clone)]
 pub struct ProgramStats {
     /// Per surface id (cumulative over the run).
+    #[cfg(feature = "measure")]
     pub surfaces: HashMap<u64, SurfaceCount>,
     pub clients: u64,
     pub toplevels: u64,
@@ -263,10 +265,12 @@ pub struct ProgramStats {
     /// Commands helpers invoked through desktop automation (run or refused).
     pub automation: u64,
     /// When things happened, for the run record's per-second timeline.
+    #[cfg(feature = "measure")]
     pub events: GlueEvents,
 }
 
 /// The most events of each kind [`GlueEvents`] keeps (minutes of a 60 Hz program).
+#[cfg(feature = "measure")]
 const EVENTS_CAP: usize = 100_000;
 
 /// When the glue saw each commit (its surface, and the new buffer it attached, if any), each
@@ -274,6 +278,7 @@ const EVENTS_CAP: usize = 100_000;
 /// (monotonic ns): what the run record's timeline and per-frame trace read to tell whether a
 /// program lost frames because lince-interface released its buffers late or answered its callbacks out
 /// of phase.
+#[cfg(feature = "measure")]
 #[derive(Debug, Default, Clone)]
 pub struct GlueEvents {
     /// (time, surface, new buffer).
@@ -286,6 +291,7 @@ pub struct GlueEvents {
     pub attached: HashMap<u64, (u64, u64)>,
 }
 
+#[cfg(feature = "measure")]
 impl GlueEvents {
     fn commit(&mut self, now: u64, surface: u64, buffer: Option<u64>) {
         if self.commits.len() < EVENTS_CAP {
@@ -324,6 +330,7 @@ impl GlueEvents {
     }
 }
 
+#[cfg(feature = "measure")]
 impl ProgramStats {
     pub fn json(&self) -> serde_json::Value {
         serde_json::json!({
@@ -1138,23 +1145,26 @@ impl Programs {
 
     fn commit<H: Host>(&mut self, stage: &mut Stage<H>, sc: SurfaceCommit) {
         self.stats.commits += 1;
-        let count = self.stats.surfaces.entry(sc.surface.0).or_default();
-        count.commits += 1;
-        if sc.role.is_some() {
-            count.role = sc.role;
+        #[cfg(feature = "measure")]
+        {
+            let count = self.stats.surfaces.entry(sc.surface.0).or_default();
+            count.commits += 1;
+            if sc.role.is_some() {
+                count.role = sc.role;
+            }
+            if matches!(sc.buffer, BufferUpdate::New(_)) {
+                count.buffers += 1;
+            }
+            self.stats.events.commit(
+                lince_wire::now_ns(),
+                sc.surface.0,
+                if let BufferUpdate::New(b) = &sc.buffer {
+                    Some(b.id.0)
+                } else {
+                    None
+                },
+            );
         }
-        if matches!(sc.buffer, BufferUpdate::New(_)) {
-            count.buffers += 1;
-        }
-        self.stats.events.commit(
-            lince_wire::now_ns(),
-            sc.surface.0,
-            if let BufferUpdate::New(b) = &sc.buffer {
-                Some(b.id.0)
-            } else {
-                None
-            },
-        );
         let mut ready = None;
         let attach = match &sc.buffer {
             BufferUpdate::Unchanged => Attach::Unchanged,
@@ -2404,13 +2414,17 @@ impl<H: Host> StageExtension<H> for Programs {
             match *e {
                 SurfaceEvent::Release { buffer } => {
                     self.stats.releases += 1;
+                    #[cfg(feature = "measure")]
                     self.stats.events.release(buffer, lince_wire::now_ns());
                     self.comp.release_buffer(BufferId(buffer));
                 }
                 SurfaceEvent::FrameDone { surface, time_ms } => {
                     self.stats.frames_done += 1;
-                    self.stats.events.done(lince_wire::now_ns(), surface);
-                    self.stats.surfaces.entry(surface).or_default().frames += 1;
+                    #[cfg(feature = "measure")]
+                    {
+                        self.stats.events.done(lince_wire::now_ns(), surface);
+                        self.stats.surfaces.entry(surface).or_default().frames += 1;
+                    }
                     self.comp.frame_done(SurfaceId(surface), time_ms);
                 }
                 SurfaceEvent::Presented {

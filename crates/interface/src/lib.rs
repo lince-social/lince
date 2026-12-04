@@ -25,7 +25,7 @@
 //! | [`fixtures`] | The workloads' Records and scenes |
 //! | [`headless`] | The headless run and its record |
 //! | [`e2e`] | Backend, adapter, Content and the Stage on its null host, together |
-//! | [`window`] | The first window: the same inside the host compositor, measured |
+//! | [`window`] | The first window: the same inside the host compositor (measured with `--features measure`) |
 //! | [`elements`] | The workspace's default elements: seeded once, restored, declared |
 //! | [`adding`] | Saved placements added while the program runs, through the Stage's extension |
 //! | [`store`] | The store's kinds, the Organ's Add, and declaring added or restored placements |
@@ -34,7 +34,7 @@
 //! | [`folders`] | The folder listing behind the interface's file picker |
 //! | [`priority`] | Thread priorities: the frontend above the backend |
 //! | [`lesson`] | The lesson engine: the handbook's lessons on the practice workspace |
-//! | [`memory`] | The memory audit, and freed memory given back after a burst of releases |
+//! | [`memory`] | The memory audit (`--features measure`), and freed memory given back after a burst of releases |
 //! | [`heap_audit`] | The live heap by allocating thread (`--features heap-audit`) |
 //! | [`launch`] | Programs launched onto the Stage's socket, without the Stage's driver settings, at the base priority |
 //! | [`caps`] | `CAP_SYS_NICE` used at start and never passed on to launched programs |

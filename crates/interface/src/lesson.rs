@@ -537,6 +537,7 @@ pub struct Lessons {
     saver: Option<mpsc::Sender<LearningProgress>>,
     /// The Content thread's time in the last start, in ns (the start's own work; the card is
     /// built in the turn's flush after it).
+    #[cfg(feature = "measure")]
     pub last_start_ns: Cell<u64>,
     /// The Stage's thread, for the practice workspace's placement (kept for the next slice's
     /// samples).
@@ -684,6 +685,7 @@ pub fn install(
         sessions: Cell::new(0),
         canvas: Cell::new(None),
         saver: worker.is_ok().then_some(tx),
+        #[cfg(feature = "measure")]
         last_start_ns: Cell::new(0),
         adder,
         log: Diagnostics::global(),
@@ -818,6 +820,7 @@ pub fn ready(w: &World) -> bool {
 
 /// Starts the lesson at handbook page `page` in `mode` (the interim command, Continue).
 pub fn start(w: &mut World, page: &str, mode: RunMode) {
+    #[cfg(feature = "measure")]
     let t0 = lince_wire::now_ns();
     let Some(ls) = w.ext::<Lessons>() else { return };
     let handbook = match &*ls.book.borrow() {
@@ -894,6 +897,7 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
     }
     save_progress(&ls);
     set_card(w, &ls);
+    #[cfg(feature = "measure")]
     ls.last_start_ns
         .set(lince_wire::now_ns().saturating_sub(t0));
 }
@@ -1791,6 +1795,20 @@ mod null_stage {
         }
     }
 
+    /// The Content thread's turns as (handlers, publish) times (`--features measure`).
+    #[cfg(feature = "measure")]
+    fn turn_times(c: &lince_content::content::Content) -> Vec<(u64, u64)> {
+        c.records
+            .iter()
+            .map(|r| (r.t_handlers, r.t_publish))
+            .collect()
+    }
+
+    #[cfg(not(feature = "measure"))]
+    fn turn_times(_: &lince_content::content::Content) -> Vec<(u64, u64)> {
+        Vec::new()
+    }
+
     /// Runs `f` on the Content thread and hands back what it returns.
     fn ask<T: Send + 'static>(go: &Go, f: impl FnOnce(&mut World) -> T + Send + 'static) -> T {
         let (rtx, rrx) = mpsc::channel();
@@ -1950,10 +1968,7 @@ mod null_stage {
                 }
             });
             let c = c.run(content_ends, None);
-            c.records
-                .iter()
-                .map(|r| (r.t_handlers, r.t_publish))
-                .collect()
+            turn_times(&c)
         });
         let mut seen: Vec<Batch> = Vec::new();
         let mut batch = |what: &str, want: &dyn Fn(&Batch) -> bool| -> Batch {
@@ -2002,11 +2017,14 @@ mod null_stage {
             "Graph shown, no lesson, edit mode off"
         );
 
+        #[cfg(feature = "measure")]
         let t = ask(&go, |w| {
             let t0 = lince_wire::now_ns();
             start(w, "first", RunMode::Free);
             (t0, lince_wire::now_ns())
         });
+        #[cfg(not(feature = "measure"))]
+        ask(&go, |w| start(w, "first", RunMode::Free));
         let b = batch("the practice workspace is saved", &|b| created(b).is_some());
         assert_ne!(b.group & (1 << 63), 0, "the Program's undo range");
         let p1 = created(&b).expect("its pid");
@@ -2030,6 +2048,7 @@ mod null_stage {
                 false
             )
         );
+        #[cfg(feature = "measure")]
         let start_ns = ask(&go, |w| {
             w.ext::<Lessons>().expect("lessons").last_start_ns.get()
         });
@@ -2144,7 +2163,10 @@ mod null_stage {
 
         drop(go);
         stage.stop().expect("a clean stop");
+        #[cfg(feature = "measure")]
         let turns = content.join().expect("content stops");
+        #[cfg(not(feature = "measure"))]
+        content.join().expect("content stops");
         while let Ok(b) = batches.try_recv() {
             seen.push(b);
         }
@@ -2162,11 +2184,13 @@ mod null_stage {
             "{expired:?}"
         );
         assert!(scene.workspaces.contains_key(&p3));
+        #[cfg(feature = "measure")]
         let card_turn = turns
             .iter()
             .find(|(h, _)| *h >= t.1)
             .map(|(h, p)| p - h)
             .unwrap_or(0);
+        #[cfg(feature = "measure")]
         eprintln!(
             "lesson start on the Content thread: start {} µs (its own count {} µs), the next turn {} µs",
             (t.1 - t.0) / 1000,

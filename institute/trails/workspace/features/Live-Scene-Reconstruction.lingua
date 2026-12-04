@@ -9,7 +9,7 @@ Consume the verified worker/output interface from [Scene reconstruction](Scene-R
 
 Deliver one implemented live reconstruction method that consumes actual admitted image/depth input and produces a supported mesh or inferred geometric model. Native Model once and Update periodically use the same task path, with source age, measured/estimated status, covered versus unseen regions and candidate comparison. The first method and input profile are selected and pinned before implementation. Its supported output can be added to a local scene, adopted as a regional replacement and exported into a fictional composition.
 
-The basic Observed Models 2D/calibrated-proxy workflow remains independently deliverable through its current prerequisites. This downstream package consumes that export. Geographic coverage, a globe and Kamalie gameplay have no dependency on this reconstruction proof. The isolated direct-Bevy Kamalie Castle retains its first-game priority.
+The basic Observed Models 2D/calibrated-proxy workflow remains independently deliverable through its current prerequisites. This downstream package consumes that export. Geographic coverage, a globe and Kamalie gameplay have no dependency on this reconstruction proof. The isolated Kamalie Castle retains its first-game priority.
 
 ## Ownership and possible overlap
 
@@ -75,6 +75,16 @@ Extract the selected accepted result through the common fragment/package path an
 ### LRC.P01 — Quality and resource evidence
 
 Pin actual source and worker/model revisions, hardware, window/cadence, input dimensions, reference bounds and resource limits. Replay all three workflows through native operations. Measure reconstruction and registration residuals separately, coverage, update age, decoded/GPU/scratch/output peaks, accumulated geometry, replacement overlap, cancellation and last-demand release. Confirm that visual LOD changes preserve admitted reconstruction demand and that completed input leases expire. Inspect source/task files, logs, scratch and exported artifacts against CV.R04. Record unsupported methods and unresolved errors explicitly.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DWC.2 · Depth fusion](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [099](../stages/099-reconstruct-changing-geometry-from-live-cameras.lingua)
+- [DWC.3 · Live reconstruction](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [099](../stages/099-reconstruct-changing-geometry-from-live-cameras.lingua)
+- [DWC.7 · Inference budget](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [099](../stages/099-reconstruct-changing-geometry-from-live-cameras.lingua)
+
+Architecture sections used: [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container).
 
 ## Completion and handoff
 

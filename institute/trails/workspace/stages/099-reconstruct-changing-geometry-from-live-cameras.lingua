@@ -3,11 +3,12 @@ Stage 099 — Reconstruct changing geometry from live cameras (@ws-stage-099: 0,
 
 ## Capability
 
-Send leased calibrated windows to one implemented geometry worker using the existing job and candidate path. Compare and accept results for a modeled place.
+Send leased calibrated windows to one implemented geometry worker using the existing job and candidate path. Compare and accept results for a modeled place. The worker detects change against the registered base and fuses only the regions that differ.
 
 ## Completion checks
 
 - [ ] Capture an initial shape and at least two geometric changes. Check independent geometry or view residuals, reject misaligned windows and inspect frame release after stopping.
+- [ ] Fuse only regions that differ from the registered base: an unchanged scene adds no bricks.
 
 ## Implementation references
 
@@ -18,6 +19,8 @@ Send leased calibrated windows to one implemented geometry worker using the exis
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [World composition](../contracts/World-composition-contracts.lingua).
+
+**Selected design** [World composition · DWC.2 Depth fusion · DWC.3 Live reconstruction · DWC.7 Inference budget](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

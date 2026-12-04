@@ -33,6 +33,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **08.T03.** Produce purpose-specific render/collision proxies, cache only affected regions and implement safe existing step-boundary support replacement/wake semantics. Preserve additive live terrain effects and explicit stale/rebake state. This derives geometry for the implemented controller/physics, not new material-driven inertia, joint/flexible physics or thermal behavior; those remain deferred.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D08.3 · Simplifier](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [031](../stages/031-reduce-mesh-detail-while-protecting-an-opening.lingua)
+- [D08.4 · Error report](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [031](../stages/031-reduce-mesh-detail-while-protecting-an-opening.lingua)
+- [D07.5 · Collision](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [032](../stages/032-replace-a-collision-proxy-under-a-resting-object.lingua)
+- [D08.5 · Support](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [032](../stages/032-replace-a-collision-proxy-under-a-resting-object.lingua)
+
 ## Required contracts and proof
 
 [Cave-and-simplification-contracts](../contracts/Cave-and-simplification-contracts.lingua)
@@ -47,7 +56,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Cave authoring and optimization integration](Caves.lingua); [Articulated models and editable deformation](Character-Rig.lingua); [Imported bases, splats and authored overlays](Imports.lingua); [Rigid bodies joints and authored forces](Rigid.lingua)
+Consumers: [Cave authoring and optimization integration](Caves.lingua); [Articulated models and editable deformation](Character-Rig.lingua); [Imported bases, splats and authored overlays](Imports.lingua); [Rigid bodies joints and authored forces](Rigid.lingua); [Sparse fields of bricks](Fields.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_7ANGFDMW102VM63BA6EGWVBF6B

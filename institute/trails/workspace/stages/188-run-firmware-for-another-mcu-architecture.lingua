@@ -14,6 +14,8 @@ Select one additional target after the first MCU is proven. Publish its actual c
 
 [Earlier working capability](123-edit-a-firmware-program-and-reload-it.lingua) · [Further electronics methods and scope](../contracts/Electronics-workbench-contracts.lingua#further-methods-and-completion)
 
+**Selected design** [Electronics workbench · DEB.2 First architecture · DEB.1 Firmware](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 187](187-use-live-audio-with-a-simulated-circuit.lingua) · [Next · 189](189-use-an-hdl-defined-digital-part.lingua)

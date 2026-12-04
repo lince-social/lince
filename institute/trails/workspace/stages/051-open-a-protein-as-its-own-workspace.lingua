@@ -8,6 +8,7 @@ Present a bounded PDBx structure with sequence-to-residue selection, missing or 
 ## Completion checks
 
 - [ ] Select a residue from the sequence and the 3D view, annotate it and reopen offline. Reorder input atoms and retain identity or a visible repair case.
+- [ ] Open a structure of one million atoms: drawing data stays under 16 bytes an atom and frames stay on time.
 
 For a Protein Area, retain the required fast Laboratory replay that opens Add filter, reads the choices and selects one. Verify readable text in the actual native UI. [Protein Area requirements](../../Lince.lingua)
 
@@ -18,6 +19,8 @@ For a Protein Area, retain the required fast Laboratory replay that opens Add fi
 Use the applicable fixture, tolerances and recovery cases in [12 · Molecular structure](../contracts/Molecular-structure-contracts.lingua#concrete-acceptance-replay).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [12 · Molecular structure](../contracts/Molecular-structure-contracts.lingua).
+
+**Selected design** [12 · D12.1 Layout · D12.2 Files · D12.3 Drawing](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

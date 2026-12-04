@@ -33,6 +33,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **15a.T06.** Implement the transition transaction below for one genuinely stateful pair, including a continuing timer and a retained capacitor/equivalent state. Demonstrate supported fine→coarse→fine continuation and an unsupported mapping requiring explicit restart. Exercise source edits, stale candidates, cancellation, authority loss and resource exhaustion at each transition boundary; no double solver/output activation or stale-state restoration.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D15a.5 · Computed reductions](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [073](../stages/073-substitute-a-cheaper-equivalent-circuit.lingua)
+- [D15a.4 · Transitions worth proving](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [073](../stages/073-substitute-a-cheaper-equivalent-circuit.lingua), [074](../stages/074-change-circuit-fidelity-during-a-running-event.lingua)
+
+Architecture sections used: [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver).
+
 ## Required contracts and proof
 
 [Circuit-and-transition-contracts](../contracts/Circuit-and-transition-contracts.lingua)

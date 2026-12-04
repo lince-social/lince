@@ -3,21 +3,24 @@ Stage 071 — Solve a small circuit on the desktop (@ws-stage-071: 0, is #chapte
 
 ## Capability
 
-Pin an actual evaluator and translate the supported netlist into a bounded run with initial conditions, units, revisions and an identified worker. Show voltage and current by circuit identity.
+Solve the supported netlist with the native network core: one solve group per connected circuit, with initial conditions, units, revisions and an identified authority. Run an external evaluator out of process as an independent reference. Show voltage and current by circuit identity.
 
 ## Completion checks
 
 - [ ] Run the divider and RC references and compare voltage and time response to independent values within adopted tolerances. Remove the return, cancel a run and reject a stale result.
+- [ ] Leave the settled circuit running: it costs no CPU. Snapshot the solver, change a resistor, then restore: the state hash matches the snapshot. Record unknowns, bytes and CPU per simulated millisecond.
 
 For a divider the independent reference is `Vout = Vin × R2 / (R1 + R2)`. For a first-order RC step compare against the curve with `τ = R × C`. Pin the component values, load or probe model, units and tolerance in the fixture before running the evaluator.
 
 ## Implementation references
 
-**Provider handoffs** [066 · Schematics](066-draw-a-circuit-with-named-nets.lingua) · [046 · Functional](046-choose-the-behavior-detail-of-one-occurrence.lingua)
+**Provider handoffs** [066 · Schematics](066-draw-a-circuit-with-named-nets.lingua) · [046 · Functional](046-choose-the-behavior-detail-of-one-occurrence.lingua) · [044a · Events](044a-order-events-and-time-once.lingua) · [058a · Workers](058a-run-foreign-code-inside-a-bounded-worker.lingua)
 
 [First bounded numerical jobs and circuit references](../features/Numerical-Runtime.lingua) · [15a.T01](../features/Numerical-Runtime.lingua#task-15at01) · [15a.T02](../features/Numerical-Runtime.lingua#task-15at02) · [15a.T03](../features/Numerical-Runtime.lingua#task-15at03)
 
 Use the applicable fixture, tolerances and recovery cases in [15a · Circuit and transition](../contracts/Circuit-and-transition-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [15a · D15a.1 Native network core · D15a.2 Time · D15a.3 Elements · D15a.7 Budgets](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

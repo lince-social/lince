@@ -3,11 +3,12 @@ Stage 145 — Calculate elastic deformation of a part (@ws-stage-145: 0, is #cha
 
 ## Capability
 
-Set loads, supports, material and named regions on the supplied part. Map displacements and stresses from a pinned mesh and solver back to the source.
+Set loads, supports, material and named regions on the supplied part. Map displacements and stresses from a pinned mesh and solver back to the source. The interactive tier discretises on the field of bricks and needs no body-fitted mesh; the pinned mesh and solver are the reference path.
 
 ## Completion checks
 
 - [ ] Compare a patch and a slender cantilever with independent references, inspect mesh refinement and explain an underconstrained or stale result.
+- [ ] Solve the fixture with the interactive tier and with the reference path: both stay inside the tolerance. Report unknowns, bytes and time for each.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Set loads, supports, material and named regions on the supplied part. Map displa
 [Verified elasticity and thermal models](../features/Continuum.lingua) · [19.T01](../features/Continuum.lingua#task-19t01) · [19.T03](../features/Continuum.lingua#task-19t03) · [19.T04](../features/Continuum.lingua#task-19t04)
 
 Use the applicable fixture, tolerances and recovery cases in [19 · Continuum and thermal](../contracts/Continuum-and-thermal-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [19 · D19.1 Elements · D19.2 Interactive tier · D19.3 Mesher · D19.7 Verification](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -11,13 +11,15 @@ Select a face or supported site, store its occurrence and correspondence, and qu
 
 ## Implementation references
 
-**Provider handoffs** [009 · Frames](009-pin-a-second-presentation-of-the-same-content.lingua)
+**Provider handoffs** [009 · Frames](009-pin-a-second-presentation-of-the-same-content.lingua) · [012a · Incremental](012a-recompute-only-what-a-change-affects.lingua)
 
 [Selections, correspondence and typed ports](../features/Selection.lingua) · [04.T01](../features/Selection.lingua#task-04t01) · [04.T04](../features/Selection.lingua#task-04t04)
 
 Use the applicable fixture, tolerances and recovery cases in [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [04 · D04.3 Selections](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 012](012-delegate-a-bounded-edit-to-fiote.lingua) · [Next · 014](014-connect-typed-ports.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 012a](012a-recompute-only-what-a-change-affects.lingua) · [Next · 014](014-connect-typed-ports.lingua)
 } r_1JH6JGZJP87N08FT5J2PZC6YRQ

@@ -33,6 +33,14 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **07.T09.** Add the bounded B41 appearance subset through existing geometry/material/parameter/attachment/variant commands: select a supplied character, expose its declared editable parameters and permitted compatible garments/hair/accessories, and retain source/rig/anchor references. Use inexpensive attached or supplied skinned geometry with validated declared bindings; visual skinning does not start cloth, hair or tissue physics. Keep shared source versus selected-copy edits explicit, support a cheap missing-appearance fallback and retain original source when an arbitrary edit requires the stage 11 rebind/repair path.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D05.6 · Walk](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [035](../stages/035-navigate-as-a-supplied-character.lingua)
+- [DEX.2 · Movement](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [035](../stages/035-navigate-as-a-supplied-character.lingua)
+- [D07.4 · Variants](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [036](../stages/036-customize-one-characters-appearance.lingua)
+
 ## Required contracts and proof
 
 [Scale-navigation-and-hosting-contracts](../contracts/Scale-navigation-and-hosting-contracts.lingua); [Native-authoring-and-behavior-contracts](../contracts/Native-authoring-and-behavior-contracts.lingua)

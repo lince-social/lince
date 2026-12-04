@@ -1,0 +1,32 @@
+Stage 075a — Open the table of physical domains (@ws-stage-075a: 0, is #chapter, #part-of @workspace-stages: 75.1) {
+**Status** Pending verification. It serves the vision and does not gate core acceptance.
+
+## Capability
+
+Show in one table what the workspace can simulate: each physical domain, its across and through variables, its laws, the models that exist and where each is valid. The table is built from registered model descriptors and fills as later stages deliver.
+
+## Completion checks
+
+- [ ] The electrical row lists the delivered elements, analyses and reference checks. The signal row lists the functional models of stage 045. A domain with no model shows as absent.
+- [ ] Select the electrical row and the divider exhibit opens.
+- [ ] Remove a model's registration in a test build: its cell empties.
+- [ ] The translation, hydraulic and stock-and-flow rows each run their example on the one solver, within tolerance of the closed form.
+
+## Implementation references
+
+**Provider handoffs** [071 · Numerical runtime](071-solve-a-small-circuit-on-the-desktop.lingua) · [075 · Circuit policy](075-let-a-device-adapt-its-simulation-cost.lingua)
+
+[The table of physical domains](../features/Domain-Table.lingua) · [DOM.T01](../features/Domain-Table.lingua#task-domt01) · [DOM.T02](../features/Domain-Table.lingua#task-domt02) · [DOM.T03](../features/Domain-Table.lingua#task-domt03)
+
+Use DOM.W01 in the owner Record and the port table of [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver).
+
+**Fixture** [B54 · Physical domains](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [15a · D15a.3 Elements](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
+
+**Laboratory showcase.** Open **Domains** on the Laboratory wall. Read across the electrical row from its variables to its models and their limits, then select it to stand at the divider bench.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 075](075-let-a-device-adapt-its-simulation-cost.lingua) · [Next · 076](076-place-a-supplied-model-as-an-editable-layer.lingua)
+}

@@ -3,21 +3,24 @@ Stage 059 — Make a dimensioned solid from a sketch (@ws-stage-059: 0, is #chap
 
 ## Capability
 
-Exercise the bounded kernel candidates through one constrained sketch, extrusion and Boolean. Expose dimensions, degrees of freedom, feature history and failed-feature recovery in the native editor.
+Exercise the bounded kernel candidates, each inside a bounded worker, through the widened comparison of contract 10: one constrained sketch, extrusion and Boolean, then a fillet, a shell and a loft, a STEP file that needs healing, per-operation element maps, a section view and mass properties. Expose dimensions, degrees of freedom, feature history and failed-feature recovery in the native editor.
 
 ## Completion checks
 
 - [ ] Change a bracket dimension and compare its hole, thickness and volume with the independent reference. Overconstrain the sketch and recover the last accepted solid.
+- [ ] Drag the extrusion: a preview drawn without the kernel follows the pointer every frame, and the kernel’s result replaces it. A feature smaller than the declared tolerance is refused with the tolerance named. Record the comparison table of contract 10 for every candidate.
 
 ## Implementation references
 
-**Provider handoffs** [030 · Geometry](030-edit-a-chosen-group-of-mesh-copies.lingua) · [016 · Shared Presence](016-query-only-the-authorized-part-of-a-scene.lingua)
+**Provider handoffs** [030 · Geometry](030-edit-a-chosen-group-of-mesh-copies.lingua) · [016 · Shared Presence](016-query-only-the-authorized-part-of-a-scene.lingua) · [058a · Workers](058a-run-foreign-code-inside-a-bounded-worker.lingua)
 
 [Exact CAD and dimensioned sketches](../features/Cad.lingua) · [10.T01](../features/Cad.lingua#task-10t01) · [10.T02](../features/Cad.lingua#task-10t02) · [10.T03](../features/Cad.lingua#task-10t03)
 
 Use the applicable fixture, tolerances and recovery cases in [10 · Exact CAD](../contracts/Exact-CAD-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [10 · D10.1 Kernel and IFC together · D10.2 A comparison that discriminates · D10.3 Worker cache · D10.4 Tolerance · D10.5 One least-squares core · D10.6 Preview without the kernel](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 058](058-compare-two-authored-object-behaviors.lingua) · [Next · 060](060-keep-solid-face-references-through-a-rebuild.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 058a](058a-run-foreign-code-inside-a-bounded-worker.lingua) · [Next · 060](060-keep-solid-face-references-through-a-rebuild.lingua)
 } r_7QBQT5C0P0YWKPJTTBP3AJ9NAJ

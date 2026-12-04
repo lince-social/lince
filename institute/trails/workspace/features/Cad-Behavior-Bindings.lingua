@@ -27,6 +27,14 @@ Own the binding adapter and composed native workflow; CAD owns feature evaluatio
 
 - [ ] Prove OA.W04 with native numeric/spatial edits, unit conversion, an invalid operating range, renamed/deleted/ambiguous feature, two instances, stale kernel result, undo/reopen and restricted shared updates. Independently check dimensions and operating bounds. Measure affected-product work, kernel cancellations and runtime continuity; no inferred motor forces, electrical model or automatic equivalent-model derivation. Publish the real binding adapter and unsupported relationships.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DOA.5 · CAD bindings](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [061](../stages/061-drive-a-hatchs-travel-from-its-cad-dimensions.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
 ## Completion
 
 Read OA.R03–OA.R06/OA.R09–OA.R12 and CAD R0398–R0405. Required evidence includes the first plain mesh hatch retained alongside the CAD extension. Consumer: [Object authoring acceptance](../contracts/Object-authoring-contracts.lingua). Current outcome: unbuilt and unverified.

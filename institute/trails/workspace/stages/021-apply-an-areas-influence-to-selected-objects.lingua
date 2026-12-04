@@ -8,6 +8,7 @@ Edit a region, its target, falloff, membership and immunity with native controls
 ## Completion checks
 
 - [ ] Move the target and compare two otherwise identical objects, one immune. Only the eligible object follows the configured influence.
+- [ ] With no membership change the Area costs no work per frame. Replay the stage 001 Area flow: its behavior is unchanged.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Edit a region, its target, falloff, membership and immunity with native controls
 [Areas, influence and local mounts](../features/Areas-Mounts.lingua) · [04.T02](../features/Areas-Mounts.lingua#task-04t02)
 
 Use the applicable fixture, tolerances and recovery cases in [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [04 · D04.6 Areas](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

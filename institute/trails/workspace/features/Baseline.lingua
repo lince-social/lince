@@ -51,6 +51,10 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [x] **01.T06.** Original character source audited; selected starter skin/clip samples preserved and counted; phased B41 and later anatomical selection recorded without loading a complete atlas.
 
+## Selected design (2026-12-03)
+
+No item of the selected design is specific to this package. The [architecture Record](../Workspace-Architecture.lingua) governs its engine and stack.
+
 ## Required contracts and proof
 
 [Baseline-evidence](../contracts/Baseline-evidence.lingua)

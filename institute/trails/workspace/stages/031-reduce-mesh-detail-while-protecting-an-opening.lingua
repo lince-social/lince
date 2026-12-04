@@ -8,6 +8,7 @@ Preview and bake a lighter representation with declared dimensional error, bound
 ## Completion checks
 
 - [ ] Simplify the room around a doorway and mount. Compare counts and independent dimensions, cancel once, then commit and reopen the editable source.
+- [ ] Sample the baked result against the source at a finer rate than the report used: no point lies outside the reported two-sided bound.
 
 ## Implementation references
 
@@ -17,7 +18,9 @@ Preview and bake a lighter representation with declared dimensional error, bound
 
 Use the applicable fixture, tolerances and recovery cases in [08 · Cave and simplification](../contracts/Cave-and-simplification-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [08 · D08.3 Simplifier · D08.4 Error report](../contracts/Cave-and-simplification-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 030](030-edit-a-chosen-group-of-mesh-copies.lingua) · [Next · 032](032-replace-a-collision-proxy-under-a-resting-object.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 030a](030a-count-the-parts-of-a-design.lingua) · [Next · 032](032-replace-a-collision-proxy-under-a-resting-object.lingua)
 } r_1AR48S4PKW94EGP9TN3QNQAKD1

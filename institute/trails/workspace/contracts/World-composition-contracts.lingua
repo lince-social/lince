@@ -9,7 +9,7 @@ Reuse Frames R0132–R0144 for units, CRS, datums and independent roots. Reuse t
 
 [World composition](../features/World-Composition.lingua) first delivers local alignment, regional replacement, curation and fragments after Imports, on WC.F02. This contract joins it with actual Offline city geographic acquisition, [Scene reconstruction](../features/Scene-Reconstruction.lingua), [Generated scenes](../features/Generated-Scenes.lingua) and [Live reconstruction](../features/Live-Scene-Reconstruction.lingua). The bounded creation methods are explicit deliverables with real execution proofs. Base Observed models retains its earlier independent 2D/proxy proof.
 
-The shared boundary is input sources → implemented method → versioned model candidate → alignment/review → ordinary layer or region replacement. WCO.T02 owns it through existing jobs/products/accepted operations. Reconstruction and generation may proceed in independent leaf modules after that export; shared worker, schema and publication changes remain serialized. Live reconstruction additionally requires actual camera/vision exports. This contract joins core acceptance through 15.T11/15.W10. The isolated direct-Bevy Kamalie Castle remains an independent first game milestone.
+The shared boundary is input sources → implemented method → versioned model candidate → alignment/review → ordinary layer or region replacement. WCO.T02 owns it through existing jobs/products/accepted operations. Reconstruction and generation may proceed in independent leaf modules after that export; shared worker, schema and publication changes remain serialized. Live reconstruction additionally requires actual camera/vision exports. This contract joins core acceptance through 15.T11/15.W10. The isolated Kamalie Castle remains an independent first game milestone.
 
 ## Required outcomes
 
@@ -23,6 +23,21 @@ The shared boundary is input sources → implemented method → versioned model 
 - [ ] **WC.M07.** Curate accepted revisions, inspect contributing evidence, reconcile source updates and extract/rebase an arbitrary supported fragment for reuse as an instance or independent editable copy.
 - [ ] **WC.M08.** Produce actual model candidates from overlapping supplied photographs, image-plus-terrain inputs and one implemented AI generation method, then adopt and reopen their permitted outputs through ordinary Workspace operations.
 - [ ] **WC.M09.** Produce one-shot and periodic detailed candidates from a supported live-camera method with volatile inputs, per-source calibration/time, bounded accumulated geometry and no raw-media archive.
+
+## Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **DWC.1 — A local reconstruction path.** The reference laptop has no CUDA, which the dense stage of COLMAP needs, and VGGT is a model of about a billion parameters whose licence must be checked. The local path is sparse structure-from-motion on the CPU, a Gaussian fit on Vulkan for appearance the renderer already draws (Brush is one candidate; its speed on this GPU is unmeasured), depth fused into the bricks of stage 032a, a mesh from those, and the existing simplifier for support. Fiducial markers give scale, axes and withheld checks. Heavy runs go to an explicitly configured remote worker under the owner-and-payer contract.
+- [ ] **DWC.2 — Depth fusion.** Write the depth fusion natively, one to two thousand lines, in place of adding Open3D.
+- [ ] **DWC.3 — Live reconstruction.** Detect change against the model: render the expected depth of the registered base from the camera’s pose, align a small monocular depth model by scale and shift on pixels that hit static geometry, and fuse only the regions that differ. A fixed RGB camera then gives useful updates without a full reset.
+- [ ] **DWC.4 — Generated scenes.** The model emits relations (on, against, clearance, no overlap). A small layout solver and a physics settle check place the objects. Objects are keyed by stable slot ids, so regeneration is a three-way recipe diff.
+- [ ] **DWC.5 — Regional clipping.** A robust clip of a mesh against a prism has no owner today. WCO.T02 owns it, as an operator that returns its element map.
+- [ ] **DWC.6 — Registration.** Alignment uses the estimator service of contract 09.
+- [ ] **DWC.7 — Inference budget.** Inference never takes the frame’s GPU budget, and periodic layers are compacted.
+- [ ] **DWC.8 — Site layers.** Stage 091a adds sun-hours and water flow on a plot as two raster passes over the terrain grid, which is the vision’s farm planning.
+
+**Where each item is proved.** DWC.1 at [090](../stages/090-build-a-mesh-from-supplied-photographs.lingua); DWC.2 at [099](../stages/099-reconstruct-changing-geometry-from-live-cameras.lingua); DWC.3 at [099](../stages/099-reconstruct-changing-geometry-from-live-cameras.lingua); DWC.4 at [092](../stages/092-generate-an-editable-scene-candidate-from-a-prompt.lingua), [093](../stages/093-regenerate-a-scene-while-retaining-authored-changes.lingua); DWC.5 at [082](../stages/082-replace-a-selected-region-of-a-place.lingua); DWC.6 at [079](../stages/079-build-a-local-place-from-several-data-sources.lingua), [091](../stages/091-drape-a-registered-image-on-terrain.lingua); DWC.7 at [099](../stages/099-reconstruct-changing-geometry-from-live-cameras.lingua); DWC.8 at [091a](../stages/091a-read-sun-and-water-on-a-plot.lingua).
 
 ## Requirements
 
@@ -138,7 +153,7 @@ Run LRC's actual supported higher-detail camera method once and periodically, pr
 
 ### WC.W12 — Extend from a local patch to city coverage
 
-Open the declared city-sized sparse fixture to a useful coarse view, travel a bounded populated route and refine only selected neighborhood demand. Replace/extract a multi-tile region through the same controls. Confirm no per-addressed-feature live ECS entity/mesh/collider and no full-city decode to open or edit a home. Measure active set versus addressed coverage, paging, cancellation, support residency, changed-region invalidation and two-view demand release. Report unavailable fine coverage honestly and retain the selected local corrections offline.
+Open the declared city-sized sparse fixture to a useful coarse view, travel a bounded populated route and refine only selected neighborhood demand. Replace/extract a multi-tile region through the same controls. Confirm no per-addressed-feature live row/mesh/collider and no full-city decode to open or edit a home. Measure active set versus addressed coverage, paging, cancellation, support residency, changed-region invalidation and two-view demand release. Report unavailable fine coverage honestly and retain the selected local corrections offline.
 
 ### WC.P01 — Correctness and quality
 

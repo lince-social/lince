@@ -3,11 +3,12 @@ Stage 143 — Capture a selected simulation interval (@ws-stage-143: 0, is #chap
 
 ## Capability
 
-Record a bounded selection with its clock, sampling, source and budget in indexed chunks. Implement the declared checkpoint, retention and coverage policy.
+Record a bounded selection as its command log plus periodic state snapshots, with its clock, source and budget. Keep sampled observations only as an optional cache for fast scrubbing. Implement the declared retention and coverage policy.
 
 ## Completion checks
 
 - [ ] Start and stop a short capture, interrupt it and reopen the partial artifact. Inspect which observations exist and the size and time bounds.
+- [ ] Replay the recorded commands from the first snapshot: the final state hash equals the recorded one.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Record a bounded selection with its clock, sampling, source and budget in indexe
 [Optional scoped recording and playback](../features/Recording.lingua) · [20.T01](../features/Recording.lingua#task-20t01) · [20.T02](../features/Recording.lingua#task-20t02)
 
 Use the applicable fixture, tolerances and recovery cases in [20 · Recording](../contracts/Recording-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [20 · D20.1 What a recording is · D20.3 Storage · D20.4 Sources that do not replay · D20.5 Budgets](../contracts/Recording-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

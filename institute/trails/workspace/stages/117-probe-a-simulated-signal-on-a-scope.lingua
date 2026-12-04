@@ -8,6 +8,7 @@ Attach an ideal differential probe or a meter with declared loading. Trigger a b
 ## Completion checks
 
 - [ ] Measure a divider with both probe models, then trigger on the RC edge. Compare voltage, loading difference and elapsed time with reference values at two display rates.
+- [ ] Attach the probe: the circuit changes only by the probe’s declared loading, and its readings come from solver state.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Attach an ideal differential probe or a meter with declared loading. Trigger a b
 [Electronic instruments and repeatable experiments](../features/Electronics-Workbench.lingua) · [EWB.T01](../features/Electronics-Workbench.lingua#task-ewbt01) · [EWB.T02](../features/Electronics-Workbench.lingua#task-ewbt02)
 
 Use the applicable fixture, tolerances and recovery cases in [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua#native-workflows-and-acceptance).
+
+**Selected design** [Electronics workbench · DEB.4 Instruments](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

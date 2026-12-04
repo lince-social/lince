@@ -79,6 +79,19 @@ Retain the camera/vision integration as 15.W09 alongside the added real-place wo
 
 - [ ] **15.T11.** Replay WC.W01–WC.W12 on WC.F01/F02 beside ordinary authored models and native components as 15.W10. Align supplied content, refine overlapping regions, preserve seams/support/mounts and coherent cheap detail, curate source updates, then extract/reopen/instance a fragment in a fictional local root. Join actual geographic acquisition with the independently verified RCN photo/terrain, GEN model-backed generation and LRC live reconstruction outputs. Reuse each worker's captured evidence; the mixed run checks their common candidate/adoption and resource boundary. Preserve source/occurrence identity, canonical dimensions, fixed authored placement, uncertainty, rights, no-video-archive and bounded demand. Check city-sized sparse coverage versus active demand, achieved quality and aggregate costs. Fiote uses the same accepted operation/context path.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D15.1 · The gate as data](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua)
+- [D15.2 · Mixed acceptance](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua)
+- [D15.3 · Stress on the right axes](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua)
+- [D15.4 · Thresholds](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua)
+- [D15.5 · Plan and tree agree](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua)
+- [D15.6 · Shared mechanisms](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua)
+
+Architecture sections used: [budgets](../Workspace-Architecture.lingua#budgets).
+
 ## Required contracts and proof
 
 [Core-acceptance-contracts](../contracts/Core-acceptance-contracts.lingua)

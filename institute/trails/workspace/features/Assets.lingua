@@ -41,11 +41,32 @@ This owns the declared clause of **05.T04**. The full original requirement and c
 
 ### Task 05.T10
 
-- [ ] **05.T10.** Reuse immutable source/purpose meshes across repeated fixture occurrences where valid, retaining Bevy asset handles and updating placement/style separately. A local customization publishes dirty assets/bounds/ranges rather than reuploading the world. Run B30's bounded supplied-mesh/instance subset, recording unique geometry, per-instance bytes, uploads and two-view lifetime; general parametric surface planning is not a [stage 05](../contracts/Scale-navigation-and-hosting-contracts.lingua) prerequisite.
+- [ ] **05.T10.** Reuse immutable source/purpose meshes across repeated fixture occurrences where valid, keeping one shared mesh product per source and purpose in World instance tables and updating placement/style separately. A local customization publishes dirty assets/bounds/ranges rather than reuploading the world. Run B30's bounded supplied-mesh/instance subset, recording unique geometry, per-instance bytes, uploads and two-view lifetime; general parametric surface planning is not a [stage 05](../contracts/Scale-navigation-and-hosting-contracts.lingua) prerequisite.
+
+### Task 05.T15
+
+- [ ] **05.T15.** Added on 2026-12-03. Build the thin scale route of stage 019a on fixture B48: an ellipsoid drawn from a formula, the supplied house with its 40 mm ball, and one invented sparse structure, joined by nested frames that each declare a unit. Give every view a render unit and a near plane taken from its root frame. Use no map provider, terrain source or ephemeris. Measure the frames on time along both routes, and prove that widening the empty outer extent a thousand times changes no active row, byte or frame cost. This is the early scale test R0457 asks for. The full journey with real sources stays with stages 084 and 085.
 
 ### Task 06.T05
 
 - [ ] **06.T05.** Add the portable `.lince-workspace` import/export slice, selected-profile dependency closure, attribution/loss reports, canonical vectors and cargo xtask inspection/validation. Prove directory/packed equivalence, partial transfer/resume and B15 hostile-file rejection before range-streaming the packed form.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D05.1 · Representation tree](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [018](../stages/018-open-a-coarse-scene-and-refine-it-on-demand.lingua)
+- [D05.2 · Payloads](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [018](../stages/018-open-a-coarse-scene-and-refine-it-on-demand.lingua), [020](../stages/020-carry-a-scene-offline-in-a-workspace-package.lingua)
+- [D05.4 · Refinement threshold](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [018](../stages/018-open-a-coarse-scene-and-refine-it-on-demand.lingua)
+- [D05.3 · Drawing](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [019](../stages/019-share-geometry-within-a-bounded-working-set.lingua)
+- [D05.5 · Residency](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [019](../stages/019-share-geometry-within-a-bounded-working-set.lingua)
+- [D03.4 · Render unit](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [019a](../stages/019a-travel-a-thin-scale-route.lingua)
+- [D05.11 · Early scale test](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [019a](../stages/019a-travel-a-thin-scale-route.lingua)
+- [D06.1 · Pack](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [020](../stages/020-carry-a-scene-offline-in-a-workspace-package.lingua)
+- [D06.3 · Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [020](../stages/020-carry-a-scene-offline-in-a-workspace-package.lingua)
+- [D05.13 · Decided by the engine](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [018](../stages/018-open-a-coarse-scene-and-refine-it-on-demand.lingua), [019a](../stages/019a-travel-a-thin-scale-route.lingua)
+
+Architecture sections used: [representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool), [M2](../Workspace-Architecture.lingua#m2-one-identity-and-one-runtime-form), [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme), [M1](../Workspace-Architecture.lingua#m1-one-store).
 
 ## Required contracts and proof
 
@@ -61,7 +82,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Areas, influence and local mounts](Areas-Mounts.lingua); [Structural molecules crystals and proteins](Molecules.lingua)
+Consumers: [Areas, influence and local mounts](Areas-Mounts.lingua); [Structural molecules crystals and proteins](Molecules.lingua); [Procedural appearance authoring](Procedural-Appearance.lingua); [Camera sources and spatial feed metadata](Camera-Feeds.lingua); [Bounded workers and sandboxed importers](Workers.lingua)
 
 Additional consumer: [Camera sources](Camera-Feeds.lingua), extending the existing source/resource-demand and media lifecycle with a bounded transient feed adapter; no reverse dependency on live sources.
 

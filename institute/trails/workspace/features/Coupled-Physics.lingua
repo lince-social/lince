@@ -29,6 +29,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **21.T04.** Thermal-structural one-way then two-way coupling: interface maps, conservation, substeps, convergence, checkpoint/rollback and a coupled reference case. Add fluids/acoustics/geotechnical domains with their own model cards and fixtures.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D19.6 · Flexible parts that move](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [158](../stages/158-apply-a-temperature-field-to-a-structural-study.lingua)
+- [D21.1 · Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [159](../stages/159-run-a-two-way-thermal-and-structural-study.lingua), [160](../stages/160-inspect-a-bounded-fluid-flow-result.lingua), [161](../stages/161-inspect-a-bounded-acoustic-response.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
 ## Required contracts and proof
 
 [Specialist-science-contracts](../contracts/Specialist-science-contracts.lingua)
@@ -43,7 +52,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Electrothermal and specialist device physics](Device-Physics.lingua); [Chemical multiphase and living-system studies](Chemical-Living.lingua); [Nuclear transport and coupled power studies](Nuclear.lingua)
+Consumers: no package waits for this export as a whole. Stage 170 of [Chemical multiphase and living-system studies](Chemical-Living.lingua) and the spatial thermal-hydraulic coupling of [Nuclear transport and coupled power studies](Nuclear.lingua) use it.
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_27PRV35ERXK7DAYKR1J0N0NC6H

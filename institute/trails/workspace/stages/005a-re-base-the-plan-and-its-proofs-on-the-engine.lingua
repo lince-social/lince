@@ -1,0 +1,35 @@
+Stage 005a — Re-base the plan and its proofs on the engine (@ws-stage-005a: 0, is #chapter, #part-of @workspace-stages: 5.1) {
+**Status** Pending verification. This is the next stage.
+
+## Capability
+
+Replay the flows of stages 001 to 005 on the current interface, restore the cumulative replay, and take a baseline with the release profile that ships. The previous interface was removed on 2026-11-28; this stage makes the plan's evidence true of the engine.
+
+## Completion checks
+
+- [ ] Run `cargo xtask workspace showcase <fresh-directory>` on the current interface in a fresh profile. Every flow of stages 001 to 005 passes or has a recorded repair.
+- [ ] Record the baseline for the four reference workloads with the shipped profile. List each budget of the [architecture](../Workspace-Architecture.lingua#budgets) that fails today, with its owner.
+- [ ] `cargo xtask workspace paths` finds every code path this plan names.
+
+## Implementation references
+
+**Provider handoffs** [005 · Model](005-reuse-a-definition-from-another-document.lingua)
+
+[Engine re-base and renewed baseline](../features/Engine-Rebase.lingua) · [RB.T01](../features/Engine-Rebase.lingua#task-rbt01) · [RB.T02](../features/Engine-Rebase.lingua#task-rbt02) · [RB.T03](../features/Engine-Rebase.lingua#task-rbt03)
+
+Use the retained workflows of [01 · Baseline](../contracts/Baseline-evidence.lingua#completion-summary) and the acceptance replay of [02 · Durable model](../contracts/Durable-model-contracts.lingua#concrete-acceptance-replay) as the expected results.
+
+**Human required** The owner runs the baseline once in a physical Park session and records it beside the nested figures. Agents measure nested inside the running session and do not take the display.
+
+- [ ] Once this stage has passed, replay the composed workflows of the baseline on the engine and attach evidence to the contract. [01 · Baseline evidence](../contracts/Baseline-evidence.lingua).
+
+**Fixture** [B46 · Engine baseline](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [01 · D01.1 Evidence date · D01.2 Budgets · D01.3 How to measure · D01.4 Scaling · D01.5 Path check](../contracts/Baseline-evidence.lingua#engine-and-selected-design-2026-12-03) · [Architecture: budgets](../Workspace-Architecture.lingua#budgets)
+
+**Laboratory showcase.** Open the Showoff with `lince --showoff`. The Bracket example, the example parts library, the interrupted-reply control and the held measurement are back under **Edit → Workspaces → Scene document**, and each behaves as its stage card describes.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 005](005-reuse-a-definition-from-another-document.lingua) · [Next · 005b](005b-save-an-edit-as-one-small-operation.lingua)
+}

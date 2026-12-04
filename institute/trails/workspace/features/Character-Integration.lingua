@@ -33,6 +33,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11.T11.** Deliver [B41](../contracts/Assembly-and-character-contracts.lingua#fixture-specifications-owned-here) end to end with native and Agent editing, save/reload/export, controller/clip/root-motion ownership, anatomy inspection, low-poly transition, hosted denial and source/rebind failure cases. Exercise the concrete shared-workflow recipes below and record unsupported operations explicitly. Keep added physical joint/muscle/tissue/cloth/hair predictions in stages 18–21; generic posing, fitting, geometric reach and semantic explanation remain usable without those calculations.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.10 · Budgets](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [042](../stages/042-keep-a-character-controllable-while-anatomical-detail-unloads.lingua)
+- [D05.5 · Residency](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [042](../stages/042-keep-a-character-controllable-while-anatomical-detail-unloads.lingua)
+
 ## Required contracts and proof
 
 [Assembly-and-character-contracts](../contracts/Assembly-and-character-contracts.lingua)

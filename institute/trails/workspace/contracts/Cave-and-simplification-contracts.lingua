@@ -1,4 +1,4 @@
-08 — Caves, selective low-poly optimization and safe support contracts (@ws-contract-08: 0, is #chapter, #part-of @workspace-contracts, #requires @ws-caves, #requires @ws-simplification) { r_479S08SXHSP2G7Q3FABXXX8Q3X
+08 — Caves, selective low-poly optimization and safe support contracts (@ws-contract-08: 0, is #chapter, #part-of @workspace-contracts, #requires @ws-caves, #requires @ws-simplification, #requires @ws-fields) { r_479S08SXHSP2G7Q3FABXXX8Q3X
 Contract and acceptance Record; original stage label **08** is retained only for requirement/task/workflow IDs. [Development graph](../Workspace-Development.lingua) is the execution authority.
 
 Contributing packages: [Cave authoring and optimization integration](../features/Caves.lingua); [Simplification and safe support products](../features/Simplification.lingua)
@@ -32,7 +32,7 @@ Finish with an attractive editable cave containing a floor, ceiling, overhang an
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/interface/src/native/topology/`; `crates/workspace_model/ (proposed)`; `crates/interface/src/native/topology/physics.rs`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/world/src/simplify.rs`; `crates/world/src/collide.rs`; `crates/world/src/terrain.rs`; `crates/dynamics/`; the field container of stage 032a (new code; its owner is named there).
 
 ## Task ownership
 
@@ -102,6 +102,19 @@ Finish with an attractive editable cave containing a floor, ceiling, overhang an
   ```
 
 ## Architecture and task requirements
+
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D08.1 — Caves in a field.** A cave is carved in a sparse field of distance bricks from the start ([M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container)). The source is the log of carve and fill operations; the mesh and the collider are extracted per changed brick. This replaces the explicit connected mesh with volumes only when a fixture needs them: stage 033 says Carve, and the geometry package offers move, extrude and opening only.
+- [ ] **D08.2 — Protected passages.** A protected passage is an analytic negative volume applied after every simplification, so no simplification can close it. Test it as keep-out prisms and by a capsule sweep on the collision product.
+- [ ] **D08.3 — Simplifier.** Extend the quadric simplifier in `crates/world/src/simplify.rs`, or adopt meshoptimizer for vertex locks and attribute-aware error. Stage 031 decides by measurement on the fixture.
+- [ ] **D08.4 — Error report.** Report a conservative two-sided bound: the largest sampled distance plus the sampling radius, which holds because distance is 1-Lipschitz. R0330 already rejects a sampled Hausdorff distance as proof.
+- [ ] **D08.5 — Support.** Walkability is a span voxelisation with several open spans per column, so an overhang and the floor under it are both walkable. The collider swap stays at a physics-step boundary.
+- [ ] **D08.6 — Budgets.** State bytes per brick and per square metre of surface at the fixture’s resolution, and the time to re-extract one changed brick. Empty space costs nothing.
+
+**Where each item is proved.** D08.1 at [032a](../stages/032a-keep-a-sparse-field-of-bricks.lingua), [033](../stages/033-carve-a-traversable-overhang.lingua); D08.2 at [033](../stages/033-carve-a-traversable-overhang.lingua); D08.3 at [031](../stages/031-reduce-mesh-detail-while-protecting-an-opening.lingua); D08.4 at [031](../stages/031-reduce-mesh-detail-while-protecting-an-opening.lingua); D08.5 at [032](../stages/032-replace-a-collision-proxy-under-a-resting-object.lingua), [033](../stages/033-carve-a-traversable-overhang.lingua), [080](../stages/080-make-a-composed-place-walkable.lingua); D08.6 at [032a](../stages/032a-keep-a-sparse-field-of-bricks.lingua).
 
 ### Low-poly appearance, simplification and physical use
 

@@ -12,6 +12,21 @@ Select a place/component → Add camera through a supported source/plugin → in
 - [ ] **CV.M03.** Generate and inspect an observed 2D/calibrated 3D representation once, then update its derived layer periodically from changed observations while preserving authored source.
 - [ ] **CV.M04.** Handle multi-source time/pose quality, missing frames, source changes, stale jobs, cancellation and permissions without invented current state, unbounded work or retained raw video.
 
+## Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **DCV.1 — Decode.** Decode with VA-API into dmabufs, taking keyframes or a low-rate substream at the task’s resolution. Today cameras arrive through `nokhwa` and an external FFmpeg process piping raw RGBx with no hardware decode; raw RGBx at 1080p30 is about 250 MB a second per stream.
+- [ ] **DCV.2 — A cascade for watches.** A change detector on downscaled luma, normalised for gain and bias; then a small CPU detector with a Kalman and overlap tracker; then a language-vision model on candidates only.
+- [ ] **DCV.3 — Typed predicates.** Compile a watch predicate once into a typed form: zone, line crossing, state, count, dwell. It is then deterministic and testable without a model in the loop.
+- [ ] **DCV.4 — Camera model.** Add rolling shutter, the exposure midpoint and the auto-exposure response, which is the main source of false events. Propagate pixel covariance through the ray-to-plane Jacobian to a ground ellipse. Ray-cast against the scene to tell unobservable from observed absent.
+- [ ] **DCV.5 — Pose.** Camera pose comes from the estimator service of contract 09, with its residuals and covariance.
+- [ ] **DCV.6 — Inference budget.** Inference never takes the frame’s GPU budget. It runs on the CPU (`tract-onnx`, `candle`) or as short low-priority dispatches, with a cap in frames per second per task.
+- [ ] **DCV.7 — Periodic layers.** One update a minute is 1,440 revisions a day. Compact periodic layers on a stated schedule.
+- [ ] **DCV.8 — Kept as written.** Leased frame references, no stored raw video, and the four value states: absent, unknown, estimated, calibrated.
+
+**Where each item is proved.** DCV.1 at [094](../stages/094-attach-a-live-camera-to-a-place.lingua); DCV.2 at [096](../stages/096-watch-a-feed-for-a-named-event.lingua); DCV.3 at [096](../stages/096-watch-a-feed-for-a-named-event.lingua); DCV.4 at [094](../stages/094-attach-a-live-camera-to-a-place.lingua), [097](../stages/097-create-a-model-layer-from-one-observation.lingua); DCV.5 at [094](../stages/094-attach-a-live-camera-to-a-place.lingua), [097](../stages/097-create-a-model-layer-from-one-observation.lingua); DCV.6 at [095](../stages/095-let-fiote-inspect-a-live-frame.lingua), [096](../stages/096-watch-a-feed-for-a-named-event.lingua); DCV.7 at [098](../stages/098-refresh-an-observed-layer-periodically.lingua); DCV.8 at [094](../stages/094-attach-a-live-camera-to-a-place.lingua), [095](../stages/095-let-fiote-inspect-a-live-frame.lingua).
+
 ## Source and observation schema
 
 - [ ] **CV.R01 — Generic providers.** Extend existing plugin manifests/provider operations and typed source/asset descriptors. A provider advertises discovery/description and its supported open/request/subscribe/update/close operations, formats and limits. Configured local/network cameras and plugin-produced sources use the same consumer contract. Keep source identity, view/stream identity, place association and transport credentials separate; replacing an endpoint does not replace the observed place. Provider-specific extras remain namespaced. No aggregator schema, subscription, public-camera catalog or additional hardware is required for the core proof.

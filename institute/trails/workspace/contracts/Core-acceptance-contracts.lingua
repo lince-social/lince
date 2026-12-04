@@ -48,7 +48,7 @@ Finish with the useful local/offline/hosted modeling workspace working as a whol
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, scientific experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/xtask/`; `crates/interface/src/native/`; `crates/engine/src/`; `crates/transport/`; `stage-owned contract modules`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/xtask/`; `crates/interface/src/driver/`; `crates/engine/src/`; `crates/transport/`; `stage-owned contract modules`.
 
 Bounded recipe/behavior authoring trials and their causal diagnostics belong to core through OA.M01–OA.M06. They reuse existing activity services and do not activate the deferred scientific Laboratory or calculated-state recording scope.
 
@@ -158,6 +158,19 @@ Bounded recipe/behavior authoring trials and their causal diagnostics belong to 
   ```
 
 ## Architecture and task requirements
+
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D15.1 — The gate as data.** The gate of stage 110 is a capability matrix keyed by content hashes of contracts, fixtures and evidence. Evidence whose contract or fixture changed is stale by construction and is reported, not trusted.
+- [ ] **D15.2 — Mixed acceptance.** Mixed acceptance is defined as a bounded slowdown per workflow against its isolated run, plus one memory high-water mark for the whole session.
+- [ ] **D15.3 — Stress on the right axes.** A million postings, 100,000 occurrences of one definition, and each showcase at ten and a hundred times its counts.
+- [ ] **D15.4 — Thresholds.** The acceptance thresholds are the [budgets of the architecture Record](../Workspace-Architecture.lingua#budgets), as measured by stage 005a.
+- [ ] **D15.5 — Plan and tree agree.** `cargo xtask workspace paths` passes: no plan Record names a code path that does not exist.
+- [ ] **D15.6 — Shared mechanisms.** Each mechanism M1 to M8 is accepted through its consumers. The gate fails if a second store, scheduler, cache, clock, sandbox or solver core exists without an owner decision.
+
+**Where each item is proved.** D15.1 at [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua); D15.2 at [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua); D15.3 at [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua); D15.4 at [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua); D15.5 at [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua); D15.6 at [110](../stages/110-use-the-refactored-desktop-as-one-workspace.lingua).
 
 ### The intended system and the first useful result
 

@@ -33,6 +33,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **02.T07.** Add the minimal bounded entry/profile description, finite tiny-document size/required capability inspection, local cost/status view and reservation needed by B33. Capture authorized projection/manifest generation and actor/device admission in requests/cursors; retain receipts and host/workspace/base in local drafts. Exercise same-identity reconnect, lost replies and revoked-then-regranted admission with B34/B35. [stage 05](../contracts/Scale-navigation-and-hosting-contracts.lingua) extends this same path to sparse geographic assets and richer resource estimates.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D05.8 · Hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [010](../stages/010-invite-someone-to-a-tiny-document.lingua), [011](../stages/011-see-the-cost-before-joining.lingua)
+- [D04.7 · Sparse subscriptions](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [010](../stages/010-invite-someone-to-a-tiny-document.lingua)
+
+Architecture sections used: [sharing](../Workspace-Architecture.lingua#sharing).
+
 ## Required contracts and proof
 
 [Durable-model-contracts](../contracts/Durable-model-contracts.lingua)

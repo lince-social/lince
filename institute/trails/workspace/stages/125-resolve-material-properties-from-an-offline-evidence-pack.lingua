@@ -17,6 +17,8 @@ Use the applicable fixture, tolerances and recovery cases in [16 · Material pro
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [16 · Material property](../contracts/Material-property-contracts.lingua).
 
+**Selected design** [16 · D16.3 Tensors · D16.4 Resolver · D16.6 Ingestion · D16.7 Depth at low cost](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 124](124-assign-a-physical-material-directly.lingua) · [Next · 126](126-run-a-rigid-body-with-a-joint.lingua)

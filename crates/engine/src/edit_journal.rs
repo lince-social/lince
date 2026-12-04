@@ -75,16 +75,49 @@ struct Shared {
     writer: Mutex<mpsc::Sender<Append>>,
     /// Edits appended and not yet applied.
     pending: Arc<AtomicU64>,
+    #[cfg(feature = "measure")]
     stats: Arc<Stats>,
 }
 
 /// Counters of the journal's work, for measurement.
+#[cfg(feature = "measure")]
 #[derive(Debug, Default)]
 pub struct Stats {
     pub appended: AtomicU64,
     pub flushes: AtomicU64,
     pub applied: AtomicU64,
     pub emptied: AtomicU64,
+}
+
+/// Without `measure` the journal keeps no counters.
+#[cfg(not(feature = "measure"))]
+#[derive(Debug, Default)]
+pub struct Stats {}
+
+impl Stats {
+    #[inline(always)]
+    fn emptied(&self) {
+        #[cfg(feature = "measure")]
+        self.emptied.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[inline(always)]
+    fn flushed(&self) {
+        #[cfg(feature = "measure")]
+        self.flushes.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[inline(always)]
+    fn appended(&self, _count: u64) {
+        #[cfg(feature = "measure")]
+        self.appended.fetch_add(_count, Ordering::Relaxed);
+    }
+
+    #[inline(always)]
+    fn applied(&self) {
+        #[cfg(feature = "measure")]
+        self.applied.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 struct Append {
@@ -119,6 +152,7 @@ impl EditJournal {
         self.shared.pending.load(Ordering::Acquire)
     }
 
+    #[cfg(feature = "measure")]
     pub fn stats(&self) -> &Stats {
         &self.shared.stats
     }
@@ -274,6 +308,7 @@ impl Engine {
                 path,
                 writer: Mutex::new(writer),
                 pending,
+                #[cfg(feature = "measure")]
                 stats,
             }),
         };
@@ -351,20 +386,18 @@ fn write(
             && file.set_len(0).is_ok()
         {
             size = 0;
-            stats.emptied.fetch_add(1, Ordering::Relaxed);
+            stats.emptied();
         }
         let mut buffer = Vec::with_capacity(bytes);
         for append in &batch {
             buffer.extend_from_slice(&append.frame);
         }
         let result = file.write_all(&buffer).and_then(|()| file.sync_data());
-        stats.flushes.fetch_add(1, Ordering::Relaxed);
+        stats.flushed();
         match result {
             Ok(()) => {
                 size += buffer.len() as u64;
-                stats
-                    .appended
-                    .fetch_add(batch.len() as u64, Ordering::Relaxed);
+                stats.appended(batch.len() as u64);
                 for append in batch {
                     let _ = append.saved.send(Ok(()));
                     let job = Job {
@@ -402,7 +435,7 @@ async fn applier(
         let applied = apply(&engine, job.entry).await;
         drop(engine);
         pending.fetch_sub(1, Ordering::AcqRel);
-        stats.applied.fetch_add(1, Ordering::Relaxed);
+        stats.applied();
         if let Some(sender) = job.applied {
             let _ = sender.send(applied);
         }

@@ -33,6 +33,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11a.T08.** Complete native cross-view, offline, hosted, denied-edit, stale-result and source-conflict replays. Integrate revisioned component quantities with stage 11 takeoff for stage 13 procurement; preserve operational authority. Add the stage 15 regression contract and leave circuit solving pending for 15a.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11a.5 · Order](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [070](../stages/070-use-a-whole-board-as-one-functional-device.lingua)
+- [D04.5 · Ports](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [070](../stages/070-use-a-whole-board-as-one-functional-device.lingua)
+
 ## Required contracts and proof
 
 [Electronic-design-contracts](../contracts/Electronic-design-contracts.lingua)
@@ -47,7 +54,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Powered circuit and mixed functional signals](Powered-Circuit.lingua)
+Consumers: no package waits for this export as a whole. The second check of stage 072 in [Powered circuit and mixed functional signals](Powered-Circuit.lingua) uses it.
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_5817VCSXFFZ643TAG3FXBZH4AC

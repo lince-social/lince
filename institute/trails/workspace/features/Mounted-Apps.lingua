@@ -33,6 +33,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **07.T06.** Complete the ordered Park spatial application adapter tasks above through the shared workspace surface/input/mount implementation. Apply H9 to permissioned pixel publication and any supported remote input separately from shared placement, with actual participant authority, focused input ownership, revoke/lock handling and admitted capture/egress. Extend B34/B36 for local/remote room editing, optional shared previews and retained exact final commits; ordinary hosted native Sands already work from [stage 05](../contracts/Scale-navigation-and-hosting-contracts.lingua).
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D07.9 · Mounted applications](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [025](../stages/025-use-a-mounted-native-panel.lingua), [026](../stages/026-use-a-park-application-on-a-surface.lingua)
+- [D04.4 · Mount anchors](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [025](../stages/025-use-a-mounted-native-panel.lingua)
+
 ## Required contracts and proof
 
 [Native-authoring-and-behavior-contracts](../contracts/Native-authoring-and-behavior-contracts.lingua)

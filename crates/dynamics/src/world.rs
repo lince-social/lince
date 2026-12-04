@@ -6,8 +6,8 @@
 //! physics thread owns the worlds; tests drive them directly.
 //!
 //! Determinism (Y2): the same binary, given the same `(tick, command)` log, produces the same
-//! states bit for bit. Nothing in a step reads the clock (the timings in [`StepStats`] are only
-//! reported); every iteration that feeds a sum runs in a fixed order (rows ascending, Areas by
+//! states bit for bit. Nothing in a step reads the clock (the timings in `StepStats`, kept
+//! with the feature `measure`, are only reported); every iteration that feeds a sum runs in a fixed order (rows ascending, Areas by
 //! id, grid cells by key); the solver runs on one thread. [`World::record_log`] keeps the log.
 
 use crate::areas::{Areas, Effect, SortItem, Who, affects};
@@ -25,6 +25,7 @@ use lince_wire::{
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+#[cfg(feature = "measure")]
 use std::time::Instant;
 
 /// The physics thread's own flag: an obstacle of a batch settle — dominant over the batch's
@@ -292,6 +293,7 @@ impl Outbox {
     }
 }
 
+#[cfg(feature = "measure")]
 /// What the last step cost and touched.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StepStats {
@@ -495,8 +497,10 @@ pub struct BatchReport {
     /// The overlap projection per graph layout: passes, and the deepest approach within its
     /// gap in the last pass.
     pub projection: Vec<(u32, f64)>,
+    #[cfg(feature = "measure")]
     /// Time of the pre-layout and of the physical steps, nanoseconds (reported only).
     pub prelayout_ns: u64,
+    #[cfg(feature = "measure")]
     pub steps_ns: u64,
     pub steps: u32,
     /// The batch ended still before its steps ran out, and its cards joined asleep.
@@ -511,20 +515,28 @@ impl Batch {
         let start = budget;
         let mut budget = budget;
         while self.prelayout && budget > 0 {
+            #[cfg(feature = "measure")]
             let t = Instant::now();
             for _ in 0..2 {
                 if self.prelayout && self.world.prelayout_iteration(&mut self.report) {
                     self.prelayout = false;
                 }
             }
-            self.report.prelayout_ns += t.elapsed().as_nanos() as u64;
+            #[cfg(feature = "measure")]
+            {
+                self.report.prelayout_ns += t.elapsed().as_nanos() as u64;
+            }
             budget -= 1;
         }
         while !self.prelayout && self.ticks_left > 0 && budget > 0 {
+            #[cfg(feature = "measure")]
             let t = Instant::now();
             self.world.step(sink);
             sink.clear();
-            self.report.steps_ns += t.elapsed().as_nanos() as u64;
+            #[cfg(feature = "measure")]
+            {
+                self.report.steps_ns += t.elapsed().as_nanos() as u64;
+            }
             self.report.steps += 1;
             self.ticks_left -= 1;
             budget -= 1;
@@ -784,6 +796,7 @@ pub struct World {
     /// it steps, so the world is not at rest before one more step.
     fresh: bool,
     scr: Scratch,
+    #[cfg(feature = "measure")]
     stats: StepStats,
     /// Layout restarts by cause ([`Restart`]), since the world began.
     restarts: [u64; Restart::COUNT],
@@ -841,6 +854,7 @@ impl World {
             log: None,
             fresh: false,
             scr: Scratch::default(),
+            #[cfg(feature = "measure")]
             stats: StepStats::default(),
             restarts: [0; Restart::COUNT],
             joined: None,
@@ -899,6 +913,7 @@ impl World {
         self.log.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
+    #[cfg(feature = "measure")]
     pub fn stats(&self) -> &StepStats {
         &self.stats
     }
@@ -1003,6 +1018,7 @@ impl World {
         self.eng.contact_count()
     }
 
+    #[cfg(feature = "measure")]
     /// Where rapier's last step spent its time (`None` without the feature `profile`; benches).
     pub fn phases(&self) -> Option<crate::engine::Phases> {
         self.eng.phases()
@@ -1024,11 +1040,13 @@ impl World {
         self.eng.broad_phase()
     }
 
+    #[cfg(feature = "measure")]
     /// What the planar engine's last step saw (`None` on rapier).
     pub fn seen(&self) -> Option<crate::plane::Seen> {
         self.eng.seen()
     }
 
+    #[cfg(feature = "measure")]
     /// What lone sleep did (D-49; `None` unless the world's cards sleep on their own).
     pub fn lone_seen(&self) -> Option<crate::engine::LoneSeen> {
         self.eng.lone_seen()
@@ -2754,6 +2772,7 @@ impl World {
         if !self.settings.physics {
             return;
         }
+        #[cfg(feature = "measure")]
         let t0 = Instant::now();
         self.apply_resizes();
         self.drive_held();
@@ -2762,12 +2781,17 @@ impl World {
         }
         self.eng.active(&mut self.scr.active);
         self.scr.active.sort_unstable_by_key(|e| e.0);
-        self.stats.awake = self.scr.active.len() as u32;
+        #[cfg(feature = "measure")]
+        {
+            self.stats.awake = self.scr.active.len() as u32;
+        }
         self.apply_area_forces();
         self.apply_layout_forces();
+        #[cfg(feature = "measure")]
         let t1 = Instant::now();
         let es = self.engine_settings();
         self.eng.step(&es);
+        #[cfg(feature = "measure")]
         let t2 = Instant::now();
         for gi in 0..self.graphs.len() {
             if self.graph_running(&self.graphs[gi]) {
@@ -2795,10 +2819,13 @@ impl World {
         self.refresh();
         self.tick += 1;
         self.fresh = false;
-        let t3 = Instant::now();
-        self.stats.forces_ns = (t1 - t0).as_nanos() as u64;
-        self.stats.solver_ns = (t2 - t1).as_nanos() as u64;
-        self.stats.after_ns = (t3 - t2).as_nanos() as u64;
+        #[cfg(feature = "measure")]
+        {
+            let t3 = Instant::now();
+            self.stats.forces_ns = (t1 - t0).as_nanos() as u64;
+            self.stats.solver_ns = (t2 - t1).as_nanos() as u64;
+            self.stats.after_ns = (t3 - t2).as_nanos() as u64;
+        }
     }
 
     /// Colliders toward their cards' boxes: a smaller box at once, a larger one at most
@@ -2956,10 +2983,13 @@ impl World {
     }
 
     fn apply_layout_forces(&mut self) {
-        self.stats.pairs = 0;
-        self.stats.listed = 0;
-        self.stats.list_builds = 0;
-        self.stats.layout_members = 0;
+        #[cfg(feature = "measure")]
+        {
+            self.stats.pairs = 0;
+            self.stats.listed = 0;
+            self.stats.list_builds = 0;
+            self.stats.layout_members = 0;
+        }
         for gi in 0..self.graphs.len() {
             let g = &self.graphs[gi];
             if !g.is_warm() || g.members.is_empty() || !self.graph_running(g) {
@@ -2993,9 +3023,12 @@ impl World {
                 &mut self.scr.layout,
                 &mut g.near,
             );
-            self.stats.pairs += self.scr.layout.pairs;
-            self.stats.listed += self.scr.layout.candidates;
-            self.stats.list_builds += u32::from(self.scr.layout.built);
+            #[cfg(feature = "measure")]
+            {
+                self.stats.pairs += self.scr.layout.pairs;
+                self.stats.listed += self.scr.layout.candidates;
+                self.stats.list_builds += u32::from(self.scr.layout.built);
+            }
             for (k, &row) in self.graphs[gi].members.iter().enumerate() {
                 let b = self.slots[self.rows[&row] as usize]
                     .as_ref()
@@ -3003,7 +3036,10 @@ impl World {
                 if !b.receives_layout() {
                     continue;
                 }
-                self.stats.layout_members += 1;
+                #[cfg(feature = "measure")]
+                {
+                    self.stats.layout_members += 1;
+                }
                 if acc[k] == [0.0, 0.0] {
                     continue;
                 }

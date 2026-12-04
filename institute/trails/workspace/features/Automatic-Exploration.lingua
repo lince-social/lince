@@ -21,6 +21,12 @@ Require the verified [Exploration](Exploration.lingua) session/input export. Del
 
 - [ ] Prove AUTO.W01: start a small tour, traverse available scales, encounter missing/private/offline content, interrupt during a transition and resume only by explicit action. Assert zero authored transforms, possession/control grants, model changes, solver starts or accepted operational events. Record frame/input/transition latency, bounded route/history/prefetch bytes, cancellation and settled idle after stopping. Use deterministic target selection for correctness and isolated runs for timing; no continuous Fiote call is part of tour evaluation.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DEX.5 · Budgets](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [111](../stages/111-start-a-tour-and-take-back-control.lingua)
+
 ## Ownership and handoff
 
 Own only the tour strategy, controls and scheduling adapter over the published exploration API. Reserve any shared view/input edit with that service's owner in the current checkout; no second camera controller or world generator. Existing play/animation can continue according to its own policy while the tour observes it, but this feature does not start it or change its time/fidelity. Save route/preferences through existing document/view configuration; do not persist active control authority or mandatory dense recordings.

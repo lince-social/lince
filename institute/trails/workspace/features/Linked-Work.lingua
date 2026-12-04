@@ -33,6 +33,16 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **13.T06.** Reconcile changes affecting accepted work through an inspectable source-linked delta and the responsible existing operation/authority. Preserve accepted assignments, commitments, reservations, stock and Transfers until their explicit acceptance/reconciliation path succeeds. Keep partial/cross-Organ outcomes and adjustment receipts visible; deleting source geometry does not delete accepted history. Allow Fiote, as an Agent Actor, to execute only the currently delegated supported operations and retain requester/executor attribution.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.7 · Takeoff in two steps](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [106](../stages/106-generate-draft-work-from-a-model-quantity.lingua)
+- [D13.11 · Subscriptions](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [106](../stages/106-generate-draft-work-from-a-model-quantity.lingua)
+- [D13.6 · Pegging](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [107](../stages/107-reconcile-a-design-change-with-accepted-work.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
 ## Required contracts and proof
 
 [Operational-workflow-contracts](../contracts/Operational-workflow-contracts.lingua)

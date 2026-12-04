@@ -41,6 +41,20 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **16.T04.** Implement the first linear-elastic/conduction model descriptors and parameter validation. Test unsupported conditions, conflicting evidence, anisotropic orientation, bad units, missing density and multi-material parts without yet claiming a numerical solver.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D16.1 · Uncertainty first](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [124](../stages/124-assign-a-physical-material-directly.lingua)
+- [D16.2 · Units](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [124](../stages/124-assign-a-physical-material-directly.lingua)
+- [D16.5 · Interaction parameters](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [124](../stages/124-assign-a-physical-material-directly.lingua)
+- [D16.3 · Tensors](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua)
+- [D16.4 · Resolver](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua)
+- [D16.6 · Ingestion](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua)
+- [D16.7 · Depth at low cost](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [125](../stages/125-resolve-material-properties-from-an-offline-evidence-pack.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine), [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
 ## Required contracts and proof
 
 [Material-property-contracts](../contracts/Material-property-contracts.lingua)

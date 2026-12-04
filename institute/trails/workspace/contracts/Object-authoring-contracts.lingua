@@ -18,6 +18,19 @@ Adopt a connected native path: use a supplied object, adjust its public controls
 - [ ] **OA.M05.** [Object controls](../features/Object-Control-Bindings.lingua) owns CTL.T01–CTL.T04: the same authored actions through native controls, connections, delegated operations and supported possession.
 - [ ] **OA.M06.** [Authoring experiments](../features/Authoring-Experiments.lingua) owns AEX.T01–AEX.T04: real appearance/behavior binding, isolated comparison and causal explanation across the composed object.
 
+## Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **DOA.1 — One typed form.** Recipes, behavior fragments, bounded expressions, CAD-to-behavior formulas and control maps compile to the one typed form of [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), with one unit and type checker. A zero-delay cycle is refused when the connection is made.
+- [ ] **DOA.2 — Appearance on the GPU.** Curves compile to coefficient tables read in the shader from the time uniform, so a pulse costs no CPU and no upload. Regions and falloffs are analytic distance primitives. Particles and trails are closed-form functions of seed and spawn time in a fixed ring of instances. The engine already admits user WGSL under a static cost bound.
+- [ ] **DOA.3 — Recipes.** A recipe evaluates incrementally ([M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)): changing one control re-runs only what depends on it, and each operator returns the map from old elements to new ones.
+- [ ] **DOA.4 — Variants and trials.** A source variant is addressed by its source revision and operation list. A local trial is an overlay over a held root and is dropped on discard.
+- [ ] **DOA.5 — CAD bindings.** A binding reads a dimension or feature through a memoised query. The exact model is never rebuilt per frame, as OA.M04 already says.
+- [ ] **DOA.6 — Budgets.** An idle recipe makes no wake-ups. A trail or pulse has a fixed instance count. The causal trace has a fixed size.
+
+**Where each item is proved.** DOA.1 at [044a](../stages/044a-order-events-and-time-once.lingua), [053](../stages/053-compose-an-objects-behavior-from-events.lingua), [057](../stages/057-bind-a-control-to-an-object-action.lingua); DOA.2 at [055](../stages/055-design-an-appearance-controlled-by-a-parameter.lingua), [056](../stages/056-add-a-bounded-transient-visual-effect.lingua); DOA.3 at [052](../stages/052-publish-an-object-with-editable-controls.lingua); DOA.4 at [052](../stages/052-publish-an-object-with-editable-controls.lingua), [054](../stages/054-trace-why-a-behavior-fired.lingua), [058](../stages/058-compare-two-authored-object-behaviors.lingua); DOA.5 at [061](../stages/061-drive-a-hatchs-travel-from-its-cad-dimensions.lingua); DOA.6 at [054](../stages/054-trace-why-a-behavior-fired.lingua), [056](../stages/056-add-a-bounded-transient-visual-effect.lingua).
+
 ## Shared contracts
 
 - [ ] **OA.R01 — Existing families and bounded operators.** Reuse K1 definitions/occurrences, K4 quantities/fields, K6 operators, accepted commands, Rules/Signals/Areas, functional activities, appearance bindings and existing trace concepts. Re-audit actual implementation ownership before coding. Recipes contain supported versioned operators with known types, required capabilities, source provenance and measured resource limits. Import or composition does not execute arbitrary embedded code. No second save store, controller, universal language or permissions framework.

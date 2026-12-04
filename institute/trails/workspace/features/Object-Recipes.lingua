@@ -31,6 +31,15 @@ One owner extends the existing definition/operator/command families. Freeze the 
 
 - [ ] Expose recipe values, source-to-result correspondence, invalid links and evaluation status in the existing inspector. Preview/cancel and undo cover the real first consumer. Record measured graph/parameter/output limits, evaluation and release costs; exercise stale completion, invalid units, missing operator, unauthorized shared edit and oversized expansion. Freeze the tested interface with OA.W01 evidence before dependent packages start.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DOA.3 · Recipes](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [052](../stages/052-publish-an-object-with-editable-controls.lingua)
+- [DOA.4 · Variants and trials](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [052](../stages/052-publish-an-object-with-editable-controls.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine).
+
 ## Completion and handoff
 
 Publish schema/operation ownership, source and build revisions, supported operators, native proof, units/limits, error/lifetime/authority semantics and save/offline evidence. Read OA.R01–OA.R04/OA.R10–OA.R12 in the contract. Consumers: [Behavior authoring](Behavior-Authoring.lingua), [Procedural appearance](Procedural-Appearance.lingua) and downstream CAD/control bindings. Current outcome: unbuilt and unverified.

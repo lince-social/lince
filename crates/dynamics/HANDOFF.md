@@ -339,12 +339,12 @@ Round 2, what changed and why:
 # From the repository root.
 cargo test -p lince-dynamics --release
 cargo clippy -p lince-dynamics --all-targets --no-deps
-cargo build --release -p lince-dynamics --bins
+cargo build --release -p lince-dynamics --bins --features measure
 # Rapier only (every world on rapier):
 cargo test -p lince-dynamics --release --no-default-features --features f64,block-solver
 
 # Benches:
-R="cargo run --release -p lince-dynamics --bin"
+R="cargo run --release -p lince-dynamics --features measure --bin"
 $R dynamics-h1 -- [--cards 2048] [--json]
 $R dynamics-view -- [--resize-window 5 | --no-resize | --open] [--drag 4 [--drop]] [--no-prelayout] [--json]
 $R dynamics-view -- --world-only [...]   # the same on a World: deterministic, fast
@@ -355,10 +355,10 @@ $R dynamics-spatial -- [--bodies 2000] [--max S] [--gravity G] [--damping C] [--
     [--no-lone] [--wake-speed V] [--diag] [--drag S] [--thread [--after S]] [--json]   # spatial piles (D-49)
 #   round 6: [--seed S] (report rest times over ≥ 5 seeds: the tail is chaotic) [--landing S]
 #   [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground] [--mover-reach R] [--corrective V]
-cargo run --release -p lince-dynamics-rooms --bin dynamics-rooms -- [--fine-models] [--model-triangles N] [the same options]   # the H2 room
+cargo run --release -p lince-dynamics-rooms --features measure --bin dynamics-rooms -- [--fine-models] [--model-triangles N] [the same options]   # the H2 room
 # Phases of each step (rapier's own timers) and the census at slow steps: build with the feature
-cargo build --release -p lince-dynamics -p lince-dynamics-rooms --bins --features lince-dynamics/profile
-LINCE_DYNAMICS_TRACE=1 <any program running the thread>   # heat, restarts, commands per second
+cargo build --release -p lince-dynamics -p lince-dynamics-rooms --bins --features lince-dynamics/profile,lince-dynamics-rooms/profile
+LINCE_DYNAMICS_TRACE=1 <any program running the thread, built with measure>   # heat, restarts, commands per second
 ```
 
 Measured figures: on a quiet machine, three runs round-robin with the ambient recorded. Rest

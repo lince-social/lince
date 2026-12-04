@@ -10,8 +10,10 @@ use bevy::{
     },
 };
 pub use lince_map as data;
+#[cfg(feature = "measure")]
+use lince_map::diagnostics::device_snapshot;
 use lince_map::{
-    diagnostics::{DeviceSnapshot, device_snapshot},
+    diagnostics::DeviceSnapshot,
     galileo::{
         galileo_types::cartesian::Size,
         render::{
@@ -60,6 +62,7 @@ pub struct Target {
     pub image: AssetId<Image>,
     pub size: [u32; 2],
     pub input_sent: Option<Instant>,
+    /// Receives each render's timing; called only in builds with the `measure` feature.
     pub on_render: Option<Arc<dyn Fn(Rendered) + Send + Sync>>,
 }
 
@@ -85,6 +88,7 @@ pub struct Rendered {
     pub device: DeviceSnapshot,
 }
 
+#[cfg(feature = "measure")]
 #[derive(Resource, Clone, Default, ExtractResource)]
 #[extract_app(bevy::render::RenderApp)]
 pub struct Readback(pub Arc<Mutex<DeviceSnapshot>>);
@@ -94,11 +98,10 @@ impl Plugin for MapRendererPlugin {
     fn build(&self, app: &mut App) {
         initialize_fonts();
         app.init_resource::<Scenes>()
-            .init_resource::<Readback>()
-            .add_plugins((
-                ExtractResourcePlugin::<Scenes>::default(),
-                ExtractResourcePlugin::<Readback>::default(),
-            ));
+            .add_plugins(ExtractResourcePlugin::<Scenes>::default());
+        #[cfg(feature = "measure")]
+        app.init_resource::<Readback>()
+            .add_plugins(ExtractResourcePlugin::<Readback>::default());
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render.init_resource::<Renderers>().add_systems(
                 Render,
@@ -128,12 +131,13 @@ fn draw(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
     mut renderers: ResMut<Renderers>,
-    metrics: Res<Readback>,
+    #[cfg(feature = "measure")] metrics: Res<Readback>,
 ) {
     renderers
         .0
         .retain(|entity, _| scenes.0.contains_key(entity));
     for (entity, target) in &scenes.0 {
+        #[cfg(feature = "measure")]
         let started = Instant::now();
         let Some(image) = images.get(target.image) else {
             continue;
@@ -165,6 +169,7 @@ fn draw(
             .render_to_texture_view(&scene.map, &image.texture_view);
         renderer.revision = revision;
         renderer.image = target.image;
+        #[cfg(feature = "measure")]
         if let Some(callback) = &target.on_render {
             let rendered = Rendered {
                 started,
@@ -176,6 +181,9 @@ fn draw(
             callback(rendered);
         }
     }
-    *metrics.0.lock().unwrap_or_else(PoisonError::into_inner) =
-        device_snapshot(device.wgpu_device());
+    #[cfg(feature = "measure")]
+    {
+        *metrics.0.lock().unwrap_or_else(PoisonError::into_inner) =
+            device_snapshot(device.wgpu_device());
+    }
 }

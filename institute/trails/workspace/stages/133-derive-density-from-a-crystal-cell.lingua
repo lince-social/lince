@@ -3,19 +3,22 @@ Stage 133 — Derive density from a crystal cell (@ws-stage-133: 0, is #chapter,
 
 ## Capability
 
-Count symmetry-expanded sites once, apply occupancies and divide by the declared cell volume. Record input revision, units and theoretical assumptions.
+Count symmetry-expanded sites once, apply occupancies and divide by the declared cell volume. Record input revision, units and theoretical assumptions. The calculation is closed-form and runs inline: no job and no worker are created.
 
 ## Completion checks
 
 - [ ] Compare a synthetic cell with an analytic density, vary occupancy and check the recomputed value. A missing atomic mass or invalid cell blocks publication.
+- [ ] No job, worker or receipt is created by the calculation.
 
 ## Implementation references
 
-**Provider handoffs** [125 · Materials](125-resolve-material-properties-from-an-offline-evidence-pack.lingua) · [051 · Molecules](051-open-a-protein-as-its-own-workspace.lingua) · [071 · Numerical Runtime](071-solve-a-small-circuit-on-the-desktop.lingua)
+**Provider handoffs** [125 · Materials](125-resolve-material-properties-from-an-offline-evidence-pack.lingua) · [051 · Molecules](051-open-a-protein-as-its-own-workspace.lingua)
 
 [Microscopic property derivation](../features/Micro-Properties.lingua) · [17.T01](../features/Micro-Properties.lingua#task-17t01)
 
 Use the applicable fixture, tolerances and recovery cases in [17 · Laboratory and adoption](../contracts/Laboratory-and-adoption-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [17 · D17.1 Inline chain · D17.7 Uncertainty](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

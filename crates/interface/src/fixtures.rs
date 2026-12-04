@@ -16,7 +16,9 @@ use std::collections::HashSet;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(feature = "measure")]
+use std::time::Instant;
 
 use lince_journal::{Journal, Options};
 use lince_scene::{
@@ -128,7 +130,9 @@ pub struct Report {
     pub scene_written: bool,
     pub placements: usize,
     pub workspaces: usize,
+    #[cfg(feature = "measure")]
     pub records_time: Duration,
+    #[cfg(feature = "measure")]
     pub scene_time: Duration,
 }
 
@@ -735,10 +739,15 @@ pub fn write_room_model(assets: &Path) -> io::Result<()> {
 /// Fills the development data directory.
 pub fn generate(backend: &Backend, scene_dir: &Path, opts: &FixtureOptions) -> io::Result<Report> {
     let mut report = Report::default();
+    #[cfg(feature = "measure")]
     let t0 = Instant::now();
     let (_graph, daily) = backend.block_on(records(backend.cell(), opts, &mut report))?;
-    report.records_time = t0.elapsed();
+    #[cfg(feature = "measure")]
+    {
+        report.records_time = t0.elapsed();
+    }
 
+    #[cfg(feature = "measure")]
     let t1 = Instant::now();
     if opts.fresh_scene && scene_dir.exists() {
         std::fs::remove_dir_all(scene_dir)?;
@@ -806,7 +815,10 @@ pub fn generate(backend: &Backend, scene_dir: &Path, opts: &FixtureOptions) -> i
         }
     }
     journal.close();
-    report.scene_time = t1.elapsed();
+    #[cfg(feature = "measure")]
+    {
+        report.scene_time = t1.elapsed();
+    }
     Ok(report)
 }
 

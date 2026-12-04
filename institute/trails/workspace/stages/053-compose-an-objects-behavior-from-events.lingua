@@ -8,6 +8,7 @@ Connect a typed input, predicate, timer, state and action in the native recipe e
 ## Completion checks
 
 - [ ] Trigger the hatch with two occurrences using the same fragment. Check hold and retrigger against the expected events and reject an invalid cycle.
+- [ ] Connect a loop with no delay: the editor refuses the connection and names the loop.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Connect a typed input, predicate, timer, state and action in the native recipe e
 [Native behavior composition](../features/Behavior-Authoring.lingua) · [BHV.T01](../features/Behavior-Authoring.lingua#task-bhvt01) · [BHV.T02](../features/Behavior-Authoring.lingua#task-bhvt02) · [BHV.T03](../features/Behavior-Authoring.lingua#task-bhvt03)
 
 Use the applicable fixture, tolerances and recovery cases in [Object authoring](../contracts/Object-authoring-contracts.lingua#acceptance-and-retained-handoff).
+
+**Selected design** [Object authoring · DOA.1 One typed form](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

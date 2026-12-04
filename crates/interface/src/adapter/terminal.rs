@@ -455,6 +455,7 @@ mod tests {
     }
 
     /// A figure from the environment, or `default`.
+    #[cfg(feature = "measure")]
     fn knob(name: &str, default: usize) -> usize {
         std::env::var(name)
             .ok()
@@ -462,11 +463,13 @@ mod tests {
             .unwrap_or(default)
     }
 
+    #[cfg(feature = "measure")]
     fn cursor(session: &Session) -> (u16, u16) {
         session.shared.read(|g| g.cursor)
     }
 
     /// Polls `f` (yielding between polls) until it holds or `limit` passes.
+    #[cfg(feature = "measure")]
     fn poll_until(mut f: impl FnMut() -> bool, limit: Duration) -> bool {
         let started = Instant::now();
         while started.elapsed() < limit {
@@ -479,6 +482,7 @@ mod tests {
     }
 
     /// p50, p95, max, mean in ms.
+    #[cfg(feature = "measure")]
     fn summary(samples: &mut [Duration]) -> (f64, f64, f64, f64) {
         samples.sort_unstable();
         let ms = |d: Duration| d.as_secs_f64() * 1e3;
@@ -488,6 +492,7 @@ mod tests {
     }
 
     /// A field of /proc/self/status, in KiB.
+    #[cfg(feature = "measure")]
     fn status_kib(field: &str) -> u64 {
         std::fs::read_to_string("/proc/self/status")
             .ok()
@@ -506,8 +511,9 @@ mod tests {
     /// hands it to the emulator, which writes the grid; the measuring thread polls the grid's
     /// cursor. Paced at 33 ms (fast typing) and back to back. Run:
     /// `lince-interface-<hash> --ignored --nocapture --test-threads=1 adapter::terminal::tests::key_to_echo`.
+    #[cfg(feature = "measure")]
     #[test]
-    #[ignore = "a measurement"]
+    #[ignore = "a measurement (`--features measure`)"]
     fn key_to_echo_latency() {
         let (rounds, keys) = (knob("LINCE_TERM_ROUNDS", 3), knob("LINCE_TERM_KEYS", 300));
         for round in 1..=rounds {
@@ -558,8 +564,9 @@ mod tests {
     /// over, until the grid shows the exit notice (everything parsed), and the process's peak
     /// resident memory over the flood against its resident memory before (`VmHWM` reset through
     /// `clear_refs`). Run alone (`--test-threads=1`): other tests' memory would count.
+    #[cfg(feature = "measure")]
     #[test]
-    #[ignore = "a measurement"]
+    #[ignore = "a measurement (`--features measure`)"]
     fn flood_throughput_and_bounded_memory() {
         const BYTES: f64 = 7_888_896.0;
         for round in 1..=knob("LINCE_TERM_ROUNDS", 3) {
@@ -595,6 +602,7 @@ mod tests {
     }
 
     /// One thread's (or process's) context switches and time on a CPU (ns).
+    #[cfg(feature = "measure")]
     fn switches_and_cpu(dir: &str) -> (u64, u64) {
         let status = std::fs::read_to_string(format!("{dir}/status")).unwrap_or_default();
         let field = |name: &str| {
@@ -617,6 +625,7 @@ mod tests {
 
     /// Per kind: (count, context switches, CPU ns) of this process's threads by name, and of its
     /// child processes (the shells).
+    #[cfg(feature = "measure")]
     fn idle_sample() -> std::collections::BTreeMap<String, (usize, u64, u64)> {
         let mut out: std::collections::BTreeMap<String, (usize, u64, u64)> =
             std::collections::BTreeMap::new();
@@ -649,8 +658,9 @@ mod tests {
     /// Ten terminals with the user's interactive shell at its prompt: wake-ups per second and CPU
     /// of the adapter's threads, Content's emulator threads and the shells themselves, over a
     /// window after they settle.
+    #[cfg(feature = "measure")]
     #[test]
-    #[ignore = "a measurement"]
+    #[ignore = "a measurement (`--features measure`)"]
     fn idle_terminals_do_not_wake() {
         let (count, secs) = (
             knob("LINCE_TERM_IDLE", 10),

@@ -32,7 +32,7 @@ Finish with an offline personal locality: coarse global context, navigable selec
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/map/`; `crates/interface/src/native/map_castle/`; `crates/engine/src/blob_sync/`; `crates/transport/`; `crates/xtask/`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/map/`; `crates/spaces/src/map.rs`; `crates/engine/src/blob_sync/`; `crates/transport/`; `crates/xtask/`.
 
 ## Task ownership
 
@@ -104,6 +104,19 @@ Finish with an offline personal locality: coarse global context, navigable selec
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D06.1 — Pack.** The packed form is a header-first table of hash, offset and length sorted by hash, followed by the blobs ([M1](../Workspace-Architecture.lingua#m1-one-store)). It is memory-mapped and one range read locates any blob. This replaces ZIP64 as the leading candidate. The directory form stays first.
+- [ ] **D06.2 — Regions.** An offline region is a covering of cube-face cell ids. The same id addresses tiles, cache entries, interest sets and coarse public locations, so a region is a list of id ranges.
+- [ ] **D06.3 — Transfer.** Chunks are named by BLAKE3 and fetched with verified ranges over the existing blob path. Partial transfer and resume follow from that. Foreign files are decoded inside bounded importers, which is where the hostile-file cases of B15 are refused.
+- [ ] **D06.4 — One renderer.** The map is a separate 2D stack rastered on the CPU, with buildings dropped and data zoom capped at 14 (R0074). Draw map tiles through the Stage as one more representation family, keeping the Map Castle’s look and behavior. Stage 079 decides after measuring the present path.
+- [ ] **D06.5 — Cache.** Admit by frequency so a fly-through does not evict the home region. An offline selection is a pin.
+- [ ] **D06.6 — Budgets.** The cost card states bytes per square kilometre for each level. The 100,000-feature index stays near 3 MB.
+
+**Where each item is proved.** D06.1 at [020](../stages/020-carry-a-scene-offline-in-a-workspace-package.lingua), [089](../stages/089-take-an-authorized-copy-of-a-hosted-place-offline.lingua); D06.2 at [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua); D06.3 at [020](../stages/020-carry-a-scene-offline-in-a-workspace-package.lingua), [083](../stages/083-move-a-fragment-into-a-different-world.lingua), [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua), [089](../stages/089-take-an-authorized-copy-of-a-hosted-place-offline.lingua); D06.4 at [079](../stages/079-build-a-local-place-from-several-data-sources.lingua); D06.5 at [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua), [087](../stages/087-find-and-revisit-a-place-within-a-city-budget.lingua); D06.6 at [086](../stages/086-download-a-chosen-city-region-for-offline-use.lingua).
+
 - [ ] **2026-11-01 integration, 06.T07 / 06.W01–06.W03.** Extend the selected offline profile to name its intended capabilities: view a device, edit its internal structure, run its functional model or, after 15a, execute its circuit. Closure includes required port/model definitions, parameters, mappings, permitted data and trusted installed evaluator requirements for that purpose. Do not package every alternative model or internal geometry automatically. Missing optional internals permits supported functional use; missing required behavior input yields incomplete/paused capability rather than invented state. Later B42/B43/B44 replays exercise this same loader and closure validator, including offline switching to an unavailable alternative.
 
 ### Confirmed intent and context recovery
@@ -112,7 +125,7 @@ Finish with an offline personal locality: coarse global context, navigable selec
 
 ### Source baseline and shared families
 
-- [ ] **R0074.** Mapping: `crates/map/src/{source,geometry,scene}.rs`, native `map_castle/`, offline map tests — **What to reuse:** Local/archive sources, PMTiles, bounded tile/download/cache controls, geographic context — **Required extension or boundary:** Current normalization removes buildings and caps data zoom at 14. Elevation, detailed buildings, semantic city packages and offline route solving require their own inputs and proofs.
+- [ ] **R0074.** Mapping: `crates/map/src/{source,geometry,scene}.rs`, `crates/spaces/src/map.rs`, offline map tests — **What to reuse:** Local/archive sources, PMTiles, bounded tile/download/cache controls, geographic context — **Required extension or boundary:** Current normalization removes buildings and caps data zoom at 14. Elevation, detailed buildings, semantic city packages and offline route solving require their own inputs and proofs.
 
 ### Encoding and portability
 

@@ -15,6 +15,8 @@ Run, pause, step and reset a bounded local behavior trial. Show the input, state
 
 Use the applicable fixture, tolerances and recovery cases in [Object authoring](../contracts/Object-authoring-contracts.lingua#acceptance-and-retained-handoff).
 
+**Selected design** [Object authoring · DOA.6 Budgets · DOA.4 Variants and trials](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) · [07 · D07.11 Budgets](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 053](053-compose-an-objects-behavior-from-events.lingua) · [Next · 055](055-design-an-appearance-controlled-by-a-parameter.lingua)

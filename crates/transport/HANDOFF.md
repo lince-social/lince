@@ -67,8 +67,8 @@ cargo test -p transport --tests
 ```
 
 The same with `-p nucleus --lib`, `-p protein --lib`, `-p engine --lib collab_guard edit_journal`.
-D4's figures: `cargo test -p transport --test revisioned_rows -- --nocapture`. D6's per-keystroke
-benchmarks are ignored tests, built only with `--features measure`:
+D4's figures: `cargo test -p transport --features measure --test revisioned_rows -- --nocapture`.
+D6's per-keystroke benchmarks are ignored tests, built only with `--features measure`:
 `cargo test -p transport --features measure --test text_edit_cost -- --ignored --nocapture`.
 
 ## Open questions and known issues

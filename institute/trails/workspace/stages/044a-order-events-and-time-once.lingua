@@ -1,0 +1,31 @@
+Stage 044a — Order events and time once (@ws-stage-044a: 0, is #chapter, #part-of @workspace-stages: 44.1) {
+**Status** Pending verification.
+
+## Capability
+
+Fix, before the first functional device, how events order, how timers wake, what form behavior compiles to, and how a simulation domain is advanced, saved and restored. Later stages add models to this kernel and no clocks beside it.
+
+## Completion checks
+
+- [ ] Two timers due at the same instant fire in the same order on every run. A zero-delay loop is refused when the connection is made, with the loop named.
+- [ ] A scene with 1,000 timers armed far in the future makes no wake-ups for one minute.
+- [ ] Restore a Dynamics world to a snapshot and step it again: the state hash matches the recorded one. An expression with mismatched units is refused by the same checker from two authoring paths.
+
+## Implementation references
+
+**Provider handoffs** [014 · Typed ports](014-connect-typed-ports.lingua) · [044 · Exploration](044-enter-an-objects-available-scale-and-return.lingua)
+
+[Time, events and the stepping interface](../features/Events.lingua) · [EVT.T01](../features/Events.lingua#task-evtt01) · [EVT.T02](../features/Events.lingua#task-evtt02) · [EVT.T03](../features/Events.lingua#task-evtt03) · [EVT.T04](../features/Events.lingua#task-evtt04)
+
+Use EVT.W01 in the owner Record and [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel). It settles the open definitions of [07 · Functional devices](../contracts/Native-authoring-and-behavior-contracts.lingua#functional-devices-and-model-selection).
+
+**Fixture** [B51 · Events and time](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [03 · D03.7 Clock](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [07 · D07.6 Devices on one kernel](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [Object authoring · DOA.1 One typed form](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
+
+**Laboratory showcase.** On the Laboratory bench place two **Timer** Sands set to the same instant and one **Counter**. Run, and read the order in the trace strip. Wire the counter's output back to its input and read the refusal.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 044](044-enter-an-objects-available-scale-and-return.lingua) · [Next · 045](045-wire-a-functional-sensor-to-a-lamp.lingua)
+}

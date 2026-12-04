@@ -12,11 +12,13 @@ Select one bounded inverse-dynamics case with documented segment properties, coo
 
 ## Implementation references
 
-**Provider handoffs** [040 · Anatomy](040-annotate-a-structure-on-an-anatomical-reference.lingua) · [142 · Physical Articulation](142-let-physical-joints-drive-an-authored-rig.lingua) · [Selected nonlinear export](../features/Nonlinear.lingua#completion-and-handoff)
+**Provider handoffs** [040 · Anatomy](040-annotate-a-structure-on-an-anatomical-reference.lingua) · [142 · Physical Articulation](142-let-physical-joints-drive-an-authored-rig.lingua)
 
 [Musculoskeletal and tissue studies](../features/Biomechanics.lingua) · [21.T10](../features/Biomechanics.lingua#task-21t10)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [21 · D21.8 Biomechanics (179–182)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

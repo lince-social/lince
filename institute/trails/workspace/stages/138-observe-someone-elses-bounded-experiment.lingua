@@ -17,6 +17,8 @@ Use the applicable fixture, tolerances and recovery cases in [17 · Laboratory a
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [17 · Laboratory and adoption](../contracts/Laboratory-and-adoption-contracts.lingua).
 
+**Selected design** [17 · D17.5 Adoption · D17.6 Workers](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 137](137-scale-the-represented-amount-independently-of-the-sample.lingua) · [Next · 139](139-adopt-a-changed-material-in-a-running-physical-scene.lingua)

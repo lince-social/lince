@@ -29,6 +29,7 @@ struct Applied {
     list_ops: usize,
     patches: usize,
     total: u32,
+    #[cfg(feature = "measure")]
     at: Instant,
 }
 
@@ -88,6 +89,7 @@ impl ContentStandIn {
                                 list_ops,
                                 patches,
                                 total,
+                                #[cfg(feature = "measure")]
                                 at: Instant::now(),
                             });
                         }
@@ -139,6 +141,7 @@ impl ContentStandIn {
 }
 
 /// Percentiles of a sample, in milliseconds.
+#[cfg(feature = "measure")]
 fn summary(mut ms: Vec<f64>) -> serde_json::Value {
     if ms.is_empty() {
         return serde_json::Value::Null;
@@ -164,14 +167,18 @@ fn relation_query(scene: &lince_scene::Scene) -> String {
 
 /// Runs the headless program and returns its record.
 pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Value> {
+    #[cfg(feature = "measure")]
     let t0 = Instant::now();
     let (journal, recovered, _senders) = Journal::open(&config.scene_dir(), Options::default())?;
+    #[cfg(feature = "measure")]
     let recovery_ms = t0.elapsed().as_secs_f64() * 1e3;
     let scene = &recovered.scene;
     let query = relation_query(scene);
 
+    #[cfg(feature = "measure")]
     let t1 = Instant::now();
     let backend = Backend::open(&config.cell_dir(), config.backend_threads)?;
+    #[cfg(feature = "measure")]
     let cell_ms = t1.elapsed().as_secs_f64() * 1e3;
 
     let (tx, rx) = rtrb::RingBuffer::new(4_096);
@@ -216,6 +223,7 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
         )
     };
 
+    #[cfg(feature = "measure")]
     let t2 = Instant::now();
     send(Request::Subscribe {
         sub: 1,
@@ -223,6 +231,7 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
         demand: crate::bus::everything(),
     })?;
     let first = content.wait(1, 0, Duration::from_secs(120))?;
+    #[cfg(feature = "measure")]
     let first_ms = (first.at - t2).as_secs_f64() * 1e3;
     let records = first.total;
     let ground = backend.block_on(fixtures::query_uids(backend.cell(), &query))?;
@@ -235,7 +244,9 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
 
     let engine = Arc::clone(&backend.cell().engine);
     let mut rev = first.rev;
+    #[cfg(feature = "measure")]
     let mut latencies = Vec::new();
+    #[cfg(feature = "measure")]
     let mut acts = Vec::new();
     let mut kinds: Vec<String> = Vec::new();
     let mut missed: Vec<String> = Vec::new();
@@ -257,6 +268,7 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
                     .lock()
                     .map_err(|_| io::Error::other("interner poisoned"))?
                     .id(&target);
+                #[cfg(feature = "measure")]
                 let before = Instant::now();
                 send(Request::Mutate {
                     id: i as u64 + 1,
@@ -265,10 +277,12 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
                     value: crate::bus::Value::Int(100 + i as i64),
                     base_rev: 0,
                 })?;
+                #[cfg(feature = "measure")]
                 acts.push(before.elapsed().as_secs_f64() * 1e3);
                 match content.wait(1, rev, Duration::from_secs(10)) {
                     Ok(applied) => {
                         rev = applied.rev;
+                        #[cfg(feature = "measure")]
                         latencies.push(applied.at.duration_since(before).as_secs_f64() * 1e3);
                         ops += applied.list_ops;
                         patches += applied.patches;
@@ -313,10 +327,12 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
                 },
             ),
         };
+        #[cfg(feature = "measure")]
         let before = Instant::now();
         let outcome = backend
             .block_on(engine.act(action, None))
             .map_err(io::Error::other)?;
+        #[cfg(feature = "measure")]
         acts.push(before.elapsed().as_secs_f64() * 1e3);
         if kind == "create"
             && let Some(uid) = outcome.created
@@ -326,6 +342,7 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
         match content.wait(1, rev, Duration::from_secs(10)) {
             Ok(applied) => {
                 rev = applied.rev;
+                #[cfg(feature = "measure")]
                 latencies.push(applied.at.duration_since(before).as_secs_f64() * 1e3);
                 ops += applied.list_ops;
                 patches += applied.patches;
@@ -376,20 +393,16 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
     let load = |a: &std::sync::atomic::AtomicU64| a.load(Ordering::Relaxed);
     let record = serde_json::json!({
         "scene": {
-            "recovery_ms": recovery_ms,
             "workspaces": scene.workspaces.len(),
             "placements": scene.placements.len(),
             "snapshot": recovered.snapshot_seq,
             "replayed": recovered.replayed,
             "notices": recovered.notices,
         },
-        "backend": { "cell_open_ms": cell_ms },
-        "query": { "rows": records, "first_snapshot_ms": first_ms, "rows_in_snapshot": first.snapshot.as_ref().map_or(0, |s| s.1.len()) },
+        "query": { "rows": records, "rows_in_snapshot": first.snapshot.as_ref().map_or(0, |s| s.1.len()) },
         "edits": {
             "count": opts.edits,
             "kinds": kinds,
-            "act_ms": summary(acts),
-            "edit_start_to_store_ms": summary(latencies),
             "list_ops": ops,
             "patches": patches,
             "rows_whole_results_would_send": opts.edits as u64 * u64::from(records),
@@ -401,14 +414,8 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
             "deltas": load(&stats.deltas),
             "gaps": load(&stats.gaps),
             "acks_sent": load(&stats.acks_sent),
-            "translate_ms_mean": load(&stats.translate_ns_total) as f64 / (load(&stats.snapshots) + load(&stats.deltas)).max(1) as f64 / 1e6,
-            "translate_ms_max": load(&stats.translate_ns_max) as f64 / 1e6,
             "journaled": load(&stats.journaled),
-            "journaled_ms_mean": load(&stats.journal_ns_total) as f64 / load(&stats.journaled).max(1) as f64 / 1e6,
-            "journaled_ms_max": load(&stats.journal_ns_max) as f64 / 1e6,
             "applied": load(&stats.applied),
-            "applied_ms_mean": load(&stats.apply_ns_total) as f64 / load(&stats.applied).max(1) as f64 / 1e6,
-            "applied_ms_max": load(&stats.apply_ns_max) as f64 / 1e6,
             "edit_errors": load(&stats.edit_errors),
             "receipts_saved_locally": journaled_receipts,
             "receipts_applied": applied_receipts,
@@ -422,6 +429,31 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
             "closed": mirror.closed.len(),
         },
     });
+    #[cfg(feature = "measure")]
+    let record = {
+        let mut record = record;
+        record["scene"]["recovery_ms"] = serde_json::json!(recovery_ms);
+        record["backend"] = serde_json::json!({ "cell_open_ms": cell_ms });
+        record["query"]["first_snapshot_ms"] = serde_json::json!(first_ms);
+        record["edits"]["act_ms"] = summary(acts);
+        record["edits"]["edit_start_to_store_ms"] = summary(latencies);
+        let a = &mut record["adapter"];
+        a["translate_ms_mean"] = serde_json::json!(
+            load(&stats.translate_ns_total) as f64
+                / (load(&stats.snapshots) + load(&stats.deltas)).max(1) as f64
+                / 1e6
+        );
+        a["translate_ms_max"] = serde_json::json!(load(&stats.translate_ns_max) as f64 / 1e6);
+        a["journaled_ms_mean"] = serde_json::json!(
+            load(&stats.journal_ns_total) as f64 / load(&stats.journaled).max(1) as f64 / 1e6
+        );
+        a["journaled_ms_max"] = serde_json::json!(load(&stats.journal_ns_max) as f64 / 1e6);
+        a["applied_ms_mean"] = serde_json::json!(
+            load(&stats.apply_ns_total) as f64 / load(&stats.applied).max(1) as f64 / 1e6
+        );
+        a["applied_ms_max"] = serde_json::json!(load(&stats.apply_ns_max) as f64 / 1e6);
+        record
+    };
     backend.shutdown();
     journal.close();
     if !keys_equal || fields_differing > 0 || mirror.out_of_order > 0 {
@@ -452,6 +484,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "measure")]
     #[test]
     fn percentiles() {
         let s = summary(vec![5.0, 1.0, 3.0, 2.0, 4.0]);

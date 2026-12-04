@@ -1,0 +1,31 @@
+Stage 091a — Read sun and water on a plot (@ws-stage-091a: 0, is #chapter, #part-of @workspace-stages: 91.1) {
+**Status** Pending verification. It serves the vision and does not gate core acceptance.
+
+## Capability
+
+Give a plot two planning layers computed from its terrain: hours of direct sun per cell over a day or a season, and where water runs and gathers. Both are geometric estimates and say so.
+
+## Completion checks
+
+- [ ] On a tilted plane with one wall, the shaded strip at noon matches the analytic shadow length within one cell.
+- [ ] On a synthetic valley, accumulation follows the valley line. Move a placed building: only the affected cells recompute.
+- [ ] A plot of 512 × 512 cells for one day computes inside the worker budget and adds no work at rest.
+
+## Implementation references
+
+**Provider handoffs** [084 · Globe](084-travel-from-a-globe-to-a-local-place.lingua) · [091 · Draped terrain](091-drape-a-registered-image-on-terrain.lingua)
+
+[Sun and water on a plot](../features/Site-Planning.lingua) · [SIT.T01](../features/Site-Planning.lingua#task-sitt01) · [SIT.T02](../features/Site-Planning.lingua#task-sitt02) · [SIT.T03](../features/Site-Planning.lingua#task-sitt03)
+
+Use SIT.W01 in the owner Record.
+
+**Fixture** [B55 · Plot](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [World composition · DWC.8 Site layers](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.12 Depth at low cost](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03)
+
+**Laboratory showcase.** Select the plot beside the draped terrain and open **Plan this plot**. Turn on **Sun hours** and drag the date; turn on **Water** and see the lines gather in the low ground. Move the shed and watch its shadow strip follow.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 091](091-drape-a-registered-image-on-terrain.lingua) · [Next · 092](092-generate-an-editable-scene-candidate-from-a-prompt.lingua)
+}

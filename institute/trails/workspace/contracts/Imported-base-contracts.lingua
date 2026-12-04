@@ -32,7 +32,7 @@ Finish able to place an authored castle/room over a real or imported site, inspe
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed)`; `crates/interface/src/native/physical_workspace/`; `crates/interface/src/native/topology/`; `crates/nucleus/src/physical_workspace.rs`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/world/src/model.rs` (glTF import); `crates/world/src/splat/`; `crates/interface/src/canvas_host/physical.rs`; `crates/nucleus/src/physical_workspace.rs`.
 
 - [ ] Use captured/synthetic geometry and declared measurement/control-point data for Workspace alignment evidence. Preserve the existing distinction between virtual placement, model-to-source registration and physical calibration. This stage adds no camera/projector setup, detector/driver task or real-equipment acceptance requirement; the installation work remains in Ailuros (original reference `../Ailuros.md` unavailable at conversion; requirement retained).
 
@@ -101,9 +101,22 @@ Finish able to place an authored castle/room over a real or imported site, inspe
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D09.1 — Importer first.** Rebuild the glTF importer in `crates/world/src/model.rs` at stage 076. Today it flattens the hierarchy, merges primitives per material and skips textures; stages 076 to 078 need an identity per element and overrides.
+- [ ] **D09.2 — Reimport correspondence.** Match by stable ids first. Then use rotation-invariant element descriptors with a minimum-cost assignment, and take confidence from the ratio of the best to the second-best match. A verified successor is one whose displacement and normal deviation stay under stated tolerances.
+- [ ] **D09.3 — Three-way refresh.** Previous source, new source and local layer are compared as overlays of the one store ([M1](../Workspace-Architecture.lingua#m1-one-store)), so a refresh costs its differences.
+- [ ] **D09.4 — One estimator service.** Registration is a closed-form weighted rigid or similarity fit in 64-bit floats about the control centroid. Singular values give the degeneracy and the unsolved degrees of freedom. Report leave-one-out residuals in place of a single withheld point, and a 7 × 7 covariance that predicts error anywhere. This contract owns the service; camera pose, image draping, photo scale and live alignment reuse it.
+- [ ] **D09.5 — Splats.** Adopt the pipeline in `crates/world/src/splat` and specify only its gaps: masks per occurrence; regional replacement that survives coarse detail, by re-merging affected ancestors into a copy-on-write sidecar; depth compositing with meshes; a picking proxy. For captured appearance in a lit scene, reuse the required support mesh as an invisible depth occluder and shadow receiver.
+- [ ] **D09.6 — Bounded importers.** Foreign files are parsed inside bounded importers ([M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)) from stage 058a onward.
+
+**Where each item is proved.** D09.1 at [076](../stages/076-place-a-supplied-model-as-an-editable-layer.lingua); D09.2 at [078](../stages/078-refresh-an-imported-model-while-keeping-local-edits.lingua); D09.3 at [078](../stages/078-refresh-an-imported-model-while-keeping-local-edits.lingua), [081](../stages/081-review-a-new-revision-of-a-curated-place.lingua), [093](../stages/093-regenerate-a-scene-while-retaining-authored-changes.lingua), [114](../stages/114-update-a-library-part-without-losing-local-work.lingua); D09.4 at [077](../stages/077-align-a-model-to-measured-points.lingua), [091](../stages/091-drape-a-registered-image-on-terrain.lingua); D09.5 at [076](../stages/076-place-a-supplied-model-as-an-editable-layer.lingua), [082](../stages/082-replace-a-selected-region-of-a-place.lingua); D09.6 at [058a](../stages/058a-run-foreign-code-inside-a-bounded-worker.lingua), [065](../stages/065-exchange-a-building-and-a-linked-issue.lingua), [076](../stages/076-place-a-supplied-model-as-an-editable-layer.lingua).
+
 ### Source baseline and shared families
 
-- [ ] **R0073.** Physical workstation: `crates/nucleus/src/physical_workspace.rs`, native `physical_workspace/`, [Ailuros Record](../../Lince.lingua) — **What to reuse:** Measured planar surfaces, calibration revisions, assigned content, dedicated outputs and replay — **Required extension or boundary:** Model-to-installation registration is explicit. A virtual edit does not move or recalibrate a real installation. Current hardware/output bounds remain meaningful.
+- [ ] **R0073.** Physical workstation: `crates/nucleus/src/physical_workspace.rs`, `crates/interface/src/canvas_host/physical.rs`, [Ailuros Record](../../Lince.lingua) — **What to reuse:** Measured planar surfaces, calibration revisions, assigned content, dedicated outputs and replay — **Required extension or boundary:** Model-to-installation registration is explicit. A virtual edit does not move or recalibrate a real installation. Current hardware/output bounds remain meaningful.
 
 ### Commit, recovery, sharing and garbage collection
 

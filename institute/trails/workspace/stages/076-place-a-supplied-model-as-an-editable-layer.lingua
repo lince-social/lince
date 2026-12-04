@@ -8,6 +8,7 @@ Import a supported mesh or splat as a pinned source, then add an override or ove
 ## Completion checks
 
 - [ ] Place two copies of one base in a local scene. Hide part of one, reopen and inspect the source, the untouched copy and the edited occurrence separately.
+- [ ] Each imported node and primitive keeps an identity of its own, with its texture. An override targets one element and leaves its siblings shared.
 
 ## Implementation references
 
@@ -17,7 +18,9 @@ Import a supported mesh or splat as a pinned source, then add an override or ove
 
 Use the applicable fixture, tolerances and recovery cases in [09 · Imported base](../contracts/Imported-base-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [09 · D09.1 Importer first · D09.5 Splats · D09.6 Bounded importers](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 075](075-let-a-device-adapt-its-simulation-cost.lingua) · [Next · 077](077-align-a-model-to-measured-points.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 075a](075a-open-the-table-of-physical-domains.lingua) · [Next · 077](077-align-a-model-to-measured-points.lingua)
 } r_4CY1QP12PZEDFR1NJ5WNNWMBRR

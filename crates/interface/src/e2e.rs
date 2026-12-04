@@ -95,6 +95,7 @@ fn glyphs(prims: &[lince_wire::Prim]) -> usize {
 
 /// Runs the end-to-end path and returns its record.
 pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> {
+    #[cfg(feature = "measure")]
     let t_start = Instant::now();
     let (journal, recovered, _senders) = Journal::open(&config.scene_dir(), Options::default())?;
     let rel = relation(&recovered.scene)?;
@@ -187,9 +188,10 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
         .map(|i| (i, record, target_title.clone()))
         .into_iter()
         .collect();
+    #[cfg(feature = "measure")]
     let t_subscribe = Instant::now();
     let content = thread::Builder::new().name("content".into()).spawn(
-        move || -> Result<(usize, u64, u64), String> {
+        move || -> Result<serde_json::Value, String> {
             let mut c = Content::new(grants, fonts)?;
             let catalogue: Vec<(&str, u32)> = fields::FIELDS
                 .iter()
@@ -212,7 +214,15 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
                 access_actions: Some(actions_rx),
             };
             let c = c.run(content_ends, Some(bus));
-            Ok((c.records.len(), c.turn, c.w.store.stats.patches))
+            let content =
+                serde_json::json!({ "turns": c.turn, "store_patches": c.w.store.stats.patches });
+            #[cfg(feature = "measure")]
+            let content = {
+                let mut content = content;
+                content["turn_records"] = serde_json::json!(c.records.len());
+                content
+            };
+            Ok(content)
         },
     )?;
 
@@ -220,11 +230,14 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     while link.stats.snapshots.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(2));
     }
+    #[cfg(feature = "measure")]
     let snapshot_ms = (Instant::now() - t_subscribe).as_secs_f64() * 1e3;
     if link.stats.snapshots.load(Ordering::Relaxed) == 0 {
         return Err(io::Error::other("the query gave no snapshot"));
     }
-    let (mut shown_ms, mut glyphs_base, mut first_ms) = (None, None, None);
+    let (mut glyphs_base, mut drawn) = (None, false);
+    #[cfg(feature = "measure")]
+    let (mut shown_ms, mut first_ms) = (None, None);
     let (mut shown, mut live, mut glyphs_now) = (0, 0, 0);
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
@@ -238,12 +251,19 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
             shown = cards.len();
             live = cards.iter().filter(|l| **l == Lod::Live).count();
             glyphs_now = glyphs(&p.prims);
-            if shown > 0 && shown_ms.is_none() {
-                shown_ms = Some((Instant::now() - t_subscribe).as_secs_f64() * 1e3);
+            if shown > 0 && glyphs_base.is_none() {
+                #[cfg(feature = "measure")]
+                {
+                    shown_ms = Some((Instant::now() - t_subscribe).as_secs_f64() * 1e3);
+                }
                 glyphs_base = Some(glyphs_now);
             }
             if live > 0 && glyphs_base.is_some_and(|b| glyphs_now >= b + 20) {
-                first_ms = Some((Instant::now() - t_subscribe).as_secs_f64() * 1e3);
+                drawn = true;
+                #[cfg(feature = "measure")]
+                {
+                    first_ms = Some((Instant::now() - t_subscribe).as_secs_f64() * 1e3);
+                }
                 break;
             }
         }
@@ -258,6 +278,8 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     });
     stage.settle(Duration::from_millis(300), Duration::from_secs(30));
     let engine = Arc::clone(&backend.cell().engine);
+    let mut reached = 0;
+    #[cfg(feature = "measure")]
     let mut latencies = Vec::new();
     for i in 0..opts.edits {
         let frames = stage.status.frames[0].load(Ordering::Relaxed);
@@ -271,6 +293,7 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
             head: Some(title),
             body: None,
         };
+        #[cfg(feature = "measure")]
         let before = Instant::now();
         backend
             .block_on(engine.act(action, None))
@@ -278,6 +301,8 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
         if stage.wait_until(Duration::from_secs(10), |s| {
             s.frames[0].load(Ordering::Relaxed) > frames
         }) {
+            reached += 1;
+            #[cfg(feature = "measure")]
             latencies.push(before.elapsed().as_secs_f64() * 1e3);
         }
         stage.settle(Duration::from_millis(50), Duration::from_secs(10));
@@ -287,7 +312,7 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
         .map(|p| (glyphs(&p.prims), p.frames))
         .unwrap_or((0, 0));
     let report = stage.stop().map_err(io::Error::other)?;
-    let (turn_records, turns, applied) = content
+    let content = content
         .join()
         .map_err(|_| io::Error::other("the Content thread panicked"))?
         .map_err(io::Error::other)?;
@@ -296,14 +321,10 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
         .map_err(|_| io::Error::other("the Dynamics thread panicked"))?;
     let access_stats = access.stop();
     let stats = &link.stats;
-    let mut sorted = latencies.clone();
-    sorted.sort_by(f64::total_cmp);
     let record = serde_json::json!({
         "rows": rows.len(),
         "camera": { "centre": centre, "zoom": zoom },
-        "snapshot_sent_ms": snapshot_ms,
-        "cards_shown_ms": shown_ms,
-        "first_live_ms": first_ms,
+        "drawn": drawn,
         "settled": settled,
         "shown": shown,
         "live": live,
@@ -311,23 +332,35 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
         "glyphs_drawn": glyphs_now,
         "glyphs_after_edits": after,
         "edits": opts.edits,
-        "edit_start_to_frame_ms": { "n": sorted.len(), "p50": sorted.get(sorted.len() / 2), "max": sorted.last() },
+        "edits_shown": reached,
         "stage": { "frames": frames_total, "txns_applied": report.counters.txns_applied, "chunk_patches": report.counters.chunk_patches, "frames_skipped": report.counters.frames_skipped },
-        "overruns": { "count": report.overruns.len(), "long": report.overruns.iter().filter(|o| o.long).count(), "worst_ms": report.overruns.iter().map(|o| o.seen_ns as f64 / 1e6).fold(0.0f64, f64::max) },
-        "physics": { "steps": dyn_report.steps, "late_ticks": dyn_report.late_ticks, "step_ms_max": dyn_report.step_ns_max as f64 / 1e6 },
-        "content": { "turns": turns, "turn_records": turn_records, "store_patches": applied },
+        "physics": { "steps": dyn_report.steps, "late_ticks": dyn_report.late_ticks },
+        "content": content,
         "adapter": { "deltas": stats.deltas.load(Ordering::Relaxed), "patches": stats.patches.load(Ordering::Relaxed), "snapshots": stats.snapshots.load(Ordering::Relaxed) },
         "access": { "updates": access_stats.updates.load(Ordering::Relaxed), "nodes_sent": access_stats.nodes.load(Ordering::Relaxed), "tree_nodes": access_stats.tree_nodes.load(Ordering::Relaxed) },
-        "total_ms": t_start.elapsed().as_secs_f64() * 1e3,
     });
+    #[cfg(feature = "measure")]
+    let record = {
+        let mut record = record;
+        let mut sorted = latencies;
+        sorted.sort_by(f64::total_cmp);
+        record["snapshot_sent_ms"] = serde_json::json!(snapshot_ms);
+        record["cards_shown_ms"] = serde_json::json!(shown_ms);
+        record["first_live_ms"] = serde_json::json!(first_ms);
+        record["edit_start_to_frame_ms"] = serde_json::json!({ "n": sorted.len(), "p50": sorted.get(sorted.len() / 2), "max": sorted.last() });
+        record["overruns"] = serde_json::json!({ "count": report.overruns.len(), "long": report.overruns.iter().filter(|o| o.long).count(), "worst_ms": report.overruns.iter().map(|o| o.seen_ns as f64 / 1e6).fold(0.0f64, f64::max) });
+        record["physics"]["step_ms_max"] = serde_json::json!(dyn_report.step_ns_max as f64 / 1e6);
+        record["total_ms"] = serde_json::json!(t_start.elapsed().as_secs_f64() * 1e3);
+        record
+    };
     backend.shutdown();
     journal.close();
-    if first_ms.is_none() {
+    if !drawn {
         return Err(io::Error::other(format!(
             "no card was drawn with its text:\n{record:#}"
         )));
     }
-    if opts.edits > 0 && sorted.len() < opts.edits {
+    if opts.edits > 0 && reached < opts.edits {
         return Err(io::Error::other(format!(
             "an edit did not reach the screen:\n{record:#}"
         )));

@@ -17,6 +17,8 @@ Place components from B43 and map symbol pins to logical terminals, pads and opt
 
 Use the applicable fixture, tolerances and recovery cases in [11a · Electronic design](../contracts/Electronic-design-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [11a · D11a.2 Identity chain · D11a.6 Libraries](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 065](065-exchange-a-building-and-a-linked-issue.lingua) · [Next · 067](067-route-a-board-from-its-schematic.lingua)

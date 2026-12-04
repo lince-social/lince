@@ -15,6 +15,8 @@ Derive a drawing from accepted geometry, attach supported tolerances and publish
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [10 · D10.2 A comparison that discriminates · D10.9 Depth at low cost](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 101](101-author-a-repeated-material-structure.lingua) · [Next · 103](103-lay-out-a-corridor-on-surveyed-terrain.lingua)

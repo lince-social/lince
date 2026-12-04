@@ -17,6 +17,8 @@ Give Fiote and native controls a permitted, expiring image reference plus its ca
 
 Use the applicable fixture, tolerances and recovery cases in [Camera feeds and Fiote vision](../contracts/Camera-vision-contracts.lingua#canonical-fixture-and-acceptance).
 
+**Selected design** [Camera and vision · DCV.6 Inference budget · DCV.8 Kept as written](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 094](094-attach-a-live-camera-to-a-place.lingua) · [Next · 096](096-watch-a-feed-for-a-named-event.lingua)

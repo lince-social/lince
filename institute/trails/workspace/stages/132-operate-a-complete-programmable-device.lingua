@@ -19,6 +19,8 @@ Use the applicable fixture, tolerances and recovery cases in [Electronics workbe
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [Electronics workbench](../contracts/Electronics-workbench-contracts.lingua).
 
+**Selected design** [Electronics workbench · DEB.6 The motor loop · DEB.8 Budgets](../contracts/Electronics-workbench-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 131](131-decode-a-firmware-bus-transaction.lingua) · [Next · 133](133-derive-density-from-a-crystal-cell.lingua)

@@ -8,12 +8,15 @@ Implement the selected electrical and physical design rules with named objects, 
 ## Completion checks
 
 - [ ] Induce a missing supply, clearance violation or unconnected pad. Inspect the offending objects, repair them and rerun the same rule.
+- [ ] Run every rule on the fixture and at ten times its size and record the time. At fixture size the check completes inside one frame.
 
 ## Implementation references
 
 [PCB layout, checks and fabrication data](../features/Pcb.lingua) · [11a.T05](../features/Pcb.lingua#task-11at05)
 
 Use the applicable fixture, tolerances and recovery cases in [11a · Electronic design](../contracts/Electronic-design-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [11a · D11a.1 Board geometry](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

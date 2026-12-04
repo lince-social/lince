@@ -8,12 +8,15 @@ Page local spatial and semantic indexes, keep bookmarks and a coarse fallback, a
 ## Completion checks
 
 - [ ] Follow the saved route offline and inspect a missing tile. Run the specified 30-minute navigation, cancellation and disk-full checks with measured peaks and final release.
+- [ ] The index for 100,000 features stays near 3 MB and answers a name search without being loaded whole.
 
 ## Implementation references
 
 [Offline city and local place coverage](../features/Offline-City.lingua) · [06.T03](../features/Offline-City.lingua#task-06t03) · [06.T04](../features/Offline-City.lingua#task-06t04) · [06.T06](../features/Offline-City.lingua#task-06t06)
 
 Use the applicable fixture, tolerances and recovery cases in [06 · Offline coverage](../contracts/Offline-coverage-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [05 · D05.10 Feature index](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [06 · D06.5 Cache](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

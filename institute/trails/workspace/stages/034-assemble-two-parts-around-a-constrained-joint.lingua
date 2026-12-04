@@ -8,6 +8,7 @@ Connect stable local ports on two geometric parts and expose the joint coordinat
 ## Completion checks
 
 - [ ] Pose the joint to a known limit and reopen the assembly. Show a diagnostic for an unsupported loop or incompatible relation.
+- [ ] Add one relation too many: the diagnostic names the smallest conflicting set of relations.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Connect stable local ports on two geometric parts and expose the joint coordinat
 [Geometric assembly and joint relations](../features/Relations.lingua) · [11.T01a](../features/Relations.lingua#task-11t01a)
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [10 · D10.5 One least-squares core](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) · [11 · D11.6 Assemblies](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

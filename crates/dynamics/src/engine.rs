@@ -112,6 +112,7 @@ const FLOOR_GAP: f64 = 2.0;
 /// The safety net's ray starts this high above the engine frame's origin, units (D-57).
 const CATCH_RAY: f64 = 1.0e7;
 
+#[cfg(feature = "measure")]
 /// What lone sleep did (D-49): for benches and traces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoneSeen {
@@ -140,6 +141,7 @@ pub struct ContactWork {
     pub points: usize,
 }
 
+#[cfg(feature = "measure")]
 /// Where rapier's last step spent its time, ms (feature `profile`: rapier's own timers), and what
 /// its solver was handed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -360,6 +362,7 @@ pub struct Rapier {
     /// Each awake dynamic body's last still place, and the steps taken (D-49).
     anchors: rustc_hash::FxHashMap<RigidBodyHandle, Anchor>,
     steps: u64,
+    #[cfg(feature = "measure")]
     /// What lone sleep did since the last step began.
     seen: LoneSeen,
     /// Scratch: the boxes moving bodies sweep this step; the bodies to wake or put to sleep.
@@ -620,7 +623,10 @@ impl Rapier {
         self.stand_ins.insert(h, sh);
         self.anchors.remove(&h);
         self.lone_asleep += 1;
-        self.seen.slept += 1;
+        #[cfg(feature = "measure")]
+        {
+            self.seen.slept += 1;
+        }
     }
 
     /// A body sleeping on its own takes its place back from its stand-in: dynamic, at rest, and
@@ -640,7 +646,10 @@ impl Rapier {
         self.drop_stand_in(h);
         self.anchors.insert(h, Anchor::at(pose, self.steps));
         self.lone_asleep -= 1;
-        self.seen.woken += 1;
+        #[cfg(feature = "measure")]
+        {
+            self.seen.woken += 1;
+        }
         true
     }
 
@@ -875,7 +884,10 @@ impl Rapier {
             }
             swept.push(co.compute_aabb().loosened(r(travel + WAKE_MARGIN)));
         }
-        self.seen.movers = swept.len() as u32;
+        #[cfg(feature = "measure")]
+        {
+            self.seen.movers = swept.len() as u32;
+        }
         self.lone_wake_in(&swept);
         self.swept = swept;
     }
@@ -1104,6 +1116,7 @@ impl Engine {
             stand_ins: rustc_hash::FxHashMap::default(),
             anchors: rustc_hash::FxHashMap::default(),
             steps: 0,
+            #[cfg(feature = "measure")]
             seen: LoneSeen::default(),
             swept: Vec::new(),
             touched: Vec::new(),
@@ -1772,6 +1785,7 @@ impl Engine {
         }
     }
 
+    #[cfg(feature = "measure")]
     /// What lone sleep did in the last step (D-49; the planar engine: none).
     pub fn lone_seen(&self) -> Option<LoneSeen> {
         match self {
@@ -1792,6 +1806,7 @@ impl Engine {
         }
     }
 
+    #[cfg(feature = "measure")]
     /// Where rapier's last step spent its time (`None` without the feature `profile`, and on the
     /// planar engine).
     pub fn phases(&self) -> Option<Phases> {
@@ -1849,6 +1864,7 @@ impl Engine {
         Some(c)
     }
 
+    #[cfg(feature = "measure")]
     /// What the planar engine's last step saw (rapier: none).
     pub fn seen(&self) -> Option<crate::plane::Seen> {
         match self {
@@ -1896,11 +1912,16 @@ impl Engine {
                     e.ground_stale = false;
                     e.rebuild_ground();
                 }
+                #[cfg(feature = "measure")]
                 let t0 = std::time::Instant::now();
                 if e.lone {
-                    e.seen.movers = 0;
+                    #[cfg(feature = "measure")]
+                    {
+                        e.seen.movers = 0;
+                    }
                     e.lone_wake_near_movers(s.wake_speed);
                 }
+                #[cfg(feature = "measure")]
                 let t1 = std::time::Instant::now();
                 let g = Vector::new(r(s.gravity[0]), r(s.gravity[1]), r(s.gravity[2]));
                 let Rapier {
@@ -1937,13 +1958,17 @@ impl Engine {
                     e.catch_fallen(s.slab);
                 }
                 if e.lone {
+                    #[cfg(feature = "measure")]
                     let t2 = std::time::Instant::now();
                     e.steps += 1;
                     e.lone_track(s.sleep_speed, s.mover_reach);
                     e.lone_sleep_still();
-                    e.seen.asleep = e.lone_asleep as u32;
-                    e.seen.wake_ns = (t1 - t0).as_nanos() as u64;
-                    e.seen.sleep_ns = (std::time::Instant::now() - t2).as_nanos() as u64;
+                    #[cfg(feature = "measure")]
+                    {
+                        e.seen.asleep = e.lone_asleep as u32;
+                        e.seen.wake_ns = (t1 - t0).as_nanos() as u64;
+                        e.seen.sleep_ns = (std::time::Instant::now() - t2).as_nanos() as u64;
+                    }
                 }
             }
         }

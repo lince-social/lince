@@ -29,6 +29,12 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11.T09.** Deliver optional versioned male/female anatomical reference packs with declared regional/structure coverage, sources/rights, semantic names and model limitations, plus detailed editing/inspection of the selected B41 upper-limb subsystem. Map anatomical structures to rig/pose controls through explicit partial/many-to-many relations; retain reference, custom morphology and observed/user-reported evidence separately. Add native layer/collection isolation, sectioning, joint/pose measurements and selected region/pose-pair annotations through existing tools. Extend structured Fiote context and allowed pose/highlight operations using actual IDs, units, maps and evidence; preserve disclosure controls and ordinary use without a provider.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.5 · Anatomy source](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [040](../stages/040-annotate-a-structure-on-an-anatomical-reference.lingua)
+
 ## Required contracts and proof
 
 [Assembly-and-character-contracts](../contracts/Assembly-and-character-contracts.lingua)

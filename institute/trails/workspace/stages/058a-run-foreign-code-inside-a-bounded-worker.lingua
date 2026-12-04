@@ -1,0 +1,31 @@
+Stage 058a — Run foreign code inside a bounded worker (@ws-stage-058a: 0, is #chapter, #part-of @workspace-stages: 58.1) {
+**Status** Pending verification.
+
+## Capability
+
+Give foreign code one way to run: a worker process under kernel limits, and a WebAssembly runner for importers. The CAD kernel of the next stage is its first heavy consumer.
+
+## Completion checks
+
+- [ ] A worker that allocates past its cap is ended, its job reports failed, and frames stay on time. A guest in an endless loop stops at its fuel limit.
+- [ ] A hostile file from B15 can neither read outside its inputs nor open a socket. A job that forks without end is stopped at its process limit.
+- [ ] An input of 64 MiB reaches the worker with no copy. Ending the worker releases its lease inside the cancellation budget.
+
+## Implementation references
+
+**Provider handoffs** [018 · Demand and pool](018-open-a-coarse-scene-and-refine-it-on-demand.lingua) · [020 · Packages](020-carry-a-scene-offline-in-a-workspace-package.lingua)
+
+[Bounded workers and sandboxed importers](../features/Workers.lingua) · [WRK.T01](../features/Workers.lingua#task-wrkt01) · [WRK.T02](../features/Workers.lingua#task-wrkt02) · [WRK.T03](../features/Workers.lingua#task-wrkt03)
+
+Use WRK.W01 in the owner Record, R0517 of [17 · Laboratory](../contracts/Laboratory-and-adoption-contracts.lingua#solver-job-contract) and [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
+**Fixture** [B53 · Bounded worker](../Workspace-Architecture.lingua#fixtures-owned-here)
+
+**Selected design** [17 · D17.6 Workers](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) · [09 · D09.6 Bounded importers](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [10 · D10.3 Worker cache](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) · [21 · D21.11 Licences](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)
+
+**Laboratory showcase.** Open **Workers** on the Laboratory wall. Start **Greedy worker** and **Endless guest** and watch each stop at its limit with its reason, while the frame meter beside them stays level.
+
+**Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
+
+[All stages](../Workspace-Stages.lingua) · [Previous · 058](058-compare-two-authored-object-behaviors.lingua) · [Next · 059](059-make-a-dimensioned-solid-from-a-sketch.lingua)
+}

@@ -49,6 +49,17 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **17.T09.** Start B37 with the actual bounded protocol/result from this stage: one designated execution authority, visible requester/worker/resource payer, permitted observation in another participant's view without its solver, separate start/cancel/spending grants, epoch-tagged results and source-specific disclosure. A disconnected observer does not restart or duplicate the job; current source/adoption changes use the same result-generation checks. Reuse H7 job/observation channels; fresh shared dynamics remains [stage 18](../contracts/Rigid-and-articulated-physics-contracts.lingua)/[stage 21](../contracts/Specialist-science-contracts.lingua) work. Verify Q16's last-owner-view pause/checkpoint and explicit Keep running lifetime/resource behavior, retaining other participants' leases and honest nonrestartable status. Q20/A06 now agrees optional scoped Record in [stage 20](../contracts/Recording-contracts.lingua); retain protocol inputs, actual sample/conditions, essential outputs and minimal reproducibility evidence here, without automatic dense recording or a mandatory replay frontend.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D17.5 · Adoption](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [136](../stages/136-apply-a-derived-property-to-a-selected-object.lingua), [137](../stages/137-scale-the-represented-amount-independently-of-the-sample.lingua), [138](../stages/138-observe-someone-elses-bounded-experiment.lingua)
+- [D16.4 · Resolver](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [136](../stages/136-apply-a-derived-property-to-a-selected-object.lingua)
+- [D12.7 · Counts](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [137](../stages/137-scale-the-represented-amount-independently-of-the-sample.lingua)
+- [D17.6 · Workers](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [138](../stages/138-observe-someone-elses-bounded-experiment.lingua)
+
+Architecture sections used: [M4](../Workspace-Architecture.lingua#m4-one-incremental-engine), [sharing](../Workspace-Architecture.lingua#sharing).
+
 ## Required contracts and proof
 
 [Laboratory-and-adoption-contracts](../contracts/Laboratory-and-adoption-contracts.lingua)
@@ -63,7 +74,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Molecular and protein physical studies](Molecular-Dynamics.lingua); [Chemical multiphase and living-system studies](Chemical-Living.lingua)
+Consumers: [Molecular and protein physical studies](Molecular-Dynamics.lingua); [Chemical multiphase and living-system studies](Chemical-Living.lingua); [Nuclear transport and coupled power studies](Nuclear.lingua)
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_6EKR5CHBEV4BJ27NFZQ1HBESRM

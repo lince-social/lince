@@ -8,6 +8,7 @@ Run the existing mixed core workflow on the specified hardware and data. Exercis
 ## Completion checks
 
 - [ ] An editor changes the scene while a restricted visitor continues to navigate with lower detail. Exercise disconnect, revoke, offline reopen and 15.W01–15.W10. Capture isolated cold, warm and mixed-workload results and route each failed assertion to its owning stage.
+- [ ] The capability matrix marks as stale any evidence whose contract or fixture hash has changed since it was taken.
 
 This is the composed desktop acceptance gate. Reopen the ball in the saved place, go out to the globe and back, enter the building, use mounted content, edit one model and retain the change offline. Run every contributing workflow with its own thresholds, including rights and per-view budgets. The powered-circuit route is scheduled earlier as a useful example and retains its separate numerical certificate.
 
@@ -20,6 +21,8 @@ This is the composed desktop acceptance gate. Reopen the ball in the saved place
 Use the applicable fixture, tolerances and recovery cases in [15 · Core acceptance](../contracts/Core-acceptance-contracts.lingua#concrete-acceptance-replay).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [15 · Core acceptance](../contracts/Core-acceptance-contracts.lingua).
+
+**Selected design** [15 · D15.1 The gate as data · D15.2 Mixed acceptance · D15.3 Stress on the right axes · D15.4 Thresholds · D15.5 Plan and tree agree · D15.6 Shared mechanisms](../contracts/Core-acceptance-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: budgets](../Workspace-Architecture.lingua#budgets)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

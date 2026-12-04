@@ -27,6 +27,17 @@ Own vision-worker/task adapters over existing delegated operations, bounded jobs
 
 - [ ] Prove CV.W02/CV.W04: Fiote selects the source/model and starts a real watch, native controls inspect/change/stop it, and declared events match the independent fixture oracle. Include provider failure, unavailable modality, frame expiry, event bursts, interruption and budget exhaustion. Keep frames transient and verify no raw-media storage or logging. Persist task configuration and permitted derived observations/provenance, not opaque image windows in chat/history. Define explicit restart policy without replaying missed events. Export the same task/result path for one-shot/periodic model jobs; [Observed models](Observed-Models.lingua) owns actual scene publication.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DCV.6 · Inference budget](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [095](../stages/095-let-fiote-inspect-a-live-frame.lingua), [096](../stages/096-watch-a-feed-for-a-named-event.lingua)
+- [DCV.8 · Kept as written](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [095](../stages/095-let-fiote-inspect-a-live-frame.lingua)
+- [DCV.2 · A cascade for watches](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [096](../stages/096-watch-a-feed-for-a-named-event.lingua)
+- [DCV.3 · Typed predicates](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [096](../stages/096-watch-a-feed-for-a-named-event.lingua)
+
+Architecture sections used: [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel).
+
 ## Completion and handoff
 
 Read CV.R03–CV.R10. Publish the working model adapter, frame/context interface, task lifecycle, observed accuracy/latency/cost and unsupported cases. Consumers: [Observed models](Observed-Models.lingua) and [Federation](Federation.lingua). Current outcome: unbuilt and unverified.

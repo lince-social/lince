@@ -12,11 +12,13 @@ Support one separately scoped civilian reference case through the same laborator
 
 ## Implementation references
 
-**Provider handoffs** [Selected coupled physics export](../features/Coupled-Physics.lingua#completion-and-handoff)
+**Provider handoffs** [138 · Scientific Adoption](138-observe-someone-elses-bounded-experiment.lingua)
 
 [Nuclear transport and coupled power studies](../features/Nuclear.lingua) · [21.T07](../features/Nuclear.lingua#task-21t07)
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [21 · D21.1 Small native methods · D21.6 Nuclear (173–174)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -17,6 +17,8 @@ Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua).
 
+**Selected design** [11 · D11.8 Fabrication and civil](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.7 Globe and geodesy](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 102](102-exchange-a-toleranced-manufacturing-drawing.lingua) · [Next · 104](104-track-a-delivery-through-inventory.lingua)

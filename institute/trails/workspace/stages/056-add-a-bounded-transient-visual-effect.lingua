@@ -8,12 +8,15 @@ Author a trail or particle-style output with explicit capacity, lifetime and sam
 ## Completion checks
 
 - [ ] Drive two occurrences with a captured sequence, exhaust the output budget and measure release after the final effect expires.
+- [ ] The effect holds a fixed ring of instances. Ten effects at capacity stay inside the frame budget.
 
 ## Implementation references
 
 [Procedural appearance authoring](../features/Procedural-Appearance.lingua) · [VIS.T03](../features/Procedural-Appearance.lingua#task-vist03) · [VIS.T04](../features/Procedural-Appearance.lingua#task-vist04)
 
 Use the applicable fixture, tolerances and recovery cases in [Object authoring](../contracts/Object-authoring-contracts.lingua#acceptance-and-retained-handoff).
+
+**Selected design** [Object authoring · DOA.2 Appearance on the GPU · DOA.6 Budgets](../contracts/Object-authoring-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

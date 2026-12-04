@@ -8,6 +8,7 @@ Show the requested and effective model, its state and its reason for running in 
 ## Completion checks
 
 - [ ] Reduce one occurrence to its supported functional alternative during a timer, keep a second pinned and compare the event sequence. Verify the visible mesh can be simplified independently.
+- [ ] Change the policy of one occurrence: only that occurrence is resolved again. A functional camera with no consumer renders nothing.
 
 For the lamp inspector, display the occurrence, requested and effective model, required outputs, current clock, state and admitted cost. Change the mesh detail while watching the event trace, then change the behavior while watching the mesh. Both operations must be inspectably independent.
 
@@ -19,7 +20,9 @@ Use the applicable fixture, tolerances and recovery cases in [07 · Native autho
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [07 · Native authoring and behavior](../contracts/Native-authoring-and-behavior-contracts.lingua).
 
+**Selected design** [07 · D07.7 Policy · D07.11 Budgets](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.9 Functional cameras](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 045](045-wire-a-functional-sensor-to-a-lamp.lingua) · [Next · 047](047-place-an-object-by-moving-as-it.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 045](045-wire-a-functional-sensor-to-a-lamp.lingua) · [Next · 046a](046a-grow-a-pattern-in-a-field-of-cells.lingua)
 } r_6AFXMVBPMYSBADZ816TA20BN1T

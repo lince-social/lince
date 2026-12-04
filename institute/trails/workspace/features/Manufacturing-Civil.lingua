@@ -29,6 +29,17 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11.T04.** Further CAD/manufacturing and civil authoring profiles: sheet-metal unfold/refold with bend assumptions, composite/lattice generation, manufacturing drawing/tolerance exchange and corridor/terrain/utility/geotechnical tools. Select each bounded operation set and fixture; reuse source/history/material/selection contracts and keep process/toolpath execution separate. Deliver these geometry/representation/exchange subsets here as separately scoped bounded operations. Preserve their process/material assumptions without implementing forming/process physics, geotechnical response, optimization or live equipment control; new physical predictions remain [stage 21](../contracts/Specialist-science-contracts.lingua) requirements.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11.8 · Fabrication and civil](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [100](../stages/100-unfold-a-sheet-metal-part.lingua), [101](../stages/101-author-a-repeated-material-structure.lingua), [103](../stages/103-lay-out-a-corridor-on-surveyed-terrain.lingua)
+- [D10.2 · A comparison that discriminates](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [102](../stages/102-exchange-a-toleranced-manufacturing-drawing.lingua)
+- [D10.9 · Depth at low cost](../contracts/Exact-CAD-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [102](../stages/102-exchange-a-toleranced-manufacturing-drawing.lingua)
+- [D05.7 · Globe and geodesy](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [103](../stages/103-lay-out-a-corridor-on-surveyed-terrain.lingua)
+
+Architecture sections used: [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container).
+
 ## Required contracts and proof
 
 [Assembly-and-character-contracts](../contracts/Assembly-and-character-contracts.lingua)

@@ -1,4 +1,4 @@
-17 — Micro-derived models and independent laboratory experiments — deferred contracts (@ws-contract-17: 0, is #chapter, #part-of @workspace-contracts, #requires @ws-laboratory, #requires @ws-micro-properties, #requires @ws-scientific-adoption) { r_52M2D12Z5WABRP3P8NJXG6ZGE8
+17 — Micro-derived models and independent laboratory experiments — deferred contracts (@ws-contract-17: 0, is #chapter, #part-of @workspace-contracts, #requires @ws-laboratory, #requires @ws-micro-properties, #requires @ws-scientific-adoption, #requires @ws-workers) { r_52M2D12Z5WABRP3P8NJXG6ZGE8
 Contract and acceptance Record; original stage label **17** is retained only for requirement/task/workflow IDs. [Development graph](../Workspace-Development.lingua) is the execution authority.
 
 Contributing packages: [Independent microscopic laboratory](../features/Laboratory.lingua); [Microscopic property derivation](../features/Micro-Properties.lingua); [Derived-model adoption and shared laboratory integration](../features/Scientific-Adoption.lingua)
@@ -34,7 +34,7 @@ Finish with both paths working on one implementation: edit a bounded microscopic
 
 - [ ] Numerical implementation requires the selected package's verified prerequisites, input/reference/error/resource scope and existing implementation authorization. Full-core acceptance is a product integration join, not a blanket technical prerequisite for every numerical branch.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/workspace_model/ (proposed science/material profiles)`; `crates/engine/src/`; `crates/interface/src/native/`; `selected bounded experiment worker`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/scene/` (science and material profiles, beside the model types); `crates/engine/src/`; `crates/interface/src/`; `selected bounded experiment worker`.
 
 ## Task ownership
 
@@ -110,6 +110,20 @@ Finish with both paths working on one implementation: edit a bounded microscopic
   ```
 
 ## Architecture and task requirements
+
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D17.1 — Inline chain.** Ideal density from cell contents and volume, and the rotation of a crystal tensor, are closed-form and run inside the edit with no job ([M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)). Stage 133 creates no worker.
+- [ ] **D17.2 — Better bounds.** Add Hashin–Shtrikman bounds, a self-consistent estimate and averaging over an orientation distribution. Voigt, Reuss and Hill are the crudest estimates, and their ingredients are rotation invariants, so rotating before averaging adds no physics.
+- [ ] **D17.3 — First fresh method.** A machine-learned interatomic potential in a CPU worker. One universal model removes parameterisation per species and yields elastic tensors and thermal expansion for edited cells of a few hundred atoms, validated against published values under this contract’s out-of-domain rule. Check the model’s licence and test for the known tendency to soften. The model is chosen at entry.
+- [ ] **D17.4 — A real protein study.** Elastic-network normal modes: a spring network over alpha carbons, solved by a sparse eigen-solver, gives collective motions in milliseconds to seconds. The file’s experimental B-factors are an independent reference. This replaces a first protein experiment that is geometry only.
+- [ ] **D17.5 — Adoption.** Draft, candidate, validation and adoption stay as written, and one authority executes a run. A result is stored as content under the key of its operator, inputs and parameters, and adoption is one operation in the one store ([M1](../Workspace-Architecture.lingua#m1-one-store)).
+- [ ] **D17.6 — Workers.** Experiments run on the CPU inside bounded workers ([M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool)) with a cap sized to the fixture.
+- [ ] **D17.7 — Uncertainty.** The algebra of contract 16 propagates through every derived value shown here.
+
+**Where each item is proved.** D17.1 at [133](../stages/133-derive-density-from-a-crystal-cell.lingua); D17.2 at [134](../stages/134-derive-an-oriented-effective-material-property.lingua); D17.3 at [149](../stages/149-minimize-a-bounded-molecular-structure.lingua); D17.4 at [135](../stages/135-run-an-experiment-on-a-standalone-specimen.lingua); D17.5 at [136](../stages/136-apply-a-derived-property-to-a-selected-object.lingua), [137](../stages/137-scale-the-represented-amount-independently-of-the-sample.lingua), [138](../stages/138-observe-someone-elses-bounded-experiment.lingua); D17.6 at [058a](../stages/058a-run-foreign-code-inside-a-bounded-worker.lingua), [135](../stages/135-run-an-experiment-on-a-standalone-specimen.lingua), [138](../stages/138-observe-someone-elses-bounded-experiment.lingua); D17.7 at [133](../stages/133-derive-density-from-a-crystal-cell.lingua).
 
 ### Confirmed intent and context recovery
 

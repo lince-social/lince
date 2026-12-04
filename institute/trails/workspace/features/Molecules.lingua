@@ -41,6 +41,20 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **12.T04.** Test atom/bond/residue reorder, supported mirrored/stereochemical cases, missing/alternate sites, partial occupancies, nonorthogonal cells, duplicate symmetry expansion, invalid cells and stale structural/display jobs. Unsupported sequence-to-structure reconstruction remains an explicit draft/diagnostic. Do not compute density, energy, folding or force-field coverage as an implicit structural edit.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D12.1 · Layout](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [049](../stages/049-edit-a-molecule-as-a-structure.lingua), [051](../stages/051-open-a-protein-as-its-own-workspace.lingua)
+- [D12.2 · Files](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [049](../stages/049-edit-a-molecule-as-a-structure.lingua), [051](../stages/051-open-a-protein-as-its-own-workspace.lingua)
+- [D12.3 · Drawing](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [049](../stages/049-edit-a-molecule-as-a-structure.lingua), [051](../stages/051-open-a-protein-as-its-own-workspace.lingua)
+- [D12.5 · Identity in SDF](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [049](../stages/049-edit-a-molecule-as-a-structure.lingua)
+- [D12.6 · Names](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [049](../stages/049-edit-a-molecule-as-a-structure.lingua)
+- [D12.4 · Symmetry](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [050](../stages/050-edit-a-periodic-crystal-cell.lingua)
+- [D12.7 · Counts](../contracts/Molecular-structure-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [050](../stages/050-edit-a-periodic-crystal-cell.lingua)
+
+Architecture sections used: [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme).
+
 ## Required contracts and proof
 
 [Molecular-structure-contracts](../contracts/Molecular-structure-contracts.lingua)

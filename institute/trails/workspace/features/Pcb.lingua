@@ -37,6 +37,14 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **11a.T06.** Export a revision-pinned bill of materials, machine-readable connectivity, placement data, supported copper/mask/outline artwork and drill data. Choose and document the exact Gerber/drill/placement subsets against independent readers and a reviewed fixture; preserve units, origin, rotations and top/bottom conventions. Unsupported manufacturing outputs remain unavailable rather than plausible approximations. Imports preserve lineage, mapping conflicts and permitted library dependencies without fetching or executing arbitrary referenced content.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D11a.1 · Board geometry](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [067](../stages/067-route-a-board-from-its-schematic.lingua), [068](../stages/068-find-a-board-design-error.lingua)
+- [D11a.4 · Closed forms](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [067](../stages/067-route-a-board-from-its-schematic.lingua)
+- [D11a.3 · Export](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [069](../stages/069-export-fabrication-files-for-a-board-revision.lingua)
+
 ## Required contracts and proof
 
 [Electronic-design-contracts](../contracts/Electronic-design-contracts.lingua)

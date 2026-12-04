@@ -8,6 +8,7 @@ Expose units, local frame, bounds, identities and permitted nearby items as a bo
 ## Completion checks
 
 - [ ] Ask about the same selection from two permissions. Show omitted coverage and reject an expired continuation after the target changes.
+- [ ] For a selection of 10,000 items the context stays under its byte cap. After one edit a second request returns a delta, not the whole context.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Expose units, local frame, bounds, identities and permitted nearby items as a bo
 [Structured workspace context](../features/Agent-Context.lingua) · [04.T06](../features/Agent-Context.lingua#task-04t06)
 
 Use the applicable fixture, tolerances and recovery cases in [04 · Selection and interface](../contracts/Selection-and-interface-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [04 · D04.8 Fiote context](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -923,7 +923,12 @@ impl Run<'_> {
             Step::Tree => Ok(Some(
                 json!({ "tree": find::ask(self.poster()?, |w: &mut World| find::tree(w))? }),
             )),
+            #[cfg(feature = "measure")]
             Step::Resources => Ok(Some(crate::memory::audit(self.r.poster.as_ref()))),
+            #[cfg(not(feature = "measure"))]
+            Step::Resources => Ok(Some(
+                json!({ "skipped": "the memory audit is in a build with --features measure" }),
+            )),
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
         }
@@ -932,6 +937,7 @@ impl Run<'_> {
 
 /// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
 /// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
+#[cfg(feature = "measure")]
 fn cpu_ms() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
     let fields: Vec<&str> = stat
@@ -947,8 +953,8 @@ fn cpu_ms() -> f64 {
 }
 
 /// Carries out a case's steps in order, stopping at the first that fails; the record names each
-/// step with its line, how long it took, the frames the Stage drew and the process's CPU time
-/// meanwhile, and the failure with its file, line and reason.
+/// step with its line, the frames the Stage drew (with `--features measure`, how long it took and
+/// the process's CPU time meanwhile), and the failure with its file, line and reason.
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     let mut run = Run {
         r: reach,
@@ -968,9 +974,16 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
             steps.push(json!({ "line": line.line, "step": line.text, "skipped": "an earlier step failed" }));
             continue;
         }
-        let (t, frames, cpu) = (Instant::now(), run.frames(), cpu_ms());
+        #[cfg(feature = "measure")]
+        let (t, cpu) = (Instant::now(), cpu_ms());
+        let frames = run.frames();
         let told = run.step(&line.step);
-        let mut record = json!({ "line": line.line, "step": line.text, "ms": t.elapsed().as_secs_f64() * 1e3, "frames": run.frames().saturating_sub(frames), "cpu_ms": cpu_ms() - cpu });
+        let mut record = json!({ "line": line.line, "step": line.text, "frames": run.frames().saturating_sub(frames) });
+        #[cfg(feature = "measure")]
+        {
+            record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
+            record["cpu_ms"] = json!(cpu_ms() - cpu);
+        }
         match told {
             Ok(detail) => {
                 if let Some(detail) = detail {

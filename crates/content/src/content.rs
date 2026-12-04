@@ -1545,7 +1545,9 @@ impl Content {
         self.w.images.start_workers(&ends.wake);
         self.w.jobs.start_workers(&ends.wake);
         self.w.wake = Some(ends.wake.clone());
+        #[cfg(feature = "measure")]
         let label = ends.heartbeat.label("turn");
+        #[cfg(feature = "measure")]
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
             ends.wake.arm();
@@ -1573,6 +1575,7 @@ impl Content {
                 }
             }
             ends.wake.disarm();
+            #[cfg(feature = "measure")]
             ends.heartbeat.begin(label, now_ns());
             ends.txn_tx.flush();
             ends.dyn_tx.flush();
@@ -1607,6 +1610,7 @@ impl Content {
             }
             self.send_out(&mut ends, &mut bus);
             while ends.ui_rx.is_empty() && !self.stop && self.deferred_due() {
+                #[cfg(feature = "measure")]
                 ends.heartbeat.begin(unit_label, now_ns());
                 let t0 = now_ns();
                 while self.unit()

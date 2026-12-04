@@ -3,7 +3,7 @@ Stage 134 — Derive an oriented effective material property (@ws-stage-134: 0, 
 
 ## Capability
 
-Rotate the supported single-crystal tensor and compute the selected Voigt, Reuss and Hill estimates with explicit notation and assumptions.
+Rotate the supported single-crystal tensor and compute the selected Voigt, Reuss and Hill estimates with explicit notation and assumptions. Show Hashin–Shtrikman bounds beside them. All of it is closed-form and runs inline.
 
 ## Completion checks
 
@@ -14,6 +14,8 @@ Rotate the supported single-crystal tensor and compute the selected Voigt, Reuss
 [Microscopic property derivation](../features/Micro-Properties.lingua) · [17.T02](../features/Micro-Properties.lingua#task-17t02)
 
 Use the applicable fixture, tolerances and recovery cases in [17 · Laboratory and adoption](../contracts/Laboratory-and-adoption-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [17 · D17.2 Better bounds](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) · [16 · D16.3 Tensors](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

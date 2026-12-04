@@ -17,6 +17,8 @@ Select the supported sheet and bend assumptions and expose the resulting flat pa
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [11 · D11.8 Fabrication and civil](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 099](099-reconstruct-changing-geometry-from-live-cameras.lingua) · [Next · 101](101-author-a-repeated-material-structure.lingua)

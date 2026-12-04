@@ -3,11 +3,12 @@ Stage 007 — Keep a local measurement accurate far from the origin (@ws-stage-0
 
 ## Capability
 
-Calibrate canvas units, persist nested frames and exercise two distant close-ups. Evaluate the proposed origin-shift implementation on the pinned runtime.
+Calibrate canvas units, persist nested frames that each declare their unit, and exercise two distant close-ups. A position is a cell and an offset inside its frame, as the engine’s `WorldPos` already is. No 128-bit cell and no `big_space` spike are needed.
 
 ## Completion checks
 
 - [ ] Move the parent frame and measure the same local feature from both cameras. Use the fixture’s independent dimensions and precision limits.
+- [ ] Chain 16 nested frames and measure one feature through the common ancestor: the error stays inside the stated budget per level. A seventeenth level reports the limit instead of answering.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Calibrate canvas units, persist nested frames and exercise two distant close-ups
 [Frames and independent local views](../features/Frames.lingua) · [03.T01](../features/Frames.lingua#task-03t01) · [03.T02](../features/Frames.lingua#task-03t02)
 
 Use the applicable fixture, tolerances and recovery cases in [03 · Frames and views](../contracts/Frames-and-views-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [03 · D03.1 Coordinates · D03.2 The method R0134 lacks · D03.5 Scope of K2 · D03.7 Clock](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

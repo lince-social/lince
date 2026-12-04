@@ -17,6 +17,8 @@ Give the Agent a bounded room selection and real permitted assets. Submit the sa
 
 Use the applicable fixture, tolerances and recovery cases in [07 · Native authoring and behavior](../contracts/Native-authoring-and-behavior-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [02 · D02.7 One command path](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) · [04 · D04.8 Fiote context](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 040](040-annotate-a-structure-on-an-anatomical-reference.lingua) · [Next · 042](042-keep-a-character-controllable-while-anatomical-detail-unloads.lingua)

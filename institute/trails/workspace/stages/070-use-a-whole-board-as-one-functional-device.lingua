@@ -19,6 +19,8 @@ Use the applicable fixture, tolerances and recovery cases in [11a · Electronic 
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [11a · Electronic design](../contracts/Electronic-design-contracts.lingua).
 
+**Selected design** [11a · D11a.5 Order](../contracts/Electronic-design-contracts.lingua#engine-and-selected-design-2026-12-03) · [04 · D04.5 Ports](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 069](069-export-fabrication-files-for-a-board-revision.lingua) · [Next · 071](071-solve-a-small-circuit-on-the-desktop.lingua)

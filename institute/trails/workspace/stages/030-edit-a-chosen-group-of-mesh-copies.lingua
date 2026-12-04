@@ -8,6 +8,9 @@ Use native multi-selection to apply a visual or shape edit to the captured occur
 ## Completion checks
 
 - [ ] In B40 edit two of three copies and reopen. The unselected copy keeps its original shape and appearance.
+- [ ] Apply the same edit to two groups: one shared variant results. Delete both groups: no orphan variant remains after collection.
+
+**Selected design** [07 · D07.4 Variants](../contracts/Native-authoring-and-behavior-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Laboratory showcase.** Use [Place this definition](005-reuse-a-definition-from-another-document.lingua) to put three copies of one lamp housing side by side. Select two. Before applying a shape edit, use the scope control to see which housings **Selected objects** and **Edit shared definition** would affect. Apply to the selected pair. One undo restores their original shared geometry and preserves all three placements. Redo and reopen for the B40 check.
 
@@ -19,5 +22,5 @@ Use the applicable fixture, tolerances and recovery cases in [07 · Native autho
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 029](029-preview-a-topology-edit-before-committing-it.lingua) · [Next · 031](031-reduce-mesh-detail-while-protecting-an-opening.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 029](029-preview-a-topology-edit-before-committing-it.lingua) · [Next · 030a](030a-count-the-parts-of-a-design.lingua)
 } r_3QQ7535CVYQHCEWGYG2D63VFHJ

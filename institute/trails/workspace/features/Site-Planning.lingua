@@ -1,0 +1,38 @@
+Sun and water on a plot (@ws-site-planning: 0, is #chapter, #part-of @workspace-development, #requires @ws-geography) {
+**Status** Pending. It serves the vision's farm-planning example and does not gate core acceptance.
+
+[Development graph](../Workspace-Development.lingua) · [Scale and navigation contract](../contracts/Scale-navigation-and-hosting-contracts.lingua) · [Vision](../Workspace.lingua)
+
+## Start gate and delivered boundary
+
+Required completed export: [Globe, sparse scale and geographic layers](Geography.lingua), for a place with a frame on the globe and a terrain grid. Deliver two cheap geometric layers for planning a plot: hours of direct sun per cell, and where water runs and gathers. Both are raster passes on the CPU. Neither is a weather, soil or crop model.
+
+## Ordered work
+
+### Task SIT.T01
+
+- [ ] **SIT.T01.** Compute the direction of the sun at a place and a time in closed form from Earth's orbit and rotation. State the method and its error. Use the same function to light the day side of the globe.
+
+### Task SIT.T02
+
+- [ ] **SIT.T02.** Accumulate direct sun over a day or a season on the terrain grid of a selected plot, with the proxies of placed objects as occluders. The result is a field in hours with its unit, stored as a layer of the place and marked as a geometric estimate.
+
+### Task SIT.T03
+
+- [ ] **SIT.T03.** Compute flow direction and accumulation on the same grid, after filling depressions. Show lines where accumulation passes a chosen threshold and areas where water gathers. The layer states that it assumes uniform rain and no infiltration.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [DWC.8 · Site layers](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [091a](../stages/091a-read-sun-and-water-on-a-plot.lingua)
+- [D05.12 · Depth at low cost](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [091a](../stages/091a-read-sun-and-water-on-a-plot.lingua)
+
+## Required contracts and proof
+
+**SIT.W01.** On a tilted plane with one wall, the shaded strip at noon matches the analytic shadow length within one cell. On a synthetic valley, accumulation follows the valley line. Move a placed building and only the affected cells recompute. A plot of 512 × 512 cells for one day computes inside the worker budget and adds no work at rest. Fixture: [B55](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the three operators as derivations with product keys. Uses the existing layer, selection and job paths. Current outcome: unbuilt and unverified.
+}

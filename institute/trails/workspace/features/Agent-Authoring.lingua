@@ -29,6 +29,13 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **07.T08.** Complete native scene authoring through the Agent operation/context contracts from stages 02/04. Fiote composes currently supported geometry operations, parametric values, imported/supplied assets and reusable instances with the same precision, scope, preview/final validation and undo as native tools. Show per-request targets, pending work, accepted effects and cancellation; concurrent requests keep their context/result destinations separate and share the admitted pools. Verify manual continuation and provider-unavailable behavior.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D02.7 · One command path](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [041](../stages/041-furnish-a-room-with-fiote-and-continue-by-hand.lingua)
+- [D04.8 · Fiote context](../contracts/Selection-and-interface-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [041](../stages/041-furnish-a-room-with-fiote-and-continue-by-hand.lingua)
+
 ## Required contracts and proof
 
 [Native-authoring-and-behavior-contracts](../contracts/Native-authoring-and-behavior-contracts.lingua)
@@ -43,7 +50,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Character detail policy and composed acceptance](Character-Integration.lingua); [Independent infrastructure and composed workflows](Federation.lingua)
+Consumers: [Character detail policy and composed acceptance](Character-Integration.lingua); [Independent infrastructure and composed workflows](Federation.lingua); [One-shot and periodic observed world models](Observed-Models.lingua); [Generated scenes and editable model candidates](Generated-Scenes.lingua)
 
 Additional consumer: [Observed models](Observed-Models.lingua), publishing captured-generation derived layers through the same native/Fiote operations while retaining authored source.
 

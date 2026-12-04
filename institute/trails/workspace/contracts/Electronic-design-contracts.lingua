@@ -39,6 +39,19 @@ Finish with a reusable electronic device whose schematic, board layout, 3D assem
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D11a.1 — Board geometry.** Coordinates are integer nanometres in a board frame. The broad phase is an R-tree and connectivity is union–find. At two copper layers, through vias and straight segments, every check runs synchronously.
+- [ ] **D11a.2 — Identity chain.** Keep the chain as written: symbol pin, logical terminal, footprint pad, package occurrence, model terminal.
+- [ ] **D11a.3 — Export.** Gerber X2 with net attributes, XNC drill, and IPC-D-356 or IPC-2581, so that machine-readable connectivity can be checked by an independent reader.
+- [ ] **D11a.4 — Closed forms.** Straight segments make trace resistance, current capacity and microstrip impedance closed-form. Show them in the inspector; they need no solve.
+- [ ] **D11a.5 — Order.** The powered lamp of stage 072 lights from its schematic. Binding the circuit to a board used as one device is a second check after stage 070. Fabrication export does not gate lighting a lamp.
+- [ ] **D11a.6 — Libraries.** KiCad libraries stay the first part format and the catalogue stays a read-only SQLite file. Library files are parsed inside a bounded importer.
+
+**Where each item is proved.** D11a.1 at [067](../stages/067-route-a-board-from-its-schematic.lingua), [068](../stages/068-find-a-board-design-error.lingua), [116](../stages/116-find-a-wiring-discrepancy-on-a-prototype.lingua); D11a.2 at [066](../stages/066-draw-a-circuit-with-named-nets.lingua), [115](../stages/115-wire-a-physical-prototype-by-its-contacts.lingua); D11a.3 at [069](../stages/069-export-fabrication-files-for-a-board-revision.lingua); D11a.4 at [067](../stages/067-route-a-board-from-its-schematic.lingua), [164](../stages/164-measure-a-circuits-layout-parasitics.lingua); D11a.5 at [070](../stages/070-use-a-whole-board-as-one-functional-device.lingua), [072](../stages/072-light-a-lamp-from-a-simulated-power-source.lingua); D11a.6 at [066](../stages/066-draw-a-circuit-with-named-nets.lingua), [113](../stages/113-find-a-reusable-part-in-a-catalogue.lingua).
+
 - [ ] A reusable component separates logical pin roles, schematic appearance, physical package/footprint, purchasing metadata, functional model and optional numerical device model. Matching by display name is insufficient. Explicit mappings validate coverage, terminal kinds, units and revision; unsupported pin mappings block the affected operation while the rest remains inspectable.
 - [ ] Schematic, PCB and 3D placement are related representations with different editable data. A board-placement edit changes its accepted placement and dependent geometry; it does not silently rewrite schematic connectivity. An intentional net edit invalidates layout connectivity/check results and shows required repair. Source updates preserve known correspondence and expose deleted/split/ambiguous pads or pins.
 - [ ] Enclosures, connectors, mounting holes, board dimensions, component heights and keepouts use the same CAD frames/units and assembly interfaces. Library 3D appearance may be approximate; measurement and manufacturing use only the declared suitable source. Trace shape may later supply resistance/parasitic extraction, but no such prediction follows merely from drawing copper.

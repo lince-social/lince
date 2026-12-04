@@ -15,6 +15,8 @@ Use the same sparse refinement route for authored terrain layers and a nongeogra
 
 Use the applicable fixture, tolerances and recovery cases in [05 · Scale navigation and hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [05 · D05.1 Representation tree · D05.11 Early scale test](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: representations and drawing](../Workspace-Architecture.lingua#representations-and-drawing)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 084](084-travel-from-a-globe-to-a-local-place.lingua) · [Next · 086](086-download-a-chosen-city-region-for-offline-use.lingua)

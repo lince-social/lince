@@ -8,12 +8,15 @@ Configure the target, predicate, cadence, model, destination and spend limit. Ha
 ## Completion checks
 
 - [ ] Trigger the fixture event, introduce a skewed second feed and stop the watch. Inspect event times, confidence, coverage and model or decode work after stopping.
+- [ ] Replay a recorded hour twice: the typed predicate gives the same events, and the language-vision model ran only on candidates the detector passed.
 
 ## Implementation references
 
 [Fiote vision tasks and event watches](../features/Vision-Tasks.lingua) · [VSN.T02](../features/Vision-Tasks.lingua#task-vsnt02) · [VSN.T03](../features/Vision-Tasks.lingua#task-vsnt03) · [VSN.T04](../features/Vision-Tasks.lingua#task-vsnt04)
 
 Use the applicable fixture, tolerances and recovery cases in [Camera feeds and Fiote vision](../contracts/Camera-vision-contracts.lingua#canonical-fixture-and-acceptance).
+
+**Selected design** [Camera and vision · DCV.2 A cascade for watches · DCV.3 Typed predicates · DCV.6 Inference budget](../contracts/Camera-vision-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

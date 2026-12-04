@@ -3,19 +3,22 @@ Stage 126 — Run a rigid body with a joint (@ws-stage-126: 0, is #chapter, #par
 
 ## Capability
 
-Configure body mode, mass, inertia, contact parameters and joint limits on the bounded Avian fixture. Support a fixed-step run, pause, single step and reset.
+Configure body mode, mass, inertia, contact parameters and joint limits on a bounded Dynamics world (the Rapier engine of `crates/dynamics`). Support a fixed-step run, pause, single step and reset.
 
 ## Completion checks
 
 - [ ] Apply the fixture load and compare motion and limit behavior with the reference. Inspect source identity and recover the initial state after reset.
+- [ ] Reset and run the fixture twice: both runs give the same state hash. Record the step cost at the fixture’s size and at ten times its bodies.
 
 ## Implementation references
 
-**Provider handoffs** [125 · Materials](125-resolve-material-properties-from-an-offline-evidence-pack.lingua) · [071 · Numerical Runtime](071-solve-a-small-circuit-on-the-desktop.lingua) · [034 · Relations](034-assemble-two-parts-around-a-constrained-joint.lingua) · [032 · Simplification](032-replace-a-collision-proxy-under-a-resting-object.lingua)
+**Provider handoffs** [125 · Materials](125-resolve-material-properties-from-an-offline-evidence-pack.lingua) · [071 · Numerical Runtime](071-solve-a-small-circuit-on-the-desktop.lingua) · [034 · Relations](034-assemble-two-parts-around-a-constrained-joint.lingua) · [032 · Simplification](032-replace-a-collision-proxy-under-a-resting-object.lingua) · [044a · Events](044a-order-events-and-time-once.lingua)
 
 [Rigid bodies joints and authored forces](../features/Rigid.lingua) · [18.T01](../features/Rigid.lingua#task-18t01)
 
 Use the applicable fixture, tolerances and recovery cases in [18 · Rigid and articulated physics](../contracts/Rigid-and-articulated-physics-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [18 · D18.1 On Dynamics · D18.3 Replay · D18.4 Scaling · D18.8 Budgets](../contracts/Rigid-and-articulated-physics-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

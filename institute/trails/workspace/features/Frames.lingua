@@ -31,7 +31,7 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 ### Task 03.T02
 
-- [ ] **03.T02.** Spike `big_space` against the pinned Bevy/Avian setup with origin shifts, nested moving frames and two distant close-up views. Select it or record a bounded replacement using the same durable contract.
+- [ ] **03.T02.** Revised on 2026-12-03: no spike is needed. Store a position as a cell and an offset inside its frame, as the engine’s `WorldPos` in `crates/scene` does, and let each frame declare its unit. Exercise origin shifts, nested moving frames and two distant close-up views on the Stage, which already draws relative to a per-view origin. Give each view a render unit taken from its root frame. Record the precision measured at each fixture distance under the same durable contract.
 
 ### Task 03.T03
 
@@ -48,6 +48,20 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 03.T07
 
 - [ ] **03.T07.** Reuse the same source/Record state across supported presentations, with explicit focus/input ownership and bounded demand. Persist user presentation/anchor choices separately from source data; opening another view does not create another model, Record, body or independent accepted state. Closing/hiding a view releases its presentation demand while retaining demand owned by other active views. Later stage 05 streaming and stage 07 application mounts extend this same contract.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D03.1 · Coordinates](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua)
+- [D03.2 · The method R0134 lacks](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua)
+- [D03.5 · Scope of K2](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua)
+- [D03.7 · Clock](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [007](../stages/007-keep-a-local-measurement-accurate-far-from-the-origin.lingua)
+- [D03.3 · Views](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [008](../stages/008-inspect-one-model-in-flat-and-spatial-views.lingua), [009](../stages/009-pin-a-second-presentation-of-the-same-content.lingua)
+- [D03.4 · Render unit](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [008](../stages/008-inspect-one-model-in-flat-and-spatial-views.lingua)
+- [D02.5 · Numbers](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [008](../stages/008-inspect-one-model-in-flat-and-spatial-views.lingua)
+
+Architecture sections used: [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme), [M2](../Workspace-Architecture.lingua#m2-one-identity-and-one-runtime-form).
 
 ## Required contracts and proof
 

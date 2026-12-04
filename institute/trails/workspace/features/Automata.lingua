@@ -1,0 +1,31 @@
+Cellular automata in a field (@ws-automata: 0, is #chapter, #part-of @workspace-development, #requires @ws-fields, #requires @ws-events) {
+**Status** Pending. It delivers the vision's "Proteins and cellular automata" item for automata and does not gate core acceptance.
+
+[Development graph](../Workspace-Development.lingua) · [Architecture, M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container) · [Vision](../Workspace.lingua)
+
+## Start gate and delivered boundary
+
+Required completed exports: [Sparse fields of bricks](Fields.lingua) and [Time, events and the stepping interface](Events.lingua). Deliver a field whose cells follow a rule, as an ordinary activity in the workspace: draw cells, choose a rule, run, pause, step and reset.
+
+## Ordered work
+
+### Task AUT.T01
+
+- [ ] **AUT.T01.** Add the field activity. A rule names its neighbourhood, its states and a transition table or a bounded expression in the typed form of the event kernel. The activity steps a bounded region of a typed field on the stencil kernel with its own clock and seed. It implements the stepping interface, so Run, Pause, Step and Reset are the shared controls.
+
+### Task AUT.T02
+
+- [ ] **AUT.T02.** Add the native controls in the Laboratory: paint cells, pick a preset (a life-like rule and a two-species reaction and diffusion pair), set speed and region. Draw cells as instances or as a field texture. Save and reopen the rule, the seed and the state.
+
+## Selected design (2026-12-03)
+
+This package is proved against the architecture Record directly: the stencil kernel of [M7](../Workspace-Architecture.lingua#m7-one-sparse-field-container) on the clock of [M5](../Workspace-Architecture.lingua#m5-one-time-and-event-kernel), at stage [046a](../stages/046a-grow-a-pattern-in-a-field-of-cells.lingua).
+
+## Required contracts and proof
+
+**AUT.W01.** The same seed gives the same state hash at tick 1,000 on two runs. A region of 256 × 256 cells steps inside the frame budget. A paused field makes no wake-ups. A rule whose expression has mismatched types is refused by the shared checker. Edit a cell while paused, step once and undo. Fixture: [B52](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the rule definitions and the Laboratory controls. No new clock, no new field storage. Current outcome: unbuilt and unverified.
+}

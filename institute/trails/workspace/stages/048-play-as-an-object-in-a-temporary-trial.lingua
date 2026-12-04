@@ -8,6 +8,7 @@ Start a bounded Play session with its own state and fenced controller. Offer Dis
 ## Completion checks
 
 - [ ] Drive a differently shaped object, release focus and discard. Repeat, keep the final pose and undo it. Revoke control mid-trial and check that held input clears.
+- [ ] Discard the trial and compare the accepted revision before and after: equal, with no operation written.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Start a bounded Play session with its own state and fenced controller. Offer Dis
 Use the applicable fixture, tolerances and recovery cases in [Exploration and possession](../contracts/Exploration-contracts.lingua#ordered-integration-and-acceptance).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [Exploration and possession](../contracts/Exploration-contracts.lingua).
+
+**Selected design** [Exploration · DEX.1 Trials are overlays](../contracts/Exploration-contracts.lingua#engine-and-selected-design-2026-12-03) · [02 · D02.8 Undo and overlays](../contracts/Durable-model-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

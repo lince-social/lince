@@ -1,0 +1,36 @@
+Scenarios shown in the scene (@ws-scenario-views: 0, is #chapter, #part-of @workspace-development, #requires @ws-operations) {
+**Status** Pending. It delivers the vision's "versions of it, mixed in a same scene" item and does not gate core acceptance.
+
+[Development graph](../Workspace-Development.lingua) · [Operational workflow contract](../contracts/Operational-workflow-contracts.lingua) · [Vision](../Workspace.lingua)
+
+## Start gate and delivered boundary
+
+Required completed export: [Stock production and operational scenarios](Operations.lingua), with scenarios as overlays on the accepted base. Deliver the scenario's future drawn in the same scene as the present: what would be built, moved or removed, shown ghosted beside accepted objects.
+
+## Ordered work
+
+### Task SCV.T01
+
+- [ ] **SCV.T01.** Bind a scenario overlay to model occurrences. Draw occurrences that exist only in the scenario with a ghost style, mark those the scenario removes, and show a moved occurrence at both places. A slider moves through the scenario's events in time. Scenario occurrences are never accepted objects: they cannot be the target of an accepted edit and they hold no Record balance.
+
+### Task SCV.T02
+
+- [ ] **SCV.T02.** Offer Keep for a selected part of the scenario. Keeping turns those overlay operations into proposals through the existing accepted path, one receipt each. Discard drops the overlay and leaves the accepted scene unchanged.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D13.12 · Scenario in the scene](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105a](../stages/105a-see-a-scenarios-future-in-the-scene.lingua)
+- [D13.4 · Scenarios as overlays](../contracts/Operational-workflow-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [105a](../stages/105a-see-a-scenarios-future-in-the-scene.lingua)
+
+Architecture sections used: [M1](../Workspace-Architecture.lingua#m1-one-store).
+
+## Required contracts and proof
+
+**SCV.W01.** Plan a shed on a plot in a scenario: its parts appear ghosted on their delivery dates as the slider moves. Discard and compare the accepted scene's revision before and after: equal. Keep one part: one proposal, one receipt, the part becomes an ordinary occurrence. A restricted visitor sees no scenario they were not granted. Fixture: [B56](../Workspace-Architecture.lingua#fixtures-owned-here).
+
+## Ownership and handoff
+
+Owns the binding and the ghost style. Uses overlays, operations and receipts as they are. Current outcome: unbuilt and unverified.
+}

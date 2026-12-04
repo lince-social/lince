@@ -17,6 +17,8 @@ Offer a validated detailed and reduced subsystem with the same public terminals.
 
 Use the applicable fixture, tolerances and recovery cases in [15a · Circuit and transition](../contracts/Circuit-and-transition-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [15a · D15a.5 Computed reductions · D15a.4 Transitions worth proving](../contracts/Circuit-and-transition-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 072](072-light-a-lamp-from-a-simulated-power-source.lingua) · [Next · 074](074-change-circuit-fidelity-during-a-running-event.lingua)

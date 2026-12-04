@@ -116,13 +116,11 @@ fn sqlite_reads() -> BTreeMap<String, u64> {
         if std::fs::read_to_string(path.join("comm"))
             .unwrap_or_default()
             .starts_with("sqlx-sqlite")
+            && let Ok(io) = std::fs::read_to_string(path.join("io"))
+            && let Some(count) = io.lines().find_map(|line| line.strip_prefix("syscr: "))
+            && let Ok(count) = count.trim().parse()
         {
-            if let Ok(io) = std::fs::read_to_string(path.join("io"))
-                && let Some(count) = io.lines().find_map(|line| line.strip_prefix("syscr: "))
-                && let Ok(count) = count.trim().parse()
-            {
-                reads.insert(entry.file_name().to_string_lossy().into_owned(), count);
-            }
+            reads.insert(entry.file_name().to_string_lossy().into_owned(), count);
         }
     }
     reads
@@ -337,7 +335,7 @@ fn the_cell_at_rest() {
     let mut query_reads: Vec<_> = std::mem::take(&mut *QUERY_READS.lock().unwrap())
         .into_iter()
         .collect();
-    query_reads.sort_by(|a, b| b.1.cmp(&a.1));
+    query_reads.sort_by_key(|a| std::cmp::Reverse(a.1));
     let total: f64 = statements.values().sum::<u64>() as f64 / window;
     let mut ranked: Vec<(&String, &u64)> = statements.iter().collect();
     ranked.sort_by(|a, b| b.1.cmp(a.1));

@@ -18,6 +18,8 @@ Map one validated thermal field to a structural mesh with declared units, frames
 
 Use the applicable fixture, tolerances and recovery cases in [21 · Specialist science](../contracts/Specialist-science-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [19 · D19.6 Flexible parts that move](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 157](157-evaluate-a-civil-ground-response-case.lingua) · [Next · 159](159-run-a-two-way-thermal-and-structural-study.lingua)

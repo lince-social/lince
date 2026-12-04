@@ -41,6 +41,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **14.T03.** Compose the earlier Agent, presentation and linked-work contracts across the current permitted Organ/source boundaries. Verify that native and Fiote requests address the same authorized subjects/results and that delegation never widens source access, publication or accepted operational authority. Keep public-location granularity independent of private precise model anchors through existing publication projections; a coarse public Need does not disclose a private home/room position. Reuse the current policies/query/candidate services and retain partial/offline states.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D14.1 · A defined cut](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [109](../stages/109-work-across-two-independently-governed-sources.lingua)
+- [D14.2 · Paging](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [109](../stages/109-work-across-two-independently-governed-sources.lingua)
+- [D14.3 · Deduplication](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [109](../stages/109-work-across-two-independently-governed-sources.lingua)
+- [D14.5 · Sessions](../contracts/Infrastructure-composition-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [109](../stages/109-work-across-two-independently-governed-sources.lingua)
+
 ## Required contracts and proof
 
 [Infrastructure-composition-contracts](../contracts/Infrastructure-composition-contracts.lingua)

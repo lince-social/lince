@@ -827,11 +827,12 @@ fn fetches_answer_with_the_bytes_within_the_limit_and_inside_lince_files() {
 }
 
 /// Keystroke to journaled (saved locally) and to applied, through `Mutation::Text`, typing one
-/// character at a time into the middle of a 100 KB body. A measurement, run under the measuring
-/// lock: `cargo test -p lince-interface --bin lince-interface -- adapter::live_tests::keystroke --ignored
-/// --nocapture`.
+/// character at a time into the middle of a 100 KB body. A measurement:
+/// `cargo test -p lince-interface --features measure --lib -- adapter::live_tests::keystroke
+/// --ignored --nocapture`.
+#[cfg(feature = "measure")]
 #[test]
-#[ignore = "a measurement: run on a quiet machine"]
+#[ignore = "a measurement (`--features measure`)"]
 fn keystroke_cost_through_document_updates() {
     let mut h = Harness::new();
     let body: String = (0..2_000)

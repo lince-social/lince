@@ -8,12 +8,15 @@ Preflight the tiny shared document against declared network, memory and continui
 ## Completion checks
 
 - [ ] Use B33 to exercise admission, downgrade, partial entry and refusal under caps. Reconnect after a lost reply without charging or applying the same request twice.
+- [ ] Compare the cost shown before joining with the bytes then transferred: they agree to within one chunk.
 
 ## Implementation references
 
 [Tiny-document hosting and access](../features/Hosting.lingua) · [02.T07](../features/Hosting.lingua#task-02t07)
 
 Use the applicable fixture, tolerances and recovery cases in [02 · Durable model](../contracts/Durable-model-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [05 · D05.8 Hosting](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture: sharing](../Workspace-Architecture.lingua#sharing)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

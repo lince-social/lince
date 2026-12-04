@@ -8,12 +8,15 @@ Give each view its own anchor, layout and input focus while both presentations s
 ## Completion checks
 
 - [ ] Edit the content on a surface and read it on the HUD. Close one view, then both, and inspect the remaining source and resource leases.
+- [ ] Open a second view of a scene with 10,000 occurrences: instance memory on the GPU does not grow with the number of views.
 
 ## Implementation references
 
 [Frames and independent local views](../features/Frames.lingua) · [03.T06](../features/Frames.lingua#task-03t06) · [03.T07](../features/Frames.lingua#task-03t07)
 
 Use the applicable fixture, tolerances and recovery cases in [03 · Frames and views](../contracts/Frames-and-views-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [03 · D03.3 Views](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M2](../Workspace-Architecture.lingua#m2-one-identity-and-one-runtime-form)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

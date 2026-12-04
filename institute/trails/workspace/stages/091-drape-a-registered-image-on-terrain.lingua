@@ -15,7 +15,9 @@ Use the actual model-candidate path to map an image onto a supplied terrain surf
 
 Use the applicable fixture, tolerances and recovery cases in [World composition](../contracts/World-composition-contracts.lingua#fixtures-and-acceptance).
 
+**Selected design** [World composition · DWC.6 Registration](../contracts/World-composition-contracts.lingua#engine-and-selected-design-2026-12-03) · [09 · D09.4 One estimator service](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 090](090-build-a-mesh-from-supplied-photographs.lingua) · [Next · 092](092-generate-an-editable-scene-candidate-from-a-prompt.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 090](090-build-a-mesh-from-supplied-photographs.lingua) · [Next · 091a](091a-read-sun-and-water-on-a-plot.lingua)
 } r_0K7T8KP5S4T9KSG5NYBAM2W612

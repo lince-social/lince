@@ -3,11 +3,12 @@ Stage 148 — Switch a thermal model to a lumped approximation (@ws-stage-148: 0
 
 ## Capability
 
-Expose the supported lumped and spatial models, equivalent stored energy, mapping error and operating bounds. Carry state through the existing transition service.
+Expose the supported lumped and spatial models, equivalent stored energy, mapping error and operating bounds. Carry state through the existing transition service. State the lumped model’s validity by its Biot number. The lumped model is a ladder of thermal resistances and capacities carried by the [lumped-physics solver](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver), and it fills the heat row of the [table of physical domains](075a-open-the-table-of-physical-domains.lingua).
 
 ## Completion checks
 
 - [ ] Switch during heating and compare stored energy and the observable temperature with a fine reference. Reject a transition outside the validated range.
+- [ ] State the Biot number of the fixture. Above the stated limit the lumped model is refused with the reason.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Expose the supported lumped and spatial models, equivalent stored energy, mappin
 Use the applicable fixture, tolerances and recovery cases in [19 · Continuum and thermal](../contracts/Continuum-and-thermal-contracts.lingua#concrete-acceptance-replay).
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [19 · Continuum and thermal](../contracts/Continuum-and-thermal-contracts.lingua).
+
+**Selected design** [19 · D19.5 Lumped heat](../contracts/Continuum-and-thermal-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

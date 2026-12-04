@@ -723,8 +723,9 @@ mod tests {
         assert_eq!((o.width, o.height), (1_280, 720));
         assert!(parse(["--data", "/tmp/x", "window", "--program"].map(String::from)).is_err());
         assert!(o.priorities, "priorities on by default");
-        let c = parse(["--data", "/tmp/x", "window", "--no-priorities", "--no-trim"].map(String::from))
-            .expect("parse");
+        let c =
+            parse(["--data", "/tmp/x", "window", "--no-priorities", "--no-trim"].map(String::from))
+                .expect("parse");
         let Command::Window(o) = c.command else {
             panic!("a window")
         };
@@ -772,7 +773,13 @@ mod tests {
     #[cfg(not(feature = "measure"))]
     #[test]
     fn the_measured_options_need_the_measure_feature() {
-        for flag in ["--record", "--no-script", "--physics", "--switch", "--back-to-back"] {
+        for flag in [
+            "--record",
+            "--no-script",
+            "--physics",
+            "--switch",
+            "--back-to-back",
+        ] {
             assert!(
                 parse(["--data", "/tmp/x", "window", flag].map(String::from)).is_err(),
                 "{flag}"
@@ -784,8 +791,8 @@ mod tests {
     #[cfg(feature = "measure")]
     #[test]
     fn measured_window_arguments() {
-        let c = parse(["--data", "/tmp/x", "window", "--physics"].map(String::from))
-            .expect("parse");
+        let c =
+            parse(["--data", "/tmp/x", "window", "--physics"].map(String::from)).expect("parse");
         let Command::Window(o) = c.command else {
             panic!("a window")
         };

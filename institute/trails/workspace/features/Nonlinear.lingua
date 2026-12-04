@@ -29,6 +29,14 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **21.T02.** Nonlinear/flexible constitutive models and failure: select hyperelastic/viscoelastic/plastic/contact/fracture subsets individually, preserve history variables and validate transfer/restart/energy behavior.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.1 · Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [154](../stages/154-evaluate-a-history-dependent-material-law.lingua), [155](../stages/155-inspect-failure-under-a-selected-material-model.lingua)
+
+Architecture sections used: [M8](../Workspace-Architecture.lingua#m8-one-sandbox-and-one-pool).
+
 ## Required contracts and proof
 
 [Specialist-science-contracts](../contracts/Specialist-science-contracts.lingua)
@@ -43,7 +51,7 @@ Publish the actual API/source owners, supported schemas/units, captured revision
 
 Pass relevant independent correctness/security/performance checks and native acceptance through the repository cargo xtask/Nix workflow, using `cargo check` rather than `cargo build`, with warnings as errors. Isolate timed measurements from concurrent builds/development. Retain unchanged evidence; reopen only for an observed regression or explicitly changed requirement, with an owner and affected-consumer list. A planned later extension is its own package, not a claim that an earlier incomplete package was done.
 
-Consumers: [Manufacturing and civil physical processes](Process-Physics.lingua); [Physical cloth hair and secondary motion](Cloth.lingua); [Musculoskeletal and tissue studies](Biomechanics.lingua)
+Consumers: [Manufacturing and civil physical processes](Process-Physics.lingua); [Physical cloth hair and secondary motion](Cloth.lingua). Stage 182 of [Musculoskeletal and tissue studies](Biomechanics.lingua) also uses it.
 
 Current outcome: unbuilt/unverified except the explicitly historical baseline artifacts. Keep unfinished task detail. After verification retain a concise factual handoff and each fulfilled workflow's evidence; do not erase the acceptance obligations still owned by the contract join.
 } r_13R8G98XVPFKK9GY6VRK1X7AKF

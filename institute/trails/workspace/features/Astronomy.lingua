@@ -29,6 +29,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 
 - [ ] **21.T08.** Supported astronomical/dynamical/cosmological studies beyond [stage 05](../contracts/Scale-navigation-and-hosting-contracts.lingua)'s sparse scale visualization: versioned optional ephemerides, supported epoch/time conversions and moving-frame physical interpretation; named dynamics/cosmological models, reference comparisons and bounded local/aggregate fidelity. [stage 05](../contracts/Scale-navigation-and-hosting-contracts.lingua) already tests sparse observable-universe-sized addresses, distant simultaneous views and depth/resource behavior; extending actual scientific content must preserve those proofs.
 
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.7 · Astronomy (175–176)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [175](../stages/175-locate-a-body-at-a-specified-epoch.lingua), [176](../stages/176-run-a-bounded-astronomical-dynamics-study.lingua)
+- [D03.7 · Clock](../contracts/Frames-and-views-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [175](../stages/175-locate-a-body-at-a-specified-epoch.lingua)
+
+Architecture sections used: [M3](../Workspace-Architecture.lingua#m3-one-coordinate-scheme).
+
 ## Required contracts and proof
 
 [Specialist-science-contracts](../contracts/Specialist-science-contracts.lingua)

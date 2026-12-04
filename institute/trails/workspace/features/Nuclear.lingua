@@ -1,13 +1,13 @@
-Nuclear transport and coupled power studies (@ws-nuclear: 0, is #chapter, #part-of @workspace-development, #requires @ws-coupled-physics) { r_1Q5SSWASF4XD12BS7JPR4VEPWS
+Nuclear transport and coupled power studies (@ws-nuclear: 0, is #chapter, #part-of @workspace-development, #requires @ws-scientific-adoption, #requires @ws-continuum) { r_1Q5SSWASF4XD12BS7JPR4VEPWS
 Status: Pending. Dependency readiness is not implementation authorization or evidence of completion.
 
 [Development graph](../Workspace-Development.lingua) · [Contract catalogue](../Workspace-Contracts.lingua)
 
 ## Start gate
 
-Required completed exports: [Thermal structural and further coupled studies](Coupled-Physics.lingua)
+Required completed exports: [Derived-model adoption and shared laboratory integration](Scientific-Adoption.lingua); [Verified elasticity and thermal models](Continuum.lingua). Spatial thermal-hydraulic coupling alone also requires [Thermal structural and further coupled studies](Coupled-Physics.lingua)
 
-Dependency reason: Actual transport/depletion data and thermal/coupling contracts are needed for the stated combined scope; ordinary chemistry or a chip solver are not.
+Dependency reason: Actual transport/depletion data and thermal/coupling contracts are needed for the stated combined scope; ordinary chemistry or a chip solver are not. Revised on 2026-12-03: an imported transport result (172) and a decay inventory (173) need only the job runtime, and point kinetics with a lumped thermal model (174) needs the lumped solver with the heat row of stage 148.
 
 This is a numerical or specialist work package. Start only after the named providers publish verified native/backend/persistence contracts and the package's implementation scope is authorized. Do not wait for an entire former numbered stage unless that contract acceptance is explicitly listed above. Do not use an unfinished sibling or mocked replacement as a hidden prerequisite.
 
@@ -28,6 +28,15 @@ Follow this package's task order. Original identifiers remain traceable; a refer
 ### Task 21.T07
 
 - [ ] **21.T07.** Nuclear-power-related transport/depletion/heat/thermal-hydraulic and later supported dynamic coupling: evaluated isotope data coverage, source provenance, statistical/convergence diagnostics and reference cases for each claimed scope.
+
+## Selected design (2026-12-03)
+
+These items of the selected design belong to this package. Each is proved at the stage shown; its text is in the contract’s **Engine and selected design** section. Where a task of this package differs from an item on the engine, a data structure, an algorithm or the stack, the item wins.
+
+- [D21.1 · Small native methods](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [172](../stages/172-inspect-a-reference-radiation-transport-result.lingua)
+- [D21.6 · Nuclear (173–174)](../contracts/Specialist-science-contracts.lingua#engine-and-selected-design-2026-12-03) — stage [172](../stages/172-inspect-a-reference-radiation-transport-result.lingua), [173](../stages/173-track-a-reference-inventory-through-time.lingua), [174](../stages/174-inspect-a-coupled-power-and-heat-reference.lingua)
+
+Architecture sections used: [M6](../Workspace-Architecture.lingua#m6-one-lumped-physics-solver).
 
 ## Required contracts and proof
 

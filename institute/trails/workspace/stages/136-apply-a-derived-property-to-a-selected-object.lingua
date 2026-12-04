@@ -17,6 +17,8 @@ Link a candidate result to its intended local material variant. Show affected co
 
 Use the applicable fixture, tolerances and recovery cases in [17 · Laboratory and adoption](../contracts/Laboratory-and-adoption-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [17 · D17.5 Adoption](../contracts/Laboratory-and-adoption-contracts.lingua#engine-and-selected-design-2026-12-03) · [16 · D16.4 Resolver](../contracts/Material-property-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M4](../Workspace-Architecture.lingua#m4-one-incremental-engine)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 135](135-run-an-experiment-on-a-standalone-specimen.lingua) · [Next · 137](137-scale-the-represented-amount-independently-of-the-sample.lingua)

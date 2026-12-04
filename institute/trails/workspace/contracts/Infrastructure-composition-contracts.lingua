@@ -32,7 +32,7 @@ Finish with a useful local infrastructure workspace composed from independently 
 
 - [ ] Limit implementation to the current core subset: preserve existing Areas/gravity/motion cooling and implement needed geometry/navigation/definition/hosting contracts. Keep new property evaluation, heating/thermodynamics, additional physical solvers, experiments and calculated-state recording deferred to [stage 15a and stages 16–21](../Workspace-Development.lingua#numerical-scope-and-independent-scientific-readiness). A future example/field/reference below does not activate its evaluator or make it a core exit requirement.
 
-- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/engine/src/workspace_sync.rs`; `crates/transport/`; `crates/interface/src/native/protein_area/`; `crates/interface/src/native/`; `crates/simulation/src/`.
+- [ ] Keep one model/accepted-edit/query/artifact/demand implementation. Treat the following source ownership as a starting location to re-audit, not permission to create every proposed crate/profile upfront: `crates/engine/src/workspace_sync.rs`; `crates/sync/`; `crates/transport/`; `crates/components/src/protein.rs`; `crates/components/src/organ.rs`; `crates/interface/src/`; `crates/simulation/src/`.
 
 ## Task ownership
 
@@ -101,11 +101,24 @@ Finish with a useful local infrastructure workspace composed from independently 
 
 ## Architecture and task requirements
 
+### Engine and selected design (2026-12-03)
+
+Where this section and older text in this Record differ on the engine, a data structure, an algorithm or the stack, this section wins. Requirements, fixtures and proofs stay as written unless a line below names the requirement it replaces. The shared mechanisms M1 to M8 are in the [architecture Record](../Workspace-Architecture.lingua).
+
+- [ ] **D14.1 — A defined cut.** Every composed view carries a version vector over its sources, so as-of is a defined cut and a source-age badge reads from it.
+- [ ] **D14.2 — Paging.** A k-way merge with one cursor per source pages a composed list without loading any source whole.
+- [ ] **D14.3 — Deduplication.** Keep a high-water mark per source with a bounded out-of-order window, in place of an unbounded set of deduplication keys.
+- [ ] **D14.4 — Public aggregates.** A public aggregate has a minimum group size and snaps to cells. A coarse public location is a truncated cube-face cell id, which gives the vision’s relay as being from my city.
+- [ ] **D14.5 — Sessions.** Independent sessions per Organ, with no automatic replay of mutations, stay as written.
+- [ ] **D14.6 — Live layers.** A layer updated once a minute makes 1,440 revisions a day. Compact periodic layers on a stated schedule and keep the retained history as pins.
+
+**Where each item is proved.** D14.1 at [109](../stages/109-work-across-two-independently-governed-sources.lingua); D14.2 at [109](../stages/109-work-across-two-independently-governed-sources.lingua); D14.3 at [109](../stages/109-work-across-two-independently-governed-sources.lingua); D14.4 at [108](../stages/108-turn-a-site-observation-into-a-reviewed-proposal.lingua); D14.5 at [109](../stages/109-work-across-two-independently-governed-sources.lingua); D14.6 at [098](../stages/098-refresh-an-observed-layer-periodically.lingua).
+
 - [ ] **2026-11-01 mixed-device integration, 14.T01–14.T03 / 14.W01–14.W03.** Compose permitted functional devices and outputs across Organ boundaries using existing source/rights/activity policy. Sharing a coarse device or observation grants neither private PCB/internal data nor control of the authoritative model or compute budget. Carry imposed/approximate/physical-result provenance through composed views and scenarios. Bind any external observation to its actual source rather than relabeling a simulated camera/sensor as a live physical observation; inter-Organ references do not create automatic distributed solver coupling.
 
 ### Source baseline and shared families
 
-- [ ] **R0078.** Media and vision: native `hand_camera.rs`, Signals and merged vision planning to locate before implementation — **What to reuse:** Reuse verified capture timestamps, bounded streams, demand and input provenance — **Required extension or boundary:** The former `Computer-Vision-Lab.md` path is absent in this tree; locate its current specification before relying on it. Reconstruction remains separate deferred work. Import/capture, tracking, geometry inference and accepted identity have different confidence and failure modes.
+- [ ] **R0078.** Media and vision: `crates/hand-input`, `crates/av/src/camera.rs`, Signals and merged vision planning to locate before implementation — **What to reuse:** Reuse verified capture timestamps, bounded streams, demand and input provenance — **Required extension or boundary:** The former `Computer-Vision-Lab.md` path is absent in this tree; locate its current specification before relying on it. Reconstruction remains separate deferred work. Import/capture, tracking, geometry inference and accepted identity have different confidence and failure modes.
 
 ### Global Infrastructure: the experience we eventually want
 

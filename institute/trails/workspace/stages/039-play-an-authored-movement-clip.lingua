@@ -8,6 +8,7 @@ Keyframe the shared pose coordinates, define the supported retarget map and cont
 ## Completion checks
 
 - [ ] Play the fixture’s idle-to-walk transition on two occurrences at different times. Inspect a joint curve and reject an incompatible retarget.
+- [ ] The sampled clip stays inside its stated error against the authored curves. A distant occurrence updates at the lower rate and returns to the full rate when approached.
 
 ## Implementation references
 
@@ -16,6 +17,8 @@ Keyframe the shared pose coordinates, define the supported retarget map and cont
 [Authored motion and body controllers](../features/Character-Motion.lingua) · [11.T08](../features/Character-Motion.lingua#task-11t08)
 
 Use the applicable fixture, tolerances and recovery cases in [11 · Assembly and character](../contracts/Assembly-and-character-contracts.lingua#concrete-acceptance-replay).
+
+**Selected design** [11 · D11.3 Motion storage](../contracts/Assembly-and-character-contracts.lingua#engine-and-selected-design-2026-12-03)
 
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 

@@ -17,6 +17,8 @@ Use the applicable fixture, tolerances and recovery cases in [09 · Imported bas
 
 - [ ] Once every contributing stage has passed, replay the composed workflows and attach evidence to the contract. [09 · Imported base](../contracts/Imported-base-contracts.lingua).
 
+**Selected design** [09 · D09.2 Reimport correspondence · D09.3 Three-way refresh](../contracts/Imported-base-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
 [All stages](../Workspace-Stages.lingua) · [Previous · 077](077-align-a-model-to-measured-points.lingua) · [Next · 079](079-build-a-local-place-from-several-data-sources.lingua)

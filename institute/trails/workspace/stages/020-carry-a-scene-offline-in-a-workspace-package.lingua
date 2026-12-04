@@ -3,11 +3,12 @@ Stage 020 — Carry a scene offline in a Workspace package (@ws-stage-020: 0, is
 
 ## Capability
 
-Export the selected profile and its permitted dependency closure to the ordinary portable package. Reopen it with network access disabled.
+Export the selected profile and its permitted dependency closure to the ordinary portable package. Reopen it with network access disabled. The packed form is the header-first pack of contract 06: a table of hash, offset and length, then the blobs.
 
 ## Completion checks
 
 - [ ] Inspect the package, open the supplied scene offline, then remove a required payload and see an actionable missing-dependency result.
+- [ ] Locate one payload in the packed form with a single range read. Interrupt a transfer and resume it: chunks verify by hash and nothing is fetched twice.
 
 ## Implementation references
 
@@ -15,7 +16,9 @@ Export the selected profile and its permitted dependency closure to the ordinary
 
 Use the applicable fixture, tolerances and recovery cases in [06 · Offline coverage](../contracts/Offline-coverage-contracts.lingua#concrete-acceptance-replay).
 
+**Selected design** [06 · D06.1 Pack · D06.3 Transfer](../contracts/Offline-coverage-contracts.lingua#engine-and-selected-design-2026-12-03) · [05 · D05.2 Payloads](../contracts/Scale-navigation-and-hosting-contracts.lingua#engine-and-selected-design-2026-12-03) · [Architecture M1](../Workspace-Architecture.lingua#m1-one-store)
+
 **Handoff** Pending. Record the implementation revision, exact replay, expected and observed result, evidence location and remaining limits here.
 
-[All stages](../Workspace-Stages.lingua) · [Previous · 019](019-share-geometry-within-a-bounded-working-set.lingua) · [Next · 021](021-apply-an-areas-influence-to-selected-objects.lingua)
+[All stages](../Workspace-Stages.lingua) · [Previous · 019a](019a-travel-a-thin-scale-route.lingua) · [Next · 021](021-apply-an-areas-influence-to-selected-objects.lingua)
 } r_5VJBYZP9N0K6P36WN7WJAPYGYF
